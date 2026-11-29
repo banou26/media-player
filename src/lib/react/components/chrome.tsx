@@ -103,6 +103,16 @@ const style = css`
     object-fit: contain;
   }
 
+  /* In Chromium windowed mode, force subtitles and local video into regular compositor
+     blending to avoid DirectComposition/MPO blackouts under JASSUB (ThaUnknown/jassub#70). */
+  &[data-chromium] > div.subtitles {
+    filter: opacity(0.999);
+  }
+
+  &[data-chromium]:not([data-fullscreen]) > .video[data-local] {
+    filter: opacity(0.999);
+  }
+
   &.hide {
     cursor: none;
   }
@@ -172,13 +182,26 @@ export type ChromeProps = {
   children?: ReactNode
 }
 
+/** Whether the current engine uses Chromium compositing paths (Chrome, Chromium, Helium, Edge). */
+export const isChromiumEngine = (
+  nav: Pick<Navigator, 'userAgent' | 'vendor'> | undefined = typeof navigator !== 'undefined' ? navigator : undefined,
+  win: Record<string, unknown> | undefined = typeof globalThis !== 'undefined' ? (globalThis as Record<string, unknown>) : undefined,
+): boolean =>
+  Boolean(
+    nav && (/\b(?:Headless)?Chrom(?:e|ium)\//i.test(nav.userAgent) || nav.vendor === 'Google Inc.')
+    || (win && 'chrome' in win),
+  )
+
 export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overlay, controls, shortcuts, fullscreen, endingOffered, episodeNavigation, sourceSwitch, onSubtitleFileDrop, children }: ChromeProps) => {
   const player = usePlayer()
   const { format } = useLabels()
   const hideUI = usePlayer((state) => state.hideUI)
   const setHideUI = usePlayer((state) => state.setHideUI)
   const hasMedia = usePlayer((state) => state.hasMedia)
+  const ownFullscreen = usePlayer((state) => state.fullscreen)
   const passThrough = usePlayer((state) => state.passThroughPictureInPicture)
+  const activeFullscreen = fullscreen ? fullscreen.active : ownFullscreen
+  const chromium = isChromiumEngine()
   const autoHide = useRef<ReturnType<typeof setTimeout>>(undefined)
   // a tap and a click mean different things, so the last pointer kind is remembered
   const lastPointerType = useRef<string>('mouse')
@@ -248,6 +271,7 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
   useEffect(() => {
     const element = root.current
     if (!element) return
+    if (element.clientHeight > 0) element.style.setProperty('--mp-height', `${element.clientHeight}px`)
     const observer = new ResizeObserver(([entry]) => element.style.setProperty('--mp-height', `${entry!.contentRect.height}px`))
     observer.observe(element)
     return () => observer.disconnect()
@@ -395,6 +419,8 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
       onPointerCancel={onPointerUp}
       onMouseOut={onMouseOut}
       className={hideUI ? 'hide' : ''}
+      data-chromium={chromium ? '' : undefined}
+      data-fullscreen={activeFullscreen ? '' : undefined}
       // focusable, so a click on the picture puts the focus, and with it the shortcuts, inside the player
       tabIndex={shortcuts === 'player' ? -1 : undefined}
     >
@@ -430,7 +456,7 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
           />
         )
         : null}
-      <div className="video" onClick={onVideoClick} onDoubleClick={onVideoDoubleClick}>
+      <div className="video" data-local={onVideoRef ? '' : undefined} onClick={onVideoClick} onDoubleClick={onVideoDoubleClick}>
         {onVideoRef ? <video ref={onVideoRef} playsInline /> : null}
         {children}
       </div>

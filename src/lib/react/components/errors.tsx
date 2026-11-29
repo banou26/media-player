@@ -32,7 +32,7 @@ position: static;
 ${popoverStyle}
 
 .popover.error-list {
-  /* Wider than a track menu and taller, because these rows are sentences rather than labels, and a
+  /* Wider than a track menu, because these rows are sentences rather than labels, and a
      decoder message that has been ellipsized is not worth copying. */
   width: 420px;
   max-height: min(300px, calc(var(--mp-height, 100cqh) - 100% - 16px));

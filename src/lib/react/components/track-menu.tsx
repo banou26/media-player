@@ -42,7 +42,7 @@ export const popoverStyle = css`
      \`overflow: hidden\`. \`--mp-height\` is the player's own height, which the chrome writes: with no
      size container in the ancestry \`100cqh\` is the small viewport's, and a translated menu whose rows
      wrap reached the cap and rose 2px past a phone's 220px tall player. */
-  max-height: min(160px, calc(var(--mp-height, 100cqh) - 100% - 16px));
+  max-height: min(360px, calc(var(--mp-height, 100cqh) - 100% - 16px));
   @media (min-width: 768px) {
     right: calc(16px + env(safe-area-inset-right, 0px));
     width: 250px;
@@ -107,6 +107,10 @@ export const popoverStyle = css`
   }
 
   .back {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background-color: #1c1c1c;
     display: flex;
     align-items: center;
     justify-content: flex-start;
@@ -116,6 +120,10 @@ export const popoverStyle = css`
     .track-back-chevron {
       transform: translateX(-4px);
       transition: transform 0.2s ease-in-out;
+    }
+
+    &:not(.no-hover):hover {
+      background-color: #323232;
     }
 
     &:not(.no-hover):hover > svg,
@@ -129,12 +137,18 @@ export const popoverStyle = css`
   }
 
   .track-header-action-wrap {
-    position: absolute;
-    inset-block-start: 5px;
-    inset-inline-end: 6px;
-    z-index: 1;
+    position: sticky;
+    top: 5px;
+    align-self: flex-end;
+    height: 0;
+    padding: 0;
+    margin: 0;
+    margin-inline-end: 6px;
+    overflow: visible;
+    z-index: 3;
     display: inline-flex;
-    align-items: center;
+    align-items: flex-start;
+    flex-shrink: 0;
   }
 
   .track-header-action {
@@ -191,6 +205,19 @@ export const popoverStyle = css`
         transform: translateX(12px);
       }
     }
+  }
+}
+
+.popover.track-list {
+  width: 260px;
+  scroll-padding-top: 38px;
+  scroll-padding-bottom: 38px;
+  @media (pointer: coarse) {
+    scroll-padding-top: 48px;
+    scroll-padding-bottom: 48px;
+  }
+  @media (min-width: 768px) {
+    width: 320px;
   }
 }
 
@@ -253,8 +280,8 @@ export const popoverStyle = css`
   .track-footer-action {
     position: sticky;
     bottom: 0;
-    z-index: 1;
-    background-color: rgba(28, 28, 28, 0.98);
+    z-index: 2;
+    background-color: #1c1c1c;
     border-top: 1px solid #4D4D4E;
     justify-content: flex-start;
     gap: 8px;
@@ -266,11 +293,11 @@ export const popoverStyle = css`
     }
 
     &:not(.no-hover):not(.unavailable):hover {
-      background-color: rgba(50, 50, 50, 0.98);
+      background-color: #323232;
     }
 
     &.unavailable:hover {
-      background-color: rgba(28, 28, 28, 0.98);
+      background-color: #1c1c1c;
     }
 
     &:focus-visible {
@@ -344,17 +371,17 @@ export const TrackMenu = (
 
   return (
     <div className='popover track-list'>
+      {headerAction ? (
+        <span className='track-header-action-wrap' onClick={(event) => event.stopPropagation()}>
+          {headerAction}
+        </span>
+      ) : null}
       {/* The header keeps its name and its border either way. With no page to go back to there is
           nothing for a chevron to point at, and `no-hover` stops the row offering a dead click. */}
       <div className={headerClass} onClick={onBack}>
         {onBack ? <ChevronLeft className='track-back-chevron' /> : null}
         <span>{title}</span>
       </div>
-      {headerAction ? (
-        <span className='track-header-action-wrap' onClick={(event) => event.stopPropagation()}>
-          {headerAction}
-        </span>
-      ) : null}
       {failed ? <div className="no-hover failed" dir="auto">{format(LABELS.switchFailed)}</div> : null}
       {offLabel ? row(null, offLabel) : null}
       {tracks.map(({ id, label, kind }) => row(id, label, 'description', kind))}
