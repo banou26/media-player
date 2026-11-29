@@ -109,7 +109,9 @@ const style = css`
     filter: opacity(0.999);
   }
 
-  &[data-chromium]:not([data-fullscreen]) > .video[data-local] {
+  /* Target the <video> element rather than .video so caller children (e.g. inline modals at z-index 3)
+     are not trapped inside a lower stacking context below .control-bar and overlays. */
+  &[data-chromium]:not([data-fullscreen]) > .video[data-local] > video {
     filter: opacity(0.999);
   }
 

@@ -107,7 +107,7 @@ describe('Chromium windowed video compositing filter', () => {
     expect(isChromiumEngine({ userAgent: 'Mozilla/5.0 Gecko/20100101 Firefox/157.0', vendor: '' }, {})).toBe(false)
   })
 
-  it('applies opacity(0.999) to subtitles and windowed local video only', async () => {
+  it('applies opacity(0.999) to subtitles and windowed local video element only', async () => {
     const screen = await render(
       <MediaPlayer
         {...playerAssets}
@@ -119,8 +119,11 @@ describe('Chromium windowed video compositing filter', () => {
 
     const subtitles = screen.container.querySelector('.subtitles') as HTMLElement
     const videoBox = screen.container.querySelector('.video') as HTMLElement
+    const videoEl = screen.container.querySelector('.video > video') as HTMLElement
+
     expect(getComputedStyle(subtitles).filter).toBe('opacity(0.999)')
-    expect(getComputedStyle(videoBox).filter).toBe('opacity(0.999)')
+    expect(getComputedStyle(videoBox).filter).toBe('none')
+    expect(getComputedStyle(videoEl).filter).toBe('opacity(0.999)')
     expect(getComputedStyle(videoBox).zIndex).toBe('auto')
 
     await screen.rerender(
@@ -131,6 +134,7 @@ describe('Chromium windowed video compositing filter', () => {
     )
     expect(getComputedStyle(subtitles).filter).toBe('opacity(0.999)')
     expect(getComputedStyle(videoBox).filter).toBe('none')
+    expect(getComputedStyle(videoEl).filter).toBe('none')
 
     const remoteScreen = await render(
       <MediaPlayer
@@ -142,5 +146,27 @@ describe('Chromium windowed video compositing filter', () => {
     await expect.poll(() => !!remoteScreen.container.querySelector('.subtitles'), { timeout: 5_000 }).toBe(true)
     expect(getComputedStyle(remoteScreen.container.querySelector('.subtitles')!).filter).toBe('opacity(0.999)')
     expect(getComputedStyle(remoteScreen.container.querySelector('.video')!).filter).toBe('none')
+  })
+
+  it('keeps inline child overlays above control bar in windowed Chromium mode', async () => {
+    const screen = await render(
+      <MediaPlayer
+        {...playerAssets}
+        fullscreen={{ active: false, request: () => {} }}
+      >
+        <div
+          data-testid="inline-modal"
+          style={{ position: 'absolute', inset: 0, zIndex: 3 }}
+        />
+      </MediaPlayer>,
+      sized(960, 540),
+    )
+    await expect.poll(() => !!screen.container.querySelector('.control-bar button'), { timeout: 5_000 }).toBe(true)
+
+    const modal = screen.container.querySelector('[data-testid="inline-modal"]') as HTMLElement
+    const controlButton = screen.container.querySelector('.control-bar button') as HTMLElement
+    const rect = controlButton.getBoundingClientRect()
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
+    expect(modal.contains(hit)).toBe(true)
   })
 })
