@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { css } from '@emotion/react'
 
 import { activeSubtitleCues } from '../../engine/subtitle-cues'
+import { usePlayerWindow } from '../player-window'
 import { clampSubtitlePosition } from '../../utils/external-subtitles'
 
 /** Minimal playback clock read by `SubtitleCueOverlay`; satisfied by HTMLMediaElement and RemoteVideoElement. */
@@ -113,6 +114,8 @@ export const SubtitleCueOverlay = ({
   const offsetRef = useRef(offset)
   offsetRef.current = offset
   const paintRef = useRef<((time: number) => void) | null>(null)
+  // the player's window's frames: the page's stop while it is hidden behind a picture in picture window
+  const view = usePlayerWindow()
 
   useEffect(() => {
     if (!media || !cues.length) {
@@ -140,9 +143,9 @@ export const SubtitleCueOverlay = ({
     paintRef.current = paintAt
 
     const schedule = () => {
-      if (!isStopped() && !frame) frame = requestAnimationFrame(tick)
+      if (!isStopped() && !frame) frame = view.requestAnimationFrame(tick)
       else if (isStopped() && frame) {
-        cancelAnimationFrame(frame)
+        view.cancelAnimationFrame(frame)
         frame = 0
       }
     }
@@ -165,7 +168,7 @@ export const SubtitleCueOverlay = ({
       if (!isStopped()) {
         const elapsed = Math.min(Math.max(0, (performance.now() - anchorAt) / 1000), MAX_EXTRAPOLATION_SEC)
         paintAt(anchorTime + elapsed * rate)
-        frame = requestAnimationFrame(tick)
+        frame = view.requestAnimationFrame(tick)
       }
     }
 
@@ -177,7 +180,7 @@ export const SubtitleCueOverlay = ({
     const onStall = () => {
       stalled = true
       if (frame) {
-        cancelAnimationFrame(frame)
+        view.cancelAnimationFrame(frame)
         frame = 0
       }
       sync()
@@ -201,7 +204,7 @@ export const SubtitleCueOverlay = ({
 
     return () => {
       paintRef.current = null
-      if (frame) cancelAnimationFrame(frame)
+      if (frame) view.cancelAnimationFrame(frame)
       for (const event of events) media.removeEventListener(event, sync)
       media.removeEventListener('play', onPlay)
       media.removeEventListener('pause', onPlayState)
@@ -211,7 +214,7 @@ export const SubtitleCueOverlay = ({
       media.removeEventListener('canplay', onResume)
       media.removeEventListener('canplaythrough', onResume)
     }
-  }, [cues, media])
+  }, [cues, media, view])
 
   useEffect(() => {
     if (media && paintRef.current) {
@@ -240,15 +243,15 @@ export const SubtitleCueOverlay = ({
     if (!dragging) return
     const onWindowPointerEnd = (event: PointerEvent) => clearDrag(event.pointerId)
     const onWindowBlur = () => clearDrag()
-    window.addEventListener('pointerup', onWindowPointerEnd)
-    window.addEventListener('pointercancel', onWindowPointerEnd)
-    window.addEventListener('blur', onWindowBlur)
+    view.addEventListener('pointerup', onWindowPointerEnd)
+    view.addEventListener('pointercancel', onWindowPointerEnd)
+    view.addEventListener('blur', onWindowBlur)
     return () => {
-      window.removeEventListener('pointerup', onWindowPointerEnd)
-      window.removeEventListener('pointercancel', onWindowPointerEnd)
-      window.removeEventListener('blur', onWindowBlur)
+      view.removeEventListener('pointerup', onWindowPointerEnd)
+      view.removeEventListener('pointercancel', onWindowPointerEnd)
+      view.removeEventListener('blur', onWindowBlur)
     }
-  }, [dragging, clearDrag])
+  }, [dragging, clearDrag, view])
 
   if (!active.length) return null
 

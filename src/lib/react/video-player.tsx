@@ -7,10 +7,12 @@ import type { DelegatedTracks, ExternalThumbnails, PassThroughPictureInPicture, 
 import type { ExposePlayerOptions } from '../remote'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { css } from '@emotion/react'
 import { useContainerAttach, useMediaAttach } from '@videojs/react'
 
 import { Player, usePlayer } from './player'
+import { PlayerWindowContext } from './player-window'
 import { usePlayback } from './hooks/use-playback'
 import { useFrameStep } from './hooks/use-frame-step'
 import { useSeekThumbnails } from './hooks/use-thumbnails'
@@ -22,7 +24,9 @@ import { useRemoteTracks } from './hooks/use-remote-tracks'
 import { createPlaybackTap } from '../audio/playback-tap'
 import Chrome from './components/chrome'
 import { SubtitleCueOverlay } from './components/cue-overlay'
-import { LabelsProvider } from './labels'
+import { LabelsProvider, useLabels } from './labels'
+import { LABELS } from '../labels'
+import { fonts } from '../utils/fonts'
 import {
   clampSubtitleBackgroundOpacity,
   clampSubtitleFontScale,
@@ -196,6 +200,9 @@ type CommonOptions = {
    * the controls have hidden themselves. A layer takes no pointer events, so a click still reaches
    * the video and toggles playback; content that needs a pointer (a tooltip anchor, a button) sets
    * `pointer-events: auto` on itself. `children` land next to the media instead, below the chrome.
+   *
+   * Both go along into a Document Picture-in-Picture window, where a rule that reaches them through
+   * the page's own ancestors of the player no longer applies.
    */
   overlay?: ReactNode
 
@@ -410,7 +417,7 @@ export type MediaPlayerRemoteOptions =
 
 export type MediaPlayerOptions = MediaPlayerLocalOptions | MediaPlayerRemoteOptions
 
-const PlayerRoot = ({ options, children }: { options: MediaPlayerOptions, children?: ReactNode }) => {
+const PlayerRoot = ({ options, stage, children }: { options: MediaPlayerOptions, stage: HTMLElement, children?: ReactNode }) => {
   // Narrowed on the field that carries the difference: a remote arm brings its own media and, by
   // construction, no bytes. Both halves stay null-safe so the engine hooks below can be called
   // unconditionally, which they have to be.
@@ -535,7 +542,7 @@ const PlayerRoot = ({ options, children }: { options: MediaPlayerOptions, childr
 
   // Each of these no-ops on null inputs, which is what a remote arm supplies: it renders no <video>,
   // so there is nothing for them to attach to and nothing to guard at the call site.
-  usePlayback(
+  const { relayoutSubtitles } = usePlayback(
     video,
     subtitleLayer,
     playbackOptions,
@@ -603,7 +610,19 @@ const PlayerRoot = ({ options, children }: { options: MediaPlayerOptions, childr
     toggle: togglePictureInPicture,
     mode: pictureInPictureMode,
     burnedIn: burnedInSubtitles,
-  } = usePictureInPicture(video, subtitleLayer)
+    window: pictureInPictureWindow,
+  } = usePictureInPicture(video, subtitleLayer, remote ? undefined : stage)
+  const inPictureInPictureWindow = !!pictureInPictureWindow
+  const playerWindow = pictureInPictureWindow ?? stage.ownerDocument.defaultView
+
+  // jassub sizes its canvas from a ResizeObserver of the page's, which does not run while the page is hidden, as it
+  // mostly is while the player is in its own window
+  useEffect(() => {
+    relayoutSubtitles()
+    if (!pictureInPictureWindow) return
+    pictureInPictureWindow.addEventListener('resize', relayoutSubtitles)
+    return () => pictureInPictureWindow.removeEventListener('resize', relayoutSubtitles)
+  }, [pictureInPictureWindow, relayoutSubtitles])
   const passThroughPictureInPicture = usePassThroughPictureInPicture(
     remote?.media ?? null,
     remote?.pictureInPicture,
@@ -633,10 +652,11 @@ const PlayerRoot = ({ options, children }: { options: MediaPlayerOptions, childr
       togglePictureInPicture,
       pictureInPictureMode,
       burnedInSubtitles,
+      inPictureInPictureWindow,
     })
   }, [
     setSourceState, thumbnails, thumbnailAt, requestThumbnail, togglePictureInPicture, pictureInPictureMode,
-    burnedInSubtitles,
+    burnedInSubtitles, inPictureInPictureWindow,
   ])
 
   useEffect(() => {
@@ -762,36 +782,40 @@ const PlayerRoot = ({ options, children }: { options: MediaPlayerOptions, childr
   const overlayMedia = remote ? remote.media : video
 
   return (
-    <Chrome
-      ref={setContainer}
-      // No element in the remote arm: the media is somebody else's, and whatever renders it is
-      // passed in as children. Rendering an idle <video> here would sit over it.
-      onVideoRef={remote ? undefined : setVideo}
-      onSubtitleRef={setSubtitleLayer}
-      onSubtitleFileDrop={handleSubtitleFileDrop}
-      subtitleOverlay={overlayCues.length ? (
-        <SubtitleCueOverlay
-          cues={overlayCues}
-          media={overlayMedia}
-          offset={subtitleOffset}
-          fontScale={fontScale}
-          backgroundOpacity={backgroundOpacity}
-          position={subtitlePosition}
-          onPositionChange={setSubtitlePosition}
-        />
-      ) : null}
-      overlay={options.overlay}
-      controls={options.controls}
-      shortcuts={options.shortcuts}
-      fullscreen={fullscreen}
-      endingOffered={endingOffered}
-      episodeNavigation={episodeNavigation}
-      sourceSwitch={sourceSwitch}
-    >
-      {children}
-    </Chrome>
+    <PlayerWindowContext.Provider value={playerWindow}>
+      <Chrome
+        ref={setContainer}
+        // No element in the remote arm: the media is somebody else's, and whatever renders it is
+        // passed in as children. Rendering an idle <video> here would sit over it.
+        onVideoRef={remote ? undefined : setVideo}
+        onSubtitleRef={setSubtitleLayer}
+        onSubtitleFileDrop={handleSubtitleFileDrop}
+        subtitleOverlay={overlayCues.length ? (
+          <SubtitleCueOverlay
+            cues={overlayCues}
+            media={overlayMedia}
+            offset={subtitleOffset}
+            fontScale={fontScale}
+            backgroundOpacity={backgroundOpacity}
+            position={subtitlePosition}
+            onPositionChange={setSubtitlePosition}
+          />
+        ) : null}
+        overlay={options.overlay}
+        controls={options.controls}
+        shortcuts={options.shortcuts}
+        fullscreen={fullscreen}
+        endingOffered={endingOffered}
+        episodeNavigation={episodeNavigation}
+        sourceSwitch={sourceSwitch}
+      >
+        {children}
+      </Chrome>
+    </PlayerWindowContext.Provider>
   )
 }
+
+const STAGE = 'media-player-stage'
 
 // #111 against the black inside is deliberate: this is the letterbox around the player box.
 const rootStyle = css`
@@ -864,16 +888,70 @@ const rootStyle = css`
   height: 100%;
   width: 100%;
   overflow: hidden;
+
+  /* No box of its own in the page. In a picture in picture window it takes this element's classes instead. */
+  & > .${STAGE} {
+    display: contents;
+  }
 `
 
-export const MediaPlayer = (options: MediaPlayerOptions & { children?: ReactNode }) => (
-  <div css={rootStyle}>
-    <Player.Provider>
-      <LabelsProvider language={options.language}>
-        <PlayerRoot options={options}>{options.children}</PlayerRoot>
-      </LabelsProvider>
-    </Player.Provider>
-  </div>
-)
+const placeholderStyle = css`
+  align-self: center;
+
+  button {
+    ${fonts.bMedium.medium}
+    color: #fff;
+    background: none;
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    border-radius: calc(0.4 * var(--mp-unit));
+    padding: calc(0.8 * var(--mp-unit)) calc(1.6 * var(--mp-unit));
+    cursor: pointer;
+  }
+
+  button:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+  }
+
+  button:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+  }
+`
+
+/** What stays in the page while the player is in its picture in picture window. */
+const PictureInPicturePlaceholder = () => {
+  const { format } = useLabels()
+  const away = usePlayer((state) => state.inPictureInPictureWindow)
+  const toggle = usePlayer((state) => state.togglePictureInPicture)
+  if (!away || !toggle) return null
+  return (
+    <div css={placeholderStyle}>
+      <button type='button' onClick={toggle}>{format(LABELS.exitPictureInPicture)}</button>
+    </div>
+  )
+}
+
+export const MediaPlayer = (options: MediaPlayerOptions & { children?: ReactNode }) => {
+  // Rendered through a portal so the player can move into a Document Picture-in-Picture window: React listens for
+  // events on a portal's container, which goes along, and would hear nothing from there on its root's. Made here
+  // rather than by React, so the player is in the page by the end of the first commit, where a host's effect looks for
+  // its video.
+  const [stage] = useState(() =>
+    typeof document === 'undefined' ? null : Object.assign(document.createElement('div'), { className: STAGE }))
+  // never while the stage is in a picture in picture window, which moves it back itself
+  const place = useCallback((root: HTMLDivElement | null) => {
+    if (root && stage && !stage.parentNode) root.prepend(stage)
+  }, [stage])
+  return (
+    <div css={rootStyle} ref={place}>
+      <Player.Provider>
+        <LabelsProvider language={options.language}>
+          {stage && createPortal(<PlayerRoot options={options} stage={stage}>{options.children}</PlayerRoot>, stage)}
+          <PictureInPicturePlaceholder />
+        </LabelsProvider>
+      </Player.Provider>
+    </div>
+  )
+}
 
 export default MediaPlayer

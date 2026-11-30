@@ -212,6 +212,16 @@ The same guess is published on its own, for a page that has to know what a chapt
 
 ### Picture in picture keeps the subtitles
 
+On a top level page of a browser with Document Picture-in-Picture (Chromium on a desktop), the whole
+player moves into such a window: the controls, the menus, the keyboard shortcuts and the subtitles
+work there as in the page, and nothing is composited. The page keeps a button that brings the player
+back. Fullscreen is not offered in the window. The page's stylesheets are copied into it, so the
+app's own overlay keeps its styles, except for a rule that reaches it through the page's own
+ancestors of the player.
+
+Everywhere else (a player in a frame, where that window cannot open, Chrome on Android, Firefox) the
+subtitles are composited into the picture, as follows.
+
 Subtitles are painted by jassub onto a canvas over the video, and picture in picture takes a video
 element and nothing else, so the browser has no way to composite the two: a plain
 `requestPictureInPicture()` puts the bare video in the window and leaves the subtitles on the page.

@@ -153,8 +153,12 @@ export const fullscreenFeature = definePlayerFeature({
     const doc = docOf(container, media)
     const mediaTarget = media as EventTarget
     const abort = { signal }
-    doc.addEventListener('fullscreenchange', sync, abort)
-    doc.addEventListener('webkitfullscreenchange', sync, abort)
+    // On the page's document as well: a player attached while in a picture in picture window is back in it once the
+    // window closes.
+    for (const target of new Set([doc, document])) {
+      target.addEventListener('fullscreenchange', sync, abort)
+      target.addEventListener('webkitfullscreenchange', sync, abort)
+    }
     // Listen unconditionally on media: iPhone Safari lacks webkitPresentationMode and fires begin/end directly.
     mediaTarget.addEventListener('webkitpresentationmodechanged', sync, abort)
     mediaTarget.addEventListener('webkitbeginfullscreen', sync, abort)

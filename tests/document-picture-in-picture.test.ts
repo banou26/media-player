@@ -1,0 +1,282 @@
+/// <reference types="node" />
+import type { Browser, Page } from 'playwright'
+import type { ViteDevServer } from 'vite-plus'
+
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { chromium } from 'playwright'
+import { createServer } from 'vite-plus'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
+
+import { findChrome } from './find-chrome'
+
+/**
+ * Document Picture-in-Picture, in a real window from a real click.
+ *
+ * Not a browser test: Vitest runs those in a frame, and `requestWindow` refuses any frame. Nor could a stand in window
+ * do: Chromium keeps a media element playing across a move into its own page's picture in picture window only, and
+ * resets one moved into any other document, MediaSource closed (Chromium 151, 2026-12-01).
+ */
+
+const ROOT = join(import.meta.dirname, '..')
+const PAGE = 'tests/fixtures/document-picture-in-picture/index.html'
+
+declare global {
+  interface Window {
+    documentPictureInPicture?: { window: (Window & typeof globalThis) | null }
+    nextEpisode?: () => void
+    emotionSheet?: { insert: (rule: string) => void }
+    marked?: HTMLVideoElement
+    videoOnMount?: boolean
+  }
+}
+
+const opened = (page: Page) => page.waitForFunction(
+  () => !!window.documentPictureInPicture?.window?.document.querySelector('.control-bar'),
+  null,
+  { timeout: 10_000 },
+)
+
+const closed = (page: Page) => page.waitForFunction(
+  () => !window.documentPictureInPicture?.window && !!document.querySelector('.control-bar'),
+  null,
+  { timeout: 10_000 },
+)
+
+/** A move over the picture first: the controls hide while the mouse rests. */
+const wake = async (page: Page) => {
+  await page.mouse.move(100, 100)
+  await page.mouse.move(300, 200)
+}
+
+/** A real click, which `requestWindow` needs. Playwright sees the window as a page of its own. */
+const openWindow = async (page: Page) => {
+  await wake(page)
+  const [pip] = await Promise.all([page.context().waitForEvent('page'), page.click('button.picture-in-picture')])
+  await opened(page)
+  return pip
+}
+
+const paused = (page: Page) => page.evaluate(() => window.documentPictureInPicture!.window!.document.querySelector('video')!.paused)
+
+/** How far the player's video gets in a second, wherever it is. */
+const playedInASecond = (page: Page) => page.evaluate(async () => {
+  const video = (window.documentPictureInPicture?.window?.document ?? document).querySelector('video')!
+  const from = video.currentTime
+  await new Promise((resolve) => setTimeout(resolve, 1000))
+  return { played: video.currentTime - from, sameElement: video === window.marked }
+})
+
+let cacheDir: string
+let server: ViteDevServer
+let browser: Browser
+
+beforeAll(async () => {
+  cacheDir = mkdtempSync(join(tmpdir(), 'media-player-document-pip-'))
+  server = await createServer({
+    root: ROOT,
+    configFile: join(ROOT, 'vite.config.ts'),
+    cacheDir,
+    logLevel: 'silent',
+    server: { host: '127.0.0.1', port: 0, hmr: false },
+    optimizeDeps: { entries: [PAGE] },
+  })
+  await server.listen()
+  browser = await chromium.launch({
+    executablePath: findChrome(),
+    // see the browser project in vite.config.ts
+    chromiumSandbox: true,
+    headless: !process.env.MEDIA_PLAYER_HEADFUL,
+    // `autoplay` asks before the page has had a click
+    args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required'],
+  })
+}, 60_000)
+
+afterAll(async () => {
+  await browser?.close()
+  await server?.close()
+  rmSync(cacheDir, { recursive: true, force: true })
+})
+
+/** The first episode playing, in a context of its own, so a window one test opens is not another's. */
+const playing = async (withoutDocumentPictureInPicture = false) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
+  // how a phone's browser, Safari and Firefox look to the player
+  if (withoutDocumentPictureInPicture) await context.addInitScript(() => { delete window.documentPictureInPicture })
+  const page = await context.newPage()
+  const problems: string[] = []
+  page.on('pageerror', (error) => problems.push(String(error)))
+  page.on('console', (message) => {
+    if (message.text().includes('picture in picture')) problems.push(message.text())
+  })
+  await page.goto(new URL(PAGE, server.resolvedUrls!.local[0]).href)
+  await page.waitForFunction(() => {
+    const video = document.querySelector('video')
+    return !!video && video.currentTime > 0.3 && !!document.querySelector('button.picture-in-picture')
+  }, null, { timeout: 60_000 })
+  return { page, problems, close: () => context.close() }
+}
+
+it('moves the whole player into a Document Picture-in-Picture window, and back when it closes', async () => {
+  const { page, problems, close } = await playing()
+  try {
+    expect(await page.evaluate(() => window.videoOnMount)).toBe(true)
+    await page.evaluate(() => { window.marked = document.querySelector('video')! })
+    // jassub sizes its surface once its worker is up, which playback does not wait for
+    const inPage = parseFloat(await (await page.waitForFunction(() => {
+      const surface = document.querySelector<HTMLCanvasElement>('.subtitles canvas')
+      return surface && !('pending' in surface.dataset) && surface.style.width
+    }, null, { timeout: 30_000 })).jsonValue() as string)
+    expect(inPage).toBeGreaterThan(900)
+
+    const pip = await openWindow(page)
+    const moved = await page.evaluate(() => {
+      const pip = window.documentPictureInPicture!.window!
+      const stage = pip.document.querySelector<HTMLElement>('.media-player-stage')!
+      return {
+        videosInPage: document.querySelectorAll('video').length,
+        elementWindow: !!document.pictureInPictureElement,
+        // the host's, from the page's ancestors of the player
+        inherited: [
+          pip.getComputedStyle(stage).getPropertyValue('--mp-unit').trim(),
+          pip.getComputedStyle(stage).getPropertyValue('--mp-font-family').trim(),
+          stage.lang,
+        ],
+        stage: [pip.getComputedStyle(stage).display, pip.getComputedStyle(stage).color],
+        bar: pip.getComputedStyle(pip.document.querySelector('.control-bar')!).position,
+        boxSizing: pip.getComputedStyle(pip.document.querySelector('.control-bar')!).boxSizing,
+        fullscreen: !!pip.document.querySelector('button.full-screen'),
+        pressed: pip.document.querySelector('button.picture-in-picture')!.getAttribute('aria-pressed'),
+        inPage: Array.from(document.querySelectorAll('button'), (button) => button.textContent),
+      }
+    })
+    // no composite and no mirror: the video itself is in the window, with the chrome and its styles
+    expect(moved).toEqual({
+      videosInPage: 0,
+      elementWindow: false,
+      inherited: ['12px', 'Georgia', 'ja'],
+      stage: ['flex', 'rgb(255, 255, 255)'],
+      bar: 'absolute',
+      boxSizing: 'border-box',
+      fullscreen: false,
+      pressed: 'true',
+      inPage: ['Exit picture in picture'],
+    })
+    const playing = await playedInASecond(page)
+    expect(playing.sameElement).toBe(true)
+    expect(playing.played).toBeGreaterThan(0.5)
+
+    // React hears a click in the window, and the shortcuts hear its keys
+    await wake(pip)
+    await pip.click('.control-bar button.play')
+    await expect.poll(() => paused(page)).toBe(true)
+    await pip.keyboard.press('k')
+    await expect.poll(() => paused(page)).toBe(false)
+
+    // a rule Emotion inserts after the move, through `insertRule` as in production, reaches the window
+    await page.evaluate(() => {
+      window.emotionSheet!.insert('.mp-late-rule { color: rgb(1, 2, 3); }')
+      const pip = window.documentPictureInPicture!.window!
+      pip.document.querySelector('.control-bar')!.append(Object.assign(pip.document.createElement('span'), { className: 'mp-late-rule' }))
+    })
+    await page.waitForFunction(() => {
+      const pip = window.documentPictureInPicture!.window!
+      return pip.getComputedStyle(pip.document.querySelector('.mp-late-rule')!).color === 'rgb(1, 2, 3)'
+    }, null, { timeout: 2_000 })
+
+    // the subtitles are drawn in the window, at the size of the video there
+    const subtitles = await page.evaluate(async () => {
+      const pip = window.documentPictureInPicture!.window!
+      const video = pip.document.querySelector('video')!
+      video.pause()
+      video.currentTime = 2.5
+      for (let attempt = 0; attempt < 50; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 100))
+        const surface = pip.document.querySelector<HTMLCanvasElement>('.subtitles canvas')
+        if (!surface || 'pending' in surface.dataset || !surface.width || video.seeking) continue
+        const copy = Object.assign(document.createElement('canvas'), { width: surface.width, height: surface.height })
+        const context = copy.getContext('2d')!
+        context.drawImage(surface, 0, 0)
+        const { data } = context.getImageData(0, 0, copy.width, copy.height)
+        let ink = 0
+        for (let index = 3; index < data.length; index += 4) if (data[index]! > 16) ink++
+        const shown = Math.min(video.clientWidth, video.clientHeight * (video.videoWidth / video.videoHeight))
+        if (ink) return { ink, width: parseFloat(surface.style.width), shown }
+      }
+      return null
+    })
+    expect(subtitles).not.toBeNull()
+    expect(Math.abs(subtitles!.width - subtitles!.shown)).toBeLessThanOrEqual(2)
+    // headless opens the window at 1280 by 720 whatever size is asked for, headful at the 560 asked for: neither is
+    // the page's 960, so the surface was sized again
+    expect(Math.abs(subtitles!.width - inPage)).toBeGreaterThan(100)
+
+    // the control in the window brings it back, still playing
+    await page.evaluate(() => window.documentPictureInPicture!.window!.document.querySelector('video')!.play())
+    await wake(pip)
+    // the window closes under the click, which Playwright may report; `closed` is the check
+    await pip.click('button.picture-in-picture').catch(() => {})
+    await closed(page)
+    const back = await playedInASecond(page)
+    expect(back.sameElement).toBe(true)
+    expect(back.played).toBeGreaterThan(0.5)
+    expect(await page.evaluate(() => ({
+      fullscreen: !!document.querySelector('button.full-screen'),
+      pressed: document.querySelector('button.picture-in-picture')!.getAttribute('aria-pressed'),
+      exit: Array.from(document.querySelectorAll('button')).some((button) => button.textContent === 'Exit picture in picture'),
+    }))).toEqual({ fullscreen: true, pressed: 'false', exit: false })
+
+    // and so does the browser's own close
+    await openWindow(page)
+    await page.evaluate(() => window.documentPictureInPicture!.window!.close())
+    await closed(page)
+    const afterClose = await playedInASecond(page)
+    expect(afterClose.sameElement).toBe(true)
+    expect(afterClose.played).toBeGreaterThan(0.5)
+
+    // the next episode's player takes the window over, with no click
+    await openWindow(page)
+    await page.evaluate(() => window.nextEpisode!())
+    await page.waitForFunction(() => {
+      const video = window.documentPictureInPicture?.window?.document.querySelector('video')
+      return !!video && video !== window.marked && video.currentTime > 0.3
+    }, null, { timeout: 30_000 })
+    expect(await page.evaluate(() => document.querySelectorAll('video').length)).toBe(0)
+    // the window was taken only after the host's own effect had looked for the video in the page
+    expect(await page.evaluate(() => window.videoOnMount)).toBe(true)
+
+    // that player attached while in the window, and still follows its fullscreen once back in the page
+    await page.evaluate(() => window.documentPictureInPicture!.window!.close())
+    await closed(page)
+    await wake(page)
+    await page.click('button.full-screen')
+    await page.waitForFunction(() => document.querySelector('button.full-screen')?.getAttribute('aria-pressed') === 'true', null, { timeout: 5_000 })
+    await page.evaluate(() => document.exitFullscreen())
+
+    expect(problems).toEqual([])
+  } finally {
+    await close()
+  }
+}, 120_000)
+
+it('composites the subtitles into an element window where Document Picture-in-Picture is missing', async () => {
+  const { page, problems, close } = await playing(true)
+  try {
+    await wake(page)
+    await page.click('button.picture-in-picture')
+    await page.waitForFunction(() => !!document.pictureInPictureElement, null, { timeout: 10_000 })
+    expect(await page.evaluate(() => {
+      const player = document.querySelector('.media-player-stage video')
+      return {
+        mirror: !!player && document.pictureInPictureElement !== player && document.pictureInPictureElement?.tagName === 'VIDEO',
+        playerInPage: !!document.querySelector('.media-player-stage .control-bar'),
+        exit: Array.from(document.querySelectorAll('button')).some((button) => button.textContent === 'Exit picture in picture'),
+      }
+    })).toEqual({ mirror: true, playerInPage: true, exit: false })
+    await page.evaluate(() => document.exitPictureInPicture())
+    expect(problems).toEqual([])
+  } finally {
+    await close()
+  }
+}, 120_000)

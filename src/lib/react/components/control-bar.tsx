@@ -11,6 +11,7 @@ import { linearToLogVolume, logToLinearVolume } from '../../utils/volume-utils'
 import { formatMediaTime } from '../../utils/time'
 import { fonts } from '../../utils/fonts'
 import { usePlayer } from '../player'
+import { usePlayerWindow } from '../player-window'
 import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
 import { TooltipDisplay } from './tooltip-display'
@@ -188,6 +189,8 @@ export const ControlBar = (
   const togglePictureInPicture = usePlayer((state) => state.togglePictureInPicture)
   const pictureInPictureMode = usePlayer((state) => state.pictureInPictureMode)
   const burnedInSubtitles = usePlayer((state) => state.burnedInSubtitles)
+  const inWindow = usePlayer((state) => state.inPictureInPictureWindow)
+  const view = usePlayerWindow()
   const passThrough = usePlayer((state) => state.passThroughPictureInPicture)
   const subtitleTracks = usePlayer((state) => state.subtitleTracks)
   // Keyboard seeks go through the same door as the seek bar: data first, then the playhead. See
@@ -232,20 +235,23 @@ export const ControlBar = (
     // the path, not ev.target, which a shadow root around the player retargets to its host
     const targetOf = (ev: Event) => ev.composedPath()[0] as HTMLElement | undefined
     const engage = (ev: Event) => { engaged.current = !!root.current?.contains(targetOf(ev) ?? null) }
-    const eventListener = (ev: KeyboardEvent) => {
+    const onKey = (ev: KeyboardEvent, fromPlayersWindow: boolean) => {
       // on the window, so typing into a consumer's own input opts out
       const target = targetOf(ev)
       if (target?.isContentEditable || /^(input|textarea|select)$/i.test(target?.tagName ?? '')) return
       // Ctrl+F, Alt+Left and the like are the browser's, but Windows reports AltGr, which types < and > on some
       // layouts, as Ctrl and Alt
       if ((ev.ctrlKey || ev.metaKey || ev.altKey) && !ev.getModifierState('AltGraph')) return
-      const fromPlayer = root.current?.contains(target ?? null) || (target === document.body && engaged.current)
+      const fromPlayer = fromPlayersWindow || root.current?.contains(target ?? null)
+        || (target === root.current?.ownerDocument.body && engaged.current)
       const fullscreen = latestHost.current ? latestHost.current.active : player.fullscreen
       if (shortcuts === 'player' && !fullscreen && !fromPlayer) return
 
       let shouldPreventDefault = true
       // space would otherwise reach the browser's own shortcut
-      if (ev.key === 'f') toggleFullscreen()
+      if (ev.key === 'f') {
+        if (!inWindow) toggleFullscreen()
+      }
       else if (ev.key === 'k') player.togglePaused()
       else if (ev.key === ' ') player.togglePaused()
       else if (ev.key === 'm') player.toggleMuted()
@@ -276,15 +282,24 @@ export const ControlBar = (
         ev.preventDefault()
       }
     }
-    window.addEventListener('keydown', eventListener)
-    window.addEventListener('pointerdown', engage, true)
-    window.addEventListener('focusin', engage, true)
-    return () => {
-      window.removeEventListener('keydown', eventListener)
-      window.removeEventListener('pointerdown', engage, true)
-      window.removeEventListener('focusin', engage, true)
+    // The page's window keeps its listeners while the player is elsewhere, so the 'window' shortcuts still work from
+    // the page. A picture in picture window holds nothing but the player, so every key there is the player's.
+    const fromPage = (ev: KeyboardEvent) => onKey(ev, false)
+    const fromViewer = (ev: KeyboardEvent) => onKey(ev, inWindow)
+    const windows = view === window ? [window] : [window, view]
+    for (const target of windows) {
+      target.addEventListener('keydown', target === window ? fromPage : fromViewer)
+      target.addEventListener('pointerdown', engage, true)
+      target.addEventListener('focusin', engage, true)
     }
-  }, [player, modifyVolume, requestSeek, stepFrame, shortcuts, root, toggleFullscreen])
+    return () => {
+      for (const target of windows) {
+        target.removeEventListener('keydown', target === window ? fromPage : fromViewer)
+        target.removeEventListener('pointerdown', engage, true)
+        target.removeEventListener('focusin', engage, true)
+      }
+    }
+  }, [player, modifyVolume, requestSeek, stepFrame, shortcuts, root, toggleFullscreen, view, inWindow])
 
   const handleWheel = useCallback((e: WheelEvent) => {
     e.preventDefault()
@@ -487,7 +502,7 @@ export const ControlBar = (
                     // on activation: one announces the state once, the other announces it twice and
                     // renames the control while the pointer is on it.
                     aria-label={format(burnIn ? LABELS.burnIn : LABELS.pictureInPicture)}
-                    aria-pressed={burnIn ? burnedInSubtitles : undefined}
+                    aria-pressed={burnIn ? burnedInSubtitles : pictureInPictureMode === 'document' ? inWindow : undefined}
                   >
                     {/* The glyph carries the on state, which is what every other toggle in this bar
                         does. It used to be carried by an accent stroke instead, and that was the only
@@ -502,7 +517,7 @@ export const ControlBar = (
                 toolTipText={
                   <span>
                     {format(!burnIn
-                      ? LABELS.pictureInPicture
+                      ? inWindow ? LABELS.exitPictureInPicture : LABELS.pictureInPicture
                       : !hasSubtitles
                           ? LABELS.noSubtitles
                           : burnedInSubtitles
@@ -513,28 +528,30 @@ export const ControlBar = (
               />
             )
             : null}
-          <TooltipDisplay
-            id='full-screen'
-            tooltipPlace='top-end'
-            text={
-              <button
-                className='full-screen'
-                type='button'
-                onClick={toggleFullscreen}
-                aria-label={format(LABELS.fullScreen)}
-                aria-pressed={fullscreen}
-              >
-                {
-                  fullscreen
-                    ? <Minimize />
-                    : <Maximize />
-                }
-              </button>
-            }
-            toolTipText={
-              <span>{format(fullscreen ? LABELS.exitFullScreenKey : LABELS.fullScreenKey)}</span>
-            }
-          />
+          {inWindow ? null : (
+            <TooltipDisplay
+              id='full-screen'
+              tooltipPlace='top-end'
+              text={
+                <button
+                  className='full-screen'
+                  type='button'
+                  onClick={toggleFullscreen}
+                  aria-label={format(LABELS.fullScreen)}
+                  aria-pressed={fullscreen}
+                >
+                  {
+                    fullscreen
+                      ? <Minimize />
+                      : <Maximize />
+                  }
+                </button>
+              }
+              toolTipText={
+                <span>{format(fullscreen ? LABELS.exitFullScreenKey : LABELS.fullScreenKey)}</span>
+              }
+            />
+          )}
         </div>
       </div>
     </div>

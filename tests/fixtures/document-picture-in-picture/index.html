@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>document picture in picture</title>
+    <style>
+      html, body { margin: 0; background: #222; }
+      body { --mp-font-family: Georgia; }
+      #player { width: 960px; height: 540px; }
+      /* a host's own scale for the player, which has to go along into the window */
+      #player > div { --mp-unit: 12px; }
+    </style>
+  </head>
+  <body>
+    <div id="player" lang="ja"></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

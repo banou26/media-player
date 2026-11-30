@@ -8,6 +8,7 @@ import { ChevronLeft } from 'lucide-react'
 
 import { fonts } from '../../utils/fonts'
 import { useLabels } from '../labels'
+import { usePlayerWindow } from '../player-window'
 import { LABELS } from '../../labels'
 
 /**
@@ -398,6 +399,7 @@ export const TrackMenu = (
  */
 export const useTrackMenu = ({ onReset }: { onReset?: () => void } = {}) => {
   const containerRef = useRef<HTMLDivElement>(null)
+  const view = usePlayerWindow()
   const [open, setOpen] = useState(false)
   // The id being switched to, or undefined when nothing is in flight. Null is the row that turns
   // subtitles off, so this cannot be a plain id: undefined has to keep meaning idle.
@@ -425,9 +427,10 @@ export const useTrackMenu = ({ onReset }: { onReset?: () => void } = {}) => {
       if (open && containerRef.current && !containerRef.current.contains(ev.target as Node)) close()
     }
     // pointerdown, because a touch device synthesizes mousedown too late to close reliably
+    const { document } = view
     document.addEventListener('pointerdown', handleClickOutside)
     return () => document.removeEventListener('pointerdown', handleClickOutside)
-  }, [open])
+  }, [open, view])
 
   /**
    * Runs a track switch and decides when the menu may close.

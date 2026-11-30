@@ -7,6 +7,7 @@ import { Children, Fragment, isValidElement, useEffect, useRef, useState } from 
 import { css } from '@emotion/react'
 
 import { usePlayer } from '../player'
+import { usePlayerWindow } from '../player-window'
 import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
 import { isSubtitleFile } from '../../utils/external-subtitles'
@@ -202,6 +203,8 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
   const hasMedia = usePlayer((state) => state.hasMedia)
   const ownFullscreen = usePlayer((state) => state.fullscreen)
   const passThrough = usePlayer((state) => state.passThroughPictureInPicture)
+  const inWindow = usePlayer((state) => state.inPictureInPictureWindow)
+  const view = usePlayerWindow()
   const activeFullscreen = fullscreen ? fullscreen.active : ownFullscreen
   const chromium = isChromiumEngine()
   const autoHide = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -257,27 +260,28 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
     element.addEventListener('dragover', onDragOver)
     element.addEventListener('dragleave', onDragLeave)
     element.addEventListener('drop', onDrop)
-    window.addEventListener('dragend', endDrag)
+    view.addEventListener('dragend', endDrag)
     return () => {
       element.removeEventListener('dragenter', onDragEnter)
       element.removeEventListener('dragover', onDragOver)
       element.removeEventListener('dragleave', onDragLeave)
       element.removeEventListener('drop', onDrop)
-      window.removeEventListener('dragend', endDrag)
+      view.removeEventListener('dragend', endDrag)
     }
-  }, [])
+  }, [view])
 
   useEffect(() => () => clearTimeout(autoHide.current), [])
 
-  // the player's height, which the menus are capped by (popoverStyle)
+  // The player's height, which the menus are capped by (popoverStyle). The player's window's own observer: one of the
+  // page's runs with the page's rendering, which stops while the page is hidden behind a picture in picture window.
   useEffect(() => {
     const element = root.current
     if (!element) return
     if (element.clientHeight > 0) element.style.setProperty('--mp-height', `${element.clientHeight}px`)
-    const observer = new ResizeObserver(([entry]) => element.style.setProperty('--mp-height', `${entry!.contentRect.height}px`))
+    const observer = new view.ResizeObserver(([entry]) => element.style.setProperty('--mp-height', `${entry!.contentRect.height}px`))
     observer.observe(element)
     return () => observer.disconnect()
-  }, [])
+  }, [view])
 
   /*
    * With nothing loaded the chrome never hides, and anything already hidden comes back.
@@ -333,7 +337,7 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
     if (lastPointerType.current !== 'mouse') return false
     const { x, y } = pointer.current
     if (!root.current || x < 0) return false
-    const hit = document.elementFromPoint(x, y)
+    const hit = root.current.ownerDocument.elementFromPoint(x, y)
     if (!hit || !root.current.contains(hit) || hit.closest('.video')) return false
     if (hit.closest('.subtitle-cues')) return pressed.current
     if (hit.closest('.control-bar')) return pressed.current || !!root.current.querySelector('.control-bar [aria-expanded="true"]')
@@ -395,6 +399,7 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
     if (lastPointerType.current !== 'mouse') return
     if (pausedBeforeClick.current) player.pause()
     else void player.play().catch(() => {})
+    if (inWindow) return
     if (fullscreen) fullscreen.request()
     else void player.toggleFullscreen().catch(() => {})
   }

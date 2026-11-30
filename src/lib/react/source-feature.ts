@@ -231,7 +231,8 @@ export type SourceState = {
   hasMedia: boolean
 
   /**
-   * Owned here, not by `pip`: that watches the media element, and the window holds a mirror.
+   * Owned here, not by `pip`: that watches the media element, and the window holds a mirror, or the
+   * whole player.
    *
    * null means the control is not offered at all. Locally that is "no element yet". For a media the
    * player does not own it is always null, because a request made from this document is refused: the
@@ -247,13 +248,16 @@ export type SourceState = {
   passThroughPictureInPicture: PassThroughControl | null
 
   /**
-   * Which shape the control takes. `window` opens one. `burn-in` cannot, and instead paints the
-   * subtitles into the picture so the BROWSER'S own control carries them; the viewer presses that
-   * one afterwards, so the button has to say something different. null means no control.
+   * Which shape the control takes. `document` moves the whole player into a Document Picture-in-Picture
+   * window. `window` opens one off a composite of the picture and the subtitles. `burn-in` cannot, and
+   * instead paints the subtitles into the picture so the BROWSER'S own control carries them; the viewer
+   * presses that one afterwards, so the button has to say something different. null means no control.
    */
-  pictureInPictureMode: PictureInPictureMode | null
+  pictureInPictureMode: PictureInPictureMode | 'document' | null
   /** Burn-in only. True while the composite is the picture on screen. */
   burnedInSubtitles: boolean
+  /** Document mode only. True while the player is in its picture in picture window, where fullscreen cannot open. */
+  inPictureInPictureWindow: boolean
 
   /** null when the player offers no volume normalizer: a media it does not own, or no `normalizerWorkletUrl`. */
   volumeNormalizer: VolumeNormalizerControl | null
@@ -344,6 +348,7 @@ const initialState: SourceState = {
   passThroughPictureInPicture: null,
   pictureInPictureMode: null,
   burnedInSubtitles: false,
+  inPictureInPictureWindow: false,
   volumeNormalizer: null,
   autoplayNext: null,
   subtitleSettings: null,

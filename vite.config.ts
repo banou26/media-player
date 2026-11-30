@@ -1,23 +1,8 @@
-import { execFileSync } from 'node:child_process'
-
 import { defineConfig, lazyPlugins } from 'vite-plus'
 import react from '@vitejs/plugin-react'
 import { playwright } from '@vitest/browser-playwright'
 
-/**
- * Real Chrome from the system, because playwright's own browser download does not work on NixOS.
- * Falling through to undefined lets CI use playwright's download, where that does work.
- */
-const findChrome = () => {
-  if (process.env.MEDIA_PLAYER_CHROME) return process.env.MEDIA_PLAYER_CHROME
-  for (const binary of ['google-chrome-stable', 'google-chrome', 'chromium']) {
-    try {
-      const path = execFileSync('sh', ['-c', `command -v ${binary}`], { encoding: 'utf8' }).trim()
-      if (path) return path
-    } catch {}
-  }
-  return undefined
-}
+import { findChrome } from './tests/find-chrome'
 
 const firefoxAll = process.env.MEDIA_PLAYER_FIREFOX_ALL === '1'
 const chromiumOnlyTests = [

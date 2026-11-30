@@ -778,4 +778,7 @@ export const usePlayback = (
     jassubWasmWorkerUrl, jassubLegacyWasmUrl, jassubLegacyWasmWorkerUrl, defaultFontUrl, cjkFontUrl, bufferSize,
     audioStreamIndex, restartToken,
   ])
+
+  const relayoutSubtitles = useCallback(() => controllerRef.current?.relayoutSubtitles(), [])
+  return { relayoutSubtitles }
 }

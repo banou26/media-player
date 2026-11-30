@@ -8,6 +8,7 @@ import { Check, Copy, TriangleAlert } from 'lucide-react'
 import { fonts } from '../../utils/fonts'
 import { formatTime } from '../../utils/time'
 import { usePlayer } from '../player'
+import { usePlayerWindow } from '../player-window'
 import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
 import { TooltipDisplay } from './tooltip-display'
@@ -144,6 +145,8 @@ export const ErrorsAction = () => {
   const { format, locale } = useLabels()
   const { open, toggle, containerRef } = useTrackMenu()
   const [copied, setCopied] = useState(false)
+  // the player's window: a clipboard refuses a write from a document that does not have the focus
+  const view = usePlayerWindow()
 
   // After every hook, never before. Nothing to report means no button at all, rather than a control
   // that is present and says "no errors": the bar is not the place to advertise that.
@@ -152,7 +155,7 @@ export const ErrorsAction = () => {
   const copy = () => {
     // Deliberately unawaited state: the tick is feedback, not a promise the viewer waits on. A
     // clipboard the browser refuses (no permission, insecure context) simply never ticks.
-    navigator.clipboard?.writeText(formatErrors(errors)).then(
+    view.navigator.clipboard?.writeText(formatErrors(errors)).then(
       () => {
         setCopied(true)
         setTimeout(() => setCopied(false), 2_000)

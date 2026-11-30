@@ -330,6 +330,19 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
   }
 
   /**
+   * Sizes the surface to the video's box again. jassub does that only from a ResizeObserver of the page's realm, which
+   * runs with the page's rendering, so it misses a video that moved into a picture in picture window while the page is
+   * hidden.
+   */
+  const relayout = () => {
+    const instance = jassub
+    if (!instance) return
+    void instance.ready
+      .then(() => (jassub === instance ? instance.resize() : undefined), startFailed)
+      .catch(rendererFailed)
+  }
+
+  /**
    * The element events that change what should be on screen without presenting a frame.
    *
    * `loadedmetadata` is the one that is easy to miss and fatal to leave out: the first subtitle
@@ -628,6 +641,7 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
     clearExternalTrack,
     setTimeOffset,
     setSimpleMode,
+    relayout,
     getStreams: () => [...streams],
     getSelectedStream: () => selected,
     setOnStreams: (cb: (streams: SubtitleStream[]) => void) => { onStreams = cb },
