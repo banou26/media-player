@@ -105,8 +105,8 @@ describe('MediaCapabilities video codec support check', () => {
         type: 'media-source',
         video: {
           contentType: expect.stringMatching(/^video\/mp4; codecs="avc1\./),
-          width: 64,
-          height: 64,
+          width: 640,
+          height: 360,
           bitrate: 100_000,
           framerate: 24,
         },
@@ -142,13 +142,45 @@ describe('MediaCapabilities video codec support check', () => {
         type: 'media-source',
         video: {
           contentType: expect.stringMatching(/^video\/mp4; codecs="avc1\./),
-          width: 64,
-          height: 64,
+          width: 640,
+          height: 360,
           bitrate: 100_000,
           framerate: 24,
         },
       },
     ])
+  }, 30_000)
+
+  it('probes above hardware HEVC decoder minimum resolution floors such as NVDEC 144x144', async () => {
+    const seen: MediaDecodingConfiguration[] = []
+    overrideMediaCapabilities(async (config, nativeCheck) => {
+      seen.push(config)
+      const videoConfig = config.video
+      if (videoConfig && (videoConfig.width < 144 || videoConfig.height < 144)) {
+        return { supported: false, smooth: false, powerEfficient: false, keySystemAccess: null }
+      }
+      const nativeResult = await nativeCheck(config)
+      return { ...nativeResult, supported: true }
+    })
+    const source = await httpSource(SHORT_FILE)
+    const { video, subtitles } = mountElements()
+
+    let readyCalls = 0
+    const controller = await startPlayback({
+      videoElement: video,
+      subtitleContainer: subtitles,
+      length: source.size,
+      read: source.read,
+      ...playerAssets,
+      onReady: () => { readyCalls++ },
+    })
+    cleanups.push(() => controller.destroy())
+
+    expect(readyCalls).toBe(1)
+    expect(video.error).toBeNull()
+    expect(seen).toHaveLength(1)
+    expect(seen[0]?.video?.width).toBeGreaterThanOrEqual(144)
+    expect(seen[0]?.video?.height).toBeGreaterThanOrEqual(144)
   }, 30_000)
 
   it('fails open when mediaCapabilities.decodingInfo rejects', async () => {

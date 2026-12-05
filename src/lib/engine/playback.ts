@@ -152,7 +152,10 @@ const isAppleWebKit = () => globalThis.navigator?.vendor === 'Apple Computer, In
 // in Chromium 151 and Firefox 151, while Safari 27.2's MediaSource.isTypeSupported returns true for
 // VP9 Profiles 1 and 3 (vp09.01/03) and AV1 High/Professional (av01.1/2) before CoreMedia fails
 // decode with MediaError code 3; navigator.mediaCapabilities.decodingInfo reports those false while
-// returning true for decodable profiles down to 64x64.
+// returning true for decodable profiles. Probe at 640x360 rather than 64x64 because Chrome on Linux
+// decodes HEVC only via hardware (NVDEC, VaapiOnNvidiaGPUs), and NVDEC's minimum HEVC resolution
+// is 144x144 (measured 2026-12-05 in Chrome 158: 64x64/128x128 return supported: false while
+// 144x144..3840x2160 return true; WebKit 26.5 still rejects vp09.01/03 and av01.1/2 at 640x360).
 const isVideoCodecSupported = async (videoCodec: string): Promise<boolean> => {
   const mediaCapabilities = globalThis.navigator?.mediaCapabilities
   if (typeof mediaCapabilities?.decodingInfo !== 'function') return true
@@ -161,8 +164,8 @@ const isVideoCodecSupported = async (videoCodec: string): Promise<boolean> => {
       type: 'media-source',
       video: {
         contentType: `video/mp4; codecs="${videoCodec}"`,
-        width: 64,
-        height: 64,
+        width: 640,
+        height: 360,
         bitrate: 100_000,
         framerate: 24,
       },
