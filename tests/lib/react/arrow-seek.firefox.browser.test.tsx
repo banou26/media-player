@@ -155,11 +155,12 @@ describe('the arrow keys while a seek is on its way', () => {
     const { video, release } = await mountHeld()
     const sent = sentTo(video)
     await userEvent.keyboard('{ArrowRight}')
-    // a frame each, so the bar follows every move
-    for (const [type, fraction] of [['pointerdown', 0.1], ['pointermove', 0.15], ['pointermove', 0.2]] as const) {
-      onBar(type, fraction)
-      await frame()
-    }
+    // wait for React's scrub effect to commit each move before sending the next; a single rAF can run first under load
+    onBar('pointerdown', 0.1)
+    await frame()
+    onBar('pointermove', 0.15)
+    await expect.poll(() => sent, { timeout: 2000 }).toEqual([expect.closeTo(3, 1)])
+    onBar('pointermove', 0.2)
     await expect.poll(() => settled(video), { timeout: 5000 }).toEqual({ seeking: false, at: expect.closeTo(4, 1), clock: '0:04' })
     expect(sent).toEqual([expect.closeTo(3, 1), expect.closeTo(4, 1)])
     onBar('pointerup', 0.2)
@@ -172,10 +173,11 @@ describe('the arrow keys while a seek is on its way', () => {
     const { video, release, holdAll } = await mountHeld()
     holdAll()
     const sent = sentTo(video)
-    for (const [type, fraction] of [['pointerdown', 0.7], ['pointermove', 0.75], ['pointermove', 0.8]] as const) {
-      onBar(type, fraction)
-      await frame()
-    }
+    onBar('pointerdown', 0.7)
+    await frame()
+    onBar('pointermove', 0.75)
+    await expect.poll(() => sent, { timeout: 2000 }).toEqual([expect.closeTo(15, 0)])
+    onBar('pointermove', 0.8)
     await expect.poll(() => sent, { timeout: 2000 }).toEqual([expect.closeTo(15, 0), expect.closeTo(16, 0)])
     onBar('pointerup', 0.8)
     release()
