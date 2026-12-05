@@ -139,7 +139,7 @@ export type AutoplayNextControl = {
   setEnabled: (enabled: boolean) => void
 }
 
-/** The settings menu's ambient mode switch, when the host turns `ambientMode` on. */
+/** The settings menu's ambient mode switch, shown when `ambientMode` is not `null` and a readable `<video>` exists. */
 export type AmbientModeControl = {
   enabled: boolean
   setEnabled: (enabled: boolean) => void
@@ -271,7 +271,7 @@ export type SourceState = {
   /** null when neither the host nor an embedder offers the switch. */
   autoplayNext: AutoplayNextControl | null
 
-  /** null when the host did not configure `ambientMode`. */
+  /** null when `ambientMode={null}` or when the player has no readable `<video>` element. */
   ambientMode: AmbientModeControl | null
 
   /** Subtitle timing offset, simple mode, and appearance controls. */

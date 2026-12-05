@@ -201,20 +201,6 @@ export const SettingsAction = () => {
                 <ChevronRight />
               </div>
             </div>
-            {ambientMode
-              ? (
-                <div
-                  role='switch'
-                  aria-checked={ambientMode.enabled}
-                  onClick={() => ambientMode.setEnabled(!ambientMode.enabled)}
-                >
-                  <div>{format(LABELS.ambientMode)}</div>
-                  <div>
-                    <span className={ambientMode.enabled ? 'switch on' : 'switch'} />
-                  </div>
-                </div>
-              )
-              : null}
             {volumeNormalizer
               ? (
                 <div
@@ -231,6 +217,20 @@ export const SettingsAction = () => {
                     {volumeNormalizer.available
                       ? <span className={volumeNormalizer.enabled ? 'switch on' : 'switch'} />
                       : <span className='secondary'>{format(LABELS.unavailable)}</span>}
+                  </div>
+                </div>
+              )
+              : null}
+            {ambientMode
+              ? (
+                <div
+                  role='switch'
+                  aria-checked={ambientMode.enabled}
+                  onClick={() => ambientMode.setEnabled(!ambientMode.enabled)}
+                >
+                  <div>{format(LABELS.ambientMode)}</div>
+                  <div>
+                    <span className={ambientMode.enabled ? 'switch on' : 'switch'} />
                   </div>
                 </div>
               )

@@ -164,9 +164,9 @@ chrome at once.
 
 ### Ambient mode
 
-Ambient mode is off by default. Pass `ambientMode` (or an options object) to paint a soft blurred halo
-behind the player and fill letterbox or pillarbox margins from the live `<video>`, and add an
-"Ambient mode" switch to Settings:
+An "Ambient mode" switch is shown in Settings by default (starting off until toggled) whenever the player
+has a readable `<video>` element. Pass `ambientMode` (or an options object) to turn it on by default or
+customize it, `ambientMode={false}` to start off explicitly, or `ambientMode={null}` to hide the setting:
 
 ```tsx
 <MediaPlayer

@@ -128,9 +128,11 @@ type CommonOptions = {
 
   /**
    * Soft ambient lighting sampled from the video around the player and inside letterbox/pillarbox margins.
-   * Off by default; pass `true` or an options object (`{ area, spread, fillMode, glow, bars }`) to opt in.
+   * Shown in the Settings menu by default (starting off when omitted) whenever the player has a readable `<video>`
+   * element; pass `true` or an options object (`{ enabled, area, spread, fillMode, glow, bars }`) to turn it on or
+   * configure it, `false` to keep it off initially, or `null` to hide the setting completely.
    */
-  ambientMode?: boolean | AmbientModeOptions
+  ambientMode?: boolean | AmbientModeOptions | null
   /** The viewer flipped the settings menu's Ambient mode switch, which a host may save and pass back. */
   onAmbientModeChange?: (ambientMode: boolean) => void
 
@@ -430,6 +432,7 @@ export type MediaPlayerOptions = MediaPlayerLocalOptions | MediaPlayerRemoteOpti
 type ResolvedAmbientConfig = {
   configured: boolean
   enabled: boolean
+  mounted: boolean
   area: AmbientArea
   spread: number
   fillMode: AmbientFillMode
@@ -734,11 +737,11 @@ const PlayerRoot = ({
 
   useEffect(() => {
     setSourceState({
-      ambientMode: ambient.configured
+      ambientMode: ambient.configured && ambientVideo !== null
         ? { enabled: ambient.enabled, setEnabled: ambient.setEnabled }
         : null,
     })
-  }, [setSourceState, ambient.configured, ambient.enabled, ambient.setEnabled])
+  }, [setSourceState, ambient.configured, ambientVideo, ambient.enabled, ambient.setEnabled])
 
   // its own effect: it changes on every hover of the control, and nothing else here does
   useEffect(() => {
@@ -847,7 +850,7 @@ const PlayerRoot = ({
   }, [hostFullscreenActive, onHostFullscreenActive])
   useEffect(() => () => onHostFullscreenActive(null), [onHostFullscreenActive])
 
-  const ambientBars = ambient.configured && ambient.bars
+  const ambientBars = ambient.configured && ambientVideo !== null && ambient.mounted && ambient.bars
     ? {
         enabled: ambientEnabled,
         video: ambientVideo,
@@ -1041,7 +1044,8 @@ const MediaPlayerSurface = ({
   const inWindow = usePlayer((state) => state.inPictureInPictureWindow)
   const playbackError = usePlayer((state) => state.playbackError)
   const activeFullscreen = servedFullscreenActive ?? (options.fullscreen ? options.fullscreen.active : ownFullscreen)
-  const ambientLive = ambient.configured && ambient.enabled && !playbackError
+  const ambientAvailable = ambient.configured && ambientVideo !== null
+  const ambientLive = ambientAvailable && ambient.enabled && !playbackError
   const reducedMotion = useReducedMotion(stage?.ownerDocument.defaultView ?? undefined, ambientLive)
   const hasFrame = useVideoHasFrame(ambientVideo, ambientLive && (ambient.bars || ambient.area === 'full-page'))
   const seamlessFullPage = ambientLive
@@ -1059,7 +1063,7 @@ const MediaPlayerSurface = ({
 
   return (
     <>
-      {ambient.configured && ambient.glow
+      {ambientAvailable && ambient.mounted && ambient.glow
         ? (
           <AmbientGlow
             video={ambientVideo}
@@ -1100,21 +1104,31 @@ export const MediaPlayer = (options: MediaPlayerOptions & { children?: ReactNode
   const ambientConfig = typeof options.ambientMode === 'object' && options.ambientMode !== null
     ? options.ambientMode
     : undefined
-  const ambientConfigured = options.ambientMode !== undefined
+  const ambientConfigured = options.ambientMode !== null
   const ambientPropEnabled = typeof options.ambientMode === 'boolean'
     ? options.ambientMode
-    : (ambientConfig?.enabled ?? true)
+    : (ambientConfig ? (ambientConfig.enabled ?? true) : false)
   const [ambientEnabled, setAmbientEnabled] = useState(ambientPropEnabled)
+  const [ambientMounted, setAmbientMounted] = useState(ambientConfigured && ambientPropEnabled)
   useEffect(() => { setAmbientEnabled(ambientPropEnabled) }, [ambientPropEnabled])
+  useEffect(() => {
+    if (!ambientConfigured) {
+      setAmbientMounted(false)
+      return
+    }
+    if (ambientEnabled) setAmbientMounted(true)
+  }, [ambientConfigured, ambientEnabled])
   const onAmbientModeChangeRef = useRef(options.onAmbientModeChange)
   onAmbientModeChangeRef.current = options.onAmbientModeChange
   const toggleAmbientEnabled = useCallback((enabled: boolean) => {
     setAmbientEnabled(enabled)
+    if (enabled) setAmbientMounted(true)
     onAmbientModeChangeRef.current?.(enabled)
   }, [])
 
   const ambient = useMemo<ResolvedAmbientConfig>(() => ({
     configured: ambientConfigured,
+    mounted: ambientMounted,
     enabled: ambientEnabled,
     area: coerceAmbientArea(ambientConfig?.area),
     spread: coerceAmbientSpread(ambientConfig?.spread),
@@ -1124,6 +1138,7 @@ export const MediaPlayer = (options: MediaPlayerOptions & { children?: ReactNode
     setEnabled: toggleAmbientEnabled,
   }), [
     ambientConfigured,
+    ambientMounted,
     ambientEnabled,
     ambientConfig?.area,
     ambientConfig?.spread,

@@ -81,7 +81,8 @@ const mount = async (props: Record<string, unknown>, url?: string) => {
   const video = screen.container.querySelector('video')!
   await expect.poll(() => video.currentTime, { timeout: 30_000 }).toBeGreaterThan(0.5)
   const openSettings = () => (screen.container.querySelector('button.settings') as HTMLElement).click()
-  const row = () => screen.container.querySelector<HTMLElement>('[role="switch"]')
+  const row = () => [...screen.container.querySelectorAll<HTMLElement>('.popover.menu [role="switch"]')]
+    .find((el) => el.textContent?.startsWith('Normalize volume') ?? false) ?? null
   return { screen, video, openSettings, row }
 }
 

@@ -51,7 +51,98 @@ afterEach(() => {
 })
 
 describe('ambient mode', () => {
-  it('stays off cleanly when ambientMode is omitted', async () => {
+  it('exposes ambient mode off by default in settings on local video and mounts on toggle', async () => {
+    const { container } = mountedBox()
+    const source = await httpSource('/test-video.mkv')
+    const changes: boolean[] = []
+    await render(
+      <MediaPlayer
+        {...source}
+        {...playerAssets}
+        onAmbientModeChange={(enabled) => changes.push(enabled)}
+      />,
+      { container },
+    )
+    await expect.poll(
+      () => !!container.querySelector('button.settings') && !!container.querySelector('video'),
+      { timeout: 10_000 },
+    ).toBe(true)
+
+    const video = container.querySelector('video')!
+    video.muted = true
+    await video.play().catch(() => {})
+    await expect.poll(() => video.readyState >= 2, { timeout: 10_000 }).toBe(true)
+
+    expect(container.querySelector('[data-ambient-glow]')).toBeNull()
+    expect(container.querySelector('[data-ambient-bars]')).toBeNull()
+    expect(getComputedStyle(container.firstElementChild!).overflow).toBe('hidden')
+
+    ;(container.querySelector('button.settings') as HTMLButtonElement).click()
+    await expect.poll(() => !!container.querySelector('.popover.menu'), { timeout: 5_000 }).toBe(true)
+
+    const switches = [...container.querySelectorAll<HTMLElement>('.popover.menu [role="switch"]')]
+    const labels = switches.map((el) => el.textContent?.trim() ?? '')
+    const normalizeIndex = labels.findIndex((text) => text.startsWith('Normalize volume'))
+    const ambientIndex = labels.findIndex((text) => text.startsWith('Ambient mode'))
+    expect(normalizeIndex).toBeGreaterThanOrEqual(0)
+    expect(ambientIndex).toBeGreaterThan(normalizeIndex)
+
+    const ambientSwitch = switches[ambientIndex]!
+    expect(ambientSwitch.getAttribute('aria-checked')).toBe('false')
+
+    ambientSwitch.click()
+
+    await expect.poll(() => ambientSwitch.getAttribute('aria-checked'), { timeout: 5_000 }).toBe('true')
+    await expect.poll(
+      () => container.querySelector('[data-ambient-glow]')?.getAttribute('data-active'),
+      { timeout: 5_000 },
+    ).toBe('true')
+    await expect.poll(
+      () => container.querySelector('[data-ambient-bars]')?.getAttribute('data-active'),
+      { timeout: 5_000 },
+    ).toBe('true')
+    expect(getComputedStyle(container.firstElementChild!).overflow).toBe('visible')
+    expect(changes).toEqual([true])
+
+    const glowCanvas = container.querySelector('[data-ambient-glow] canvas') as HTMLCanvasElement
+    const barsCanvas = container.querySelector('[data-ambient-bars] canvas') as HTMLCanvasElement
+    await waitHasPaintedCanvas(glowCanvas)
+    await waitHasPaintedCanvas(barsCanvas)
+
+    ambientSwitch.click()
+
+    await expect.poll(() => ambientSwitch.getAttribute('aria-checked'), { timeout: 5_000 }).toBe('false')
+    await expect.poll(
+      () => container.querySelector('[data-ambient-glow]')?.getAttribute('data-active'),
+      { timeout: 5_000 },
+    ).toBe('false')
+    await expect.poll(
+      () => container.querySelector('[data-ambient-bars]')?.getAttribute('data-active'),
+      { timeout: 5_000 },
+    ).toBe('false')
+    expect(getComputedStyle(container.firstElementChild!).overflow).toBe('hidden')
+    const barsEl = container.querySelector('[data-ambient-bars]')!
+    expect(getComputedStyle(barsEl.parentElement!).backgroundColor).toBe('rgb(0, 0, 0)')
+    expect(changes).toEqual([true, false])
+  })
+
+  it('hides the ambient mode switch when ambientMode={null} on local video', async () => {
+    const { container } = mountedBox()
+    const source = await httpSource('/test-video.mkv')
+    await render(<MediaPlayer {...source} {...playerAssets} ambientMode={null} />, { container })
+    await expect.poll(() => !!container.querySelector('button.settings'), { timeout: 5_000 }).toBe(true)
+
+    expect(container.querySelector('[data-ambient-glow]')).toBeNull()
+    expect(container.querySelector('[data-ambient-bars]')).toBeNull()
+    expect(getComputedStyle(container.firstElementChild!).overflow).toBe('hidden')
+
+    ;(container.querySelector('button.settings') as HTMLButtonElement).click()
+    await expect.poll(() => !!container.querySelector('.popover.menu'), { timeout: 5_000 }).toBe(true)
+    const switches = [...container.querySelectorAll('.popover.menu [role="switch"]')].map((el) => el.textContent)
+    expect(switches.some((text) => text?.includes('Ambient mode'))).toBe(false)
+  })
+
+  it('hides the ambient mode switch automatically for non-video remote media', async () => {
     const { container } = mountedBox()
     await render(<MediaPlayer media={createFakeRemoteMedia()} />, { container })
     await expect.poll(() => !!container.querySelector('button.settings'), { timeout: 5_000 }).toBe(true)
