@@ -94,6 +94,7 @@ export const SettingsAction = () => {
   const quality = usePlayer((state) => state.quality)
   const volumeNormalizer = usePlayer((state) => state.volumeNormalizer)
   const autoplayNext = usePlayer((state) => state.autoplayNext)
+  const ambientMode = usePlayer((state) => state.ambientMode)
 
   const [popoverContent, setPopoverContent] = useState(PopoverContent.Default)
   const { open, toggle, containerRef, pending, failed, runSelect } = useTrackMenu({
@@ -200,6 +201,20 @@ export const SettingsAction = () => {
                 <ChevronRight />
               </div>
             </div>
+            {ambientMode
+              ? (
+                <div
+                  role='switch'
+                  aria-checked={ambientMode.enabled}
+                  onClick={() => ambientMode.setEnabled(!ambientMode.enabled)}
+                >
+                  <div>{format(LABELS.ambientMode)}</div>
+                  <div>
+                    <span className={ambientMode.enabled ? 'switch on' : 'switch'} />
+                  </div>
+                </div>
+              )
+              : null}
             {volumeNormalizer
               ? (
                 <div

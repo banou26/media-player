@@ -14,8 +14,8 @@ const sized = () => {
 
 const tooltipOf = async (root: ParentNode, id: string) => {
   const anchor = root.querySelector(`[data-tooltip-id="${id}"]`) as HTMLElement
-  const shown = () => document.querySelector(`.react-tooltip__show[id="${id}"]`)
-  await expect.poll(() => !document.querySelector(`.react-tooltip[id="${id}"]`), { timeout: 5_000 }).toBe(true)
+  const shown = () => root.querySelector(`[role="tooltip"][id="${id}"]`)
+  await expect.poll(() => !shown(), { timeout: 5_000 }).toBe(true)
   const { left, top, width, height } = anchor.getBoundingClientRect()
   window.dispatchEvent(new PointerEvent('pointermove', { clientX: left + width / 2, clientY: top + height / 2, bubbles: true, pointerType: 'mouse' }))
   anchor.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))

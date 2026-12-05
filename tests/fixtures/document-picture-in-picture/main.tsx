@@ -38,9 +38,10 @@ const App = () => {
   useEffect(() => {
     Object.assign(window, { videoOnMount: !!document.querySelector('#player video') })
   }, [episode])
+  const ambientMode = new URLSearchParams(window.location.search).has('ambient') ? true : undefined
   return (
     <CacheProvider value={cache}>
-      <MediaPlayer key={episode} {...episodes[episode]!} {...playerAssets} preferredSubtitleLanguage='eng' autoplay />
+      <MediaPlayer key={episode} {...episodes[episode]!} {...playerAssets} preferredSubtitleLanguage='eng' ambientMode={ambientMode} autoplay />
     </CacheProvider>
   )
 }

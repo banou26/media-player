@@ -35,7 +35,7 @@ export type { PlayerStore } from './react/player'
 // only hook the chrome needs.
 export { sourceFeature } from './react/source-feature'
 export type {
-  AutoplayNextControl, DownloadedRange, PassThroughControl, PlaybackErrorEntry, SourceState,
+  AmbientModeControl, AutoplayNextControl, DownloadedRange, PassThroughControl, PlaybackErrorEntry, SourceState,
   SubtitleSettingsControl, ViewportBox, VolumeNormalizerControl,
 } from './react/source-feature'
 
@@ -59,6 +59,9 @@ export type { SubtitlePosition, SubtitleSettings } from './utils/external-subtit
 
 // The engine is also published on its own subpath for consumers that want the pipeline with no React.
 export type {
+  AmbientArea,
+  AmbientFillMode,
+  AmbientModeOptions,
   AudioStream,
   ExternalSubtitleFormat,
   GeneratedThumbnail,

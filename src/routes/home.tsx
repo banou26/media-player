@@ -8,6 +8,7 @@ import { playerAssets } from '../asset-urls'
 
 const style = css`
   position: relative;
+  isolation: isolate;
   height: 100%;
   width: 100%;
   background: #000;
@@ -165,6 +166,7 @@ export const Home = () => {
         title={source?.name}
         externalSubtitles={externalSubtitles}
         seekPrepareBudgetMs={seekBudgetParam()}
+        ambientMode
         autoplay
       >
         {source

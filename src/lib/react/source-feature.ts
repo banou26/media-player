@@ -139,6 +139,12 @@ export type AutoplayNextControl = {
   setEnabled: (enabled: boolean) => void
 }
 
+/** The settings menu's ambient mode switch, when the host turns `ambientMode` on. */
+export type AmbientModeControl = {
+  enabled: boolean
+  setEnabled: (enabled: boolean) => void
+}
+
 /**
  * Everything about the source that the chrome reads, carried on the player store next to the built-in
  * playback state so a component never has to know which of two channels owns a field.
@@ -265,6 +271,9 @@ export type SourceState = {
   /** null when neither the host nor an embedder offers the switch. */
   autoplayNext: AutoplayNextControl | null
 
+  /** null when the host did not configure `ambientMode`. */
+  ambientMode: AmbientModeControl | null
+
   /** Subtitle timing offset, simple mode, and appearance controls. */
   subtitleSettings: SubtitleSettingsControl | null
 
@@ -351,6 +360,7 @@ const initialState: SourceState = {
   inPictureInPictureWindow: false,
   volumeNormalizer: null,
   autoplayNext: null,
+  ambientMode: null,
   subtitleSettings: null,
   playbackError: null,
   playbackErrors: [],

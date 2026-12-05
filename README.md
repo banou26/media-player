@@ -162,6 +162,29 @@ The chrome brings its own scale and needs nothing from the host page's root font
 against `--mp-unit`, which defaults to `10px` on the player element; set it there to rescale the whole
 chrome at once.
 
+### Ambient mode
+
+Ambient mode is off by default. Pass `ambientMode` (or an options object) to paint a soft blurred halo
+behind the player and fill letterbox or pillarbox margins from the live `<video>`, and add an
+"Ambient mode" switch to Settings:
+
+```tsx
+<MediaPlayer
+  {...source}
+  ambientMode={{ area: 'around', fillMode: 'edge', spread: 100 }}
+  onAmbientModeChange={(enabled) => saveAmbient(enabled)}
+/>
+```
+
+`area` accepts `'around'` (default), `'sides'`, `'top-bottom'`, or `'full-page'`; `fillMode` accepts
+`'edge'` (default), `'stretch'`, `'average'`, or `'vivid'`; `spread` clamps to `25..200` (default `100`);
+`glow` and `bars` toggle either layer independently. Ambient lighting pauses in fullscreen, in Document
+Picture-in-Picture, and when `prefers-reduced-motion: reduce` is set.
+
+The outer halo layers at `z-index: -1` so sibling page text and controls stay on top. Any ancestor
+container between `<body>` and `<MediaPlayer>` that sets an opaque `background` should also set
+`isolation: isolate` so the glow paints above that background rather than behind it.
+
 ## What it does
 
 Play and pause, seek with a preview thumbnail and a keyframe-accurate scrub, chapters on the seekbar,

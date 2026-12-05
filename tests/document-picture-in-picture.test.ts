@@ -100,7 +100,7 @@ afterAll(async () => {
 })
 
 /** The first episode playing, in a context of its own, so a window one test opens is not another's. */
-const playing = async (withoutDocumentPictureInPicture = false) => {
+const playing = async (withoutDocumentPictureInPicture = false, query = '') => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
   // how a phone's browser, Safari and Firefox look to the player
   if (withoutDocumentPictureInPicture) await context.addInitScript(() => { delete window.documentPictureInPicture })
@@ -110,7 +110,7 @@ const playing = async (withoutDocumentPictureInPicture = false) => {
   page.on('console', (message) => {
     if (message.text().includes('picture in picture')) problems.push(message.text())
   })
-  await page.goto(new URL(PAGE, server.resolvedUrls!.local[0]).href)
+  await page.goto(new URL(`${PAGE}${query}`, server.resolvedUrls!.local[0]).href)
   await page.waitForFunction(() => {
     const video = document.querySelector('video')
     return !!video && video.currentTime > 0.3 && !!document.querySelector('button.picture-in-picture')
@@ -169,6 +169,28 @@ it('moves the whole player into a Document Picture-in-Picture window, and back w
 
     // React hears a click in the window, and the shortcuts hear its keys
     await wake(pip)
+    // tooltips open inside the Document Picture-in-Picture window too
+    await pip.hover('button.play')
+    await page.waitForFunction(() => {
+      const pip = window.documentPictureInPicture?.window
+      const tip = pip?.document.querySelector<HTMLElement>('[role="tooltip"][id="play"]')
+      return !!tip && tip.textContent?.trim() === 'Pause (k)'
+    }, null, { timeout: 2_000 })
+    const tipBounds = await page.evaluate(() => {
+      const pip = window.documentPictureInPicture!.window!
+      const rect = pip.document.querySelector('[role="tooltip"][id="play"]')!.getBoundingClientRect()
+      return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, w: pip.innerWidth, h: pip.innerHeight }
+    })
+    expect(tipBounds.left).toBeGreaterThanOrEqual(0)
+    expect(tipBounds.top).toBeGreaterThanOrEqual(0)
+    expect(tipBounds.right).toBeLessThanOrEqual(tipBounds.w)
+    expect(tipBounds.bottom).toBeLessThanOrEqual(tipBounds.h)
+    await pip.mouse.move(10, 10)
+    await page.waitForFunction(() => {
+      const pip = window.documentPictureInPicture?.window
+      return !pip?.document.querySelector('[role="tooltip"][id="play"]')
+    }, null, { timeout: 2_000 })
+
     await pip.click('.control-bar button.play')
     await expect.poll(() => paused(page)).toBe(true)
     await pip.keyboard.press('k')
@@ -275,6 +297,36 @@ it('composites the subtitles into an element window where Document Picture-in-Pi
       }
     })).toEqual({ mirror: true, playerInPage: true, exit: false })
     await page.evaluate(() => document.exitPictureInPicture())
+    expect(problems).toEqual([])
+  } finally {
+    await close()
+  }
+}, 120_000)
+
+it('pauses ambient lighting while inside Document Picture-in-Picture and resumes on return', async () => {
+  const { page, problems, close } = await playing(false, '?ambient=1')
+  try {
+    await page.waitForFunction(() => {
+      const glow = document.querySelector<HTMLElement>('[data-ambient-glow]')
+      const bars = document.querySelector<HTMLElement>('[data-ambient-bars]')
+      return glow?.dataset.active === 'true' && bars?.dataset.active === 'true'
+    }, null, { timeout: 10_000 })
+
+    const pip = await openWindow(page)
+    await page.waitForFunction(() => {
+      const pipWin = window.documentPictureInPicture?.window
+      return !document.querySelector('[data-ambient-glow]')
+        && !pipWin?.document.querySelector('[data-ambient-glow]')
+        && !pipWin?.document.querySelector('[data-ambient-bars]')
+    }, null, { timeout: 5_000 })
+
+    await pip.close()
+    await closed(page)
+    await page.waitForFunction(() => {
+      const glow = document.querySelector<HTMLElement>('[data-ambient-glow]')
+      const bars = document.querySelector<HTMLElement>('[data-ambient-bars]')
+      return glow?.dataset.active === 'true' && bars?.dataset.active === 'true'
+    }, null, { timeout: 10_000 })
     expect(problems).toEqual([])
   } finally {
     await close()

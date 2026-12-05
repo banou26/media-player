@@ -18,3 +18,19 @@ export type { TimeRange } from './source-buffer'
 
 export { createPictureInPicture, pictureInPictureMode } from './picture-in-picture'
 export type { PictureInPictureController, PictureInPictureOptions, PictureInPictureMode } from './picture-in-picture'
+
+export {
+  AMBIENT_AREA_DEFAULT,
+  AMBIENT_FILL_MODE_DEFAULT,
+  AMBIENT_SPREAD_DEFAULT,
+  AMBIENT_SPREAD_MAX,
+  AMBIENT_SPREAD_MIN,
+  coerceAmbientArea,
+  coerceAmbientFillMode,
+  coerceAmbientSpread,
+} from './ambient'
+export type {
+  AmbientArea,
+  AmbientFillMode,
+  AmbientModeOptions,
+} from './ambient'

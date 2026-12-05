@@ -1,6 +1,6 @@
 /// <reference types="@emotion/react/types/css-prop" />
 import type { ReactNode } from 'react'
-import type { ExternalSubtitleFormat, MediaChapter, SubtitleCue } from '../engine'
+import type { AmbientArea, AmbientFillMode, AmbientModeOptions, ExternalSubtitleFormat, MediaChapter, SubtitleCue } from '../engine'
 import type { SubtitlePosition } from '../utils/external-subtitles'
 import type { BrowseSubtitles, DownloadedRange, TrackChoice, VolumeNormalizerControl } from './source-feature'
 import type { DelegatedTracks, ExternalThumbnails, PassThroughPictureInPicture, PlayerMedia } from './media'
@@ -11,6 +11,7 @@ import { createPortal } from 'react-dom'
 import { css } from '@emotion/react'
 import { useContainerAttach, useMediaAttach } from '@videojs/react'
 
+import { coerceAmbientArea, coerceAmbientFillMode, coerceAmbientSpread } from '../engine/ambient'
 import { Player, usePlayer } from './player'
 import { PlayerWindowContext } from './player-window'
 import { usePlayback } from './hooks/use-playback'
@@ -22,6 +23,7 @@ import { useVolumeNormalizer } from './hooks/use-volume-normalizer'
 import { useServedPlayer } from './hooks/use-served-player'
 import { useRemoteTracks } from './hooks/use-remote-tracks'
 import { createPlaybackTap } from '../audio/playback-tap'
+import { AmbientGlow, useReducedMotion, useVideoHasFrame } from './components/ambient-glow'
 import Chrome from './components/chrome'
 import { SubtitleCueOverlay } from './components/cue-overlay'
 import { LabelsProvider, useLabels } from './labels'
@@ -123,6 +125,14 @@ type CommonOptions = {
   autoplayNext?: boolean
   /** The viewer flipped the switch, to `autoplayNext`: what a host saves to pass back as `autoplayNext`. */
   onAutoplayNextChange?: (autoplayNext: boolean) => void
+
+  /**
+   * Soft ambient lighting sampled from the video around the player and inside letterbox/pillarbox margins.
+   * Off by default; pass `true` or an options object (`{ area, spread, fillMode, glow, bars }`) to opt in.
+   */
+  ambientMode?: boolean | AmbientModeOptions
+  /** The viewer flipped the settings menu's Ambient mode switch, which a host may save and pass back. */
+  onAmbientModeChange?: (ambientMode: boolean) => void
 
   /** Previous and next episode navigation controls shown next to play. An embedder setting them via `expose` wins. */
   episodeNavigation?: EpisodeNavigation
@@ -417,7 +427,48 @@ export type MediaPlayerRemoteOptions =
 
 export type MediaPlayerOptions = MediaPlayerLocalOptions | MediaPlayerRemoteOptions
 
-const PlayerRoot = ({ options, stage, children }: { options: MediaPlayerOptions, stage: HTMLElement, children?: ReactNode }) => {
+type ResolvedAmbientConfig = {
+  configured: boolean
+  enabled: boolean
+  area: AmbientArea
+  spread: number
+  fillMode: AmbientFillMode
+  glow: boolean
+  bars: boolean
+  setEnabled: (enabled: boolean) => void
+}
+
+const asVideoElement = (media: PlayerMedia | null): HTMLVideoElement | null => {
+  if (!media || typeof media !== 'object') return null
+  const doc = (media as { ownerDocument?: Document | null }).ownerDocument
+  const VideoCtor = doc?.defaultView?.HTMLVideoElement
+    ?? (typeof HTMLVideoElement !== 'undefined' ? HTMLVideoElement : undefined)
+  return VideoCtor && media instanceof VideoCtor ? media : null
+}
+
+const PlayerRoot = ({
+  options,
+  stage,
+  ambient,
+  ambientEnabled,
+  ambientSeamless,
+  ambientHasFrame,
+  ambientReducedMotion,
+  onAmbientVideo,
+  onHostFullscreenActive,
+  children,
+}: {
+  options: MediaPlayerOptions
+  stage: HTMLElement
+  ambient: ResolvedAmbientConfig
+  ambientEnabled: boolean
+  ambientSeamless: boolean
+  ambientHasFrame: boolean
+  ambientReducedMotion: boolean
+  onAmbientVideo: (video: HTMLVideoElement | null) => void
+  onHostFullscreenActive: (active: boolean | null) => void
+  children?: ReactNode
+}) => {
   // Narrowed on the field that carries the difference: a remote arm brings its own media and, by
   // construction, no bytes. Both halves stay null-safe so the engine hooks below can be called
   // unconditionally, which they have to be.
@@ -468,6 +519,12 @@ const PlayerRoot = ({ options, stage, children }: { options: MediaPlayerOptions,
   const media = remote?.media ?? video
   useEffect(() => { setMedia?.(media); return () => setMedia?.(null) }, [media, setMedia])
   useFrameStep(media, remote?.stepFrame)
+
+  const ambientVideo = asVideoElement(media)
+  useEffect(() => {
+    onAmbientVideo(ambientVideo)
+    return () => onAmbientVideo(null)
+  }, [ambientVideo, onAmbientVideo])
 
   // Served after it is attached, and re-served when the media changes: what an embedder drives is
   // whatever this player drives at the time. Keyed on the option's `origin` and `channel`, not on the
@@ -675,6 +732,14 @@ const PlayerRoot = ({ options, stage, children }: { options: MediaPlayerOptions,
     })
   }, [setSourceState, autoplayNext])
 
+  useEffect(() => {
+    setSourceState({
+      ambientMode: ambient.configured
+        ? { enabled: ambient.enabled, setEnabled: ambient.setEnabled }
+        : null,
+    })
+  }, [setSourceState, ambient.configured, ambient.enabled, ambient.setEnabled])
+
   // its own effect: it changes on every hover of the control, and nothing else here does
   useEffect(() => {
     setSourceState({ passThroughPictureInPicture })
@@ -776,6 +841,23 @@ const PlayerRoot = ({ options, stage, children }: { options: MediaPlayerOptions,
     onExternalSubtitleDropRef.current?.(added)
   }, [])
 
+  const hostFullscreenActive = fullscreen ? fullscreen.active : null
+  useEffect(() => {
+    onHostFullscreenActive(hostFullscreenActive)
+  }, [hostFullscreenActive, onHostFullscreenActive])
+  useEffect(() => () => onHostFullscreenActive(null), [onHostFullscreenActive])
+
+  const ambientBars = ambient.configured && ambient.bars
+    ? {
+        enabled: ambientEnabled,
+        video: ambientVideo,
+        fillMode: ambient.fillMode,
+        fullPage: ambient.area === 'full-page',
+        hasFrame: ambientHasFrame,
+        reducedMotion: ambientReducedMotion,
+      }
+    : undefined
+
   const overlayCues = remote
     ? externalCues
     : (simpleMode ? localSimpleCues : [])
@@ -808,6 +890,8 @@ const PlayerRoot = ({ options, stage, children }: { options: MediaPlayerOptions,
         endingOffered={endingOffered}
         episodeNavigation={episodeNavigation}
         sourceSwitch={sourceSwitch}
+        ambientBars={ambientBars}
+        ambientSeamless={ambientSeamless}
       >
         {children}
       </Chrome>
@@ -817,8 +901,7 @@ const PlayerRoot = ({ options, stage, children }: { options: MediaPlayerOptions,
 
 const STAGE = 'media-player-stage'
 
-// #111 against the black inside is deliberate: this is the letterbox around the player box.
-const rootStyle = css`
+const rootStyle = (showOuterAmbient: boolean) => css`
   /**
    * The chrome's whole scale, in one place.
    *
@@ -829,9 +912,16 @@ const rootStyle = css`
    * Override it on the player element to rescale the whole chrome.
    */
   --mp-unit: 10px;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: ${showOuterAmbient ? 'visible' : 'hidden'};
+`
 
+// #111 against the black inside is deliberate: this is the letterbox around the player box.
+const frameStyle = (seamless: boolean) => css`
   /**
-   * The chrome's own typeface, for exactly the reason the unit above exists.
+   * The chrome's own typeface, for exactly the reason \`--mp-unit\` exists.
    *
    * \`font-family\` inherits, and this library declared it nowhere, so every label drew in whatever the
    * embedding document happened to set, and in the UA's serif where it set nothing. Not hypothetical:
@@ -884,10 +974,11 @@ const rootStyle = css`
 
   display: flex;
   justify-content: center;
-  background-color: #111;
+  background-color: ${seamless ? 'transparent' : '#111'};
   height: 100%;
   width: 100%;
   overflow: hidden;
+  position: relative;
 
   /* No box of its own in the page. In a picture in picture window it takes this element's classes instead. */
   & > .${STAGE} {
@@ -931,23 +1022,124 @@ const PictureInPicturePlaceholder = () => {
   )
 }
 
-export const MediaPlayer = (options: MediaPlayerOptions & { children?: ReactNode }) => {
+const MediaPlayerSurface = ({
+  options,
+  ambient,
+}: {
+  options: MediaPlayerOptions & { children?: ReactNode }
+  ambient: ResolvedAmbientConfig
+}) => {
   // Rendered through a portal so the player can move into a Document Picture-in-Picture window: React listens for
   // events on a portal's container, which goes along, and would hear nothing from there on its root's. Made here
   // rather than by React, so the player is in the page by the end of the first commit, where a host's effect looks for
   // its video.
   const [stage] = useState(() =>
     typeof document === 'undefined' ? null : Object.assign(document.createElement('div'), { className: STAGE }))
+  const [ambientVideo, setAmbientVideo] = useState<HTMLVideoElement | null>(null)
+  const [servedFullscreenActive, setServedFullscreenActive] = useState<boolean | null>(null)
+  const ownFullscreen = usePlayer((state) => state.fullscreen)
+  const inWindow = usePlayer((state) => state.inPictureInPictureWindow)
+  const playbackError = usePlayer((state) => state.playbackError)
+  const activeFullscreen = servedFullscreenActive ?? (options.fullscreen ? options.fullscreen.active : ownFullscreen)
+  const ambientLive = ambient.configured && ambient.enabled && !playbackError
+  const reducedMotion = useReducedMotion(stage?.ownerDocument.defaultView ?? undefined, ambientLive)
+  const hasFrame = useVideoHasFrame(ambientVideo, ambientLive && (ambient.bars || ambient.area === 'full-page'))
+  const seamlessFullPage = ambientLive
+    && ambient.glow
+    && ambient.area === 'full-page'
+    && !activeFullscreen
+    && !inWindow
+    && !reducedMotion
+    && hasFrame
+
   // never while the stage is in a picture in picture window, which moves it back itself
   const place = useCallback((root: HTMLDivElement | null) => {
     if (root && stage && !stage.parentNode) root.prepend(stage)
   }, [stage])
+
   return (
-    <div css={rootStyle} ref={place}>
+    <>
+      {ambient.configured && ambient.glow
+        ? (
+          <AmbientGlow
+            video={ambientVideo}
+            enabled={ambientLive}
+            fullscreen={activeFullscreen}
+            inWindow={inWindow}
+            reducedMotion={reducedMotion}
+            area={ambient.area}
+            spread={ambient.spread}
+            fillMode={ambient.fillMode}
+          />
+        )
+        : null}
+      <div className='media-player-frame' css={frameStyle(seamlessFullPage)} ref={place}>
+        {stage && createPortal(
+          <PlayerRoot
+            options={options}
+            stage={stage}
+            ambient={ambient}
+            ambientEnabled={ambientLive}
+            ambientSeamless={seamlessFullPage}
+            ambientHasFrame={hasFrame}
+            ambientReducedMotion={reducedMotion}
+            onAmbientVideo={setAmbientVideo}
+            onHostFullscreenActive={setServedFullscreenActive}
+          >
+            {options.children}
+          </PlayerRoot>,
+          stage,
+        )}
+        <PictureInPicturePlaceholder />
+      </div>
+    </>
+  )
+}
+
+export const MediaPlayer = (options: MediaPlayerOptions & { children?: ReactNode }) => {
+  const ambientConfig = typeof options.ambientMode === 'object' && options.ambientMode !== null
+    ? options.ambientMode
+    : undefined
+  const ambientConfigured = options.ambientMode !== undefined
+  const ambientPropEnabled = typeof options.ambientMode === 'boolean'
+    ? options.ambientMode
+    : (ambientConfig?.enabled ?? true)
+  const [ambientEnabled, setAmbientEnabled] = useState(ambientPropEnabled)
+  useEffect(() => { setAmbientEnabled(ambientPropEnabled) }, [ambientPropEnabled])
+  const onAmbientModeChangeRef = useRef(options.onAmbientModeChange)
+  onAmbientModeChangeRef.current = options.onAmbientModeChange
+  const toggleAmbientEnabled = useCallback((enabled: boolean) => {
+    setAmbientEnabled(enabled)
+    onAmbientModeChangeRef.current?.(enabled)
+  }, [])
+
+  const ambient = useMemo<ResolvedAmbientConfig>(() => ({
+    configured: ambientConfigured,
+    enabled: ambientEnabled,
+    area: coerceAmbientArea(ambientConfig?.area),
+    spread: coerceAmbientSpread(ambientConfig?.spread),
+    fillMode: coerceAmbientFillMode(ambientConfig?.fillMode),
+    glow: ambientConfig?.glow ?? true,
+    bars: ambientConfig?.bars ?? true,
+    setEnabled: toggleAmbientEnabled,
+  }), [
+    ambientConfigured,
+    ambientEnabled,
+    ambientConfig?.area,
+    ambientConfig?.spread,
+    ambientConfig?.fillMode,
+    ambientConfig?.glow,
+    ambientConfig?.bars,
+    toggleAmbientEnabled,
+  ])
+
+  const showOuterAmbient = ambient.configured && ambient.enabled && ambient.glow
+
+  return (
+    <div css={rootStyle(showOuterAmbient)}>
       <Player.Provider>
         <LabelsProvider language={options.language}>
-          {stage && createPortal(<PlayerRoot options={options} stage={stage}>{options.children}</PlayerRoot>, stage)}
-          <PictureInPicturePlaceholder />
+          <MediaPlayerSurface options={options} ambient={ambient} />
         </LabelsProvider>
       </Player.Provider>
     </div>

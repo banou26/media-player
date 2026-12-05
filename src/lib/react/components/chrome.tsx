@@ -1,5 +1,6 @@
 /// <reference types="@emotion/react/types/css-prop" />
 import type { ReactNode, Ref } from 'react'
+import type { AmbientFillMode } from '../../engine/ambient'
 import type { ViewportBox } from '../source-feature'
 import type { EpisodeNavigation, HostFullscreen, SourceSwitch } from '../video-player'
 
@@ -12,9 +13,10 @@ import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
 import { isSubtitleFile } from '../../utils/external-subtitles'
 import { Overlay } from './overlay'
+import { AmbientBars } from './ambient-glow'
 import ControlBar from './control-bar'
 import BurnInHint from './burn-in-hint'
-import { HostKeepsFullscreen } from './tooltip-display'
+import { HostKeepsFullscreen, TooltipLayerContext } from './tooltip-display'
 import SkipChapter from './skip-chapter'
 
 const AUTO_HIDE_DELAY = 3_000
@@ -52,6 +54,7 @@ const holeAt = (hole: ViewportBox, layer: DOMRect) => {
 
 const style = css`
   position: relative;
+  isolation: isolate;
   background-color: black;
   display: flex;
   justify-content: center;
@@ -89,7 +92,14 @@ const style = css`
     z-index: 5;
   }
 
-  canvas {
+  & > div.tooltips {
+    inset: 0;
+    z-index: 4;
+    pointer-events: none;
+  }
+
+  & > canvas,
+  & > div.subtitles canvas {
     height: 100%;
     width: 100%;
     pointer-events: none;
@@ -102,6 +112,18 @@ const style = css`
     width: 100%;
     background-color: black;
     object-fit: contain;
+  }
+
+  & > .video {
+    position: relative;
+  }
+
+  &[data-ambient-seamless='true'],
+  &[data-ambient-seamless='true'] > .video,
+  &[data-ambient-seamless='true'] > .video video,
+  & > .video:has(> [data-ambient-bars][data-active='true']),
+  & > .video:has(> [data-ambient-bars][data-active='true']) video {
+    background-color: transparent;
   }
 
   /* In Chromium windowed mode, force subtitles and local video into regular compositor
@@ -182,6 +204,17 @@ export type ChromeProps = {
   sourceSwitch?: SourceSwitch
   /** Invoked when supported subtitle files (`.srt`, `.vtt`, `.ass`, `.ssa`) are dropped onto the player. */
   onSubtitleFileDrop?: (files: File[]) => void
+  /** Inner matte-bar ambient lighting configuration when `ambientMode` is enabled. */
+  ambientBars?: {
+    enabled: boolean
+    video: HTMLVideoElement | null
+    fillMode: AmbientFillMode
+    fullPage: boolean
+    hasFrame: boolean
+    reducedMotion: boolean
+  }
+  /** When true, full-page ambient lighting paints through a transparent player surface. */
+  ambientSeamless?: boolean
   children?: ReactNode
 }
 
@@ -195,7 +228,7 @@ export const isChromiumEngine = (
     || (win && 'chrome' in win),
   )
 
-export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overlay, controls, shortcuts, fullscreen, endingOffered, episodeNavigation, sourceSwitch, onSubtitleFileDrop, children }: ChromeProps) => {
+export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overlay, controls, shortcuts, fullscreen, endingOffered, episodeNavigation, sourceSwitch, onSubtitleFileDrop, ambientBars, ambientSeamless, children }: ChromeProps) => {
   const player = usePlayer()
   const { format } = useLabels()
   const hideUI = usePlayer((state) => state.hideUI)
@@ -215,6 +248,7 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
   // a mouse button held down with the mouse still is a drag on the seekbar or the volume, not yet over
   const pressed = useRef(false)
   const root = useRef<HTMLDivElement | null>(null)
+  const [tooltipLayer, setTooltipLayer] = useState<HTMLDivElement | null>(null)
   const dragDepth = useRef(0)
   const [draggingSubtitle, setDraggingSubtitle] = useState(false)
   const subtitleDropRef = useRef(onSubtitleFileDrop)
@@ -428,6 +462,7 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
       className={hideUI ? 'hide' : ''}
       data-chromium={chromium ? '' : undefined}
       data-fullscreen={activeFullscreen ? '' : undefined}
+      data-ambient-seamless={ambientSeamless ? 'true' : undefined}
       // focusable, so a click on the picture puts the focus, and with it the shortcuts, inside the player
       tabIndex={shortcuts === 'player' ? -1 : undefined}
     >
@@ -443,9 +478,16 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
       ))}
       {controls === false ? null : (
         <HostKeepsFullscreen value={!!fullscreen}>
-          <ControlBar shortcuts={shortcuts} root={root} fullscreen={fullscreen} episodeNavigation={episodeNavigation} sourceSwitch={sourceSwitch} />
+          <TooltipLayerContext.Provider value={tooltipLayer}>
+            <ControlBar shortcuts={shortcuts} root={root} fullscreen={fullscreen} episodeNavigation={episodeNavigation} sourceSwitch={sourceSwitch} />
+          </TooltipLayerContext.Provider>
         </HostKeepsFullscreen>
       )}
+      <div
+        className='tooltips'
+        ref={setTooltipLayer}
+        style={hideUI ? { opacity: '0', visibility: 'hidden' } : undefined}
+      />
       {/* Not tied to `hideUI`: it says what to do next, and it is on screen for nine seconds. */}
       <BurnInHint />
       <SkipChapter endingOffered={endingOffered} />
@@ -464,6 +506,20 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
         )
         : null}
       <div className="video" data-local={onVideoRef ? '' : undefined} onClick={onVideoClick} onDoubleClick={onVideoDoubleClick}>
+        {ambientBars
+          ? (
+            <AmbientBars
+              video={ambientBars.video}
+              enabled={ambientBars.enabled}
+              fullscreen={activeFullscreen}
+              inWindow={inWindow}
+              fullPage={ambientBars.fullPage}
+              reducedMotion={ambientBars.reducedMotion}
+              hasFrame={ambientBars.hasFrame}
+              fillMode={ambientBars.fillMode}
+            />
+          )
+          : null}
         {onVideoRef ? <video ref={onVideoRef} playsInline /> : null}
         {children}
       </div>

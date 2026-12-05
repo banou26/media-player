@@ -43,7 +43,7 @@ const placePointerOn = (element: Element) => {
   }))
 }
 
-const showing = () => !!document.querySelector('.react-tooltip.react-tooltip__show')
+const showing = () => !!document.querySelector('[role="tooltip"]')
 
 const openTooltip = async (screen: Awaited<ReturnType<typeof render>>) => {
   await expect.poll(() => !!screen.container.querySelector('button.full-screen'), { timeout: 5000 }).toBe(true)

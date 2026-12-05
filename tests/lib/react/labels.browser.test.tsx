@@ -83,10 +83,8 @@ const button = (root: ParentNode, name: string) => root.querySelector(`button.${
  */
 const tooltip = async (root: ParentNode, id: string, look?: () => void) => {
   const anchor = root.querySelector(`[data-tooltip-id="${id}"]`) as HTMLElement
-  const shown = () => document.querySelector(`.react-tooltip__show[id="${id}"]`)
-  // react-tooltip 5.28 loses a hover that comes as the last one's fade out ends: the fade's end unmounts the tooltip in
-  // the 10 ms it waits before showing (28 of 606 hovers swept 0 to 200 ms after a close, Chromium, 2026-11-20)
-  await expect.poll(() => !document.querySelector(`.react-tooltip[id="${id}"]`), { timeout: 5_000 }).toBe(true)
+  const shown = () => root.querySelector(`[role="tooltip"][id="${id}"]`)
+  await expect.poll(() => !shown(), { timeout: 5_000 }).toBe(true)
   const { left, top, width, height } = anchor.getBoundingClientRect()
   window.dispatchEvent(new PointerEvent('pointermove', { clientX: left + width / 2, clientY: top + height / 2, bubbles: true, pointerType: 'mouse' }))
   anchor.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
@@ -445,7 +443,7 @@ const overflowing = (root: HTMLElement) => {
   return [
     ...scrolls(bar) ? [`the bar's row: ${named(bar)}`] : [],
     ...left.getBoundingClientRect().right > right.getBoundingClientRect().left ? ['the two ends of the bar meet'] : [],
-    ...[...root.querySelectorAll('.control-bar button, .popover, .skip-chapter, .react-tooltip__show')].filter(outside).map((element) => `outside the player: ${named(element)}`),
+    ...[...root.querySelectorAll('.control-bar button, .popover, .skip-chapter, [role="tooltip"]')].filter(outside).map((element) => `outside the player: ${named(element)}`),
     ...[...root.querySelectorAll('.popover > div')].filter(scrolls).map((element) => `scrolls: ${named(element)}`),
   ]
 }
@@ -477,7 +475,7 @@ describe('a right to left language in a left to right player', () => {
   it.each([['ar', 'تشغيل'], ['he', 'הפעלה']])('%s keeps a tooltip\'s key hint after its label, at the left', async (language, label) => {
     const { root } = await mount({ language })
     await tooltip(root, 'play', () => {
-      const shown = document.querySelector('.react-tooltip__show[id="play"]')!
+      const shown = root.querySelector('[role="tooltip"][id="play"]')!
       expect(shown.textContent).toContain(label)
       expect(leftOf(shown, '(k)')).toBeLessThan(leftOf(shown, label))
     })
@@ -486,7 +484,7 @@ describe('a right to left language in a left to right player', () => {
   it('the control: an English tooltip keeps its hint at the right', async () => {
     const { root } = await mount({ language: 'en' })
     await tooltip(root, 'play', () => {
-      const shown = document.querySelector('.react-tooltip__show[id="play"]')!
+      const shown = root.querySelector('[role="tooltip"][id="play"]')!
       expect(leftOf(shown, '(k)')).toBeGreaterThan(leftOf(shown, 'Play'))
     })
   })

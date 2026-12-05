@@ -45,6 +45,7 @@ export const LABELS = {
   speed: '{rate}x',
   normalizeVolume: 'Normalize volume',
   autoplayNext: 'Autoplay next episode',
+  ambientMode: 'Ambient mode',
   previousEpisode: 'Previous episode',
   nextEpisode: 'Next episode',
   switchSource: 'Switch source',

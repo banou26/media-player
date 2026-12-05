@@ -151,7 +151,7 @@ describe('a framed player whose host fullscreens the stage around the frame', ()
     return <MediaPlayer media={media} fullscreen={{ active, request }} />
   }
 
-  const showing = () => !!document.querySelector('.react-tooltip.react-tooltip__show')
+  const showing = () => !!document.querySelector('[role="tooltip"]')
 
   it('closes the tooltip of the button that the fullscreen moved from under the pointer', async () => {
     // smaller than the screen, so that going fullscreen moves the button
