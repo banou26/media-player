@@ -49,6 +49,8 @@ export const LABELS = {
   previousEpisode: 'Previous episode',
   nextEpisode: 'Next episode',
   switchSource: 'Switch source',
+  live: 'Live',
+  goLive: 'Go live',
   unavailable: 'Unavailable',
   switchFailed: 'Could not switch. Try again.',
   track: 'Track {number}',

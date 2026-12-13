@@ -1,8 +1,9 @@
 import type { MediaChapter, MediaIndex, PictureInPictureMode, ThumbnailImage } from '../engine'
 import type { SubtitlePosition } from '../utils/external-subtitles'
-import type { DelegatedSelection } from './media'
+import type { DelegatedSelection, PlayerMedia } from './media'
 
 import { definePlayerFeature } from '@videojs/core/dom'
+import { normalizeSeekRanges } from '../utils/seek-window'
 
 /** Control inside the subtitles menu to find additional external subtitles. */
 export type BrowseSubtitles = {
@@ -299,6 +300,16 @@ export type SourceState = {
    */
   stepFrame?: (direction: 1 | -1) => void
 
+  /** True while the attached media reports an infinite (live) duration. */
+  isLive: boolean
+  /** Normalized contiguous `[start, end]` seekable spans while `isLive` is true. */
+  liveSeekable: [number, number][]
+
+  /** Incremented whenever a host, window blur, or parent embedder asks open menus to dismiss. */
+  menuBlurSeq: number
+  /** Dismisses any open control-bar menus (Settings, Subtitles, Errors). */
+  blurMenus: () => void
+
   /** Set when the pipeline fails. Cleared when it recovers. */
   playbackError: unknown
   /**
@@ -336,6 +347,22 @@ export type SourceState = {
   setSourceState: (partial: Partial<SourceState>) => void
 }
 
+const LIVE_SYNC_EVENTS = [
+  'loadstart',
+  'loadedmetadata',
+  'loadeddata',
+  'durationchange',
+  'timeupdate',
+  'progress',
+  'seeking',
+  'seeked',
+  'canplay',
+  'emptied',
+] as const
+
+const rangesEqual = (a: readonly [number, number][], b: readonly [number, number][]) =>
+  a.length === b.length && a.every(([start, end], index) => start === b[index]![0] && end === b[index]![1])
+
 const initialState: SourceState = {
   indexes: [],
   chapters: [],
@@ -365,17 +392,38 @@ const initialState: SourceState = {
   playbackError: null,
   playbackErrors: [],
   ready: false,
+  isLive: false,
+  liveSeekable: [],
+  menuBlurSeq: 0,
+  blurMenus: () => {},
   setSourceState: () => {},
 }
 
 export const sourceFeature = definePlayerFeature({
   name: 'source',
-  state: () => ({ ...initialState }),
-  attach({ set }) {
+  state: ({ set, get }) => ({
+    ...initialState,
+    blurMenus: () => set({ menuBlurSeq: ((get().menuBlurSeq as number | undefined) ?? 0) + 1 }),
+  }),
+  attach({ target, signal, set, get }) {
+    const media = target.media as PlayerMedia | undefined
+    const syncLive = () => {
+      const nextLive = media?.duration === Number.POSITIVE_INFINITY
+      const nextRanges = nextLive ? normalizeSeekRanges(media.seekable) : []
+      const current = get()
+      if (current.isLive === nextLive && rangesEqual(current.liveSeekable, nextRanges)) return
+      set({ isLive: nextLive, liveSeekable: nextRanges })
+    }
     set({
       setSourceState: (partial) => set(partial),
       // needs nothing from the pipeline, so it is answered here rather than pushed in from React
       setHideUI: (hideUI) => set({ hideUI }),
     })
+    syncLive()
+    if (media) {
+      for (const event of LIVE_SYNC_EVENTS) {
+        media.addEventListener(event, syncLive, { signal })
+      }
+    }
   },
 })

@@ -1,14 +1,28 @@
 /// <reference types="@emotion/react/types/css-prop" />
 import type { DOMAttributes } from 'react'
+import type { PlayerMedia } from '../media'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { css } from '@emotion/react'
 
 import { usePlayer } from '../player'
+import { useLabels } from '../labels'
+import { LABELS } from '../../labels'
 import { useDragValue } from '../hooks/use-drag-value'
 import { fonts } from '../../utils/fonts'
 import { formatTime } from '../../utils/time'
 import { segmentBounds, segmentMask } from '../../utils/chapters'
+import {
+  clampToWindow,
+  formatLiveOffset,
+  fractionAtTime,
+  liveBarProgress,
+  mapBufferedToWindow,
+  resolveMediaSeekWindow,
+  safeLiveEdge,
+  seekWindowFromRanges,
+  timeAtFraction,
+} from '../../utils/seek-window'
 
 const style = css`
   position: relative;
@@ -266,9 +280,12 @@ const BlobThumbnail = ({ blob }: { blob: Blob }) => {
 
 export const ProgressBar = () => {
   const player = usePlayer()
+  const { format } = useLabels()
   const currentTime = usePlayer((state) => state.currentTime)
   const requestSeek = usePlayer((state) => state.requestSeek)
   const duration = usePlayer((state) => state.duration)
+  const isLive = usePlayer((state) => state.isLive)
+  const liveSeekable = usePlayer((state) => state.liveSeekable)
   const size = usePlayer((state) => state.size)
   const downloadedRanges = usePlayer((state) => state.downloadedRanges)
   const buffered = usePlayer((state) => state.buffered)
@@ -280,6 +297,40 @@ export const ProgressBar = () => {
   const seekingTo = usePlayer((state) => state.seekingTo)
   const setSourceState = usePlayer((state) => state.setSourceState)
   const hideUI = usePlayer((state) => state.hideUI)
+
+  const liveWindow = useMemo(
+    () => (isLive ? seekWindowFromRanges(Number.POSITIVE_INFINITY, liveSeekable).window : null),
+    [isLive, liveSeekable],
+  )
+  const activeWindow = useMemo(
+    () => (isLive ? liveWindow : (duration > 0 ? { start: 0, end: duration } : null)),
+    [isLive, liveWindow, duration],
+  )
+
+  const currentLiveWindow = () => {
+    const media = player.target?.media as PlayerMedia | undefined
+    if (media) {
+      const resolved = resolveMediaSeekWindow(media)
+      if (resolved.isLive) return resolved.window
+    }
+    return liveWindow
+  }
+
+  const seekToFraction = (fraction: number, now?: boolean) => {
+    if (isLive) {
+      const window = currentLiveWindow()
+      if (!window || window.end <= window.start) return
+      const raw = timeAtFraction(window, fraction)
+      const timestamp = Math.min(clampToWindow(window, raw), safeLiveEdge(window))
+      if (requestSeek) requestSeek(timestamp, now)
+      else void player.seek(timestamp)
+      return
+    }
+    if (!duration) return
+    const timestamp = fraction * duration
+    if (requestSeek) requestSeek(timestamp, now)
+    else void player.seek(timestamp)
+  }
 
   const progressBarRef = useRef<HTMLDivElement>(null)
 
@@ -299,7 +350,7 @@ export const ProgressBar = () => {
   }
 
   // the same truthiness the readout and the thumbnail below are drawn on
-  const previewing = !!progressBarHoverTime
+  const previewing = progressBarHoverTime !== undefined
   useEffect(() => {
     if (!previewing) return
     setSourceState({ seekPreview: true })
@@ -346,7 +397,7 @@ export const ProgressBar = () => {
     }
     setSeekFraction(fraction)
     if (dragPointerType.current === 'mouse') return
-    showPreviewAt(fraction * duration)
+    showPreviewAt(activeWindow ? timeAtFraction(activeWindow, fraction) : undefined)
   }
 
   const { dragging, handlers } = useDragValue({ ref: progressBarRef, onChange: onSeekDrag })
@@ -370,11 +421,7 @@ export const ProgressBar = () => {
      */
     // a pointerup with no press behind it is not this gesture, and must not seek anywhere
     const fraction = changesThisPress.current > 0 ? latestFraction.current : undefined
-    if (fraction !== undefined && duration) {
-      const timestamp = fraction * duration
-      if (requestSeek) requestSeek(timestamp)
-      else player.seek(timestamp)
-    }
+    if (fraction !== undefined) seekToFraction(fraction)
     changesThisPress.current = 0
     isScrub.current = false
     pressFraction.current = undefined
@@ -387,8 +434,11 @@ export const ProgressBar = () => {
   const timeAtClientX = (clientX: number) => {
     if (!progressBarRef.current) return undefined
     const { left, right } = progressBarRef.current.getBoundingClientRect()
-    const fraction = Math.min(Math.max((clientX - left) / (right - left), 0), 1)
-    return fraction * duration
+    const width = right - left
+    if (width <= 0) return undefined
+    const fraction = Math.min(Math.max((clientX - left) / width, 0), 1)
+    if (isLive) return liveWindow ? timeAtFraction(liveWindow, fraction) : undefined
+    return duration > 0 ? fraction * duration : undefined
   }
 
   /*
@@ -414,7 +464,10 @@ export const ProgressBar = () => {
   }
 
   // duration is 0 until metadata lands, which is never a divisor
-  const timePercentage = (time: number) => duration ? (time / duration) * 100 : 0
+  const timePercentage = (time: number) => {
+    if (isLive) return liveWindow ? fractionAtTime(liveWindow, time) * 100 : 100
+    return duration ? (time / duration) * 100 : 0
+  }
 
   const loadedPart = (key: number, start: number, end: number) => {
     const rangeDuration = Number((end - start).toFixed(4)) // to prevent cases like `0.9995140832939585`
@@ -424,10 +477,17 @@ export const ProgressBar = () => {
     )
   }
 
+  const liveWindowStart = liveWindow?.start
+  const liveWindowEnd = liveWindow?.end
   // download percentage is not time percentage: headers and fonts can run to tens of megabytes
-  const loadedParts = useMemo(() =>
+  const loadedParts = useMemo(() => {
+    if (isLive) {
+      if (liveWindowStart === undefined || liveWindowEnd === undefined) return []
+      return mapBufferedToWindow(buffered, { start: liveWindowStart, end: liveWindowEnd })
+        .map(([start, end], i) => loadedPart(i, start, end))
+    }
     // a media the player does not own brings no bytes, so the element's own buffered time is all there is
-    size === undefined
+    return size === undefined
       ? (duration ? buffered.map(([start, end], i) => loadedPart(i, start / duration, end / duration)) : [])
       : downloadedRanges
         ?.map((range, i) => {
@@ -438,9 +498,13 @@ export const ProgressBar = () => {
           if (!firstIndex || !lastIndex) return null
           return loadedPart(i, firstIndex.timestamp / duration, lastIndex.timestamp / duration)
         })
-      ?? [],
-    [duration, size, size === undefined ? buffered : undefined, indexes.length, downloadedRanges?.map(({ startByteOffset, endByteOffset }) => `${startByteOffset}/${endByteOffset}`).join(',')]
-  )
+      ?? []
+  }, [
+    isLive, liveWindowStart, liveWindowEnd, duration, size,
+    isLive || size === undefined ? buffered : undefined,
+    indexes.length,
+    downloadedRanges?.map(({ startByteOffset, endByteOffset }) => `${startByteOffset}/${endByteOffset}`).join(','),
+  ])
 
 
   /*
@@ -453,11 +517,10 @@ export const ProgressBar = () => {
    * during a scrub would be a real regression. The settled position is handled on release.
    */
   useEffect(() => {
-    if (seekFraction === undefined || !duration) return
+    if (seekFraction === undefined) return
     if (!dragging || !isScrub.current) return
-    if (requestSeek) requestSeek(seekFraction * duration, true)
-    else player.seek(seekFraction * duration)
-  }, [player, requestSeek, dragging, seekFraction, duration])
+    seekToFraction(seekFraction, true)
+  }, [player, requestSeek, dragging, seekFraction, duration, isLive])
 
   /*
    * Where the bar is drawn, which is not always where the element is.
@@ -470,13 +533,21 @@ export const ProgressBar = () => {
    * and a bar that waits for it looks like it ignored the click.
    */
   const scaleX = useMemo(() => {
+    if (isLive) {
+      return liveBarProgress(liveWindow, currentTime, {
+        seekingTo,
+        dragging,
+        dragFraction: seekFraction,
+      }).scaleX
+    }
     if (!duration) return 0
     if (dragging && seekFraction !== undefined) return seekFraction
     const at = seekingTo ?? currentTime
     return typeof at === 'number' ? at / duration : 0
-  }, [duration, currentTime, dragging, seekFraction, seekingTo])
+  }, [isLive, liveWindow, duration, currentTime, dragging, seekFraction, seekingTo])
 
-  const bounds = useMemo(() => segmentBounds(chapters, duration), [chapters, duration])
+  const chapterDuration = isLive ? 0 : duration
+  const bounds = useMemo(() => segmentBounds(chapters, chapterDuration), [chapters, chapterDuration])
   const segmented = bounds.length > 0
 
   /*
@@ -510,7 +581,7 @@ export const ProgressBar = () => {
 
   // an empty url is a gap sentinel, so it renders nothing
   const thumbnail = useMemo(() => {
-    if (!progressBarHoverTime) return undefined
+    if (progressBarHoverTime === undefined) return undefined
     if (thumbnailAt) return thumbnailAt(progressBarHoverTime)
     if (!thumbnails.length) return undefined
     return (
@@ -561,7 +632,7 @@ export const ProgressBar = () => {
     >
       {track(undefined, restMask)}
       {
-        progressBarHoverTime
+        progressBarHoverTime !== undefined
           ? (
             <div
               className="cursor-time"
@@ -576,7 +647,9 @@ export const ProgressBar = () => {
                 maxWidth: hoveredChapter ? 'var(--thumbnail-width)' : undefined,
               }}
             >
-              <span className="cursor-time-value">{formatTime(progressBarHoverTime)}</span>
+              <span className="cursor-time-value">
+                {isLive ? formatLiveOffset(liveWindow, progressBarHoverTime, format(LABELS.live)) : formatTime(progressBarHoverTime)}
+              </span>
               {hoveredChapter ? <span className="chapter-title">{hoveredChapter.title}</span> : undefined}
             </div>
           )

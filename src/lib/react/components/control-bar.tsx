@@ -3,17 +3,25 @@ import type { RefObject } from 'react'
 import type { PlayerMedia } from '../media'
 import type { EpisodeNavigation, HostFullscreen, SourceSwitch } from '../video-player'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { css } from '@emotion/react'
 import { Layers, Maximize, Minimize, Pause, Play, RotateCcw, SkipBack, SkipForward } from 'lucide-react'
 
 import { linearToLogVolume, logToLinearVolume } from '../../utils/volume-utils'
 import { formatMediaTime } from '../../utils/time'
 import { fonts } from '../../utils/fonts'
-import { usePlayer } from '../player'
+import { usePlayer, togglePlayerPlayback } from '../player'
 import { usePlayerWindow } from '../player-window'
 import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
+import {
+  atLiveEdge,
+  clampToWindow,
+  formatLiveOffset,
+  resolveMediaSeekWindow,
+  safeLiveEdge,
+  seekWindowFromRanges,
+} from '../../utils/seek-window'
 import { TooltipDisplay } from './tooltip-display'
 import { ProgressBar } from './progress-bar'
 import pictureInPicture from '../../assets/picture-in-picture.svg'
@@ -93,7 +101,7 @@ const style = css`
         }
       }
 
-      .play, .previous, .next, .sound, .time, .errors, .source-switch, .subtitles, .settings, .picture-in-picture, .full-screen {
+      .play, .previous, .next, .sound, .go-live, .time, .errors, .source-switch, .subtitles, .settings, .picture-in-picture, .full-screen {
         display: flex;
         align-items: center;
 
@@ -114,7 +122,7 @@ const style = css`
         }
       }
 
-      .play, .previous, .next, .sound, .errors, .source-switch, .subtitles, .settings, .picture-in-picture, .full-screen {
+      .play, .previous, .next, .go-live, .sound, .errors, .source-switch, .subtitles, .settings, .picture-in-picture, .full-screen {
         cursor: pointer;
 
         /* .armed is the hover of a control letting its click through, which takes no pointer events
@@ -143,6 +151,34 @@ const style = css`
         ${fonts.bMedium.regular}
         text-shadow: 0 0 4px rgba(0, 0, 0, 1);
         white-space: nowrap;
+      }
+
+      .go-live {
+        gap: 6px;
+        color: #fff;
+        ${fonts.bMedium.regular}
+        text-shadow: 0 0 4px rgba(0, 0, 0, 1);
+        white-space: nowrap;
+
+        &:disabled {
+          cursor: default;
+          opacity: 1;
+          &:hover {
+            background-color: transparent;
+          }
+        }
+
+        .live-dot {
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background-color: rgba(255, 255, 255, 0.45);
+          flex-shrink: 0;
+        }
+
+        &[data-live-state='live'] .live-dot {
+          background-color: #f03;
+        }
       }
     }
     .right {
@@ -178,6 +214,8 @@ export const ControlBar = (
   const paused = usePlayer((state) => state.paused)
   const currentTime = usePlayer((state) => state.currentTime)
   const duration = usePlayer((state) => state.duration)
+  const isLive = usePlayer((state) => state.isLive)
+  const liveSeekable = usePlayer((state) => state.liveSeekable)
   // a seek in flight reads as its destination, so the clock answers the click at once
   const seekingTo = usePlayer((state) => state.seekingTo)
   const ownFullscreen = usePlayer((state) => state.fullscreen)
@@ -201,6 +239,10 @@ export const ControlBar = (
   const passThroughButton = useRef<HTMLButtonElement>(null)
   const refocus = useRef<ReturnType<typeof setInterval>>(undefined)
 
+  const liveWindow = useMemo(
+    () => (isLive ? seekWindowFromRanges(Number.POSITIVE_INFINITY, liveSeekable).window : null),
+    [isLive, liveSeekable],
+  )
   const burnIn = pictureInPictureMode === 'burn-in'
   // Burning nothing in is a mode with no effect, so the control stays visible and goes dead rather
   // than vanishing: the track list arrives from libav a moment after playback starts, and a button
@@ -208,7 +250,20 @@ export const ControlBar = (
   const hasSubtitles = subtitleTracks.length > 0
 
   // duration is 0 until metadata lands, so a bare equality would show replay before playback starts
-  const ended = duration > 0 && currentTime === duration
+  const ended = !isLive && duration > 0 && currentTime === duration
+  const displayTime = seekingTo ?? currentTime
+  const behindLive = isLive && liveWindow !== null && !atLiveEdge(liveWindow, displayTime)
+  const canGoLive = isLive && liveWindow !== null && (behindLive || paused)
+
+  const goLive = useCallback(() => {
+    const media = player.target?.media as PlayerMedia | undefined
+    const resolved = media ? resolveMediaSeekWindow(media) : { isLive, window: liveWindow }
+    if (!resolved.isLive || !resolved.window || resolved.window.end <= resolved.window.start) return
+    const target = safeLiveEdge(resolved.window)
+    if (requestSeek) requestSeek(target)
+    else void player.seek(target)
+    if (media ? media.paused : player.paused) void player.play().catch(() => {})
+  }, [player, requestSeek, isLive, liveWindow])
 
   // Stepped in linear space and converted back, and the mute flag is restored afterwards because
   // setVolume clears it for any value above zero.
@@ -252,8 +307,8 @@ export const ControlBar = (
       if (ev.key === 'f') {
         if (!inWindow) toggleFullscreen()
       }
-      else if (ev.key === 'k') player.togglePaused()
-      else if (ev.key === ' ') player.togglePaused()
+      else if (ev.key === 'k') togglePlayerPlayback(player, requestSeek)
+      else if (ev.key === ' ') togglePlayerPlayback(player, requestSeek)
       else if (ev.key === 'm') player.toggleMuted()
       else if (ev.key === 'ArrowUp') {
         modifyVolume({ direction: 'up', stepSize: VOLUME_STEP })
@@ -264,14 +319,22 @@ export const ControlBar = (
       else if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
         const media = player.target?.media as PlayerMedia | undefined
         const forward = ev.key === 'ArrowRight'
+        if (!media?.readyState) return
+        const resolved = resolveMediaSeekWindow(media)
+        if (resolved.isLive) {
+          if (!resolved.window || resolved.window.end <= resolved.window.start) return
+          const from = player.state.seekingTo ?? media.currentTime
+          void seek(clampToWindow(resolved.window, from + (forward ? SEEK_STEP : -SEEK_STEP)))
+          return
+        }
         // Nothing to seek from while a new media or a rebuild has emptied the element: it reads 0, and Chrome 156 lands
         // the seek after the rebuild has resumed (2026-11-21)
-        if (!media?.readyState || (forward && !player.duration)) return
+        if (forward && !player.duration) return
         // Where the playhead is going. A seek waiting for its data is only in `seekingTo`, and the store hears of a seek
         // set in this task on the element's queued `seeking`, while the element already reads its target (Chrome 156
         // and Firefox 153, 2026-11-21). Off `state`: the store has a getter only for the fields it was created with.
         const from = player.state.seekingTo ?? media.currentTime
-        seek(forward ? Math.min(from + SEEK_STEP, player.duration) : Math.max(from - SEEK_STEP, 0))
+        void seek(forward ? Math.min(from + SEEK_STEP, player.duration) : Math.max(from - SEEK_STEP, 0))
       }
       else if ((ev.key === '<' || ev.key === '>') && stepFrame) stepFrame(ev.key === '>' ? 1 : -1)
       else {
@@ -368,7 +431,7 @@ export const ControlBar = (
               <button
                 className='play'
                 type='button'
-                onClick={() => player.togglePaused()}
+                onClick={() => togglePlayerPlayback(player, requestSeek)}
                 // This one genuinely changes what it does, so the name changes with it rather than
                 // carrying a pressed state. Replay is a third action, not an on or off.
                 aria-label={format(ended ? LABELS.replay : paused ? LABELS.play : LABELS.pause)}
@@ -431,9 +494,38 @@ export const ControlBar = (
             })()
             : null}
           <Sound ref={setVolumeElement}/>
-          <div className='time'>
-            {formatMediaTime(seekingTo ?? currentTime, duration)}
-          </div>
+          {isLive ? (
+            <>
+              <TooltipDisplay
+                id='go-live'
+                tooltipPlace='top-start'
+                disabled={!canGoLive}
+                text={
+                  <button
+                    className='go-live'
+                    type='button'
+                    onClick={goLive}
+                    disabled={!canGoLive}
+                    aria-label={format(LABELS.goLive)}
+                    data-live-state={behindLive ? 'behind' : 'live'}
+                  >
+                    <span className='live-dot' aria-hidden='true' />
+                    <span>{format(LABELS.live)}</span>
+                  </button>
+                }
+                toolTipText={<span>{format(LABELS.goLive)}</span>}
+              />
+              {behindLive && liveWindow ? (
+                <div className='time live-offset'>
+                  {formatLiveOffset(liveWindow, displayTime, format(LABELS.live))}
+                </div>
+              ) : null}
+            </>
+          ) : (
+            <div className='time'>
+              {formatMediaTime(displayTime, duration)}
+            </div>
+          )}
         </div>
         <div className='right'>
           <ErrorsAction />

@@ -1,3 +1,5 @@
+import type { PlayerMedia } from './media'
+
 import {
   definePlayerFeature,
   fullscreenFeature as builtInFullscreenFeature,
@@ -6,6 +8,7 @@ import {
 } from '@videojs/core/dom'
 import { createPlayer } from '@videojs/react'
 
+import { expiredLiveResumeTime, resolveMediaSeekWindow } from '../utils/seek-window'
 import { fullscreenFeature } from './fullscreen-feature'
 import { sourceFeature } from './source-feature'
 
@@ -41,3 +44,33 @@ export const Player = createPlayer({
 export const usePlayer: typeof Player.usePlayer = Player.usePlayer
 
 export type PlayerStore = ReturnType<typeof Player.usePlayer>
+
+type PlaybackTarget = {
+  readonly paused: boolean
+  readonly target: { media?: unknown } | null
+  play: () => Promise<void>
+  pause: () => void
+  seek: (time: number) => Promise<number>
+}
+
+/** Toggles playback, advancing a paused live playhead into the active window if its old frame expired. */
+export const togglePlayerPlayback = (
+  player: PlaybackTarget,
+  requestSeek?: (time: number, now?: boolean) => void,
+) => {
+  const media = player.target?.media as PlayerMedia | undefined
+  const isPaused = media ? media.paused : player.paused
+  if (!isPaused) {
+    player.pause()
+    return
+  }
+  if (media && media.duration === Number.POSITIVE_INFINITY) {
+    const { window } = resolveMediaSeekWindow(media)
+    const resumeAt = expiredLiveResumeTime(window, media.currentTime, media.buffered)
+    if (resumeAt !== undefined) {
+      if (requestSeek) requestSeek(resumeAt)
+      else void player.seek(resumeAt)
+    }
+  }
+  void player.play().catch(() => {})
+}

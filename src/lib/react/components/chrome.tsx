@@ -7,7 +7,7 @@ import type { EpisodeNavigation, HostFullscreen, SourceSwitch } from '../video-p
 import { Children, Fragment, isValidElement, useEffect, useRef, useState } from 'react'
 import { css } from '@emotion/react'
 
-import { usePlayer } from '../player'
+import { usePlayer, togglePlayerPlayback } from '../player'
 import { usePlayerWindow } from '../player-window'
 import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
@@ -417,7 +417,7 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
     if (lastPointerType.current === 'mouse') {
       if (event.detail > 1) return
       pausedBeforeClick.current = player.paused
-      player.togglePaused()
+      togglePlayerPlayback(player, player.requestSeek)
       return
     }
     if (hideUI) reveal()
