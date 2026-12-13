@@ -47,6 +47,9 @@
     "fixtures": "node scripts/fixture.mjs"
   },
   "author": "Banou26",
+  "bundleDependencies": [
+    "@banou/ambient-mode"
+  ],
   "dependencies": {
     "@banou/ambient-mode": "https://github.com/banou26/ambient-mode/releases/download/v0.1.0/banou-ambient-mode-0.1.0.tgz",
     "@banou/ponyfill": "^0.0.18",

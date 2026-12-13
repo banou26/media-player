@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 
 // vite-plus bundles its own vitest and ships vite as vite-plus-core, and its docs require a project to
 // pin both to the same release ("Updating the Vitest Pin" at viteplus.dev). A pin left behind on a
@@ -55,6 +55,15 @@ describe('the vite-plus toolchain is pinned as one release', () => {
 // `npm ci` refuses a lock that disagrees with the manifest, and Test and Publish both run it. A dependency added to
 // package.json alone passed every local check on 2026-10-11, because node_modules had been filled by hand.
 describe('the lock agrees with the manifest', () => {
+  it('ships URL dependencies in the player so consumers can use npm 12 defaults', () => {
+    for (const [name, spec] of Object.entries(manifest.dependencies as Record<string, string>)) {
+      if (!/^https?:/.test(spec)) continue
+      expect(manifest.bundleDependencies, name).toContain(name)
+      const entry = lock.packages[`node_modules/${name}`]
+      expect(entry, name).toMatchObject({ resolved: spec, inBundle: true, integrity: expect.stringMatching(/^sha512-/) })
+    }
+  })
+
   it('records every range the manifest declares, and an installed entry for each', () => {
     const root = lock.packages[''] as Record<string, Record<string, string> | undefined>
     for (const field of ['dependencies', 'devDependencies', 'peerDependencies']) {
