@@ -4,8 +4,68 @@ import { useEffect, useRef } from 'react'
 
 import { usePlayer } from '../player'
 
-/** Film's frame, until the media has been seen playing. */
+/** Film's frame, until the media's rate is known or playback provides enough gaps. */
 const FALLBACK_FRAME = 1001 / 24000
+/** Floor on inter-frame gaps so duplicate or zero-delta callbacks are ignored while up to 240 fps fits. */
+export const MIN_FRAME_GAP = 1 / 250
+const MAX_KNOWN_FPS = 240
+/** Do not subdivide dropped-frame gaps below ~65 fps so true VFR streams (for example 24/30 fps) stay intact. */
+const MIN_SUBDIVIDED_FRAME = 1 / 65
+const MAX_SUBDIVIDE = 6
+
+/**
+ * Estimates one video frame's duration in seconds.
+ *
+ * Uses the container frame rate when valid so stepping works immediately before playing and stays exact even if every
+ * playback interval dropped frames. Otherwise infers the fundamental frame period from recorded `mediaTime` gaps,
+ * dividing the shortest gap cluster by `1..MAX_SUBDIVIDE` when dropped frames eliminate true 1-frame gaps.
+ */
+export const estimateFrameLength = (gaps: readonly number[], knownFrameRate?: number): number => {
+  if (knownFrameRate !== undefined && Number.isFinite(knownFrameRate) && knownFrameRate >= 1 && knownFrameRate <= MAX_KNOWN_FPS) {
+    return 1 / knownFrameRate
+  }
+  const valid = gaps.filter((gap) => Number.isFinite(gap) && gap >= MIN_FRAME_GAP)
+  if (valid.length < 5) return FALLBACK_FRAME
+  const sorted = [...valid].sort((a, b) => a - b)
+  const short = sorted[0]!
+  // Matroska millisecond timestamps give gaps of 41 and 42 ms for a 41.708 ms frame: steps by 42 alone drift by a
+  // frame within about 65, steps by the mean of the shortest cluster do not, without merging a 30/24 fps VFR step.
+  const clusterTolerance = Math.min(short / 4, Math.max(0.002, short * 0.15))
+  const near = sorted.filter((gap) => Math.abs(gap - short) <= clusterTolerance)
+  const base = near.reduce((sum, gap) => sum + gap, 0) / near.length
+  for (let d = 1; d <= MAX_SUBDIVIDE; d++) {
+    const initial = base / d
+    if (d > 1 && initial < MIN_SUBDIVIDED_FRAME) break
+    let initGapSum = 0
+    let initFrameSum = 0
+    for (const gap of sorted) {
+      const k = Math.round(gap / initial)
+      if (k >= 1 && Math.abs(gap - k * initial) <= 0.3 * initial) {
+        initGapSum += gap
+        initFrameSum += k
+      }
+    }
+    if (initFrameSum === 0) continue
+    const candidate = initGapSum / initFrameSum
+    if (candidate < MIN_FRAME_GAP || (d > 1 && candidate < MIN_SUBDIVIDED_FRAME)) continue
+    const tolerance = Math.min(0.0025, 0.2 * candidate)
+    let matchedCount = 0
+    let matchedGapSum = 0
+    let matchedFrameSum = 0
+    for (const gap of sorted) {
+      const k = Math.round(gap / candidate)
+      if (k >= 1 && Math.abs(gap - k * candidate) <= tolerance) {
+        matchedCount++
+        matchedGapSum += gap
+        matchedFrameSum += k
+      }
+    }
+    if (matchedCount / sorted.length >= 0.95 && matchedFrameSum > 0) {
+      return matchedGapSum / matchedFrameSum
+    }
+  }
+  return base
+}
 
 const presented = (video: HTMLVideoElement, timeout: number) => new Promise<void>((done) => {
   const timer = setTimeout(done, timeout)
@@ -40,9 +100,10 @@ const oneAtATime = (step: (direction: 1 | -1) => Promise<void>) => {
  * so the step starts from the last frame presented while playing and aims at the middle of the next one. A frame a
  * seek presented is never read for its time: Firefox reports the seek's target as its `mediaTime`.
  *
- * The frame's length is learned from the shortest gaps between frames presented one after another while playing at up
- * to 1x: faster, a 60 Hz display presents every other frame of a 60 fps file. A step while a seek is on its way, or
- * waits for its data, starts from that seek's target.
+ * The frame's length prefers the container frame rate when known to the local pipeline, and otherwise estimates the
+ * base frame period from consecutive `requestVideoFrameCallback` gaps while playing at up to 1x so dropped display
+ * frames do not inflate the step into a multi-frame jump. Faster than 1x, a 60 Hz display presents every other frame of
+ * a 60 fps file. A step while a seek is on its way, or waits for its data, starts from that seek's target.
  *
  * A media without `requestVideoFrameCallback` is stepped by `hostStep`, when its host can step it.
  */
@@ -86,28 +147,18 @@ export const useFrameStep = (media: PlayerMedia | null, hostStep?: (direction: 1
       if (!video.paused && !video.seeking) bySeek = false
       if (
         !fromSeek && !video.paused && video.playbackRate <= 1 &&
-        played && frame.presentedFrames === played.presentedFrames + 1 && frame.mediaTime > played.mediaTime
+        played && frame.presentedFrames === played.presentedFrames + 1
       ) {
-        gaps.push(frame.mediaTime - played.mediaTime)
-        if (gaps.length > 60) gaps.shift()
+        const gap = frame.mediaTime - played.mediaTime
+        if (gap >= MIN_FRAME_GAP) {
+          gaps.push(gap)
+          if (gaps.length > 60) gaps.shift()
+        }
       }
       played = fromSeek ? undefined : frame
       handle = video.requestVideoFrameCallback(onFrame)
     }
     handle = video.requestVideoFrameCallback(onFrame)
-
-    const frameLength = () => {
-      if (gaps.length < 5) return FALLBACK_FRAME
-      const sorted = [...gaps].sort((a, b) => a - b)
-      // A frame the display drops lengthens a gap and nothing shortens one, so the frame is read a tenth of the way up:
-      // on one loaded CPU, Chrome 156 played a 60 fps file with as few as 14% of its gaps one frame long, and their
-      // median, or a fifth of the way up, stepped two frames (2026-11-20)
-      const short = sorted[Math.floor(sorted.length / 10)]!
-      // Matroska's millisecond timestamps give gaps of 41 and 42 ms for a 41.708 ms frame: steps by 42 alone drift by a
-      // frame within about 65, steps by the mean of the gaps near it do not
-      const near = sorted.filter((gap) => Math.abs(gap - short) <= short / 4)
-      return near.reduce((sum, gap) => sum + gap, 0) / near.length
-    }
 
     let active = true
     const stepFrame = oneAtATime(async (direction) => {
@@ -122,7 +173,7 @@ export const useFrameStep = (media: PlayerMedia | null, hostStep?: (direction: 1
         await presented(video, 100)
         if (!active) return
       }
-      const length = frameLength()
+      const length = estimateFrameLength(gaps, player.state.frameRate)
       // off `state`: the store has a getter only for the fields it was created with
       const pending = player.state.seekingTo
       // `seeking` turns true as `currentTime` is set, but the event that clears `played` is queued, so a key handled

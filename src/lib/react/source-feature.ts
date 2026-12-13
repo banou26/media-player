@@ -170,6 +170,8 @@ export type SourceState = {
    * is whatever the caller knows.
    */
   chapters: MediaChapter[]
+  /** Container video frame rate in frames per second when known to the local pipeline. */
+  frameRate?: number
   thumbnails: ThumbnailImage[]
   /**
    * Answers for one time directly, when the source has a storyboard it can index but not enumerate.
@@ -366,6 +368,7 @@ const rangesEqual = (a: readonly [number, number][], b: readonly [number, number
 const initialState: SourceState = {
   indexes: [],
   chapters: [],
+  frameRate: undefined,
   thumbnails: [],
   requestThumbnail: () => {},
   seekPreview: false,

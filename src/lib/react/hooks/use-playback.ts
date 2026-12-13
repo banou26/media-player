@@ -153,6 +153,7 @@ export const usePlayback = (
       player.setSourceState({
         playbackErrors: [],
         seekingTo: undefined,
+        frameRate: undefined,
         selectedSubtitleTrack: undefined,
         subtitleTracks: externalSubtitlesRef.current.map((track): TrackChoice => ({
           id: toExternalTrackId(track.id),
@@ -160,6 +161,8 @@ export const usePlayback = (
           kind: 'external',
         })),
       })
+    } else {
+      player.setSourceState({ frameRate: undefined })
     }
     return () => { if (restartTimer.current) clearTimeout(restartTimer.current) }
     // `player` is stable; listing it would not re-run this, and the reset belongs to the media
@@ -742,6 +745,7 @@ export const usePlayback = (
         player.setSourceState({
           indexes: controller.indexes,
           chapters: chaptersRef.current ?? controller.chapters,
+          frameRate: controller.fps > 0 ? controller.fps : undefined,
         })
         // the renderer starts on the first track, so the one the store holds (off included) is applied to it
         const chosen = player.selectedSubtitleTrack

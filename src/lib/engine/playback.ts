@@ -107,6 +107,8 @@ export type PlaybackController = {
   indexes: MediaIndex[]
   /** Named spans the container declared, empty when it declared none. */
   chapters: MediaChapter[]
+  /** Video frame rate reported by the container, or 0 when unknown. */
+  fps: number
   duration: number
   videoMimeType: string
   audioMimeType: string
@@ -1156,6 +1158,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       relayoutSubtitles: () => { pictures?.layout(); subtitles.relayout() },
       indexes: metadata.indexes ?? [],
       chapters: metadata.chapters ?? [],
+      fps: metadata.videoInfo.fps,
       duration: metadata.info.input.duration,
       videoMimeType: metadata.info.output.videoMimeType,
       audioMimeType: metadata.info.output.audioMimeType,
