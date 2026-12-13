@@ -1,16 +1,19 @@
 /// <reference types="@emotion/react/types/css-prop" />
-import { hasVideoFrame } from '../../engine/video-surface'
 import type { CSSProperties } from 'react'
 import type { AmbientArea, AmbientFillMode } from '../../engine/ambient'
-
-import { useEffect, useRef, useState } from 'react'
-import { css } from '@emotion/react'
 
 import {
   AMBIENT_BARS_FILTER_DEFAULT,
   AMBIENT_BARS_FILTER_VIVID,
   AMBIENT_SAMPLE_HEIGHT,
   AMBIENT_SAMPLE_WIDTH,
+  supportsCanvasFilter,
+} from '@banou/ambient-mode'
+import { useEffect, useRef, useState } from 'react'
+import { css } from '@emotion/react'
+
+import { hasVideoFrame } from '../../engine/video-surface'
+import {
   ambientBarOpacity,
   ambientOpacity,
   coerceAmbientArea,
@@ -19,7 +22,6 @@ import {
   computeAmbientGlowVars,
   formatAmbientFilter,
   subscribeAmbientVideo,
-  supportsCanvasFilter,
 } from '../../engine/ambient'
 
 const clearCanvas = (canvas: HTMLCanvasElement | null) => {

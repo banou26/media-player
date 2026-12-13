@@ -1,8 +1,9 @@
+import { AMBIENT_BARS_FILTER_DEFAULT } from '@banou/ambient-mode'
 import { afterEach, expect, it } from 'vite-plus/test'
 
 import { playerAssets } from '../../../src/asset-urls'
 import { startPlayback, type PlaybackOptions } from '../../../src/lib/engine/playback'
-import { AMBIENT_BARS_FILTER_DEFAULT, subscribeAmbientVideo } from '../../../src/lib/engine/ambient'
+import { subscribeAmbientVideo } from '../../../src/lib/engine/ambient'
 import { createPictureInPicture } from '../../../src/lib/engine/picture-in-picture'
 import { painted } from '../react/subtitle-surface.fixture'
 

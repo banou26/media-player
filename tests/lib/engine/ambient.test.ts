@@ -4,22 +4,25 @@ import {
   AMBIENT_BAKED_BLUR_PX,
   AMBIENT_BAR_OPACITY,
   AMBIENT_OPACITY,
-  ambientBarOpacity,
-  ambientOpacity,
-  coerceAmbientArea,
-  coerceAmbientFillMode,
-  coerceAmbientSpread,
   computeAmbientBakedCanvas,
   computeAmbientBlendAlpha,
-  computeAmbientGlowVars,
   computeAverageFrameColor,
   computeContainedVideoRect,
   detectSymmetricBarCrop,
   downsampleForGlow,
   drawAmbientFrame,
   drawEdgeMatchedFrame,
-  formatAmbientFilter,
   type AmbientDrawContext,
+} from '@banou/ambient-mode'
+
+import {
+  ambientBarOpacity,
+  ambientOpacity,
+  coerceAmbientArea,
+  coerceAmbientFillMode,
+  coerceAmbientSpread,
+  computeAmbientGlowVars,
+  formatAmbientFilter,
 } from '../../../src/lib/engine/ambient'
 
 const makePixels = (width: number, height: number, fill: (x: number, y: number) => [number, number, number, number?]) => {

@@ -48,6 +48,7 @@
   },
   "author": "Banou26",
   "dependencies": {
+    "@banou/ambient-mode": "https://github.com/banou26/ambient-mode/releases/download/v0.1.0/banou-ambient-mode-0.1.0.tgz",
     "@banou/ponyfill": "^0.0.18",
     "@formatjs/intl": "^6.1.4",
     "@videojs/core": "10.0.0-beta.26",
