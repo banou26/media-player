@@ -1,10 +1,10 @@
-import type { AmbientArea, AmbientBarState, AmbientFillMode, AmbientState } from '@banou/ambient-mode'
+import type { AmbientArea, AmbientBarState, AmbientFillMode, AmbientState } from '../ambient'
 
-import { ambientBarOpacity as barOpacity, ambientOpacity as glowOpacity, createAmbientRenderer } from '@banou/ambient-mode'
+import { ambientBarOpacity as barOpacity, ambientOpacity as glowOpacity, createAmbientRenderer } from '../ambient'
 
 import { softwareFrame, softwareSurfaces } from './video-surface'
 
-export type { AmbientArea, AmbientFillMode } from '@banou/ambient-mode'
+export type { AmbientArea, AmbientFillMode } from '../ambient'
 export {
   AMBIENT_AREA_DEFAULT,
   AMBIENT_FILL_MODE_DEFAULT,
@@ -14,7 +14,7 @@ export {
   coerceAmbientArea,
   coerceAmbientFillMode,
   coerceAmbientSpread,
-} from '@banou/ambient-mode'
+} from '../ambient'
 
 /** Configure the player glow, the matte bars, or both. */
 export type AmbientModeOptions = {

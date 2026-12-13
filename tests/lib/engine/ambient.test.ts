@@ -13,8 +13,7 @@ import {
   drawAmbientFrame,
   drawEdgeMatchedFrame,
   type AmbientDrawContext,
-} from '@banou/ambient-mode'
-
+} from '../../../src/lib/ambient'
 import {
   ambientBarOpacity,
   ambientOpacity,

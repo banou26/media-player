@@ -2,16 +2,16 @@
 import type { CSSProperties } from 'react'
 import type { AmbientArea, AmbientFillMode } from '../../engine/ambient'
 
+import { useEffect, useRef, useState } from 'react'
+import { css } from '@emotion/react'
+
 import {
   AMBIENT_BARS_FILTER_DEFAULT,
   AMBIENT_BARS_FILTER_VIVID,
   AMBIENT_SAMPLE_HEIGHT,
   AMBIENT_SAMPLE_WIDTH,
   supportsCanvasFilter,
-} from '@banou/ambient-mode'
-import { useEffect, useRef, useState } from 'react'
-import { css } from '@emotion/react'
-
+} from '../../ambient'
 import { hasVideoFrame } from '../../engine/video-surface'
 import {
   ambientBarOpacity,

@@ -33,6 +33,7 @@ export default defineConfig({
         'remote/index': 'src/lib/remote/index.ts',
         'language/index': 'src/lib/language/index.ts',
         'chapters/index': 'src/lib/chapters/index.ts',
+        'ambient/index': 'src/lib/ambient/index.ts',
       },
       fileName: (_format, name) => `${name}.js`,
       formats: ['es'],

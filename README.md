@@ -175,7 +175,7 @@ chrome at once.
 
 ### Ambient mode
 
-The player uses [@banou/ambient-mode](https://github.com/banou26/ambient-mode) for both native video and software-decoded frames. The player supplies its CSS scale and the current decoded canvas automatically.
+The player uses the [ambient renderer](#ambient-lighting-for-other-players) for both native and software-decoded video. It supplies its CSS scale and the current decoded canvas automatically.
 
 An "Ambient mode" switch is shown in Settings by default (starting off until toggled) whenever the player
 has a readable `<video>` element. Pass `ambientMode` (or an options object) to turn it on by default or
@@ -197,6 +197,38 @@ Picture-in-Picture, and when `prefers-reduced-motion: reduce` is set.
 The outer halo layers at `z-index: -1` so sibling page text and controls stay on top. Any ancestor
 container between `<body>` and `<MediaPlayer>` that sets an opaque `background` should also set
 `isolation: isolate` so the glow paints above that background rather than behind it.
+
+### Ambient lighting for other players
+
+Use `@banou/media-player/ambient` with your own `<video>`. This entry loads no React, CSS, media engine or worker. Importing it starts no work. The full player already uses this renderer internally.
+
+```ts
+import {
+  AMBIENT_SAMPLE_HEIGHT,
+  AMBIENT_SAMPLE_WIDTH,
+  createAmbientRenderer,
+  supportsCanvasFilter,
+} from '@banou/media-player/ambient'
+
+const renderer = createAmbientRenderer()
+
+// Call when enabled and motion is allowed. Keep the canvas behind the video.
+function attachGlow(video: HTMLVideoElement, canvas: HTMLCanvasElement) {
+  const layout = renderer.computeAmbientGlowVars('around', 100, 'edge')
+  canvas.width = AMBIENT_SAMPLE_WIDTH
+  canvas.height = AMBIENT_SAMPLE_HEIGHT
+  canvas.style.filter = supportsCanvasFilter() ? 'none' : layout.filter
+  return renderer.subscribeAmbientVideo(video, canvas, 'glow', 'edge', layout.filterSpec)
+}
+
+const stop = attachGlow(video, canvas)
+// When disabled, replacing the video, or unmounting
+stop()
+```
+
+Set the canvas CSS size separately from its backing dimensions. Clip the wrapper to the returned insets and mask, and extend the canvas by `layout.bleed` on every edge. Use the same renderer with `'bars'` and `AMBIENT_BARS_FILTER_DEFAULT` to fill letterboxing. Layers on one video share a sampler. The last unsubscribe releases listeners and frame callbacks.
+
+Pass `{ unit: '--player-unit' }` to use a pixel-valued CSS property instead of rem. For software video, pass `canvasSource: { get: video => surfaces.get(video), frameEvent: 'frame' }` in the renderer options and dispatch the event on the video after drawing. The video remains the clock.
 
 ## What it does
 

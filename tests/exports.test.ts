@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 
 const ROOT = join(import.meta.dirname, '..')
 const { exports } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as {
@@ -12,7 +12,7 @@ const libConfig = readFileSync(join(ROOT, 'vite.lib.config.ts'), 'utf8')
 describe('the package exports', () => {
   it('names, for each subpath, a script the lib build writes and the declarations tsc emits beside it', () => {
     const scripts = Object.entries(exports).filter((entry): entry is [string, { types: string, import: string }] => typeof entry[1] === 'object')
-    expect(scripts.map(([path]) => path)).toEqual(['.', './engine', './remote', './language', './chapters'])
+    expect(scripts.map(([path]) => path)).toEqual(['.', './engine', './remote', './language', './chapters', './ambient'])
     for (const [path, { types, import: script }] of scripts) {
       const name = /^\.\/dist\/(.+)\.js$/.exec(script)?.[1]
       expect(name, path).toBeDefined()
@@ -37,9 +37,10 @@ const loads = (file: string, seen = new Set<string>(), later = true): Set<string
   ].map(([, specifier]) => specifier!)
   for (const specifier of specifiers) {
     if (!specifier.startsWith('.')) { seen.add(specifier); continue }
-    const base = join(dirname(file), specifier.replace(/\?.*$/, ''))
+    const path = join(dirname(file), specifier.replace(/\?.*$/, ''))
     // an asset (an svg, a worklet as a url) is loaded but carries no imports to follow
-    if (/\.(?!tsx?$)\w+$/.test(base) && existsSync(base)) { seen.add(relative(ROOT, base)); continue }
+    if (/\.(?!tsx?$)\w+$/.test(path) && existsSync(path)) { seen.add(relative(ROOT, path)); continue }
+    const base = path.replace(/\.js$/, '')
     const found = [`${base}.ts`, `${base}.tsx`, join(base, 'index.ts'), join(base, 'index.tsx')].find(existsSync)
     expect(found, `${specifier} from ${key} resolves to no file`).toBeDefined()
     loads(found!, seen, later)
@@ -57,6 +58,14 @@ describe('the chapters subpath', () => {
 
   it('loads the classifier and nothing else', () => {
     expect([...loads(join(ROOT, 'src/lib/chapters/index.ts'))]).toEqual(['src/lib/chapters/index.ts', 'src/lib/utils/chapters.ts'])
+  })
+})
+
+describe('the ambient subpath', () => {
+  it('has no dependency on the player, workers or a UI framework', () => {
+    const modules = [...loads(join(ROOT, 'src/lib/ambient/index.ts'))]
+    expect(modules).toContain('src/lib/ambient/sampler.ts')
+    expect(modules.filter(path => !path.startsWith('src/lib/ambient/'))).toEqual([])
   })
 })
 

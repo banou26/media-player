@@ -1,6 +1,6 @@
-import { AMBIENT_BARS_FILTER_DEFAULT } from '@banou/ambient-mode'
 import { afterEach, expect, it } from 'vite-plus/test'
 
+import { AMBIENT_BARS_FILTER_DEFAULT } from '../../../src/lib/ambient'
 import { playerAssets } from '../../../src/asset-urls'
 import { startPlayback, type PlaybackOptions } from '../../../src/lib/engine/playback'
 import { subscribeAmbientVideo } from '../../../src/lib/engine/ambient'

@@ -1,6 +1,6 @@
-import { AMBIENT_BARS_FILTER_DEFAULT } from '@banou/ambient-mode'
 import { expect, it, vi } from 'vite-plus/test'
 
+import { AMBIENT_BARS_FILTER_DEFAULT } from '../../../src/lib/ambient'
 import { subscribeAmbientVideo } from '../../../src/lib/engine/ambient'
 import { softwareFrame, softwareSurfaces } from '../../../src/lib/engine/video-surface'
 

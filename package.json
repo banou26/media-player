@@ -26,6 +26,10 @@
       "types": "./dist/chapters/index.d.ts",
       "import": "./dist/chapters/index.js"
     },
+    "./ambient": {
+      "types": "./dist/ambient/index.d.ts",
+      "import": "./dist/ambient/index.js"
+    },
     "./volume-normalizer-worklet.js": "./dist/volume-normalizer-worklet.js",
     "./noto-sans-jp.otf": "./src/lib/assets/noto-sans-jp.otf",
     "./package.json": "./package.json"
@@ -38,7 +42,7 @@
     "dev": "npm run copy-assets && vp dev --port 4560",
     "build": "shx rm -rf build/ && npm run copy-assets && vp build",
     "preview": "vp preview",
-    "build-lib": "shx rm -rf dist/ && vp build -c vite.lib.config.ts && shx cp src/lib/audio/volume-normalizer-worklet.js dist/ && npm run types",
+    "build-lib": "shx rm -rf dist/ && vp build -c vite.lib.config.ts && shx cp src/lib/audio/volume-normalizer-worklet.js dist/ && npm run types && node tests/ambient-package.mjs",
     "prepublishOnly": "npm run build-lib",
     "types": "tsc -p tsconfig.lib.json",
     "copy-assets": "shx mkdir -p public && npm run copy-libav",
@@ -47,11 +51,7 @@
     "fixtures": "node scripts/fixture.mjs"
   },
   "author": "Banou26",
-  "bundleDependencies": [
-    "@banou/ambient-mode"
-  ],
   "dependencies": {
-    "@banou/ambient-mode": "https://github.com/banou26/ambient-mode/releases/download/v0.1.0/banou-ambient-mode-0.1.0.tgz",
     "@banou/ponyfill": "^0.0.18",
     "@formatjs/intl": "^6.1.4",
     "@videojs/core": "10.0.0-beta.26",
