@@ -5,6 +5,7 @@ import type { SubtitlePosition } from '../utils/external-subtitles'
 import type { BrowseSubtitles, DownloadedRange, TrackChoice, VolumeNormalizerControl } from './source-feature'
 import type { DelegatedTracks, ExternalThumbnails, PassThroughPictureInPicture, PlayerMedia } from './media'
 import type { ExposePlayerOptions } from '../remote'
+import type { SwitchableLayer, VideoLayer } from './components/video-layer'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -23,6 +24,7 @@ import { useVolumeNormalizer } from './hooks/use-volume-normalizer'
 import { useServedPlayer } from './hooks/use-served-player'
 import { useRemoteTracks } from './hooks/use-remote-tracks'
 import { createPlaybackTap } from '../audio/playback-tap'
+import { LayerContext, useVideoLayer, VideoLayerCanvas } from './components/video-layer'
 import { AmbientGlow, useReducedMotion, useVideoHasFrame } from './components/ambient-glow'
 import Chrome from './components/chrome'
 import { SubtitleCueOverlay } from './components/cue-overlay'
@@ -277,6 +279,11 @@ export type MediaPlayerLocalOptions =
   & CommonOptions
   & MediaPlayerSource
   & {
+    /**
+     * An optional canvas over the local video, below subtitles and controls. Its callback receives remuxed output
+     * without fetching the source again. Keep the factory stable across renders to keep the same layer.
+     */
+    videoLayer?: VideoLayer | SwitchableLayer
     /**
      * Where libav's wasm is served from. BOTH `libav.wasm` and `libav-jspi.wasm` have to be there:
      * libav-wasm picks between them on `WebAssembly.Suspending`, so serving one fails only on the
@@ -610,8 +617,10 @@ const PlayerRoot = ({
     [subtitleOffset, simpleMode],
   )
 
-  // one per file, as `size` is the source's identity everywhere here
-  const tap = useMemo(() => createPlaybackTap(), [size])
+  // A new decoding mode can change the initialization segment from video to audio only.
+  const option = local?.videoLayer
+  const replay = typeof option === 'object' && option.available ? 32 * 1024 * 1024 : 0
+  const tap = useMemo(() => createPlaybackTap(replay), [size, local?.videoDecode, replay])
 
   // Each of these no-ops on null inputs, which is what a remote arm supplies: it renders no <video>,
   // so there is nothing for them to attach to and nothing to guard at the call site.
@@ -624,6 +633,7 @@ const PlayerRoot = ({
     subtitleControls,
   )
 
+  const layer = useVideoLayer(option, !softwareVideo && local?.videoDecode !== 'software')
   const normalizeVolumeProp = local?.normalizeVolume ?? true
   const [normalizeVolume, setNormalizeVolume] = useState(normalizeVolumeProp)
   useEffect(() => { setNormalizeVolume(normalizeVolumeProp) }, [normalizeVolumeProp])
@@ -884,36 +894,41 @@ const PlayerRoot = ({
 
   return (
     <PlayerWindowContext.Provider value={playerWindow}>
-      <Chrome
-        ref={setContainer}
-        // No element in the remote arm: the media is somebody else's, and whatever renders it is
-        // passed in as children. Rendering an idle <video> here would sit over it.
-        onVideoRef={remote ? undefined : setVideo}
-        onSubtitleRef={setSubtitleLayer}
-        onSubtitleFileDrop={handleSubtitleFileDrop}
-        subtitleOverlay={overlayCues.length ? (
-          <SubtitleCueOverlay
-            cues={overlayCues}
-            media={overlayMedia}
-            offset={subtitleOffset}
-            fontScale={fontScale}
-            backgroundOpacity={backgroundOpacity}
-            position={subtitlePosition}
-            onPositionChange={setSubtitlePosition}
-          />
-        ) : null}
-        overlay={options.overlay}
-        controls={options.controls}
-        shortcuts={options.shortcuts}
-        fullscreen={fullscreen}
-        endingOffered={endingOffered}
-        episodeNavigation={episodeNavigation}
-        sourceSwitch={sourceSwitch}
-        ambientBars={ambientBars}
-        ambientSeamless={ambientSeamless}
-      >
-        {children}
-      </Chrome>
+      <LayerContext.Provider value={layer.control}>
+        <Chrome
+          ref={setContainer}
+          // No element in the remote arm: the media is somebody else's, and whatever renders it is
+          // passed in as children. Rendering an idle <video> here would sit over it.
+          onVideoRef={remote ? undefined : setVideo}
+          onSubtitleRef={setSubtitleLayer}
+          onSubtitleFileDrop={handleSubtitleFileDrop}
+          subtitleOverlay={overlayCues.length ? (
+            <SubtitleCueOverlay
+              cues={overlayCues}
+              media={overlayMedia}
+              offset={subtitleOffset}
+              fontScale={fontScale}
+              backgroundOpacity={backgroundOpacity}
+              position={subtitlePosition}
+              onPositionChange={setSubtitlePosition}
+            />
+          ) : null}
+          overlay={options.overlay}
+          controls={options.controls}
+          shortcuts={options.shortcuts}
+          fullscreen={fullscreen}
+          endingOffered={endingOffered}
+          episodeNavigation={episodeNavigation}
+          sourceSwitch={sourceSwitch}
+          ambientBars={ambientBars}
+          ambientSeamless={ambientSeamless}
+        >
+          {video && layer.mount && size ? (
+            <VideoLayerCanvas key={size} video={video} tap={tap} mount={layer.mount} />
+          ) : null}
+          {children}
+        </Chrome>
+      </LayerContext.Provider>
     </PlayerWindowContext.Provider>
   )
 }

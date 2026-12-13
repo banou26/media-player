@@ -8,12 +8,17 @@ import type { PlaybackOutput } from '../engine/playback'
 export type PlaybackTap = {
   push: (output: PlaybackOutput) => void
   attach: (audioStreamIndex: number, listener: (output: PlaybackOutput, join?: boolean) => void) => () => void
+  /** Video follows the current run independently of the selected audio track. A switchable layer can replay the most recent fragments of this run. */
+  attachVideo: (listener: (output: PlaybackOutput) => void) => () => void
 }
 
-export const createPlaybackTap = (): PlaybackTap => {
+export const createPlaybackTap = (replayBytes = 0): PlaybackTap => {
   let init: Extract<PlaybackOutput, { type: 'init' }> | undefined
   let run: { output: Extract<PlaybackOutput, { type: 'run' }>, begun: boolean } | undefined
   let listener: { audioStreamIndex: number, take: (output: PlaybackOutput, join?: boolean) => void } | undefined
+  let video: { take: (output: PlaybackOutput) => void } | undefined
+  const fragments: Extract<PlaybackOutput, { type: 'fragment' }>[] = []
+  let bytes = 0, ended = false
   const live = () => listener && init?.audioStreamIndex === listener.audioStreamIndex ? listener : undefined
   return {
     push: (output) => {
@@ -22,7 +27,24 @@ export const createPlaybackTap = (): PlaybackTap => {
         run = undefined
       } else if (output.type === 'run') run = { output, begun: false }
       else if (output.type === 'fragment' && run) run.begun = true
+      if (replayBytes) {
+        if (output.type === 'init' || output.type === 'run') {
+          fragments.length = 0
+          bytes = 0
+          ended = false
+        } else if (output.type === 'fragment' && run) {
+          const size = output.data.byteLength
+          while (fragments.length && (bytes + size > replayBytes || fragments.length >= 128)) {
+            bytes -= fragments.shift()!.data.byteLength
+          }
+          if (size && size <= replayBytes) {
+            fragments.push({ type: 'fragment', data: output.data.slice(0) })
+            bytes += size
+          }
+        } else if (output.type === 'end') ended = true
+      }
       live()?.take(output)
+      video?.take(output)
     },
     attach: (audioStreamIndex, take) => {
       const mine = { audioStreamIndex, take }
@@ -32,6 +54,19 @@ export const createPlaybackTap = (): PlaybackTap => {
         if (run) take(run.output, run.begun)
       }
       return () => { if (listener === mine) listener = undefined }
+    },
+    attachVideo: (take) => {
+      const mine = { take }
+      video = mine
+      if (init) {
+        take(init)
+        if (run) {
+          take(run.output)
+          for (const part of fragments) take(part)
+          if (ended) take({ type: 'end' })
+        }
+      }
+      return () => { if (video === mine) video = undefined }
     },
   }
 }

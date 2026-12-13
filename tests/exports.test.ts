@@ -1,5 +1,7 @@
 /// <reference types="node" />
-import { existsSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
 
@@ -10,6 +12,26 @@ const { exports } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
 const libConfig = readFileSync(join(ROOT, 'vite.lib.config.ts'), 'utf8')
 
 describe('the package exports', () => {
+  it('packs the video layer and assets without browser test captures', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'media-player-pack-'))
+    try {
+      writeFileSync(join(dir, 'package.json'), readFileSync(join(ROOT, 'package.json')))
+      const included = ['dist/index.js', 'src/lib/react/components/video-layer.tsx', 'src/lib/assets/noto-sans-jp.otf']
+      const captures = ['src/lib/react/__screenshots__/play.test.tsx/one.png', 'src/lib/engine/.vitest-attachments/a.json']
+      for (const file of [...included, ...captures]) {
+        mkdirSync(dirname(join(dir, file)), { recursive: true })
+        writeFileSync(join(dir, file), '')
+      }
+      const report = execFileSync('npm', ['pack', '--dry-run', '--offline', '--ignore-scripts', '--json'], {
+        cwd: dir, encoding: 'utf8', timeout: 10_000,
+      })
+      const [bundle] = JSON.parse(report) as { files: { path: string }[] }[]
+      expect(bundle!.files.map((f) => f.path).sort()).toEqual(['package.json', ...included].sort())
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 15_000)
+
   it('names, for each subpath, a script the lib build writes and the declarations tsc emits beside it', () => {
     const scripts = Object.entries(exports).filter((entry): entry is [string, { types: string, import: string }] => typeof entry[1] === 'object')
     expect(scripts.map(([path]) => path)).toEqual(['.', './engine', './remote', './language', './chapters', './ambient'])

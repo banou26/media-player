@@ -1,8 +1,9 @@
 /// <reference types="@emotion/react/types/css-prop" />
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { css } from '@emotion/react'
 import { ChevronLeft, ChevronRight, Settings } from 'lucide-react'
 
+import { LayerContext } from './video-layer'
 import { usePlayer } from '../player'
 import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
@@ -92,6 +93,7 @@ export const SettingsAction = () => {
   const selectedAudioTrack = usePlayer((state) => state.selectedAudioTrack)
   const selectAudioTrack = usePlayer((state) => state.selectAudioTrack)
   const quality = usePlayer((state) => state.quality)
+  const layer = useContext(LayerContext)
   const volumeNormalizer = usePlayer((state) => state.volumeNormalizer)
   const autoplayNext = usePlayer((state) => state.autoplayNext)
   const ambientMode = usePlayer((state) => state.ambientMode)
@@ -201,6 +203,30 @@ export const SettingsAction = () => {
                 <ChevronRight />
               </div>
             </div>
+            {layer && (
+              <div
+                role='switch'
+                aria-label={layer.label}
+                aria-checked={layer.enabled}
+                aria-disabled={!layer.available}
+                tabIndex={layer.available ? 0 : -1}
+                className={layer.available ? undefined : 'no-hover unavailable'}
+                onClick={layer.toggle}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    if (!e.repeat) layer.toggle()
+                  }
+                }}
+              >
+                <div>{layer.label}</div>
+                <div>{layer.available
+                  ? <span className={layer.enabled ? 'switch on' : 'switch'} />
+                  : <span className='secondary'>{format(LABELS.unavailable)}</span>}
+                </div>
+              </div>
+            )}
             {volumeNormalizer
               ? (
                 <div

@@ -1,3 +1,4 @@
+import { cadence } from '../cadence'
 import type { ExternalSubtitleTrack, MediaPlayerSource, RemuxerInput } from '@banou/media-player'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -166,6 +167,7 @@ export const Home = () => {
         title={source?.name}
         externalSubtitles={externalSubtitles}
         seekPrepareBudgetMs={seekBudgetParam()}
+        videoLayer={cadence}
         ambientMode
         autoplay
       >

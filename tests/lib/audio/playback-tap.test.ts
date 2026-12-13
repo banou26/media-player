@@ -1,6 +1,6 @@
 import type { PlaybackOutput } from '../../../src/lib/engine/playback'
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 
 import { createPlaybackTap } from '../../../src/lib/audio/playback-tap'
 
@@ -18,6 +18,23 @@ const listen = () => {
 }
 
 describe('the playback tap', () => {
+  it('lets a video layer join after a fragment and follow audio changes independently', () => {
+    const tap = createPlaybackTap()
+    const audio = listen()
+    const a = listen(), b = listen()
+    tap.attach(1, audio.take)
+    for (const output of [init(1), run(10), fragment()]) tap.push(output)
+    const detach = tap.attachVideo(a.take)
+    const end = tap.attachVideo(b.take)
+    detach()
+    for (const output of [init(2), run(15), fragment()]) tap.push(output)
+    end()
+    tap.push(fragment())
+    expect(audio.seen).toEqual(['init 1', 'run 10 at -10', 'fragment'])
+    expect(a.seen).toEqual(['init 1', 'run 10 at -10'])
+    expect(b.seen).toEqual(['init 1', 'run 10 at -10', 'init 2', 'run 15 at -10', 'fragment'])
+  })
+
   it('hands an analysis attached before playback starts all of it, the first run from its start', () => {
     const tap = createPlaybackTap()
     const { seen, take } = listen()
@@ -57,4 +74,24 @@ describe('the playback tap', () => {
     tap.attach(1, again.take)
     expect(again.seen).toEqual(['init 1', 'run 0 at -10 join'])
   })
+})
+
+it('bounds switch-on replay by bytes, copies the media and forgets the previous run on seek', () => {
+  const tap = createPlaybackTap(8)
+  const first = new Uint8Array([1, 2, 3, 4])
+  tap.push(init(1))
+  tap.push(run(0))
+  tap.push(fragment())
+  tap.push({ type: 'fragment', data: first.buffer })
+  tap.push(fragment())
+  first.fill(0)
+  tap.push({ type: 'end' })
+  const replay: PlaybackOutput[] = []
+  tap.attachVideo((e) => replay.push(e))()
+  expect(replay.map((e) => e.type)).toEqual(['init', 'run', 'fragment', 'fragment', 'end'])
+  expect(replay[2]).toEqual({ type: 'fragment', data: new Uint8Array([1, 2, 3, 4]).buffer })
+  tap.push(run(35))
+  const current = listen()
+  tap.attachVideo(current.take)
+  expect(current.seen).toEqual(['init 1', 'run 35 at -10'])
 })

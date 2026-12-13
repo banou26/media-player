@@ -1,6 +1,7 @@
 /// <reference types="@emotion/react/types/css-prop" />
 
 export { MediaPlayer, default } from './react/video-player'
+export type { SwitchableLayer, VideoLayer } from './react/components/video-layer'
 export type {
   BrowseSubtitles,
   EpisodeNavigation,

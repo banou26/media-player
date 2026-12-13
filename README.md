@@ -349,6 +349,48 @@ A finger never rests on the control before it presses, so a tap cannot arm it. T
 only where the primary pointer hovers (`(hover: hover) and (pointer: fine)`), and a touch hides it
 until a pointer that hovers moves again.
 
+### Cadence
+
+On [player.fkn.app](https://player.fkn.app/), open Settings and enable **Cadence**.
+It starts off and remembers the setting on this site. For 1080p SDR H.264 or HEVC at
+23.976 or 24 fps, it checks camera motion locally with WebGPU. Native playback keeps
+the audio clock and shows the original whenever a picture is uncertain or late.
+Shots with independent moving layers stay original. Turning the switch off closes
+the renderer without reloading the file.
+
+A host can supply a switchable layer as `videoLayer={{ label, preference, available, mount }}`.
+Use a stable factory for `mount` and a separate local storage key for `preference`.
+See [the app integration](src/cadence.ts). A switchable layer can replay up to 32 MiB
+or 128 compressed fragments from the current run when enabled. Only the enabled layer
+starts a worker. When the player has already buffered more, a seek can supply a fresh run.
+The optional [decoder](decoder/README.md) supplies the original video planes for analysis.
+
+### A video layer for local playback
+
+A local player can hand its fragmented MP4 output to a canvas renderer. Use a stable `videoLayer` function
+so the same renderer survives updates to the player's props.
+
+```tsx
+import type { VideoLayer } from '@banou/media-player'
+
+const layer: VideoLayer = ({ video, canvas }) => createRenderer({ video, canvas })
+
+<MediaPlayer {...source} {...playerAssets} videoLayer={layer} />
+```
+
+The renderer returns `onOutput` and `destroy`. Its canvas starts hidden above the video, under the controls
+and subtitles. Set `canvas.hidden = false` when a replacement picture is ready and hide it again on gaps
+or errors. Leave playback and timing with `video`. A renderer that throws is disconnected and hidden.
+
+`onOutput` receives the same `init`, `run`, `fragment` and `end` messages as `startPlayback` in the engine.
+Copy any bytes you keep or transfer. Playback owns the buffers. A layer attached partway through a run
+receives the current init and run, then new fragments as they arrive. No past video is fetched for it.
+Remove the prop to close the renderer. Remote media has no such byte stream.
+
+The layer receives video only on the native MediaSource path. When the player switches to
+software decoding, it closes the layer and presents its own canvas. The audio stream stays
+with the player and its normalizer.
+
 ### Fullscreen kept by the host page
 
 A page that fullscreens an element of its own around the player, so that fullscreen outlasts the player in it, passes
