@@ -120,6 +120,7 @@ export type ServedPlayer = EventTarget & {
   onExternalSubtitles?: (tracks: RemoteExternalSubtitleTrack[] | null) => void
   onProvideExternalSubtitle?: (trackId: string, content: string | null, error?: string) => void
   onSelectExternalSubtitle?: (trackId: string) => void
+  onBlurMenus?: () => void
 }
 
 /**
@@ -329,6 +330,10 @@ const channelFor = (options: ExposePlayerOptions): Channel => {
       if (typeof id !== 'string' || typeof trackId !== 'string' || !ports.get(id)?.size) return
       players.get(id)?.onSelectExternalSubtitle?.(trackId)
     },
+    blurMenus: (id) => {
+      if (typeof id !== 'string' || !ports.get(id)?.size) return
+      players.get(id)?.onBlurMenus?.()
+    },
     call: async (id, name) => {
       const media = medias.get(id)
       if (!media || !CALLABLE.includes(name)) return
@@ -510,6 +515,8 @@ export type MediaPlayerHandle =
     provideExternalSubtitle: (trackId: string, content: string | null, error?: string) => void
     /** Selects and activates an external subtitle track by id on the far player. */
     selectExternalSubtitle: (trackId: string) => void
+    /** Dismisses any open menus (Settings, Subtitles, Errors) on the far `<MediaPlayer expose>`. */
+    blurMenus: () => void
     /**
      * Settles once the far side has first answered with its state; reads before that answer the
      * empty defaults. Stays pending for as long as nobody answers, and rejects with an AbortError on
@@ -602,6 +609,7 @@ type Link = {
   setExternalSubtitles: (id: string, tracks: RemoteExternalSubtitleTrack[]) => Promise<unknown> | undefined
   provideExternalSubtitle: (id: string, trackId: string, content: string | null, error?: string) => Promise<unknown> | undefined
   selectExternalSubtitle: (id: string, trackId: string) => Promise<unknown> | undefined
+  blurMenus: (id: string) => Promise<unknown> | undefined
   call: (id: string, name: Callable) => Promise<void>
 }
 
@@ -686,6 +694,7 @@ const linkTo = (target: HTMLIFrameElement | Window | Transport, options: MediaPl
     setExternalSubtitles: (id, tracks) => service?.setExternalSubtitles?.(id, tracks),
     provideExternalSubtitle: (id, trackId, content, error) => service?.provideExternalSubtitle?.(id, trackId, content, error),
     selectExternalSubtitle: (id, trackId) => service?.selectExternalSubtitle?.(id, trackId),
+    blurMenus: (id) => service?.blurMenus?.(id),
     call: async (id, name) => {
       if (!service) throw new DOMException('the remote player was closed', 'AbortError')
       await service.call(id, name)
@@ -771,7 +780,8 @@ export const mediaPlayer = (
     for (const listener of Array.from(pauseListeners)) listener()
   }
 
-  const detach = linkTo(target, options).attach({
+  const link = linkTo(target, options)
+  const detach = link.attach({
     id: playerId,
     fullscreen: options.fullscreen ? () => fullscreen : undefined,
     reset: () => { answered = false; settleAll() },
@@ -795,9 +805,21 @@ export const mediaPlayer = (
     },
   })
 
+  const parentDoc = isFrame(target) ? target.ownerDocument : null
+  const onParentPointerDown = (event: PointerEvent) => {
+    if (event.composedPath().includes(target as EventTarget)) return
+    if (answered && !signal.aborted) void link.blurMenus(playerId)?.catch(() => {})
+  }
+  if (parentDoc && !signal.aborted) parentDoc.addEventListener('pointerdown', onParentPointerDown, true)
+
   // A signal that aborts LATER comes through here; one that had already aborted before the call never
   // fires a listener at all, so it is checked once below. Either way `ready` cannot hang.
-  const onAbort = () => { detach(); settleAll(); failReady(abortError()) }
+  const onAbort = () => {
+    parentDoc?.removeEventListener('pointerdown', onParentPointerDown, true)
+    detach()
+    settleAll()
+    failReady(abortError())
+  }
   if (signal.aborted) queueMicrotask(onAbort)
   else signal.addEventListener('abort', onAbort, { once: true })
 
@@ -813,7 +835,6 @@ export const mediaPlayer = (
   // out once it has, in order. A write nobody can receive is dropped, never thrown from a setter.
   const after = (work: () => Promise<unknown> | unknown) =>
     ready.then(() => signal.aborted ? undefined : work()).catch(() => {})
-  const link = linkTo(target, options)
   for (const name of WRITABLE) {
     Object.defineProperty(player, name, {
       get: () => state[name],
@@ -877,6 +898,9 @@ export const mediaPlayer = (
   }
   player.selectExternalSubtitle = (trackId: string) => {
     void after(() => link.selectExternalSubtitle(playerId, trackId))
+  }
+  player.blurMenus = () => {
+    if (!signal.aborted) void after(() => link.blurMenus(playerId))
   }
 
   const call = (name: Callable) => ready.then(() => {

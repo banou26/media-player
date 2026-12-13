@@ -1699,4 +1699,28 @@ describe('browse subtitles control and external track selection', () => {
     await service.provideExternalSubtitle('default', 't-1', oversized)
     expect(provided.at(-1)).toEqual(['t-1', null, 'External subtitle exceeds size limit'])
   })
+
+  it('forwards blurMenus() to the served player and is safe without a player handler', async () => {
+    const { served } = servedPlayer()
+    let blurs = 0
+    served.onBlurMenus = () => { blurs++ }
+    const { port1, port2 } = new MessageChannel()
+    open.push(exposePlayer(fakeMedia(), { transport: port1, player: served }))
+
+    const player = mediaPlayer(port2)
+    open.push(player.destroy)
+    await player.ready
+
+    player.blurMenus()
+    await settled()
+    expect(blurs).toBe(1)
+
+    const barePorts = new MessageChannel()
+    open.push(exposePlayer(fakeMedia(), { transport: barePorts.port1 }))
+    const barePlayer = mediaPlayer(barePorts.port2)
+    open.push(barePlayer.destroy)
+    await barePlayer.ready
+    expect(() => barePlayer.blurMenus()).not.toThrow()
+    await settled()
+  })
 })

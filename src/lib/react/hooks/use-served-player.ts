@@ -53,6 +53,7 @@ export type UseServedPlayerOptions = {
   sourceSwitch?: ServedStep
   browseSubtitles?: BrowseSubtitles
   onSelectExternalSubtitleRef: RefObject<(trackId: string) => void>
+  onBlurMenusRef?: RefObject<() => void>
   subtitleLoadTimeoutMs?: number
 }
 
@@ -68,6 +69,7 @@ export const useServedPlayer = ({
   sourceSwitch: sourceSwitchProp,
   browseSubtitles: browseSubtitlesProp,
   onSelectExternalSubtitleRef,
+  onBlurMenusRef,
   subtitleLoadTimeoutMs = REMOTE_SUBTITLE_LOAD_TIMEOUT_MS,
 }: UseServedPlayerOptions) => {
   const [embedderFullscreen, setEmbedderFullscreen] = useState<boolean | null>(null)
@@ -101,6 +103,7 @@ export const useServedPlayer = ({
       onSourceSwitch: (value: boolean | string | null | undefined) => setEmbedderSourceSwitch(value),
       onBrowseSubtitles: (value: boolean | string | null | undefined) => setEmbedderBrowseSubtitles(value),
       onSelectExternalSubtitle: (trackId: string) => onSelectExternalSubtitleRef.current(trackId),
+      onBlurMenus: () => onBlurMenusRef?.current(),
       onExternalSubtitles: (tracks: RemoteExternalSubtitleTrack[] | null) => {
         if (tracks === null) {
           for (const entry of pendingSubtitleLoads.current.values()) {

@@ -131,6 +131,8 @@ export type PlayerService = {
   provideExternalSubtitle: (id: string, trackId: string, content: string | null, error?: string) => void
   /** Requests immediate activation of external subtitle track `trackId` on the player served under `id`. */
   selectExternalSubtitle: (id: string, trackId: string) => void
+  /** Dismisses any open control-bar menus on the player served under `id`. */
+  blurMenus: (id: string) => void
 }
 
 /**

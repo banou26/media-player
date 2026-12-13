@@ -7,6 +7,7 @@ import { css } from '@emotion/react'
 import { ChevronLeft } from 'lucide-react'
 
 import { fonts } from '../../utils/fonts'
+import { usePlayer } from '../player'
 import { useLabels } from '../labels'
 import { usePlayerWindow } from '../player-window'
 import { LABELS } from '../../labels'
@@ -398,6 +399,7 @@ export const TrackMenu = (
  * the popover state from the selection state would wire them in a circle.
  */
 export const useTrackMenu = ({ onReset }: { onReset?: () => void } = {}) => {
+  const menuBlurSeq = usePlayer((state) => state.menuBlurSeq)
   const containerRef = useRef<HTMLDivElement>(null)
   const view = usePlayerWindow()
   const [open, setOpen] = useState(false)
@@ -405,6 +407,7 @@ export const useTrackMenu = ({ onReset }: { onReset?: () => void } = {}) => {
   // subtitles off, so this cannot be a plain id: undefined has to keep meaning idle.
   const [pending, setPending] = useState<string | number | null | undefined>(undefined)
   const [failed, setFailed] = useState(false)
+  const lastBlurSeq = useRef(menuBlurSeq)
 
   // Held in a ref because the pointerdown listener and the select promise both outlive the render
   // that handed the callback over.
@@ -413,6 +416,7 @@ export const useTrackMenu = ({ onReset }: { onReset?: () => void } = {}) => {
 
   const close = () => {
     setOpen(false)
+    setFailed(false)
     reset.current?.()
   }
 
@@ -423,13 +427,24 @@ export const useTrackMenu = ({ onReset }: { onReset?: () => void } = {}) => {
   }
 
   useEffect(() => {
+    if (lastBlurSeq.current === menuBlurSeq) return
+    lastBlurSeq.current = menuBlurSeq
+    if (open) close()
+  }, [menuBlurSeq, open])
+
+  useEffect(() => {
+    if (!open) return
     const handleClickOutside = (ev: PointerEvent) => {
-      if (open && containerRef.current && !containerRef.current.contains(ev.target as Node)) close()
+      if (containerRef.current && !containerRef.current.contains(ev.target as Node)) close()
     }
     // pointerdown, because a touch device synthesizes mousedown too late to close reliably
     const { document } = view
     document.addEventListener('pointerdown', handleClickOutside)
-    return () => document.removeEventListener('pointerdown', handleClickOutside)
+    view.addEventListener('blur', close)
+    return () => {
+      document.removeEventListener('pointerdown', handleClickOutside)
+      view.removeEventListener('blur', close)
+    }
   }, [open, view])
 
   /**

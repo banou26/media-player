@@ -526,6 +526,15 @@ its published name so it stays an honest consumer.
   it is open, so every player it serves under that id shows it, and a viewer's flip there is kept the same way. Reads
   are the far player's own word, with an `autoplaynextchange` event after each change, so a page saves the viewer's
   flip from there; a bare element or an older version reads null.
+
+  Clicking outside an embedded iframe in the parent document automatically dismisses any open control-bar menu in a
+  connected remote player (`mediaPlayer(iframe)`). Hosts can also call `player.blurMenus()` on the handle, call
+  `usePlayer().blurMenus()` inside the player tree, or pass an incrementing `menuBlurSeq` prop; player window `blur`
+  events close open menus automatically too.
+
+  When a media reports `duration: Infinity` and live `seekable` ranges, the seekbar and keyboard arrow shortcuts map
+  within the active live window, and the control bar shows a `Live` / `Go live` control plus behind-live offset that
+  seeks to a safe live edge.
 - `src/lib/react/` the player component, its chrome, and the hooks.
 - `src/lib/labels.ts` the chrome's text in English, and `src/lib/locales/` its other languages.
 

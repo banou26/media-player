@@ -266,6 +266,8 @@ type CommonOptions = {
    * arm it replaces generation: no thumbnail worker starts and nothing is read for previews.
    */
   thumbnails?: ExternalThumbnails
+  /** One-shot request to dismiss any open player menus whenever this value changes. */
+  menuBlurSeq?: number
 }
 
 /**
@@ -504,6 +506,14 @@ const PlayerRoot = ({
   const staleTracksRef = useRef<readonly TrackChoice[] | null>(null)
   const flushingExternalSelectRef = useRef(false)
   const onSelectExternalSubtitleRef = useRef<(trackId: string) => void>(() => {})
+  const lastMenuBlurSeqRef = useRef(options.menuBlurSeq)
+  const onBlurMenusRef = useRef<() => void>(() => {})
+  onBlurMenusRef.current = () => player.blurMenus()
+  useEffect(() => {
+    if (options.menuBlurSeq === undefined || lastMenuBlurSeqRef.current === options.menuBlurSeq) return
+    lastMenuBlurSeqRef.current = options.menuBlurSeq
+    player.blurMenus()
+  }, [options.menuBlurSeq, player])
   const mediaIdentity = remote ? remote.media : size
   const prevMediaIdentityRef = useRef(mediaIdentity)
   useEffect(() => {
@@ -564,6 +574,7 @@ const PlayerRoot = ({
     sourceSwitch: options.sourceSwitch,
     browseSubtitles: options.browseSubtitles,
     onSelectExternalSubtitleRef,
+    onBlurMenusRef,
   })
   const onAutoplayNextChange = useRef(options.onAutoplayNextChange)
   onAutoplayNextChange.current = options.onAutoplayNextChange
