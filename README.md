@@ -36,6 +36,17 @@ import MediaPlayer from '@banou/media-player'
 `read` and `size` travel together: pass both or neither. With neither, the player renders its chrome
 over a black frame and waits, which is the empty state.
 
+Local playback and `startPlayback` accept `videoDecode`. The default, `'auto'`, uses native MSE
+when the video can be muxed and decoded. Otherwise libav decodes supported 8-bit and 10-bit
+planar video and draws it on a canvas via WebGL2 or 2D. Use `'passthrough'` to require native
+playback or `'software'` to force the canvas. Software support depends on the decoders in the
+deployed worker and WASM. Serve all three assets from the same libav-wasm build.
+
+In software mode the video element remains the clock, with audio-only MSE or silent AAC for
+video-only files. Its intrinsic video dimensions are zero. Engine users should mount the video
+in a positioned box that it fills, with the subtitle layer above it. Playback inserts and removes
+the picture canvas next to the video. The React player handles this layout automatically.
+
 `inputToRemuxerInput` builds the pair from a `Blob`/`File`, a URL (probed for its length over a range
 request), or your own reader:
 

@@ -1,3 +1,4 @@
+import { softwareFrame, softwareSurfaces, videoSize } from './video-surface'
 import type { ASSEvent } from 'jassub/dist/worker/util'
 import type { Attachment, SubtitleFragment } from 'libav-wasm/build/worker'
 import type { SubtitleCue } from './subtitle-cues'
@@ -299,7 +300,7 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
    * the whole burst. The burst is synchronous, so the microtask always runs after all of it, and a
    * playing video therefore costs at most one extra draw per burst.
    */
-  const repaint = () => {
+  const repaint = (force = true) => {
     if (repaintQueued) return
     repaintQueued = true
     queueMicrotask(() => {
@@ -312,18 +313,18 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
       // while presenting nothing, so a viewer who turns subtitles off mid-stall would watch the line
       // stay on screen until the buffer refilled. One forced draw per change is far cheaper than
       // reasoning about which stalls count.
-      if (!instance || !video.videoWidth) return
+      const { width, height } = videoSize(video)
+      if (!instance || !width || !height) return
       void instance.ready
         .then(() => {
           if (jassub !== instance) return undefined
           return instance.manualRender({
             expectedDisplayTime: performance.now(),
-            width: video.videoWidth,
-            height: video.videoHeight,
+            width, height,
             // Never exactly 0: from 2.5.30 jassub redraws for a colour space it learns late only `if (this._lastDrawTime)`,
             // so a picture paused at the start kept its unconverted colours. libass rounds to the millisecond.
             mediaTime: video.currentTime || Number.MIN_VALUE,
-          }, true)
+          }, force)
         }, startFailed)
         .catch(rendererFailed)
     })
@@ -358,8 +359,8 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
    * when subtitles are turned off is more delicate than it looks. Do not shorten this list without
    * running that case several times.
    */
-  const REPAINT_ON = ['loadedmetadata', 'seeked', 'pause'] as const
-  const onRepaintEvent = () => repaint()
+  const REPAINT_ON = ['loadedmetadata', 'seeked', 'pause', softwareFrame] as const
+  const onRepaintEvent = (event: Event) => repaint(event.type !== softwareFrame || video.paused)
 
   const bootJassub = (subContent: string) => {
     const canvas = document.createElement('canvas')
@@ -394,7 +395,11 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
     // Not handed to the constructor, which attaches it with a `setVideo` nothing catches: that rejects with `ready`, so a
     // renderer that cannot start would leave an unhandled rejection in the host page.
     const instance = jassub
-    void instance.setVideo(video).catch(startFailed)
+    // Audio-only MSE never fires a native video frame callback. The
+    // software surface sizes the container and drives manualRender instead.
+    if (softwareSurfaces.has(video)) {
+      canvas.style.cssText += ';position:absolute;inset:0;width:100%;height:100%'
+    } else void instance.setVideo(video).catch(startFailed)
     // Cleared once the worker has booted: in Firefox, copying a transferred canvas while its worker
     // starts blocks the page for 10 s on OffscreenCanvasDisplayHelper::GetSurfaceSnapshot.
     void instance.ready.then(() => {
@@ -415,7 +420,7 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
      */
     if (defaultFontUrl) {
       onRenderer((renderer) => {
-        defaultFontLoaded = Promise.resolve(renderer.addFonts([defaultFontUrl])).then(repaint, rendererFailed)
+        defaultFontLoaded = Promise.resolve(renderer.addFonts([defaultFontUrl])).then(() => repaint(), rendererFailed)
       })
     }
     repaint()

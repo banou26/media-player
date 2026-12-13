@@ -1,3 +1,4 @@
+import { videoSize } from '../../engine/video-surface'
 import type { PictureInPictureController, PictureInPictureMode } from '../../engine'
 import type { DocumentPictureInPictureWindow } from '../../engine/document-picture-in-picture'
 
@@ -141,7 +142,8 @@ export const usePictureInPicture = (
     if (!stage || !view || opening.current) return
     opening.current = true
     const shown = videoRef.current
-    const height = Math.round(WINDOW_WIDTH * ((shown?.videoHeight || 9) / (shown?.videoWidth || 16)))
+    const size = shown && videoSize(shown)
+    const height = Math.round(WINDOW_WIDTH * ((size?.height || 9) / (size?.width || 16)))
     // nothing may be awaited before this: `requestWindow` needs the click's activation
     openDocumentPictureInPicture(view, { width: WINDOW_WIDTH, height })
       .then((opened) => {

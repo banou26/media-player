@@ -977,8 +977,35 @@ export const ensureNormalizerFixtures = async () => {
   return wav
 }
 
+// One second of red, green, blue and white. Non-square pixels turn the
+// 4:3 raster into a 16:9 picture, including its subtitle and PiP surfaces.
+const softwareFixture = (name, codec, format, audio = true) => async () => {
+  const path = PUBLIC_DIR + name + '.mkv'
+  if (await exists(path)) return path
+  await mkdir(PUBLIC_DIR, { recursive: true })
+  const subs = path + '.srt'
+  try {
+    await writeFile(subs, '1\n00:00:00,000 --> 00:00:03,980\nsoftware subtitle\n')
+    const colors = ['red', 'lime', 'blue', 'white'].map(c => `color=${c}:s=320x240:r=24:d=1`)
+    await run('ffmpeg', [
+      '-y', '-loglevel', 'error', '-f', 'lavfi', '-i',
+      colors.map((v, i) => v + '[v' + i + ']').join(';')
+        + ';[v0][v1][v2][v3]concat=n=4:v=1:a=0,setsar=4/3,format=' + format,
+      ...audio ? ['-f', 'lavfi', '-i', 'sine=frequency=440:duration=4:sample_rate=48000'] : [],
+      '-i', subs, '-c:v', codec, '-g', '24', '-pix_fmt', format, '-c:a', 'aac', '-c:s', 'ass', path,
+    ])
+  } finally { await rm(subs, { force: true }) }
+  return path
+}
+
+const softwareFixtures = [
+  softwareFixture('software-hi10', 'libx264', 'yuv420p10le'),
+  softwareFixture('software-mpeg4', 'mpeg4', 'yuv420p'),
+  softwareFixture('software-silent', 'libx264', 'yuv420p', false),
+]
+
 if (import.meta.url === `file://${process.argv[1]}`) {
-  for (const make of [ensureNormalizerFixtures, ensureLoudFixture, ensureCueFixture, ensureStepFixture, ensureLongGopFixture, ensureShortAudioFixture, ensureShortVideoFixture, ensureShorterAudioFixture, ensureShortGopFixture, ensureEac3Fixture, ensureFixture, ensureNativeFixture, ensureScaleFixture, ensureSeekFixture, ensureSubRipFixture, ensureMatrixFixture, ensureMatrixDefaultFixture, ensureHeaderFixture, ensureCjkFixture, ensureStallFixture, ensureThumbnailFixture, ensureChapterFixture, ensureAnimeFixture, ensureFrameStepFixture, ensureFrameStep60Fixture, ensurePictureTimeFixture, ensureLanguagesFixture, ensureLanguagesUndFixture]) {
+  for (const make of [...softwareFixtures, ensureNormalizerFixtures, ensureLoudFixture, ensureCueFixture, ensureStepFixture, ensureLongGopFixture, ensureShortAudioFixture, ensureShortVideoFixture, ensureShorterAudioFixture, ensureShortGopFixture, ensureEac3Fixture, ensureFixture, ensureNativeFixture, ensureScaleFixture, ensureSeekFixture, ensureSubRipFixture, ensureMatrixFixture, ensureMatrixDefaultFixture, ensureHeaderFixture, ensureCjkFixture, ensureStallFixture, ensureThumbnailFixture, ensureChapterFixture, ensureAnimeFixture, ensureFrameStepFixture, ensureFrameStep60Fixture, ensurePictureTimeFixture, ensureLanguagesFixture, ensureLanguagesUndFixture]) {
     const path = await make()
     const { size } = await stat(path)
     console.log(`fixture ready: ${path} (${size} bytes)`)

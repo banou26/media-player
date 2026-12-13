@@ -300,6 +300,8 @@ export type MediaPlayerLocalOptions =
     defaultFontUrl?: string
     /** `@banou/media-player/noto-sans-jp.otf`, the face for CJK text, fetched once the selected track shows some. */
     cjkFontUrl?: string
+    /** Prefer native MSE by default, or force a video decoding path. */
+    videoDecode?: 'auto' | 'passthrough' | 'software'
     bufferSize?: number
     /**
      * How long a seek waits for its own data before the playhead moves anyway, in ms. Default 500.
@@ -613,11 +615,11 @@ const PlayerRoot = ({
 
   // Each of these no-ops on null inputs, which is what a remote arm supplies: it renders no <video>,
   // so there is nothing for them to attach to and nothing to guard at the call site.
-  const { relayoutSubtitles } = usePlayback(
+  const { relayoutSubtitles, softwareVideo } = usePlayback(
     video,
     subtitleLayer,
     playbackOptions,
-    readsDownload ? tap.push : undefined,
+    tap.push,
     embedderSubtitlesRevision,
     subtitleControls,
   )
@@ -633,9 +635,12 @@ const PlayerRoot = ({
   analysisRead.current = thumbnailRead ?? read
   const playingAudio = usePlayer((state) => state.selectedAudioTrack)
   const hasRead = !!read
+  // A separate passthrough analysis would reject the same unsupported
+  // video, and a second software decoder would need its own video drain.
+  const followPlayback = readsDownload || softwareVideo
   const normalizerSource = useMemo(
     () => hasRead && size && publicPath && libavWorkerUrl && typeof playingAudio === 'number' && playingAudio >= 0
-      ? readsDownload
+      ? followPlayback
         ? { tap, audioStreamIndex: playingAudio }
         : {
           read: (offset: number, length: number) => analysisRead.current!(offset, length),
@@ -645,7 +650,7 @@ const PlayerRoot = ({
           audioStreamIndex: playingAudio,
         }
       : undefined,
-    [hasRead, size, publicPath, libavWorkerUrl, playingAudio, readsDownload, tap],
+    [hasRead, size, publicPath, libavWorkerUrl, playingAudio, followPlayback, tap],
   )
   const normalizerRanges = useMemo(
     () => downloadedRanges?.map(({ startByteOffset, endByteOffset }) => [startByteOffset, endByteOffset] as [number, number]),

@@ -1,3 +1,5 @@
+import { createSoftwareVideo } from './software-video'
+import { silentFragment, silentInit } from './silent-audio'
 import type { AudioStream } from 'libav-wasm/build/worker'
 
 import { MediaSource } from '@banou/ponyfill/media-source'
@@ -39,6 +41,8 @@ export type PlaybackOutput =
   | { type: 'end' }
 
 export type PlaybackOptions = {
+  /** Prefer native MSE and fall back to planar software decoding by default. */
+  videoDecode?: 'auto' | 'passthrough' | 'software'
   videoElement: HTMLVideoElement
   /**
    * The subtitle layer. The renderer creates its own canvas inside it, one per jassub instance.
@@ -260,9 +264,12 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     simpleMode, onSimpleCues, onAudioStreams, onOutput,
   } = options
 
+  const mode = options.videoDecode ?? 'auto'
+  let software = mode === 'software'
   const make = (streamIndex: number | undefined) => makeRemuxer({
     publicPath,
     workerUrl: libavWorkerUrl,
+    video: software ? 'software' : 'passthrough',
     workerOptions: { type: 'module' },
     bufferSize,
     length,
@@ -283,7 +290,18 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
   teardown.push(() => terminateRemuxer(remuxer))
 
   try {
-    let metadata = await remuxer.init()
+    // Probe the actual passthrough session. Supported files pay for one
+    // worker and one header read. Never retry I/O or corrupt input as video.
+    const fallback = async (index: number | undefined) => {
+      terminateRemuxer(remuxer)
+      software = true
+      remuxer = await make(index)
+      return remuxer.init()
+    }
+    let metadata = await remuxer.init().catch(error => {
+      if (mode !== 'auto' || !String(error?.message ?? error).includes('No playable video track')) throw error
+      return fallback(audioStreamIndex)
+    })
     const chosen = audioStreamIndex ?? chooseAudioStream?.(metadata.audioStreams ?? [])
     if (audioStreamIndex === undefined && chosen !== undefined && chosen !== metadata.audioStreams?.[0]?.streamIndex) {
       terminateRemuxer(remuxer)
@@ -291,11 +309,28 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       metadata = await remuxer.init()
     }
 
+    const videoCodec = metadata.info.output.videoMimeType
+    const codecs = [videoCodec, metadata.info.output.audioMimeType].filter(Boolean).join(',')
+    const videoMime = `video/mp4; codecs="${codecs}"`
+    if (!software && (!videoCodec || !MediaSource.isTypeSupported(videoMime)
+      || !MediaSource.isTypeSupported(`video/mp4; codecs="${videoCodec}"`)
+      || !(await isVideoCodecSupported(videoCodec)))) {
+      if (mode === 'passthrough') {
+        if (!videoCodec) throw labelledError('The video codec in this file could not be identified')
+        throw labelledError('This browser cannot play the codecs in this file: {codecs}', { codecs })
+      }
+      metadata = await fallback(chosen)
+    }
+    const silent = software && !metadata.hasAudio
+    const audioCodec = silent ? 'mp4a.40.2' : metadata.info.output.audioMimeType
+    const mime = software ? `audio/mp4; codecs="${audioCodec}"` : videoMime
+    if (software && !MediaSource.isTypeSupported(mime)) {
+      throw labelledError('This browser cannot play the codecs in this file: {codecs}', { codecs: audioCodec })
+    }
     const audioStreams = metadata.audioStreams ?? []
     const selectedAudio = audioStreams.some((s) => s.streamIndex === chosen)
       ? chosen!
       : audioStreams[0]?.streamIndex ?? -1
-    onAudioStreams?.(audioStreams, selectedAudio)
 
     const subtitles = createSubtitleRenderer({
       video: videoElement,
@@ -313,14 +348,6 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     })
     teardown.push(() => subtitles.destroy())
     if (metadata.attachments?.length) subtitles.pushAttachments(metadata.attachments)
-
-    // an unparseable codec is an empty string, which isTypeSupported would accept as audio-only
-    if (!metadata.info.output.videoMimeType) throw labelledError('The video codec in this file could not be identified')
-    const codecs = [metadata.info.output.videoMimeType, metadata.info.output.audioMimeType].filter(Boolean).join(',')
-    const mime = `video/mp4; codecs="${codecs}"`
-    if (!MediaSource.isTypeSupported(mime) || !(await isVideoCodecSupported(metadata.info.output.videoMimeType))) {
-      throw labelledError('This browser cannot play the codecs in this file: {codecs}', { codecs })
-    }
 
     let outstandingError = false
     // 'Cancelled' covers both an aborted task and a read that gave up, so it is only noise mid-seek
@@ -353,6 +380,14 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         true,
       )
     }
+
+    const pictures = software ? createSoftwareVideo(
+      videoElement, subtitleContainer, metadata.videoInfo, remuxer,
+      () => { void pump().catch(error => reportError(error, destroyed)) },
+      error => reportError(error, destroyed),
+    ) : undefined
+    if (pictures) teardown.push(pictures.destroy)
+    onAudioStreams?.(audioStreams, selectedAudio)
 
     const mediaSource = new MediaSource()
     const managed = isManagedMediaSource(mediaSource)
@@ -419,7 +454,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         try {
           const sb = mediaSource.addSourceBuffer(mime)
           sb.mode = 'segments'
-          sb.timestampOffset = metadata.timestampOffset
+          sb.timestampOffset = silent ? 0 : metadata.timestampOffset
           const duration = metadata.info.input.duration
           if (Number.isFinite(duration) && duration > 0) mediaSource.duration = duration
           cleanup()
@@ -448,7 +483,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     const { appendBuffer, unbufferRange, endOfStream } = updateSourceBuffer(sourceBuffer, mediaSource)
     if (!elementFailed && !videoElement.error && !destroyed) {
       try {
-        await appendBuffer(metadata.data)
+        await appendBuffer(silent ? silentInit() : metadata.data)
       } catch (error) {
         // MSE fires SourceBuffer `error` before the media thread delivers the element `error` event,
         // so wait briefly for it before deciding this was a plain append failure.
@@ -626,7 +661,11 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     const endInBuffer = () =>
       finished || (endAppended && (getTimeRanges(sourceBuffer).at(-1)?.end ?? 0) >= lastAppendedEnd - 0.1)
 
+    let preparedVideoTime: number | undefined
+    let silentReadDone = false
     const seekTo = async (time: number) => {
+      pictures?.invalidate()
+      silentReadDone = false
       reanchorOnPump = false
       seeking = true
       pending = null
@@ -640,8 +679,10 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         // muxer: libav writes the mp4 trailer and cannot be read from again. Dropping the flag left
         // this side believing the stream was still open, so the next pump read straight back into a
         // context that had already been torn down.
-        const { data, pts, subtitles: fragments, finished: done } = await remuxer.seek(time)
+        const { data, pts, subtitles: fragments, finished: done, generation: id, backpressure } = await remuxer.seek(time)
         if (destroyed || generation !== seekGeneration) return
+        pictures?.start(id, backpressure, preparedVideoTime === time)
+        if (silent) return
         if (done) finished = true
         if (fragments?.length) subtitles.pushFragments(fragments)
         onOutput?.({ type: 'run', pts: metadata.timestampOffset, from: pts })
@@ -684,7 +725,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
             // Reads only move forward, so restart at the far edge of what was kept rather than at
             // the playhead, which would walk straight back into the same refusal.
             finished = false
-            await seekTo(playheadRange()?.end ?? videoElement.currentTime)
+            await seekTo(pictures ? videoElement.currentTime : playheadRange()?.end ?? videoElement.currentTime)
             return
           }
           if (evicted === 'back') {
@@ -721,13 +762,13 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       // a settling drag is about to reposition the remuxer, so reading forward from where it
       // happens to sit is throwing a read away
       if (reading || seeking || dragTimer !== undefined || destroyed) return
-      if (managed && mediaSource.streaming === false && preparing === 0) return
+      if (managed && mediaSource.streaming === false && preparing === 0 && !pictures?.needsAudio) return
       if (reanchorOnPump && needsData()) {
         reanchorOnPump = false
         pending = null
         pendingAttempts = 0
         finished = false
-        await seekTo(playheadRange()?.end ?? bufferAnchor())
+        await seekTo(pictures ? bufferAnchor() : playheadRange()?.end ?? bufferAnchor())
         if (!positioned && !destroyed && !elementFailed) reanchorOnPump = true
         return
       }
@@ -738,24 +779,51 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         if (!moved && !waiting) return
         quotaAnchor = undefined
       }
-      if (!pending && (finished || !needsData())) return
+      // A full packet queue belongs to the other reader. Let video wake
+      // us once it consumes packets, even past the normal read-ahead cap.
+      if (!pending && !pictures?.needsAudio && (finished || !needsData() || (!silent && pictures?.audioBlocked))) return
       const generation = ++readGeneration
       const seekAtStart = seekGeneration
       const stale = () => destroyed || generation !== readGeneration || seekAtStart !== seekGeneration
       reading = true
       try {
         if (!pending) {
-          const { data, subtitles: fragments, finished: done } = await remuxer.read()
-          if (stale()) return
-          if (done) finished = true
-          if (fragments?.length) subtitles.pushFragments(fragments)
-          if (data.byteLength) onOutput?.({ type: 'fragment', data })
-          if (done) onOutput?.({ type: 'end' })
-          if (!data.byteLength) {
-            if (done) trackAppendedEnd()
-            return
+          if (silent && pictures) {
+            // read() on a silent file only delivers subtitles. A full video
+            // packet queue must never prevent the synthetic clock advancing.
+            if (!silentReadDone && (pictures.needsAudio || (metadata.subtitles?.length && !pictures.audioBlocked))) {
+              const result = await remuxer.read()
+              if (stale()) return
+              pictures.audioRead(result.backpressure)
+              if (result.subtitles?.length) subtitles.pushFragments(result.subtitles)
+              silentReadDone = result.finished
+            }
+            const now = bufferAnchor()
+            const start = getTimeRanges(sourceBuffer).find(r => r.start <= now && now < r.end)?.end ?? now
+            // With no container duration, limit silence to decoded progress.
+            // FFmpeg may report AV_NOPTS_VALUE as a large negative duration.
+            const known = metadata.videoInfo.duration > 0
+            const end = known ? metadata.videoInfo.duration : pictures.horizon
+            const segment = silentFragment(start, end)
+            if (!segment.byteLength) {
+              if (known || pictures.ended) { finished = true; trackAppendedEnd() }
+              return
+            }
+            pending = segment
+          } else {
+            const { data, subtitles: fragments, finished: done, backpressure } = await remuxer.read()
+            if (stale()) return
+            pictures?.audioRead(backpressure)
+            if (done) finished = true
+            if (fragments?.length) subtitles.pushFragments(fragments)
+            if (data.byteLength) onOutput?.({ type: 'fragment', data })
+            if (done) onOutput?.({ type: 'end' })
+            if (!data.byteLength) {
+              if (done) trackAppendedEnd()
+              return
+            }
+            pending = data
           }
-          pending = data
           pendingAttempts = 0
         }
         await flushPending()
@@ -870,6 +938,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       finished = false
       preparing++
       prepareTarget = time
+      if (pictures) preparedVideoTime = time
       const seekPromise = seekTo(time)
       /*
        * Captured AFTER the seek starts, never before.
@@ -968,8 +1037,18 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       const time = videoElement.currentTime
       const duration = metadata.info.input.duration || videoElement.duration
       if (duration > 0) reportSeek(Math.min(Math.max(time / duration, 0), 1))
-      // stamped before the playable check, so a drag that crosses buffered ground and comes out
-      // the far side is still recognised as one drag rather than as a fresh click
+      // MSE can retain minutes of audio while the decoder retains just
+      // five future frames. Only a prepare for this exact seek can be reused.
+      if (pictures) {
+        const prepared = preparedVideoTime
+        preparedVideoTime = undefined
+        pictures.move()
+        if (prepared !== undefined && Math.abs(prepared - time) < 0.001 && positioned) return
+        finished = false
+        void seekTo(time)
+        return
+      }
+      // Stamp before the playable check to recognize drags across buffered ground.
       const now = performance.now()
       const dragging = now - lastSeekingAt < DRAG_SETTLE_MS
       lastSeekingAt = now
@@ -1000,8 +1079,11 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     if (!elementFailed && !destroyed) {
       videoElement.addEventListener('seeking', onSeeking)
       teardown.push(() => videoElement.removeEventListener('seeking', onSeeking))
-      onOutput?.({ type: 'init', data: metadata.data, audioMimeType: metadata.info.output.audioMimeType, audioStreamIndex: selectedAudio })
-      onOutput?.({ type: 'run', pts: metadata.timestampOffset, from: 0 })
+      pictures?.start(0)
+      if (!silent) {
+        onOutput?.({ type: 'init', data: metadata.data, audioMimeType: metadata.info.output.audioMimeType, audioStreamIndex: selectedAudio })
+        onOutput?.({ type: 'run', pts: metadata.timestampOffset, from: 0 })
+      }
       if (metadata.subtitles?.length) subtitles.pushFragments(metadata.subtitles)
       onReady?.()
     }
@@ -1051,6 +1133,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       const interval = setInterval(() => {
         // Nothing below can succeed against a failed element, and retrying only buries the real error.
         if (elementFailed || videoElement.error) return
+        pictures?.tick()
         evict().catch(() => {})
         pump().catch((error) => reportError(error, false))
         // Every remove() puts the MediaSource back to 'open', so the end has to be re-armed, though not while a remuxer
@@ -1070,7 +1153,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       clearExternalSubtitleTrack: () => subtitles.clearExternalTrack(),
       setSubtitleOffset: (offsetSeconds: number) => subtitles.setTimeOffset(offsetSeconds),
       setSubtitleSimpleMode: (enabled: boolean) => subtitles.setSimpleMode(enabled),
-      relayoutSubtitles: () => subtitles.relayout(),
+      relayoutSubtitles: () => { pictures?.layout(); subtitles.relayout() },
       indexes: metadata.indexes ?? [],
       chapters: metadata.chapters ?? [],
       duration: metadata.info.input.duration,

@@ -1,0 +1,173 @@
+import type { DecodedVideoFrame, Remuxer, VideoInfo } from 'libav-wasm'
+
+import { createYuvRenderer } from './yuv-renderer'
+import { softwareFrame, softwareSurfaces } from './video-surface'
+
+// Five waiting pictures plus the picture retained for context restoration.
+// A read reserves its slots until it settles, including across async seeks.
+const CAPACITY = 5
+
+export const createSoftwareVideo = (
+  video: HTMLVideoElement,
+  subtitles: HTMLElement,
+  info: VideoInfo,
+  remuxer: Pick<Remuxer, 'readVideo'>,
+  wakeAudio: () => void,
+  fail: (error: unknown) => void,
+) => {
+  const canvas = video.ownerDocument.createElement('canvas')
+  canvas.dataset.softwareVideo = ''
+  canvas.hidden = true
+  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none'
+  const renderer = createYuvRenderer(canvas)
+  video.after(canvas)
+  softwareSurfaces.set(video, canvas)
+
+  // Size both simple cues and the canvas-only JASSUB surface to the same
+  // contained picture. Keep intrinsic dimensions available even before play.
+  const previous = ['width', 'height', 'margin'].map(key => [key, subtitles.style.getPropertyValue(key)])
+  const layout = () => {
+    const scale = Math.min(video.clientWidth / canvas.width, video.clientHeight / canvas.height)
+    if (!(scale > 0)) return
+    subtitles.style.width = canvas.width * scale + 'px'
+    subtitles.style.height = canvas.height * scale + 'px'
+    subtitles.style.margin = 'auto'
+  }
+  const resize = ({ width, height }: { width: number, height: number }) => {
+    const sar = info.sarNum > 0 && info.sarDen > 0 ? info.sarNum / info.sarDen : 1
+    const display = Math.max(1, Math.round(width * sar))
+    if (canvas.width === display && canvas.height === height) return
+    canvas.width = display
+    canvas.height = height
+    layout()
+    video.dispatchEvent(new Event('resize'))
+  }
+  resize(info)
+  const observer = new ResizeObserver(layout)
+  observer.observe(video)
+
+  const queue: DecodedVideoFrame[] = []
+  let epoch = 0
+  let generation: number | undefined
+  let busy = false
+  let ended = false
+  let first = true
+  let needAudio = false
+  let audioBlocked = false
+  let raf = 0
+  let view: Window | null = null
+  let destroyed = false
+  let horizon = 0
+
+  const present = () => {
+    const now = video.currentTime * 1000
+    let due: DecodedVideoFrame | undefined
+    // A seek lands on the first PTS at or after the target. Show that one
+    // immediately even if paused between timestamps, then follow audio.
+    while (queue.length && (first || queue[0].ptsMs <= now)) {
+      due = queue.shift()
+      if (first) break
+    }
+    if (!due) return
+    first = false
+    resize(due)
+    renderer.draw(due)
+    if (canvas.hidden) {
+      canvas.hidden = false
+      video.dispatchEvent(new Event('resize'))
+    }
+    canvas.dataset.ptsMs = String(due.ptsMs)
+    video.dispatchEvent(new Event(softwareFrame))
+  }
+
+  // An unusually large group of packets can block the audio reader before
+  // MSE has enough audio to advance. In that case waiting for a presentation
+  // would deadlock both readers. Keep the landed picture and its successor,
+  // and drain more compressed video into the remaining slots.
+  const starving = () => audioBlocked && video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA
+  const fill = async () => {
+    if (destroyed || busy || generation === undefined || ended || needAudio) return
+    if (queue.length >= CAPACITY && starving()) queue.length = 1
+    if (queue.length >= CAPACITY) return
+    const token = epoch
+    busy = true
+    try {
+      const result = await remuxer.readVideo({ maxFrames: CAPACITY - queue.length })
+      if (epoch !== token || result.generation !== generation) return
+      for (const frame of result.frames) {
+        if (frame.generation !== generation) continue
+        queue.push(frame)
+        horizon = (frame.ptsMs + frame.durationMs) / 1000
+      }
+      ended = result.finished
+      needAudio = result.backpressure
+      const retry = audioBlocked && (result.frames.length > 0 || ended)
+      if (retry) audioBlocked = false
+      if (first) present()
+      if (needAudio || retry) wakeAudio()
+    } catch (error) {
+      if (epoch === token) { ended = true; fail(error) }
+    } finally {
+      if (epoch === token) busy = false
+    }
+  }
+
+  let preparing = false
+  const tick = () => {
+    if (destroyed || generation === undefined) return
+    if (!preparing && !video.seeking) present()
+    if (queue.length <= 2 || starving()) void fill()
+    // The stage can move to a Document PiP window while the opener is hidden.
+    const next = video.ownerDocument.defaultView
+    if (view !== next && raf) { view?.cancelAnimationFrame(raf); raf = 0 }
+    view = next
+    if (view && !raf && !video.paused && !video.ended && (!ended || queue.length)) {
+      raf = view.requestAnimationFrame(() => { raf = 0; tick() })
+    }
+  }
+  video.addEventListener('playing', tick)
+  video.addEventListener('seeked', tick)
+
+  const invalidate = () => {
+    ++epoch
+    generation = undefined
+    queue.length = 0
+    busy = ended = needAudio = audioBlocked = false
+    first = true
+    horizon = 0
+    renderer.clear()
+    if (raf) view?.cancelAnimationFrame(raf)
+    raf = 0
+  }
+  return {
+    tick, layout, invalidate,
+    get needsAudio() { return needAudio },
+    get audioBlocked() { return audioBlocked },
+    get horizon() { return horizon },
+    get ended() { return ended },
+    move() { preparing = false },
+    start(id: number, blocked = false, prepared = false) {
+      preparing = prepared
+      generation = id
+      audioBlocked = blocked
+      tick()
+    },
+    audioRead(blocked: boolean) {
+      audioBlocked = blocked
+      needAudio = false
+      if (blocked || queue.length <= 2) void fill()
+    },
+    destroy() {
+      destroyed = true
+      invalidate()
+      observer.disconnect()
+      video.removeEventListener('playing', tick)
+      video.removeEventListener('seeked', tick)
+      renderer.destroy()
+      canvas.remove()
+      if (softwareSurfaces.get(video) !== canvas) return
+      softwareSurfaces.delete(video)
+      for (const [key, value] of previous) subtitles.style.setProperty(key, value)
+    },
+  }
+}

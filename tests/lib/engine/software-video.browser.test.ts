@@ -1,0 +1,117 @@
+import { afterEach, expect, it } from 'vite-plus/test'
+
+import { playerAssets } from '../../../src/asset-urls'
+import { startPlayback, type PlaybackOptions } from '../../../src/lib/engine/playback'
+import { AMBIENT_BARS_FILTER_DEFAULT, subscribeAmbientVideo } from '../../../src/lib/engine/ambient'
+import { createPictureInPicture } from '../../../src/lib/engine/picture-in-picture'
+import { painted } from '../react/subtitle-surface.fixture'
+
+const cleanups: (() => void)[] = []
+afterEach(() => { while (cleanups.length) cleanups.pop()?.() })
+
+const open = async (fixture: string, videoDecode?: PlaybackOptions['videoDecode']) => {
+  const bytes = await (await fetch('/' + fixture + '.mkv')).arrayBuffer()
+  const stage = document.createElement('div')
+  stage.style.cssText = 'position:relative;width:640px;height:480px'
+  const video = document.createElement('video')
+  video.muted = true
+  video.style.cssText = 'width:100%;height:100%'
+  const subtitles = document.createElement('div')
+  subtitles.style.cssText = 'position:absolute;inset:0'
+  stage.append(video, subtitles)
+  document.body.append(stage)
+  cleanups.push(() => stage.remove())
+  const controller = await startPlayback({
+    ...playerAssets, videoElement: video, subtitleContainer: subtitles, videoDecode,
+    read: async (offset, size) => bytes.slice(offset, offset + size), length: bytes.byteLength,
+  })
+  cleanups.push(controller.destroy)
+  await expect.poll(() => video.readyState, { timeout: 8000 }).toBeGreaterThanOrEqual(2)
+  const canvas = stage.querySelector<HTMLCanvasElement>('[data-software-video]')
+  return { video, stage, subtitles, canvas, controller }
+}
+
+const pixel = (source: HTMLCanvasElement | HTMLVideoElement) => {
+  const ctx = document.createElement('canvas').getContext('2d')!
+  ctx.drawImage(source, 0, 0, 1, 1)
+  return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3)
+}
+
+it('plays Hi10P on audio MSE and lands both paused seeks at the new PTS with subtitles', async () => {
+  // Chrome for Testing on macOS decodes High 10. Simulate a browser
+  // without that profile, while leaving the audio and muxer real.
+  const supports = MediaSource.isTypeSupported
+  MediaSource.isTypeSupported = type => !/avc1\.6e/i.test(type) && supports.call(MediaSource, type)
+  cleanups.push(() => { MediaSource.isTypeSupported = supports })
+  const { video, canvas, controller, subtitles } = await open('software-hi10')
+  expect(video.videoWidth).toBe(0)
+  expect(canvas?.getContext('webgl2')).toBeTruthy()
+  expect(pixel(canvas!)[0]).toBeGreaterThan(220)
+  expect(canvas!.width).toBe(427)
+  expect(subtitles.clientHeight).toBeCloseTo(360, -1)
+  expect(await painted(() => subtitles.querySelector('canvas'), 5000)).toBeTruthy()
+  await video.play()
+  await expect.poll(() => video.currentTime).toBeGreaterThan(0.15)
+  video.pause()
+  await controller.prepareSeek(2.2)
+  video.currentTime = 2.2
+  await expect.poll(() => pixel(canvas!)[2]).toBeGreaterThan(220)
+  expect(Number(canvas!.dataset.ptsMs)).toBeGreaterThanOrEqual(2200)
+  expect(Number(canvas!.dataset.ptsMs)).toBeLessThan(2250)
+  video.currentTime = 1.1
+  await expect.poll(() => pixel(canvas!)[1], { timeout: 4000 }).toBeGreaterThan(220)
+  expect(Number(canvas!.dataset.ptsMs)).toBeLessThan(1150)
+  expect(video.paused).toBe(true)
+  expect(video.error).toBeNull()
+}, 20000)
+
+it('falls back after a Part 2 muxer rejection and paints in sync with audio', async () => {
+  const { video, canvas } = await open('software-mpeg4')
+  expect(video.videoWidth).toBe(0)
+  expect(pixel(canvas!)[0]).toBeGreaterThan(220)
+  await video.play()
+  await expect.poll(() => pixel(canvas!)[1], { timeout: 4000 }).toBeGreaterThan(220)
+  expect(Math.abs(Number(canvas!.dataset.ptsMs) - video.currentTime * 1000)).toBeLessThan(150)
+}, 15000)
+
+it('keeps a native clock for forced software video without audio through pause, seek and EOF', async () => {
+  const { video, canvas, controller } = await open('software-silent', 'software')
+  expect(controller.audioMimeType).toBeFalsy()
+  expect(video.videoWidth).toBe(0)
+  expect(pixel(canvas!)[0]).toBeGreaterThan(220)
+  await video.play()
+  await expect.poll(() => video.currentTime).toBeGreaterThan(0.1)
+  video.pause()
+  video.currentTime = 2.3
+  await expect.poll(() => pixel(canvas!)[2]).toBeGreaterThan(220)
+  expect(video.paused).toBe(true)
+  expect(video.currentTime).toBeCloseTo(2.3)
+  video.playbackRate = 2
+  await video.play()
+  await expect.poll(() => video.ended, { timeout: 4000 }).toBe(true)
+  expect(video.currentTime).toBeCloseTo(4, 1)
+}, 15000)
+
+it('samples the software picture for ambient light and burn-in PiP', async () => {
+  const { video, stage, subtitles } = await open('software-mpeg4')
+  const glow = document.createElement('canvas')
+  stage.append(glow)
+  cleanups.push(subscribeAmbientVideo(video, glow, 'glow', 'average', AMBIENT_BARS_FILTER_DEFAULT))
+  await expect.poll(() => pixel(glow)[0]).toBeGreaterThan(120)
+  const pip = createPictureInPicture({ video, subtitles, mode: 'burn-in' })
+  cleanups.push(pip.destroy)
+  await pip.toggle()
+  const mirror = stage.querySelectorAll('video')[1]
+  expect(mirror.videoWidth).toBe(427)
+  expect(mirror.videoHeight).toBe(240)
+  await expect.poll(() => pixel(mirror)[0]).toBeGreaterThan(200)
+  await video.play()
+  await expect.poll(() => pixel(mirror)[1], { timeout: 4000 }).toBeGreaterThan(200)
+  await expect.poll(() => pixel(glow)[1]).toBeGreaterThan(120)
+}, 15000)
+
+it('passes ordinary 8-bit AVC straight to MSE', async () => {
+  const { video, canvas } = await open('test-video')
+  expect(canvas).toBeNull()
+  expect(video.videoWidth).toBe(320)
+}, 15000)

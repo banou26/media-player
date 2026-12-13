@@ -1,4 +1,5 @@
 /// <reference types="@emotion/react/types/css-prop" />
+import { hasVideoFrame } from '../../engine/video-surface'
 import type { CSSProperties } from 'react'
 import type { AmbientArea, AmbientFillMode } from '../../engine/ambient'
 
@@ -54,7 +55,7 @@ export const useReducedMotion = (
 
 export const useVideoHasFrame = (video: HTMLVideoElement | null, enabled = true) => {
   const [hasFrame, setHasFrame] = useState(() =>
-    Boolean(enabled && video && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0),
+    Boolean(enabled && video && hasVideoFrame(video)),
   )
 
   useEffect(() => {
@@ -63,7 +64,7 @@ export const useVideoHasFrame = (video: HTMLVideoElement | null, enabled = true)
       return
     }
     const sync = () => {
-      setHasFrame(video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0)
+      setHasFrame(hasVideoFrame(video))
     }
     sync()
     for (const event of ['loadedmetadata', 'loadeddata', 'playing', 'resize', 'emptied'] as const) {

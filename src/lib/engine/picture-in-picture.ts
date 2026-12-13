@@ -1,3 +1,4 @@
+import { softwareFrame, softwareSurfaces, videoSize } from './video-surface'
 /**
  * Picture in picture with the subtitles burned in.
  *
@@ -215,7 +216,7 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
       : !!session && document.pictureInPictureElement === session.mirror
 
   const draw = (composite: HTMLCanvasElement, context: CanvasRenderingContext2D) => {
-    context.drawImage(video, 0, 0, composite.width, composite.height)
+    context.drawImage(softwareSurfaces.get(video) ?? video, 0, 0, composite.width, composite.height)
     // Resolved per frame: the renderer replaces this element on every pipeline rebuild. A new
     // canvas keeps HTML's 300 by 150 default while jassub's worker boots, and copying it in Firefox
     // then blocks the page for 10 s on OffscreenCanvasDisplayHelper::GetSurfaceSnapshot, so the
@@ -239,15 +240,16 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
   // Sized off the intrinsic dimensions, never the layout, so only a video of another size resizes a
   // canvas that a MediaStream is capturing. A window taken over starts at the size of the video before.
   const compositeSize = () => {
-    const width = Math.min(video.videoWidth || maxWidth, maxWidth)
-    return { width, height: Math.round(width * ((video.videoHeight || 9) / (video.videoWidth || 16))) }
+    const size = videoSize(video)
+    const width = Math.min(size.width || maxWidth, maxWidth)
+    return { width, height: Math.round(width * ((size.height || 9) / (size.width || 16))) }
   }
 
   const paint = () => {
     if (!session) return
     const { composite, context } = session
     const { width, height } = compositeSize()
-    if (video.videoWidth && (composite.width !== width || composite.height !== height)) {
+    if (videoSize(video).width && (composite.width !== width || composite.height !== height)) {
       Object.assign(composite, { width, height })
     }
     lastPaint = performance.now()
@@ -320,7 +322,10 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
    * Both arms are idempotent by comparing against the video rather than by holding a flag: if the
    * video is already paused this event is the echo of our own `mirror.pause()` and means nothing.
    */
+  let bootPause: HTMLVideoElement | undefined
   const onMirrorPause = () => {
+    // Entry queued a pause before the viewer resumed the master clock.
+    if (bootPause && bootPause === session?.mirror) { bootPause = undefined; return }
     if (syncing || flushing) return
     if (!video.paused) video.pause()
     // In window mode the mirror must never be left paused; see `onVideoPause`.
@@ -393,6 +398,13 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
     }, REPAINT_TICK_MS)
   }
 
+  const onSoftwareFrame = () => {
+    lastFrame = performance.now()
+    frameTime = video.currentTime
+    paint()
+    if (video.paused) onVideoSeeked()
+  }
+
   const listen = (mirror: HTMLVideoElement) => {
     mirror.addEventListener('play', onMirrorPlay)
     mirror.addEventListener('pause', onMirrorPause)
@@ -400,6 +412,7 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
     video.addEventListener('play', onVideoPlay)
     video.addEventListener('pause', onVideoPause)
     video.addEventListener('seeked', onVideoSeeked)
+    video.addEventListener(softwareFrame, onSoftwareFrame)
     bindMediaSession(true)
     publishState()
   }
@@ -412,6 +425,7 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
     video.removeEventListener('play', onVideoPlay)
     video.removeEventListener('pause', onVideoPause)
     video.removeEventListener('seeked', onVideoSeeked)
+    video.removeEventListener(softwareFrame, onSoftwareFrame)
     const held = session
     session = undefined
     held?.mirror.removeEventListener('play', onMirrorPlay)
@@ -467,11 +481,15 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
     mirror.style.cssText =
       'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;z-index:1'
     video.style.opacity = '0'
-    subtitles.style.display = 'none'
+    // A canvas-only JASSUB measures its own box, including in burn-in.
+    const visibility = subtitles.style.visibility
+    if (softwareSurfaces.has(video)) subtitles.style.visibility = 'hidden'
+    else subtitles.style.display = 'none'
     restore = () => {
       restore = undefined
       video.style.opacity = videoOpacity
       subtitles.style.display = subtitlesDisplay
+      subtitles.style.visibility = visibility
     }
   }
 
@@ -528,7 +546,10 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
 
     if (mode === 'burn-in') {
       // No window to open: the browser's own control does that, on the element now on screen.
-      if (video.paused) mirror.pause()
+      if (video.paused && !mirror.paused) {
+        bootPause = mirror
+        mirror.pause()
+      }
       options.onBurnedInChange?.(true)
       return
     }

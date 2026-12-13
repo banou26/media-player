@@ -70,7 +70,7 @@ const spyMediaSourceConstructions = () => {
 }
 
 describe('MediaCapabilities video codec support check', () => {
-  it('rejects with codecsUnsupported before opening MediaSource when decodingInfo reports unsupported', async () => {
+  it('rejects before opening MediaSource when passthrough is forced and decodingInfo reports unsupported', async () => {
     const seen: MediaDecodingConfiguration[] = []
     overrideMediaCapabilities(async (config, nativeCheck) => {
       // Call the browser's own WebIDL parser first so any dropped required field throws TypeError.
@@ -85,6 +85,7 @@ describe('MediaCapabilities video codec support check', () => {
     let caught: unknown
     try {
       const controller = await startPlayback({
+        videoDecode: 'passthrough',
         videoElement: video,
         subtitleContainer: subtitles,
         length: source.size,
@@ -244,3 +245,16 @@ describe('MediaCapabilities video codec support check', () => {
     expect(controller.videoMimeType).toMatch(/^vp09\.00\./)
   }, 30_000)
 })
+
+it('automatically decodes when MediaCapabilities rejects a muxable codec', async () => {
+  overrideMediaCapabilities(async () => ({ supported: false, smooth: false, powerEfficient: false, keySystemAccess: null }))
+  const source = await httpSource(SHORT_FILE)
+  const { video, subtitles } = mountElements()
+  const controller = await startPlayback({
+    videoElement: video, subtitleContainer: subtitles, length: source.size, read: source.read, ...playerAssets,
+  })
+  cleanups.push(controller.destroy)
+  await expect.poll(() => video.readyState, { timeout: 5000 }).toBeGreaterThanOrEqual(2)
+  expect(video.videoWidth).toBe(0)
+  expect(video.nextElementSibling?.hasAttribute('data-software-video')).toBe(true)
+}, 10000)

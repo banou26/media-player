@@ -6,6 +6,7 @@ import type { ExternalSubtitleTrack, MediaPlayerLocalOptions } from '../video-pl
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { isMediaElementError, startPlayback, toAssSubtitles } from '../../engine'
+import { softwareSurfaces } from '../../engine/video-surface'
 import { usePlayer } from '../player'
 import { useLabels } from '../labels'
 import { externalTrackLabel, isExternalTrackId, rawExternalTrackId, toExternalTrackId } from '../../utils/external-subtitles'
@@ -90,11 +91,12 @@ export const usePlayback = (
   subtitleControls?: PlaybackSubtitleControls,
 ) => {
   const player = usePlayer()
+  const [softwareVideo, setSoftwareVideo] = useState(false)
   // The five asset urls are required on the local arm, so a default only ever applies when options is
   // null, and the effect below returns before touching them in that case.
   const {
     read, size, publicPath = '', libavWorkerUrl = '', jassubWorkerUrl = '', jassubWasmUrl = '', jassubWasmWorkerUrl = '',
-    jassubLegacyWasmUrl, jassubLegacyWasmWorkerUrl, defaultFontUrl, cjkFontUrl, bufferSize, autoplay = false, chapters,
+    jassubLegacyWasmUrl, jassubLegacyWasmWorkerUrl, defaultFontUrl, cjkFontUrl, bufferSize, videoDecode, autoplay = false, chapters,
     seekPrepareBudgetMs = SEEK_PREPARE_BUDGET_MS, externalSubtitles,
   } = options ?? ({} as Partial<MediaPlayerLocalOptions>)
   const externalSubtitlesRef = useRef<readonly ExternalSubtitleTrack[]>(externalSubtitles ?? [])
@@ -685,6 +687,7 @@ export const usePlayback = (
           defaultFontUrl,
           cjkFontUrl,
           bufferSize,
+          videoDecode,
           audioStreamIndex,
           chooseAudioStream: (audio) => audio[startingTracks(audio, [], preferencesRef.current).audio]?.streamIndex,
           onReady: () => {
@@ -722,6 +725,7 @@ export const usePlayback = (
           },
           onAudioStreams: (audio, selected) => {
             if (cancelled) return
+            setSoftwareVideo(softwareSurfaces.has(video))
             streams.current.audio = audio
             player.setSourceState({ audioTracks: toNamedTracks(audio, labelsRef.current), selectedAudioTrack: selected })
           },
@@ -776,9 +780,9 @@ export const usePlayback = (
   }, [
     player, playingAudio, video, subtitles, size, publicPath, libavWorkerUrl, jassubWorkerUrl, jassubWasmUrl,
     jassubWasmWorkerUrl, jassubLegacyWasmUrl, jassubLegacyWasmWorkerUrl, defaultFontUrl, cjkFontUrl, bufferSize,
-    audioStreamIndex, restartToken,
+    videoDecode, audioStreamIndex, restartToken,
   ])
 
   const relayoutSubtitles = useCallback(() => controllerRef.current?.relayoutSubtitles(), [])
-  return { relayoutSubtitles }
+  return { relayoutSubtitles, softwareVideo }
 }

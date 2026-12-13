@@ -150,7 +150,7 @@ const fakeTimeRanges = (ranges: [number, number][]): TimeRanges => ({
 })
 
 describe('ManagedMediaSource fallback on engines without MediaSource', () => {
-  it('plays with MediaSource removed, enables disableRemotePlayback before assigning src, and restores it on destroy', async () => {
+  it.each(['auto', 'software'] as const)('plays %s with MediaSource removed and restores disableRemotePlayback on destroy', async (videoDecode) => {
     const { gateChecks } = installManagedMediaSource()
     const source = await httpSource(SHORT_FILE)
     const video = document.createElement('video')
@@ -163,6 +163,7 @@ describe('ManagedMediaSource fallback on engines without MediaSource', () => {
     let readyCalls = 0
     const errors: unknown[] = []
     const controller = await startPlayback({
+      videoDecode,
       videoElement: video,
       subtitleContainer: subtitles,
       length: source.size,
@@ -180,6 +181,7 @@ describe('ManagedMediaSource fallback on engines without MediaSource', () => {
     await video.play()
     await expect.poll(() => video.currentTime, { timeout: 10_000 }).toBeGreaterThan(0.1)
     expect(errors).toEqual([])
+    expect(video.videoWidth).toBe(videoDecode === 'software' ? 0 : 320)
 
     controller.destroy()
     expect(video.disableRemotePlayback).toBe(false)

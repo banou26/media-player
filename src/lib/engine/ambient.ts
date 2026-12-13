@@ -1,3 +1,4 @@
+import { hasVideoFrame, softwareFrame, softwareSurfaces, videoSize } from './video-surface'
 export type AmbientArea = 'around' | 'sides' | 'top-bottom' | 'full-page'
 
 export type AmbientFillMode = 'edge' | 'stretch' | 'average' | 'vivid'
@@ -757,8 +758,9 @@ const measureTarget = (video: HTMLVideoElement, target: CanvasTarget, resizeBake
   const { canvas, source } = target
   const cRect = canvas.getBoundingClientRect()
   const vRect = video.getBoundingClientRect()
+  const size = videoSize(video)
   const measurable = cRect.width > 0 && cRect.height > 0 && vRect.width > 0 && vRect.height > 0
-  const contained = computeContainedVideoRect(vRect.width, vRect.height, video.videoWidth, video.videoHeight)
+  const contained = computeContainedVideoRect(vRect.width, vRect.height, size.width, size.height)
   const rect = measurable
     ? {
         x: (vRect.left + contained.x - cRect.left) * source.width / cRect.width,
@@ -766,7 +768,7 @@ const measureTarget = (video: HTMLVideoElement, target: CanvasTarget, resizeBake
         width: contained.width * source.width / cRect.width,
         height: contained.height * source.height / cRect.height,
       }
-    : computeContainedVideoRect(source.width, source.height, video.videoWidth, video.videoHeight)
+    : computeContainedVideoRect(source.width, source.height, size.width, size.height)
   target.cachedRect = rect
   target.measuredKey = `${rect.x.toFixed(2)},${rect.y.toFixed(2)},${rect.width.toFixed(2)},${rect.height.toFixed(2)}`
   target.rectDirty = false
@@ -957,14 +959,14 @@ const createVideoSampler = (video: HTMLVideoElement): VideoSampler => {
 
   const sample = (instant: boolean, now = performance.now()) => {
     const activeScratch = scratchCtx
-    if (destroyed || !activeScratch || video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) return
+    if (destroyed || !activeScratch || !hasVideoFrame(video)) return
     if (!instant && !anyLive()) return
     const drawSync = () => {
       sampleSeq += 1
-      activeScratch.drawImage(video, 0, 0, AMBIENT_SAMPLE_WIDTH, AMBIENT_SAMPLE_HEIGHT)
+      activeScratch.drawImage(softwareSurfaces.get(video) ?? video, 0, 0, AMBIENT_SAMPLE_WIDTH, AMBIENT_SAMPLE_HEIGHT)
       processScratchFrame(instant, now)
     }
-    if (instant || typeof createImageBitmap !== 'function') {
+    if (instant || softwareSurfaces.has(video) || typeof createImageBitmap !== 'function') {
       try {
         drawSync()
       } catch {
@@ -986,7 +988,7 @@ const createVideoSampler = (video: HTMLVideoElement): VideoSampler => {
           captureInFlight = false
           try {
             if (destroyed || seq !== sampleSeq) return
-            if (!scratchCtx || !anyLive() || video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) return
+            if (!scratchCtx || !anyLive() || !hasVideoFrame(video)) return
             scratchCtx.clearRect(0, 0, AMBIENT_SAMPLE_WIDTH, AMBIENT_SAMPLE_HEIGHT)
             scratchCtx.drawImage(bitmap, 0, 0, AMBIENT_SAMPLE_WIDTH, AMBIENT_SAMPLE_HEIGHT)
             processScratchFrame(false, performance.now())
@@ -1037,7 +1039,7 @@ const createVideoSampler = (video: HTMLVideoElement): VideoSampler => {
   }
 
   const scheduleNext = () => {
-    if (!playing()) return
+    if (!playing() || softwareSurfaces.has(video)) return
     if (typeof video.requestVideoFrameCallback === 'function') {
       vfcId = video.requestVideoFrameCallback((now, metadata) => {
         vfcId = 0
@@ -1063,6 +1065,10 @@ const createVideoSampler = (video: HTMLVideoElement): VideoSampler => {
   }
 
   const onSeeked = () => sample(true)
+  const onSoftwareFrame = () => {
+    if (video.paused || !hasSample) sample(true)
+    else tick(performance.now(), video.currentTime)
+  }
 
   const onEmptied = () => {
     if (readbackBlocked) {
@@ -1101,6 +1107,7 @@ const createVideoSampler = (video: HTMLVideoElement): VideoSampler => {
   video.addEventListener('resize', onResize)
   video.addEventListener('playing', syncPlayback)
   video.addEventListener('seeked', onSeeked)
+  video.addEventListener(softwareFrame, onSoftwareFrame)
   video.addEventListener('emptied', onEmptied)
   video.addEventListener('play', syncPlayback)
   video.addEventListener('pause', syncPlayback)
@@ -1123,6 +1130,7 @@ const createVideoSampler = (video: HTMLVideoElement): VideoSampler => {
       video.removeEventListener('resize', onResize)
       video.removeEventListener('playing', syncPlayback)
       video.removeEventListener('seeked', onSeeked)
+      video.removeEventListener(softwareFrame, onSoftwareFrame)
       video.removeEventListener('emptied', onEmptied)
       video.removeEventListener('play', syncPlayback)
       video.removeEventListener('pause', syncPlayback)
