@@ -31,6 +31,34 @@ position: static;
 
 ${popoverStyle}
 
+.popover .layer-controls {
+  padding: 0;
+  button {
+    min-height: 36px;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    &:hover { background-color: rgba(255,255,255,.1); }
+    &:focus-visible { outline: 2px solid white; outline-offset: -3px; }
+    @media (pointer: coarse) { min-height: 44px; }
+  }
+  .layer-switch { flex: 1; justify-content: space-between; padding: 8px 4px 8px 12px; }
+  .layer-open { justify-content: center; width: 42px; border-left: 1px solid #555; }
+}
+
+.popover.layer-settings {
+  width: 340px;
+  scroll-padding-top: 44px;
+  .back {
+    cursor: pointer;
+    font: inherit;
+    color: white;
+    padding: 10px 12px;
+    flex-shrink: 0;
+    &:focus-visible { outline: 2px solid white; outline-offset: -3px; }
+  }
+}
+
 .unavailable {
   opacity: 0.5;
 }
@@ -82,7 +110,8 @@ enum PopoverContent {
   Default,
   PlaybackRate,
   Audio,
-  Quality
+  Quality,
+  Layer,
 }
 
 export const SettingsAction = () => {
@@ -203,7 +232,21 @@ export const SettingsAction = () => {
                 <ChevronRight />
               </div>
             </div>
-            {layer && (
+            {layer?.settings ? (
+              <div className="layer-controls no-hover" onKeyDown={(event) => event.stopPropagation()}>
+                <button type="button" role="switch" className="layer-switch"
+                  aria-label={layer.label} aria-checked={layer.enabled} disabled={!layer.available} onClick={layer.toggle}>
+                  {layer.label}
+                  {layer.available
+                    ? <span className={layer.enabled ? 'switch on' : 'switch'} />
+                    : <span className="secondary">{format(LABELS.unavailable)}</span>}
+                </button>
+                <button type="button" className="layer-open" aria-label={layer.label + ' ' + format(LABELS.settings)}
+                  onClick={changePopoverContent(PopoverContent.Layer)}>
+                  <ChevronRight />
+                </button>
+              </div>
+            ) : layer && (
               <div
                 role='switch'
                 aria-label={layer.label}
@@ -261,6 +304,20 @@ export const SettingsAction = () => {
                 </div>
               )
               : null}
+          </div>
+        )
+      }
+      {
+        open && popoverContent === PopoverContent.Layer && layer && (
+          <div className="popover layer-settings" onKeyDown={(event) => {
+            if (event.key === 'Escape') setPopoverContent(PopoverContent.Default)
+            event.stopPropagation()
+          }}>
+            <button type="button" className="back" onClick={changePopoverContent(PopoverContent.Default)}>
+              <ChevronLeft />
+              <span>{layer.label}</span>
+            </button>
+            {layer.settings}
           </div>
         )
       }

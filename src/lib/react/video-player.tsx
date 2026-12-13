@@ -923,8 +923,8 @@ const PlayerRoot = ({
           ambientBars={ambientBars}
           ambientSeamless={ambientSeamless}
         >
-          {video && layer.mount && size ? (
-            <VideoLayerCanvas key={size} video={video} tap={tap} mount={layer.mount} />
+          {video && layer.mount && size && !(layer.renderer && (inPictureInPictureWindow || burnedInSubtitles)) ? (
+            <VideoLayerCanvas key={size + '/' + (layer.renderer ?? '')} video={video} tap={tap} mount={layer.mount} />
           ) : null}
           {children}
         </Chrome>

@@ -1,13 +1,15 @@
-import type { VideoLayer } from '@banou/media-player'
-import { attachCadence } from '@banou/cadence'
+import { useCadence } from './lib/cadence'
 import workerUrl from '@banou/cadence/worker.js?no-inline&url'
 import decoderUrl from '../decoder/cadence-video.wasm?no-inline&url'
+import wasmUrl from '../vendor/flyhigh/flyhigh_web_bg.wasm?no-inline&url'
+import weightsUrl from '../vendor/flyhigh/flyhighfg.bin?no-inline&url'
+import manifestUrl from '../vendor/flyhigh/flyhighfg.json?no-inline&url'
+import graphUrl from '../vendor/flyhigh/graph.json?no-inline&url'
 
-const mount: VideoLayer = (surface) => attachCadence({ ...surface, workerUrl, decoderUrl })
+const assets = { workerUrl, decoderUrl, flyHigh: { wasmUrl, weightsUrl, manifestUrl, graphUrl } }
 
-export const cadence = {
-  label: 'Cadence',
-  preference: 'media-player.cadence',
-  available: typeof navigator !== 'undefined' && !!navigator.gpu && typeof OffscreenCanvas !== 'undefined',
-  mount,
+/** A link can suggest the same profile as an embedded title. Missing or invalid hints use the local default. */
+export const usePlayerCadence = () => {
+  const hint = new URLSearchParams(window.location.search).get('anime')
+  return useCadence(assets, hint === '1' ? true : hint === '0' ? false : undefined)
 }

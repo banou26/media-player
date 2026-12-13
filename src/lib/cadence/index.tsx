@@ -1,0 +1,73 @@
+import type { Cadence } from '@banou/cadence'
+import type { FlyHighAssets, FlyHighStatus } from '../flyhigh'
+import type { SwitchableLayer, VideoLayer } from '../react/components/video-layer'
+
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { attachCadence } from '@banou/cadence'
+import { attachFlyHigh } from '../flyhigh'
+import { animeProfile, preference, readPreferences, savePreferences } from './preferences'
+import { CadenceSettings } from './settings'
+
+/** Supply the worker shipped with this build and the host's licensed FlyHigh v0.22.0 assets. */
+export type CadenceAssets = { workerUrl: string, decoderUrl?: string, flyHigh: FlyHighAssets }
+
+type Session = { cadence?: Cadence, status: () => string }
+const labels: Record<FlyHighStatus, string> = {
+  loading: 'Preparing FlyHigh', original: 'Original on screen', interpolating: 'FlyHigh on screen',
+  unavailable: 'FlyHigh unavailable',
+}
+
+/** A local player's opt-in videoLayer. Pass the current title's anime hint, or omit it for unknown media.
+ * A viewer override takes precedence until reset. Profile changes replace only the canvas and renderer. */
+export const useCadence = ({ workerUrl, decoderUrl, flyHigh }: CadenceAssets, anime?: boolean): SwitchableLayer => {
+  const [settings, setSettings] = useState(readPreferences)
+  const isAnime = animeProfile(settings, anime)
+  const mode = settings.preset === 'custom' ? settings.checks : settings.preset
+  const selected = useRef(mode)
+  const active = useRef<Session | undefined>(undefined)
+  const { wasmUrl, weightsUrl, manifestUrl, graphUrl } = flyHigh
+  useLayoutEffect(() => {
+    selected.current = mode
+    active.current?.cadence?.setMode(mode)
+  }, [mode])
+  const mount = useCallback<VideoLayer>(({ video, canvas }) => {
+    let message = 'Waiting for analysis'
+    const cadence = isAnime ? attachCadence({
+      video, canvas, workerUrl, decoderUrl, mode: selected.current,
+      onEvent: (event) => {
+        if (event.type === 'original') message = event.reason
+        if (event.type === 'ready') message = 'Checking motion'
+      },
+    }) : undefined
+    const renderer = cadence ?? attachFlyHigh({
+      video, canvas, wasmUrl, weightsUrl, manifestUrl, graphUrl,
+      onStatus: (status) => { message = labels[status] },
+    })
+    const session = {
+      cadence,
+      status: () => {
+        if (!cadence) return message
+        if (!canvas.hidden) return 'Cadence on screen'
+        const time = video.currentTime
+        const shot = cadence.decisions().find(({ start, end }) => time >= start && time < end)
+        if (shot) return shot.converted ? 'Original on screen' : 'Original · ' + shot.reason
+        return message
+      },
+    }
+    active.current = session
+    return {
+      onOutput: renderer.onOutput,
+      destroy: () => {
+        if (active.current === session) active.current = undefined
+        renderer.destroy()
+      },
+    }
+  }, [isAnime, workerUrl, decoderUrl, wasmUrl, weightsUrl, manifestUrl, graphUrl])
+  const status = useCallback(() => active.current?.status(), [])
+  return {
+    label: 'Cadence', preference, mount, renderer: isAnime ? 'cadence' : 'flyhigh',
+    available: typeof navigator !== 'undefined' && !!navigator.gpu && typeof OffscreenCanvas !== 'undefined',
+    settings: <CadenceSettings settings={settings} anime={isAnime} status={status}
+      update={(next) => { setSettings(next); savePreferences(next) }} />,
+  }
+}

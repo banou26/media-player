@@ -9,7 +9,8 @@ import { dependencies, peerDependencies, devDependencies } from './package.json'
 const externals = [
   ...Object.keys(dependencies ?? {}),
   ...Object.keys(peerDependencies ?? {}),
-  ...Object.keys(devDependencies ?? {}),
+  // Cadence's browser client must match the bundled worker.
+  ...Object.keys(devDependencies ?? {}).filter((name) => name !== '@banou/cadence'),
 ]
 
 // Subpath imports (libav-wasm/build/worker, @videojs/core/dom, react/jsx-runtime) belong to the same
@@ -33,6 +34,7 @@ export default defineConfig({
         'remote/index': 'src/lib/remote/index.ts',
         'language/index': 'src/lib/language/index.ts',
         'chapters/index': 'src/lib/chapters/index.ts',
+        'cadence/index': 'src/lib/cadence/index.tsx',
         'ambient/index': 'src/lib/ambient/index.ts',
       },
       fileName: (_format, name) => `${name}.js`,

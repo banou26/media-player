@@ -16,9 +16,9 @@ describe('the package exports', () => {
     const dir = mkdtempSync(join(tmpdir(), 'media-player-pack-'))
     try {
       writeFileSync(join(dir, 'package.json'), readFileSync(join(ROOT, 'package.json')))
-      const included = ['dist/index.js', 'src/lib/react/components/video-layer.tsx', 'src/lib/assets/noto-sans-jp.otf']
-      const captures = ['src/lib/react/__screenshots__/play.test.tsx/one.png', 'src/lib/engine/.vitest-attachments/a.json']
-      for (const file of [...included, ...captures]) {
+      const included = ['dist/index.js', 'dist/cadence/index.js', 'dist/cadence-worker.js', 'src/lib/react/components/video-layer.tsx', 'src/lib/assets/noto-sans-jp.otf']
+      const excluded = ['vendor/flyhigh/flyhighfg.bin', 'vendor/flyhigh/graph.json', 'src/lib/react/__screenshots__/play.test.tsx/one.png', 'src/lib/engine/.vitest-attachments/a.json']
+      for (const file of [...included, ...excluded]) {
         mkdirSync(dirname(join(dir, file)), { recursive: true })
         writeFileSync(join(dir, file), '')
       }
@@ -34,11 +34,12 @@ describe('the package exports', () => {
 
   it('names, for each subpath, a script the lib build writes and the declarations tsc emits beside it', () => {
     const scripts = Object.entries(exports).filter((entry): entry is [string, { types: string, import: string }] => typeof entry[1] === 'object')
-    expect(scripts.map(([path]) => path)).toEqual(['.', './engine', './remote', './language', './chapters', './ambient'])
+    expect(scripts.map(([path]) => path)).toEqual(['.', './engine', './remote', './language', './chapters', './ambient', './cadence'])
     for (const [path, { types, import: script }] of scripts) {
       const name = /^\.\/dist\/(.+)\.js$/.exec(script)?.[1]
       expect(name, path).toBeDefined()
-      expect(libConfig, `${path} is built as ${name}`).toMatch(new RegExp(`'?${name}'?: 'src/lib/${name === 'index' ? 'index.tsx' : `${name}.ts`}'`))
+      const entry = 'src/lib/' + name + (existsSync(join(ROOT, 'src/lib', name + '.tsx')) ? '.tsx' : '.ts')
+      expect(libConfig, path).toMatch(new RegExp(`'?${name}'?: '${entry}'`))
       expect(types, path).toBe(`./dist/${name}.d.ts`)
     }
   })

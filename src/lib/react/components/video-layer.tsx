@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { PlaybackTap } from '../../audio/playback-tap'
 import type { PlaybackOutput } from '../../engine'
 
@@ -15,14 +16,19 @@ export type VideoLayer = (surface: { video: HTMLVideoElement, canvas: HTMLCanvas
   destroy: () => void
 }
 
+/** A named enhancement with a stored on/off switch and optional profile controls. */
 export type SwitchableLayer = {
   label: string
   preference: string
   available: boolean
   mount: VideoLayer
+  /** Contents of the Settings submenu, kept separate from the on/off switch. */
+  settings?: ReactNode
+  /** Change when switching renderers that require incompatible canvas contexts. */
+  renderer?: string
 }
 
-type LayerControl = { label: string, available: boolean, enabled: boolean, toggle: () => void }
+type LayerControl = { settings?: ReactNode, label: string, available: boolean, enabled: boolean, toggle: () => void }
 export const LayerContext = createContext<LayerControl | undefined>(undefined)
 
 export const useVideoLayer = (option: VideoLayer | SwitchableLayer | undefined, native: boolean) => {
@@ -34,7 +40,7 @@ export const useVideoLayer = (option: VideoLayer | SwitchableLayer | undefined, 
   const enabled = !!key && saved === key
   const available = native && !!choice?.available
   const control = choice && {
-    label: choice.label, available, enabled: available && enabled,
+    label: choice.label, settings: choice.settings, available, enabled: available && enabled,
     toggle: () => {
       if (!available) return
       setSaved(enabled ? undefined : choice.preference)
@@ -42,7 +48,7 @@ export const useVideoLayer = (option: VideoLayer | SwitchableLayer | undefined, 
     },
   }
   const mount = typeof option === 'function' ? option : enabled && available ? choice?.mount : undefined
-  return { control, mount: native ? mount : undefined }
+  return { control, renderer: choice?.renderer, mount: native ? mount : undefined }
 }
 
 export const VideoLayerCanvas = ({ video, tap, mount }: { video: HTMLVideoElement, tap: PlaybackTap, mount: VideoLayer }) => {

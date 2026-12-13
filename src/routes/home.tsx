@@ -1,4 +1,4 @@
-import { cadence } from '../cadence'
+import { usePlayerCadence } from '../cadence'
 import type { ExternalSubtitleTrack, MediaPlayerSource, RemuxerInput } from '@banou/media-player'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -80,6 +80,7 @@ const slowRead = (read: RemuxerInput['read'], delay: number): RemuxerInput['read
     : read
 
 export const Home = () => {
+  const cadence = usePlayerCadence()
   const [source, setSource] = useState<RemuxerInput | null>(null)
   const [externalSubtitles, setExternalSubtitles] = useState<ExternalSubtitleTrack[]>([])
   const [error, setError] = useState<string | null>(null)

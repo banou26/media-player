@@ -351,12 +351,59 @@ until a pointer that hovers moves again.
 
 ### Cadence
 
-On [player.fkn.app](https://player.fkn.app/), open Settings and enable **Cadence**.
-It starts off and remembers the setting on this site. For 1080p SDR H.264 or HEVC at
-23.976 or 24 fps, it checks camera motion locally with WebGPU. Native playback keeps
-the audio clock and shows the original whenever a picture is uncertain or late.
-Shots with independent moving layers stay original. Turning the switch off closes
-the renderer without reloading the file.
+On [player.fkn.app](https://player.fkn.app/), enable **Cadence** under Settings.
+The arrow beside the switch opens the profile and interpolation controls.
+The switch starts off. The player remembers your changes on this site.
+
+* **Anime on** selects Cadence. It checks camera motion locally with WebGPU for 1080p
+  SDR H.264 or HEVC at 23.976 or 24 fps. Auto holds flagged frames. Strict leaves
+  the entire shot original on a warning. Keep can show visible artifacts. Original
+  keeps measuring while showing the source.
+* **Custom** selects Hold frame, Skip shot or Keep independently for each of six
+  checks. Set both error fields to 3 to allow up to 3% unsupported pixels in one
+  frame and on average in a shot. A frame limit replaces the local patch check.
+  Independent motion is a separate percentage. Increase it before loading a file
+  or seek back before the shot to scan again. Other checks still apply.
+* **Anime off** selects [FlyHigh Engine](https://github.com/getflyhigh/flyhigh-engine)
+  for other video. It targets 60 fps, skips streams already at that rate and limits
+  the working picture to the pixel count of 1080p.
+* **Use automatic** restores the current title’s hint. A local file with no hint
+  starts with Anime on. A standalone link can pass `?anime=1` or `?anime=0`.
+
+Native playback keeps the clock, sound and captions. Disabling the layer releases
+the renderer without reloading the video. Protected, remote and software-decoded
+sources should use the original picture.
+
+The opt-in React hook is available separately from the main player entry.
+Keep the assets on the player’s origin. Pass the current title's optional boolean
+hint on every render. The viewer's override wins until reset.
+
+```tsx
+import MediaPlayer from '@banou/media-player'
+import { useCadence } from '@banou/media-player/cadence'
+import workerUrl from '@banou/media-player/cadence-worker.js?no-inline&url'
+import decoderUrl from '@banou/media-player/cadence-video.wasm?no-inline&url'
+
+const flyHigh = {
+  wasmUrl: '/flyhigh/flyhigh_web_bg.wasm',
+  graphUrl: '/flyhigh/graph.json',
+  manifestUrl: '/flyhigh/flyhighfg.json',
+  weightsUrl: '/flyhigh/flyhighfg.bin',
+}
+
+function Watch({ anime, ...props }) {
+  const layer = useCadence({ workerUrl, decoderUrl, flyHigh }, anime)
+  return <MediaPlayer {...props} videoLayer={layer} />
+}
+```
+
+FlyHigh Engine 0.22.0 is Apache-2.0. The [FlyHighFG weights](vendor/flyhigh/README.md)
+are separately licensed CC BY-NC 4.0. Commercial products require a separate
+license. The package excludes the weights. Supply your licensed assets from the
+[web release](https://github.com/getflyhigh/flyhigh-engine/releases/tag/v0.22.0).
+The free standalone player uses the unmodified assets with [attribution](/flyhigh/README.md).
+To refresh the pinned preview client and worker together, run
+`node scripts/pin-cadence.mjs ../cadence/web` in a sibling checkout.
 
 A host can supply a switchable layer as `videoLayer={{ label, preference, available, mount }}`.
 Use a stable factory for `mount` and a separate local storage key for `preference`.

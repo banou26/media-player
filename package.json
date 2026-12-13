@@ -33,7 +33,12 @@
     "./volume-normalizer-worklet.js": "./dist/volume-normalizer-worklet.js",
     "./noto-sans-jp.otf": "./src/lib/assets/noto-sans-jp.otf",
     "./package.json": "./package.json",
-    "./cadence-video.wasm": "./decoder/cadence-video.wasm"
+    "./cadence-video.wasm": "./decoder/cadence-video.wasm",
+    "./cadence": {
+      "types": "./dist/cadence/index.d.ts",
+      "import": "./dist/cadence/index.js"
+    },
+    "./cadence-worker.js": "./dist/cadence-worker.js"
   },
   "files": [
     "dist",
@@ -45,9 +50,9 @@
   ],
   "scripts": {
     "dev": "npm run copy-assets && vp dev --port 4560",
-    "build": "shx rm -rf build/ && npm run copy-assets && vp build && shx cp -r decoder build/cadence",
+    "build": "shx rm -rf build/ && npm run copy-assets && vp build && shx cp -r decoder build/cadence && shx mkdir -p build/flyhigh && shx cp vendor/flyhigh/README.md vendor/flyhigh/NOTICE vendor/flyhigh/LICENSE vendor/flyhigh/WEIGHTS_LICENSE.md build/flyhigh/",
     "preview": "vp preview",
-    "build-lib": "shx rm -rf dist/ && vp build -c vite.lib.config.ts && shx cp src/lib/audio/volume-normalizer-worklet.js dist/ && npm run types && node tests/ambient-package.mjs",
+    "build-lib": "shx rm -rf dist/ && vp build -c vite.lib.config.ts && shx cp src/lib/audio/volume-normalizer-worklet.js dist/ && shx cp node_modules/@banou/cadence/dist/worker.js dist/cadence-worker.js && npm run types && node tests/ambient-package.mjs",
     "prepublishOnly": "npm run build-lib",
     "types": "tsc -p tsconfig.lib.json",
     "copy-assets": "shx mkdir -p public && npm run copy-libav",
@@ -73,7 +78,7 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "@banou/cadence": "0.1.0-alpha.5",
+    "@banou/cadence": "file:vendor/banou-cadence-0.1.0-alpha.5.dev.676200dd9f9e.tgz",
     "@emotion/react": "^11.14.0",
     "@formatjs/cli": "^6.16.35",
     "@types/node": "^22.20.1",
