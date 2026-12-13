@@ -1,6 +1,6 @@
 import type { DownloadedRange } from '../../../../src/lib/react/source-feature'
 
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { renderHook } from 'vitest-browser-react'
 
 import { useSeekThumbnails } from '../../../../src/lib/react/hooks/use-thumbnails'
@@ -32,17 +32,18 @@ const reopened = async ({ refuseForever = false } = {}) => {
 const watchBoots = () => {
   const boots: number[] = []
   const live = new Set<Worker>()
-  const Native = Worker
-  vi.stubGlobal('Worker', class extends Native {
-    constructor(url: string | URL, options?: WorkerOptions) {
-      super(url, options)
-      if (!String(url).includes('libav-worker')) return
+  // A fresh subclass breaks instanceof Worker for the previous boot while libav is still closing its ports.
+  vi.stubGlobal('Worker', new Proxy(Worker, {
+    construct(Target, [url, options]: ConstructorParameters<typeof Worker>) {
+      const worker = new Target(url, options)
+      if (!String(url).includes('libav-worker')) return worker
       boots.push(performance.now())
-      live.add(this)
-      const terminate = this.terminate.bind(this)
-      this.terminate = () => { live.delete(this); terminate() }
-    }
-  })
+      live.add(worker)
+      const terminate = worker.terminate.bind(worker)
+      worker.terminate = () => { live.delete(worker); terminate() }
+      return worker
+    },
+  }))
   return { boots, live }
 }
 
@@ -57,6 +58,21 @@ const mount = (source: Awaited<ReturnType<typeof reopened>>) =>
 
 describe('seekbar previews on a reopened torrent', () => {
   afterEach(() => { vi.unstubAllGlobals() })
+
+  it('still recognizes a worker finishing a previous boot when tracking restarts', () => {
+    const previous = watchBoots()
+    const worker = new Worker(playerAssets.libavWorkerUrl, { type: 'module' })
+    try {
+      expect(previous.live.has(worker)).toBe(true)
+      vi.unstubAllGlobals()
+      const current = watchBoots()
+      expect(worker).toBeInstanceOf(Worker)
+      expect(current.live.has(worker)).toBe(false)
+    } finally {
+      worker.terminate()
+    }
+    expect(previous.live.size).toBe(0)
+  })
 
   it('boots again as soon as the head shows as downloaded, not on the backoff timer', async () => {
     const { boots } = watchBoots()
