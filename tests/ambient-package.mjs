@@ -27,5 +27,8 @@ const control = 'export const value = 1'
 const used = await bundle("export { createAmbientRenderer } from '@banou/media-player/ambient'")
 assert.match(used, /createAmbientRenderer/)
 assert.match(used, /requestVideoFrameCallback/)
+const image = await bundle("export { drawAmbientImage } from '@banou/media-player/ambient'")
+assert.match(image, /drawAmbientImage/)
+assert.doesNotMatch(image, /getImageData|requestVideoFrameCallback|requestAnimationFrame/, 'images need no readback or frame loop')
 const unused = await bundle(`import '@banou/media-player/ambient'\n${control}`)
 assert.equal(unused, await bundle(control), 'the unused ambient entry must disappear from a production bundle')

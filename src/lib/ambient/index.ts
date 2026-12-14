@@ -26,3 +26,5 @@ export type {
 } from './options.js'
 export { createAmbientRenderer } from './sampler.js'
 export type { AmbientCanvasSource, AmbientRendererOptions } from './sampler.js'
+export { drawAmbientImage } from './image.js'
+export type { AmbientImageOptions } from './image.js'

@@ -230,6 +230,31 @@ Set the canvas CSS size separately from its backing dimensions. Clip the wrapper
 
 Pass `{ unit: '--player-unit' }` to use a pixel-valued CSS property instead of rem. For software video, pass `canvasSource: { get: video => surfaces.get(video), frameEvent: 'frame' }` in the renderer options and dispatch the event on the video after drawing. The video remains the clock.
 
+### Ambient lighting for still images
+
+Pass an already loaded image and its background canvas to `drawAmbientImage`. Call once on load,
+and again if lighting is enabled after the image loaded. No subscription or cleanup is needed.
+
+```ts
+import { createAmbientRenderer, drawAmbientImage } from '@banou/media-player/ambient'
+
+const renderer = createAmbientRenderer()
+const filter = renderer.formatAmbientFilter({ blurUnits: 4.8, saturate: 1.2, brightness: 0.3 })
+
+function paintPage(image: HTMLImageElement, canvas: HTMLCanvasElement) {
+  canvas.hidden = !drawAmbientImage(image, canvas)
+}
+```
+
+By default the sample fits inside 160 by 1024 pixels, preserving proportions without enlarging small
+images. Pass `{ maxWidth, maxHeight }` as the third argument to change either limit. Animated files
+supply one static frame. The renderer makes no second request and never reads the pixels, so a
+cross-origin image can light the margins even if the browser forbids reading its canvas.
+
+For a scrolling strip, size each canvas to its page with CSS. Stretch the background horizontally,
+clip it at the page cut, then apply the CSS `filter` above to the whole strip so neighbouring pages
+blend without a seam. Keep the canvas behind the original picture and out of the accessibility tree.
+
 ## What it does
 
 Play and pause, seek with a preview thumbnail and a keyframe-accurate scrub, chapters on the seekbar,
