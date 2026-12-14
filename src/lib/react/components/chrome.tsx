@@ -458,6 +458,11 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
       onPointerDown={onPointerDown}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
+      // A native pan cancels pointer events. Keep a scrolling menu usable through the
+      // last momentum scroll, then resume the same idle delay as a tap on the picture.
+      onScrollCapture={(event) => {
+        if (lastPointerType.current === 'touch' && (event.target as Element).closest('.control-bar .popover')) reveal()
+      }}
       onMouseOut={onMouseOut}
       className={hideUI ? 'hide' : ''}
       data-chromium={chromium ? '' : undefined}

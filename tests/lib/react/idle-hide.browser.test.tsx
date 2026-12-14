@@ -4,7 +4,7 @@ import { render } from 'vitest-browser-react'
 import MediaPlayer from '../../../src/lib/react/video-player'
 import { createFakeRemoteMedia } from './remote-media.fixture'
 import { playerAssets } from '../../../src/asset-urls'
-import { mouseTo, press } from './cdp-input'
+import { mouseTo, press, tap, touch } from './cdp-input'
 
 /**
  * The chrome hides three seconds after the mouse last moved, wherever it rests, the control bar
@@ -67,6 +67,48 @@ describe('the chrome going idle', () => {
     await new Promise((resolve) => setTimeout(resolve, PAST_THE_DELAY))
     expect(chromeOf(container).className, 'the bar kept the chrome up under a resting mouse').toContain('hide')
     expect(getComputedStyle(controlBarOf(container)).opacity, 'the bar is still painted').toBe('0')
+  }, 20_000)
+
+  it('keeps the subtitle menu usable during a long touch scroll, then hides after the scroll stops', async () => {
+    const { container } = sized()
+    container.style.width = '390px'
+    container.style.height = '710px'
+    const media = createFakeRemoteMedia()
+    const tracks = Array.from({ length: 45 }, (_, index) => ({
+      id: String(index), label: 'Track ' + index, language: 'en', format: 'srt' as const,
+      content: '1\n00:00:00,000 --> 00:00:05,000\nLine\n',
+    }))
+    await render(<MediaPlayer media={media} externalSubtitles={tracks} />, { container })
+    await expect.poll(() => !!container.querySelector('button.subtitles')).toBe(true)
+    await media.play()
+    const bar = controlBarOf(container)
+    const shown = () => getComputedStyle(bar).opacity === '1' && getComputedStyle(bar).pointerEvents !== 'none'
+
+    // A tap on the picture hides the controls. The second tap shows them and starts the idle timer.
+    await tap(180, 155)
+    await expect.poll(shown).toBe(false)
+    await tap(180, 155)
+    await expect.poll(shown).toBe(true)
+    const button = container.querySelector('button.subtitles')!.getBoundingClientRect()
+    await tap(button.x + button.width / 2, button.y + button.height / 2)
+    const menu = () => container.querySelector<HTMLElement>('.popover.track-list')
+    await expect.poll(() => menu()?.scrollHeight ?? 0).toBeGreaterThan(710)
+    const scroller = menu()!
+    const { x, y, width, height } = scroller.getBoundingClientRect()
+    const point = (dy: number) => [x + width / 2, y + height * 0.8 - dy] as const
+    await touch('touchStart', point(0))
+    try {
+      for (let step = 1; step <= 36; step++) {
+        await touch('touchMove', point(step * 5))
+        await new Promise(resolve => setTimeout(resolve, 100))
+      }
+      expect(scroller.scrollTop, 'the gesture scrolled the track list').toBeGreaterThan(50)
+      expect(menu()).toBe(scroller)
+      expect(shown(), 'the controls disappeared during a native scroll').toBe(true)
+    } finally {
+      await touch('touchEnd')
+    }
+    await expect.poll(shown, { timeout: PAST_THE_DELAY + 1000 }).toBe(false)
   }, 20_000)
 
   it('stays up while the mouse is resting on an open menu', async () => {
