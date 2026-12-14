@@ -1,4 +1,8 @@
+import type { VideoLayer } from '../../../src/lib'
+
+import { useCallback, useRef } from 'react'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
+import { userEvent } from 'vite-plus/test/browser'
 import { render } from 'vitest-browser-react'
 
 import { useCadence } from '../../../src/lib/cadence'
@@ -6,19 +10,24 @@ import { MediaPlayer } from '../../../src/lib'
 import { playerAssets } from '../../../src/asset-urls'
 import { preference } from '../../../src/lib/cadence/preferences'
 
+type Decision = { start: number, end: number, converted: boolean, reason: string }
+
 const mocks = vi.hoisted(() => {
   const stopAnime = vi.fn()
   const stopOther = vi.fn()
+  const outputAnime = vi.fn()
   const mode = vi.fn()
+  const defaultDecisions: Decision[] = [
+    { start: 0, end: 15, converted: false, reason: '2.18% independent motion' },
+    { start: 15, end: 18, converted: true, reason: 'moved' },
+  ]
+  const state = { decisions: defaultDecisions }
   const anime = vi.fn(() => ({
-    onOutput: vi.fn(), destroy: stopAnime, setMode: mode, stats: () => ({ visible: false }),
-    decisions: () => [
-      { start: 0, end: 15, converted: false, reason: '2.18% independent motion' },
-      { start: 15, end: 18, converted: true, reason: 'moved' },
-    ],
+    onOutput: outputAnime, destroy: stopAnime, setMode: mode, stats: () => ({ visible: false }),
+    decisions: () => state.decisions,
   }))
   const other = vi.fn(() => ({ onOutput: vi.fn(), destroy: stopOther }))
-  return { anime, other, stopAnime, stopOther, mode }
+  return { anime, other, stopAnime, stopOther, outputAnime, mode, state, defaultDecisions }
 })
 vi.mock('@banou/cadence', () => ({ attachCadence: mocks.anime }))
 vi.mock('../../../src/lib/flyhigh', () => ({ attachFlyHigh: mocks.other }))
@@ -31,9 +40,30 @@ const input = async () => {
   const blob = await (await fetch('/test-video.mkv')).blob()
   return { size: blob.size, read: (pos: number, len: number) => blob.slice(pos, pos + len).arrayBuffer() }
 }
-const Player = ({ anime, source }: { anime?: boolean, source: Awaited<ReturnType<typeof input>> }) => {
+const Player = ({
+  anime,
+  source,
+  onMount,
+}: {
+  anime?: boolean
+  source: Awaited<ReturnType<typeof input>>
+  onMount?: (instance: ReturnType<VideoLayer>, isAnime: boolean) => void
+}) => {
   const layer = useCadence(assets, anime)
-  return <MediaPlayer {...source} {...playerAssets} thumbnailsEnabled={false} readsDownload videoLayer={layer} />
+  const mountRef = useRef(layer.mount)
+  const rendererRef = useRef(layer.renderer)
+  const onMountRef = useRef(onMount)
+  mountRef.current = layer.mount
+  rendererRef.current = layer.renderer
+  onMountRef.current = onMount
+  // Preserve layer.mount's referential stability across settings edits just like real MediaPlayer callers.
+  const stableMount = useCallback<VideoLayer>((surface) => {
+    const instance = mountRef.current(surface)
+    onMountRef.current?.(instance, rendererRef.current === 'cadence')
+    return instance
+  }, [layer.mount])
+  const wrapped = onMount ? { ...layer, mount: stableMount } : layer
+  return <MediaPlayer {...source} {...playerAssets} thumbnailsEnabled={false} readsDownload videoLayer={wrapped} />
 }
 
 const get = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
@@ -45,7 +75,12 @@ const clear = () => {
   localStorage.removeItem(preference)
   localStorage.removeItem(preference + '.settings')
 }
-afterEach(() => { clear(); vi.restoreAllMocks(); vi.clearAllMocks() })
+afterEach(() => {
+  mocks.state.decisions = mocks.defaultDecisions
+  clear()
+  vi.restoreAllMocks()
+  vi.clearAllMocks()
+})
 
 it('switches profiles without restarting, restores the live hint and adjusts checks on the same worker', async () => {
   clear()
@@ -100,3 +135,171 @@ it('switches profiles without restarting, restores the live hint and adjusts che
   expect(mocks.stopAnime).toHaveBeenCalledTimes(2)
   expect(mocks.stopOther).toHaveBeenCalledTimes(2)
 }, 20000)
+
+it('selects Keep interpolation with a per-title Anime hint, clarifies the warning, and opts Cadence into bufferedEnd', async () => {
+  clear()
+  const mounted: { instance: ReturnType<VideoLayer>, isAnime: boolean }[] = []
+  const source = await input()
+  const view = await render(
+    <Player anime source={source} onMount={(instance, isAnime) => mounted.push({ instance, isAnime })} />,
+  )
+  try {
+    const video = get<HTMLVideoElement>('video')
+    await expect.poll(() => video.readyState, { timeout: 10000 }).toBeGreaterThanOrEqual(2)
+    await click('.settings')
+    await click('[role=switch][aria-label=Cadence]')
+    await expect.poll(() => mocks.anime.mock.calls.length).toBe(1)
+    expect(mocks.anime).toHaveBeenCalledWith(expect.objectContaining({ mode: 'auto' }))
+    expect(mocks.other).not.toHaveBeenCalled()
+    expect(mounted.at(-1)?.isAnime).toBe(true)
+    expect(mounted.at(-1)?.instance.bufferedEnd).toBe(true)
+
+    const bufferedEndEvent = { type: 'buffered-end' as const, from: 40, to: 58 }
+    ;(mounted.at(-1)!.instance.onOutput as (o: typeof bufferedEndEvent) => void)(bufferedEndEvent)
+    expect(mocks.outputAnime).toHaveBeenCalledWith(bufferedEndEvent)
+
+    await click('.layer-open')
+    await expect.poll(() => get('[role=switch][aria-label=Anime]')?.getAttribute('aria-checked')).toBe('true')
+    expect(get('.cadence')?.textContent).toContain('Automatic')
+
+    const select = get<HTMLSelectElement>('select[aria-label=Interpolation]')
+    select.value = 'keep'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    await expect.poll(() => get('.cadence .warn')?.textContent).toContain('independent drawings')
+    expect(get('.cadence .warn')?.textContent).toContain('artifacts')
+    expect(mocks.mode).toHaveBeenCalledWith('keep')
+    expect(mocks.anime).toHaveBeenCalledOnce()
+    expect(mocks.stopAnime).not.toHaveBeenCalled()
+    expect(JSON.parse(localStorage.getItem(preference + '.settings')!)).toEqual({ preset: 'keep', checks: {} })
+
+    await view.rerender(
+      <Player anime={false} source={source} onMount={(instance, isAnime) => mounted.push({ instance, isAnime })} />,
+    )
+    await expect.poll(() => mocks.other.mock.calls.length).toBe(1)
+    expect(mocks.stopAnime).toHaveBeenCalledOnce()
+    expect(mounted.at(-1)?.isAnime).toBe(false)
+    expect(mounted.at(-1)?.instance.bufferedEnd).not.toBe(true)
+
+    await view.rerender(
+      <Player anime source={source} onMount={(instance, isAnime) => mounted.push({ instance, isAnime })} />,
+    )
+    await expect.poll(() => mocks.anime.mock.calls.length).toBe(2)
+    expect(mocks.anime).toHaveBeenLastCalledWith(expect.objectContaining({ mode: 'keep' }))
+  } finally { await view.unmount() }
+}, 20000)
+
+it('renders scene timeline only for Cadence with distinct colors, Now playhead, and blank unchecked ranges', async () => {
+  clear()
+  mocks.state.decisions = [
+    { start: 0, end: 6, converted: true, reason: 'moved' },
+    { start: 6, end: 13, converted: false, reason: '2.18% independent motion' },
+    { start: 13, end: 19, converted: true, reason: 'moved' },
+  ]
+  const container = document.createElement('div')
+  container.style.cssText = 'width: 960px; height: 540px;'
+  document.body.append(container)
+  const source = await input()
+  const view = await render(<Player anime source={source} />, { container })
+  try {
+    const video = get<HTMLVideoElement>('video')
+    await expect.poll(() => video.readyState, { timeout: 10000 }).toBeGreaterThanOrEqual(2)
+    await click('.settings')
+    await click('[role=switch][aria-label=Cadence]')
+    await click('.layer-open')
+
+    await expect.poll(() => document.querySelectorAll('.cadence [data-scene]').length).toBe(3)
+    const bar = get('.cadence .timeline-bar')
+    const barRect = bar.getBoundingClientRect()
+    const scenes = [...bar.querySelectorAll<HTMLElement>('[data-scene]')]
+    expect(scenes.map((el) => el.dataset.scene)).toEqual(['interpolated', 'original', 'interpolated'])
+    expect(getComputedStyle(scenes[0]!).backgroundColor).not.toBe(getComputedStyle(scenes[1]!).backgroundColor)
+
+    const nowMarker = bar.querySelector<HTMLElement>('.timeline-now') ?? bar
+    expect(nowMarker).toBeTruthy()
+    expect(scenes[2]!.getBoundingClientRect().right).toBeLessThan(barRect.right - 20)
+    expect(get('.cadence .timeline-scale')?.textContent).toContain('Now')
+    expect(get('.cadence')?.textContent).not.toContain('Shots checked')
+
+    mocks.state.decisions = mocks.state.decisions.map((d) => ({ ...d, converted: false, reason: 'original mode' }))
+    const select = get<HTMLSelectElement>('select[aria-label=Interpolation]')
+    select.value = 'original'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    await expect.poll(() => document.querySelectorAll('.cadence [data-scene="interpolated"]').length).toBe(0)
+    expect(document.querySelectorAll('.cadence [data-scene="original"]').length).toBe(3)
+
+    await click('[role=switch][aria-label=Anime]')
+    await expect.poll(() => document.querySelector('.cadence .timeline')).toBeNull()
+  } finally {
+    await view.unmount()
+    container.remove()
+  }
+}, 20000)
+
+it('floats Anime info popover outside menu layout without reflow or clipping across sizes and input modes', async () => {
+  clear()
+  for (const [width, height] of [[320, 220], [1280, 720]] as const) {
+    const container = document.createElement('div')
+    container.style.cssText = `width: ${width}px; height: ${height}px; position: relative;`
+    document.body.append(container)
+    const source = await input()
+    const view = await render(<Player anime source={source} />, { container })
+    try {
+      const video = get<HTMLVideoElement>('video')
+      await expect.poll(() => video.readyState, { timeout: 10000 }).toBeGreaterThanOrEqual(2)
+      await click('.settings')
+      await click('[role=switch][aria-label=Cadence]')
+      await click('.layer-open')
+
+      const menu = get('.popover.layer-settings')
+      const playerBox = menu.closest('[data-fullscreen], .control-bar')?.parentElement ?? container
+      const beforeMenu = menu.getBoundingClientRect()
+      const beforeScroll = menu.scrollHeight
+      const info = get<HTMLButtonElement>('[aria-label="About Anime"]')
+      const infoRect = info.getBoundingClientRect()
+
+      // Hover opens popover outside the menu near the pointer without reflow or clipping
+      await userEvent.hover(info)
+      await expect.poll(() => document.querySelector('[data-cadence-anime-tip]')).toBeTruthy()
+      const tip = document.querySelector<HTMLElement>('[data-cadence-anime-tip]')!
+      expect(menu.contains(tip)).toBe(false)
+      expect(tip.textContent).toContain('FlyHigh')
+
+      const afterMenu = menu.getBoundingClientRect()
+      expect(afterMenu.top).toBe(beforeMenu.top)
+      expect(afterMenu.height).toBe(beforeMenu.height)
+      expect(menu.scrollHeight).toBe(beforeScroll)
+
+      const tipRect = tip.getBoundingClientRect()
+      const boxRect = playerBox.getBoundingClientRect()
+      expect(tipRect.left).toBeGreaterThanOrEqual(boxRect.left - 1)
+      expect(tipRect.right).toBeLessThanOrEqual(boxRect.right + 1)
+      expect(tipRect.top).toBeGreaterThanOrEqual(boxRect.top - 1)
+      expect(tipRect.bottom).toBeLessThanOrEqual(boxRect.bottom + 1)
+
+      await userEvent.hover(menu.querySelector('.back')!)
+      await expect.poll(() => document.querySelector('[data-cadence-anime-tip]')).toBeNull()
+
+      // Focus + Escape closes tooltip without closing .popover.layer-settings
+      info.focus()
+      await expect.poll(() => document.querySelector('[data-cadence-anime-tip]')).toBeTruthy()
+      await userEvent.keyboard('{Escape}')
+      await expect.poll(() => document.querySelector('[data-cadence-anime-tip]')).toBeNull()
+      expect(document.querySelector('.popover.layer-settings')).toBeTruthy()
+      info.blur()
+
+      // Touch tap opens and tapping outside dismisses
+      info.dispatchEvent(new PointerEvent('pointerdown', {
+        pointerType: 'touch', clientX: infoRect.left + 6, clientY: infoRect.top + 6, bubbles: true,
+      }))
+      info.click()
+      await expect.poll(() => document.querySelector('[data-cadence-anime-tip]')).toBeTruthy()
+      menu.dispatchEvent(new PointerEvent('pointerdown', {
+        pointerType: 'touch', clientX: beforeMenu.left + 4, clientY: beforeMenu.top + 4, bubbles: true,
+      }))
+      await expect.poll(() => document.querySelector('[data-cadence-anime-tip]')).toBeNull()
+    } finally {
+      await view.unmount()
+      container.remove()
+    }
+  }
+}, 30000)

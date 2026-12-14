@@ -7,6 +7,9 @@ import { css } from '@emotion/react'
 
 import { fonts } from '../../utils/fonts'
 import { usePlayerWindow } from '../player-window'
+import { TooltipLayerContext } from '../tooltip-layer'
+
+export { TooltipLayerContext } from '../tooltip-layer'
 
 export enum buttonSize {
   sm = 'sm',
@@ -157,9 +160,6 @@ const placeChip = (
 
 /** Whether the host page keeps the player's fullscreen: the `fullscreen` prop, or a mirror that took it over. */
 export const HostKeepsFullscreen = createContext(false)
-
-/** Layer inside Chrome that holds tooltip chips so overflow:hidden ancestors cannot clip them and Doc PiP carries them along. */
-export const TooltipLayerContext = createContext<HTMLElement | null>(null)
 
 interface TooltipDisplayProps {
   id: string

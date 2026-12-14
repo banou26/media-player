@@ -1,4 +1,4 @@
-import type { Cadence } from '@banou/cadence'
+import type { Cadence, CadenceDecision } from '@banou/cadence'
 import type { FlyHighAssets, FlyHighStatus } from '../flyhigh'
 import type { SwitchableLayer, VideoLayer } from '../react/components/video-layer'
 
@@ -11,7 +11,7 @@ import { CadenceSettings } from './settings'
 /** Supply the worker shipped with this build and the host's licensed FlyHigh v0.22.0 assets. */
 export type CadenceAssets = { workerUrl: string, decoderUrl?: string, flyHigh: FlyHighAssets }
 
-type Session = { cadence?: Cadence, status: () => string }
+type Session = { video: HTMLVideoElement, cadence?: Cadence, status: () => string }
 const labels: Record<FlyHighStatus, string> = {
   loading: 'Preparing FlyHigh', original: 'Original on screen', interpolating: 'FlyHigh on screen',
   unavailable: 'FlyHigh unavailable',
@@ -43,7 +43,8 @@ export const useCadence = ({ workerUrl, decoderUrl, flyHigh }: CadenceAssets, an
       video, canvas, wasmUrl, weightsUrl, manifestUrl, graphUrl,
       onStatus: (status) => { message = labels[status] },
     })
-    const session = {
+    const session: Session = {
+      video,
       cadence,
       status: () => {
         if (!cadence) return message
@@ -55,19 +56,30 @@ export const useCadence = ({ workerUrl, decoderUrl, flyHigh }: CadenceAssets, an
       },
     }
     active.current = session
-    return {
-      onOutput: renderer.onOutput,
-      destroy: () => {
-        if (active.current === session) active.current = undefined
-        renderer.destroy()
-      },
+    const destroy = () => {
+      if (active.current === session) active.current = undefined
+      renderer.destroy()
     }
+    if (cadence) {
+      return {
+        bufferedEnd: true,
+        onOutput: (output) => cadence.onOutput(output as Parameters<Cadence['onOutput']>[0]),
+        destroy,
+      }
+    }
+    return { onOutput: renderer.onOutput, destroy }
   }, [isAnime, workerUrl, decoderUrl, wasmUrl, weightsUrl, manifestUrl, graphUrl])
   const status = useCallback(() => active.current?.status(), [])
+  const timeline = useCallback(() => {
+    const current = active.current
+    return current?.cadence
+      ? { time: current.video.currentTime, decisions: current.cadence.decisions() }
+      : { time: 0, decisions: [] as readonly CadenceDecision[] }
+  }, [])
   return {
     label: 'Cadence', preference, mount, renderer: isAnime ? 'cadence' : 'flyhigh',
     available: typeof navigator !== 'undefined' && !!navigator.gpu && typeof OffscreenCanvas !== 'undefined',
-    settings: <CadenceSettings settings={settings} anime={isAnime} status={status}
+    settings: <CadenceSettings settings={settings} anime={isAnime} status={status} timeline={timeline}
       update={(next) => { setSettings(next); savePreferences(next) }} />,
   }
 }

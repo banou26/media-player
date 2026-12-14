@@ -1,9 +1,14 @@
-import type { CadenceAction, CadenceCheck, CadenceChecks } from '@banou/cadence'
+/// <reference types="@emotion/react/types/css-prop" />
+import type { CadenceAction, CadenceCheck, CadenceChecks, CadenceDecision } from '@banou/cadence'
 import type { Preferences } from './preferences'
 
 import { css } from '@emotion/react'
 import { Info } from 'lucide-react'
-import { useEffect, useId, useState } from 'react'
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+
+import { usePlayerWindow } from '../react/player-window'
+import { TooltipLayerContext } from '../react/tooltip-layer'
 
 const style = css`
   &.cadence {
@@ -32,16 +37,49 @@ const style = css`
   input[type=number] { width: 76px; text-align: end; font-variant-numeric: tabular-nums; }
   input:invalid { border-color: #fc9; }
   input[type=checkbox] { width: 18px; height: 18px; accent-color: white; }
-  button.info { padding: 6px; }
+  button.info { padding: 6px; display: inline-flex; align-items: center; justify-content: center; }
   button.info svg { width: 16px; height: 16px; }
   button.reset { padding: 6px 0; font-size: 12px; text-decoration: underline; }
   button[role=switch] { min-height: 32px; }
   .note, .group { font-size: 12px; color: #ccc; line-height: 1.45; overflow-wrap: anywhere; white-space: normal; }
   .group { padding-top: 10px; border-top: 1px solid #484848; margin-top: 4px; }
   .warn { color: #ffd395; }
+  .timeline { display: grid; gap: 4px; margin: 2px 0 4px; }
+  .timeline-bar { position: relative; height: 18px; border-radius: 4px; background: #24282b; overflow: hidden; }
+  .timeline-bar::after { position: absolute; left: 33.3333%; top: 0; bottom: 0; width: 2px; background: #fff; content: ''; z-index: 1; }
+  .timeline-bar i { position: absolute; inset-block: 2px; border-radius: 2px; background: #676f72; box-shadow: inset -1px 0 #171a1a; }
+  .timeline-bar i.approved { background: #c1f38d; }
+  .timeline-scale { position: relative; display: flex; justify-content: space-between; font-size: 11px; color: #b5bcba; font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .timeline-scale .now { position: absolute; left: 33.3333%; transform: translateX(-50%); color: #f4f8f3; font-weight: 500; }
+  .timeline-legend { display: flex; gap: 12px; align-items: center; font-size: 11px; color: #ccc; }
+  .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+  .swatch { display: inline-block; width: 10px; height: 6px; border-radius: 2px; background: #676f72; }
+  .swatch.approved { background: #c1f38d; }
   @media (pointer: coarse) {
     .row, button, select, input[type=number] { min-height: 44px; }
   }
+`
+
+const tipStyle = (inLayer: boolean) => css`
+  position: ${inLayer ? 'absolute' : 'fixed'};
+  top: 0;
+  left: 0;
+  z-index: 6;
+  pointer-events: none;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: ${inLayer ? 'min(260px, calc(100% - 16px))' : 'min(260px, calc(100vw - 16px))'};
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(24, 24, 24, 0.96);
+  color: #f1f4f0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
 `
 
 const checks: Record<CadenceCheck, string> = {
@@ -49,8 +87,19 @@ const checks: Record<CadenceCheck, string> = {
   torn: 'Torn outlines', carried: 'Shifted drawings', dragged: 'Reversed motion',
 }
 
+const ANIME_INFO_TEXT = 'Anime on uses Cadence for camera movement and keeps the drawing timing. Off uses FlyHigh Engine for other video.'
+const TIMELINE_PAST = 15
+const TIMELINE_SPAN = 45
+
 type Limit = 'edgeDepth' | 'heldPercent' | 'frameErrorPercent' | 'shotErrorPercent' | 'reversedPercent' | 'independentPercent'
-type Props = { settings: Preferences, anime: boolean, status: () => string | undefined, update: (settings: Preferences) => void }
+export type TimelineSnapshot = { time: number, decisions: readonly CadenceDecision[] }
+type Props = {
+  settings: Preferences
+  anime: boolean
+  status: () => string | undefined
+  timeline?: () => TimelineSnapshot
+  update: (settings: Preferences) => void
+}
 
 const Status = ({ read }: { read: Props['status'] }) => {
   const [text, setText] = useState(read)
@@ -69,11 +118,226 @@ const Status = ({ read }: { read: Props['status'] }) => {
   return text ? <output className="note">{text}</output> : null
 }
 
-/** The viewer can edit both profiles while the layer is off. A blank percentage restores that check's default. */
-export const CadenceSettings = ({ settings, anime, status, update }: Props) => {
-  const [hint, setHint] = useState(false)
-  const [pinned, setPinned] = useState(false)
+const readVisible = (read?: () => TimelineSnapshot) => {
+  if (!read) return { left: -TIMELINE_PAST, scenes: [] as CadenceDecision[], signature: 'empty' }
+  const { time, decisions } = read()
+  const left = time - TIMELINE_PAST
+  const right = left + TIMELINE_SPAN
+  const scenes = decisions.filter((s) => s.end > left && s.start < right)
+  const signature = `${Math.round(time * 20)}:${scenes.map((s) => `${s.start}:${s.end}:${s.converted ? 1 : 0}`).join('|')}`
+  return { left, scenes, signature }
+}
+
+const SceneTimeline = ({ read, revision }: { read?: () => TimelineSnapshot, revision: string }) => {
+  const [view, setView] = useState(() => readVisible(read))
+  const sigRef = useRef(view.signature)
+  useEffect(() => {
+    const refresh = () => {
+      const next = readVisible(read)
+      if (next.signature !== sigRef.current) {
+        sigRef.current = next.signature
+        setView(next)
+      }
+    }
+    refresh()
+    const timer = setInterval(refresh, 150)
+    return () => clearInterval(timer)
+  }, [read, revision])
+
+  return (
+    <div className="timeline" role="region" aria-label="Scene timeline">
+      <div className="timeline-bar" aria-hidden="true">
+        {view.scenes.map((s) => (
+          <i
+            key={`${s.start}-${s.end}`}
+            className={s.converted ? 'approved' : undefined}
+            data-scene={s.converted ? 'interpolated' : 'original'}
+            style={{
+              left: `${((s.start - view.left) / TIMELINE_SPAN) * 100}%`,
+              width: `${((s.end - s.start) / TIMELINE_SPAN) * 100}%`,
+            }}
+          />
+        ))}
+      </div>
+      <div className="timeline-scale">
+        <span>-15s</span>
+        <span className="now">Now</span>
+        <span>+30s</span>
+      </div>
+      <div className="timeline-legend">
+        <span className="legend-item"><i className="swatch approved" aria-hidden="true" />Interpolated</span>
+        <span className="legend-item"><i className="swatch" aria-hidden="true" />Original</span>
+      </div>
+    </div>
+  )
+}
+
+const placePopover = (
+  anchor: DOMRect,
+  bounds: { left: number, top: number, width: number, height: number },
+  tip: DOMRect,
+  pointer: { x: number, y: number } | null,
+) => {
+  const padX = Math.max(0, Math.min(8, (bounds.width - tip.width) / 2))
+  const padY = Math.max(0, Math.min(8, (bounds.height - tip.height) / 2))
+  const maxX = Math.max(padX, bounds.width - tip.width - padX)
+  const maxY = Math.max(padY, bounds.height - tip.height - padY)
+
+  const focusX = pointer ? pointer.x - bounds.left : anchor.left - bounds.left + anchor.width / 2
+  const topY = pointer ? (pointer.y - bounds.top) - 12 - tip.height : (anchor.top - bounds.top) - 8 - tip.height
+  const bottomY = pointer ? (pointer.y - bounds.top) + 14 : (anchor.bottom - bounds.top) + 8
+
+  let y: number
+  if (topY >= padY) y = topY
+  else if (bottomY + tip.height <= bounds.height - padY) y = bottomY
+  else y = Math.abs(topY - padY) <= Math.abs(bottomY + tip.height - (bounds.height - padY)) ? topY : bottomY
+
+  return {
+    x: Math.round(Math.min(Math.max(focusX - tip.width / 2, padX), maxX)),
+    y: Math.round(Math.min(Math.max(y, padY), maxY)),
+  }
+}
+
+const AnimeInfoTip = () => {
   const id = useId()
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const tipRef = useRef<HTMLDivElement>(null)
+  const pointerRef = useRef<{ x: number, y: number } | null>(null)
+  const touchDownRef = useRef(false)
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const [pinned, setPinned] = useState(false)
+
+  const tooltipLayer = useContext(TooltipLayerContext)
+  const view = usePlayerWindow()
+  const shown = hovered || focused || pinned
+  const host = tooltipLayer ?? buttonRef.current?.ownerDocument.body ?? null
+
+  const syncPosition = useCallback(() => {
+    const buttonEl = buttonRef.current
+    const tipEl = tipRef.current
+    if (!buttonEl || !tipEl) return
+    const bounds = tooltipLayer
+      ? tooltipLayer.getBoundingClientRect()
+      : { left: 0, top: 0, width: view.innerWidth, height: view.innerHeight }
+    const { x, y } = placePopover(
+      buttonEl.getBoundingClientRect(),
+      bounds,
+      tipEl.getBoundingClientRect(),
+      pointerRef.current,
+    )
+    tipEl.style.left = `${x}px`
+    tipEl.style.top = `${y}px`
+  }, [tooltipLayer, view])
+
+  const closeAll = useCallback(() => {
+    setHovered(false)
+    setFocused(false)
+    setPinned(false)
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!shown) return
+    syncPosition()
+    const doc = view.document
+    const events = ['fullscreenchange', 'webkitfullscreenchange'] as const
+    view.addEventListener('resize', syncPosition)
+    doc.addEventListener('scroll', syncPosition, true)
+    for (const type of events) doc.addEventListener(type, syncPosition)
+    return () => {
+      view.removeEventListener('resize', syncPosition)
+      doc.removeEventListener('scroll', syncPosition, true)
+      for (const type of events) doc.removeEventListener(type, syncPosition)
+    }
+  }, [shown, syncPosition, view])
+
+  useEffect(() => {
+    if (!shown) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      closeAll()
+    }
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null
+      if (buttonRef.current && target && !buttonRef.current.contains(target)) closeAll()
+    }
+    view.addEventListener('keydown', onKeyDown, true)
+    view.addEventListener('pointerdown', onPointerDown, true)
+    return () => {
+      view.removeEventListener('keydown', onKeyDown, true)
+      view.removeEventListener('pointerdown', onPointerDown, true)
+    }
+  }, [shown, closeAll, view])
+
+  return (
+    <>
+      <button
+        ref={buttonRef}
+        className="info"
+        type="button"
+        aria-label="About Anime"
+        aria-describedby={shown ? id : undefined}
+        aria-expanded={shown}
+        onPointerDown={(e) => {
+          touchDownRef.current = e.pointerType === 'touch'
+          if (e.pointerType === 'touch' && (e.clientX || e.clientY)) {
+            pointerRef.current = { x: e.clientX, y: e.clientY }
+          }
+        }}
+        onPointerEnter={(e) => {
+          if (e.pointerType === 'touch') return
+          if (e.clientX || e.clientY) pointerRef.current = { x: e.clientX, y: e.clientY }
+          setHovered(true)
+        }}
+        onPointerMove={(e) => {
+          if (e.pointerType === 'touch' || !hovered) return
+          if (e.clientX || e.clientY) {
+            pointerRef.current = { x: e.clientX, y: e.clientY }
+            syncPosition()
+          }
+        }}
+        onPointerLeave={(e) => {
+          if (e.pointerType !== 'touch') setHovered(false)
+        }}
+        onFocus={() => {
+          if (touchDownRef.current) return
+          if (!hovered) pointerRef.current = null
+          setFocused(true)
+        }}
+        onBlur={() => {
+          touchDownRef.current = false
+          setFocused(false)
+          setPinned(false)
+        }}
+        onClick={() => {
+          touchDownRef.current = false
+          if (pinned) closeAll()
+          else setPinned(true)
+        }}
+      >
+        <Info />
+      </button>
+      {shown && host && createPortal(
+        <div
+          ref={tipRef}
+          id={id}
+          role="tooltip"
+          className="cadence-info-popover"
+          data-cadence-anime-tip=""
+          css={tipStyle(!!tooltipLayer)}
+        >
+          {ANIME_INFO_TEXT}
+        </div>,
+        host,
+      )}
+    </>
+  )
+}
+
+/** The viewer can edit both profiles while the layer is off. A blank percentage restores that check's default. */
+export const CadenceSettings = ({ settings, anime, status, timeline, update }: Props) => {
   const { preset, checks: limits } = settings
   const edit = (patch: CadenceChecks) => update({ ...settings, checks: { ...limits, ...patch } })
   const limit = (key: Limit, title: string, placeholder: string, disabled = false) => {
@@ -94,26 +358,20 @@ export const CadenceSettings = ({ settings, anime, status, update }: Props) => {
       </label>
     )
   }
+  const revision = `${preset}:${JSON.stringify(limits)}`
+
   return (
     <section css={style} className="cadence" aria-label="Interpolation">
       <div className="row">
         <span className="pair">
           Anime
-          <button className="info" type="button" aria-label="About Anime" aria-describedby={id} aria-expanded={hint || pinned}
-            onMouseEnter={() => setHint(true)} onMouseLeave={() => setHint(false)}
-            onFocus={() => setHint(true)} onBlur={() => { setPinned(false); setHint(false) }}
-            onClick={() => { setPinned(!pinned); setHint(false) }}>
-            <Info />
-          </button>
+          <AnimeInfoTip />
         </span>
         <button type="button" role="switch" aria-label="Anime" aria-checked={anime}
           onClick={() => update({ ...settings, anime: !anime })}>
           {anime ? 'On' : 'Off'}<span className={anime ? 'switch on' : 'switch'} />
         </button>
       </div>
-      <span id={id} className="note" role="tooltip" hidden={!hint && !pinned}>
-        Anime on uses Cadence for camera movement and keeps the drawing timing. Off uses FlyHigh Engine for other video.
-      </span>
       <div className="row">
         <span>{anime ? 'Cadence' : 'FlyHigh Engine'}</span>
         {settings.anime === undefined
@@ -122,6 +380,7 @@ export const CadenceSettings = ({ settings, anime, status, update }: Props) => {
       </div>
       <Status read={status} />
       {anime && <>
+        <SceneTimeline read={timeline} revision={revision} />
         <label className="row">
           Interpolation
           <select aria-label="Interpolation" value={preset}
@@ -133,7 +392,7 @@ export const CadenceSettings = ({ settings, anime, status, update }: Props) => {
             <option value="custom">Custom</option>
           </select>
         </label>
-        {preset === 'keep' && <span className="note warn">Keeping flagged frames can show artifacts.</span>}
+        {preset === 'keep' && <span className="note warn">Keeping flagged frames can show artifacts and move independent drawings.</span>}
         {preset === 'custom' && <>
           <span className="group">Tolerances</span>
           {limit('frameErrorPercent', 'Frame error', 'Local', limits.blob === 'keep')}
