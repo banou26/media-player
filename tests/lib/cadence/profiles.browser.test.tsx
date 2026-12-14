@@ -10,7 +10,7 @@ import { MediaPlayer } from '../../../src/lib'
 import { playerAssets } from '../../../src/asset-urls'
 import { preference } from '../../../src/lib/cadence/preferences'
 
-type Decision = { start: number, end: number, converted: boolean, reason: string }
+type Decision = { start: number, end: number, converted: boolean, reason: string, independentPercent?: number }
 
 const mocks = vi.hoisted(() => {
   const stopAnime = vi.fn()
@@ -223,12 +223,27 @@ it('renders scene timeline only for Cadence with distinct colors, Now playhead, 
     expect(get('.cadence .timeline-scale')?.textContent).toContain('Now')
     expect(get('.cadence')?.textContent).not.toContain('Shots checked')
 
+    mocks.state.decisions = [{ start: 0, end: 6, converted: false, reason: 'bound' }, ...mocks.state.decisions.slice(1)]
+    await expect.poll(() => get('output.note')?.textContent).toBe('Original · no clear camera movement')
+    expect(get('output.note')?.textContent).not.toContain('bound')
+
+    mocks.state.decisions = [{
+      start: 0,
+      end: 6,
+      converted: false,
+      reason: 'layers are switched off: 2.91% of the frame stays still over one moving track',
+      independentPercent: 2.912,
+    }, ...mocks.state.decisions.slice(1)]
+    await expect.poll(() => get('output.note')?.textContent).toBe('Original · 2.91% independent motion')
+    expect(get('output.note')?.textContent).not.toContain('layers')
+
     mocks.state.decisions = mocks.state.decisions.map((d) => ({ ...d, converted: false, reason: 'original mode' }))
     const select = get<HTMLSelectElement>('select[aria-label=Interpolation]')
     select.value = 'original'
     select.dispatchEvent(new Event('change', { bubbles: true }))
     await expect.poll(() => document.querySelectorAll('.cadence [data-scene="interpolated"]').length).toBe(0)
     expect(document.querySelectorAll('.cadence [data-scene="original"]').length).toBe(3)
+    await expect.poll(() => get('output.note')?.textContent).toBe('Original · original mode')
 
     await click('[role=switch][aria-label=Anime]')
     await expect.poll(() => document.querySelector('.cadence .timeline')).toBeNull()

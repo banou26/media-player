@@ -6,6 +6,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { attachCadence } from '@banou/cadence'
 import { attachFlyHigh } from '../flyhigh'
 import { animeProfile, preference, readPreferences, savePreferences } from './preferences'
+import { describeCadenceReason } from './reason'
 import { CadenceSettings } from './settings'
 
 /** Supply the worker shipped with this build and the host's licensed FlyHigh v0.22.0 assets. */
@@ -51,7 +52,11 @@ export const useCadence = ({ workerUrl, decoderUrl, flyHigh }: CadenceAssets, an
         if (!canvas.hidden) return 'Cadence on screen'
         const time = video.currentTime
         const shot = cadence.decisions().find(({ start, end }) => time >= start && time < end)
-        if (shot) return shot.converted ? 'Original on screen' : 'Original · ' + shot.reason
+        if (shot) {
+          if (shot.converted) return 'Original on screen'
+          const detail = describeCadenceReason(shot)
+          return detail ? 'Original · ' + detail : 'Original on screen'
+        }
         return message
       },
     }
