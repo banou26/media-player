@@ -139,12 +139,14 @@ export const STALL_FIXTURE_PATH = PUBLIC_DIR + STALL_FIXTURE
  * repaint has to survive and which no player-level test can produce on demand.
  */
 export const ensureStallFixture = async () => {
-  if (await exists(STALL_FIXTURE_PATH)) return STALL_FIXTURE_PATH
+  // The paused subtitle colour test needs a tagged picture. Rebuild cached untagged copies.
+  if (await exists(STALL_FIXTURE_PATH) && await matchesVideoField(STALL_FIXTURE_PATH, 'color_space', 'bt709')) return STALL_FIXTURE_PATH
   await mkdir(PUBLIC_DIR, { recursive: true })
   await run('ffmpeg', [
     '-y', '-loglevel', 'error',
     '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=24:duration=4',
     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-profile:v', 'baseline', '-level', '3.0', '-g', '24',
+    '-x264-params', 'colorprim=bt709:transfer=bt709:colormatrix=bt709',
     '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
     STALL_FIXTURE_PATH,
   ])
@@ -925,13 +927,13 @@ const expectedPixFmt = (codecs) => {
   return index >= 0 ? codecs[index + 1] : undefined
 }
 
-const matchesPixFmt = async (path, expected) => {
+const matchesVideoField = async (path, field, expected) => {
   if (!expected) return true
   try {
     const { stdout } = await run('ffprobe', [
       '-v', 'error',
       '-select_streams', 'v:0',
-      '-show_entries', 'stream=pix_fmt',
+      '-show_entries', `stream=${field}`,
       '-of', 'default=noprint_wrappers=1:nokey=1',
       path,
     ])
@@ -944,7 +946,7 @@ const matchesPixFmt = async (path, expected) => {
 const isFreshNormalizerFixture = async (name, codecs) => {
   const path = PUBLIC_DIR + name
   if (!(await exists(path))) return false
-  return matchesPixFmt(path, expectedPixFmt(codecs))
+  return matchesVideoField(path, 'pix_fmt', expectedPixFmt(codecs))
 }
 
 export const ensureNormalizerFixtures = async () => {

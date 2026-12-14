@@ -16,8 +16,8 @@ import { playerAssets } from '../../../src/asset-urls'
  *
  * Handed to the element whole, whether the matrix lands before or after that first draw is a race of a few
  * milliseconds, so the source is appended in two parts: the init segment gives the metadata the line is drawn at and
- * no frame, and the matrix comes only with the media appended after that draw. Appended this way Chrome reports the
- * untagged mp4 as BT.709 (handed over whole, as BT.601), so the TV.601 line's pure red converts to about (255, 25, 0).
+ * no frame, and the matrix comes only with the media appended after that draw. The fixture declares BT.709 so the
+ * TV.601 line's pure red converts to about (255, 25, 0). Untagged SD video can default to BT.601 on macOS.
  */
 const SOURCE = '/stall-source.mp4'
 const MIME = 'video/mp4; codecs="avc1.42E01E"'
