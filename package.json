@@ -62,7 +62,7 @@
   },
   "author": "Banou26",
   "dependencies": {
-    "@banou/ponyfill": "^0.0.18",
+    "@banou/ponyfill": "^0.0.19",
     "@formatjs/intl": "^6.1.4",
     "@videojs/core": "10.0.0-beta.26",
     "@videojs/react": "10.0.0-beta.26",
@@ -78,7 +78,7 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "@banou/cadence": "file:vendor/banou-cadence-0.1.0-alpha.5.dev.676200dd9f9e.tgz",
+    "@banou/cadence": "0.1.0-alpha.6",
     "@emotion/react": "^11.14.0",
     "@formatjs/cli": "^6.16.35",
     "@types/node": "^22.20.1",

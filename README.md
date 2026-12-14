@@ -402,8 +402,6 @@ are separately licensed CC BY-NC 4.0. Commercial products require a separate
 license. The package excludes the weights. Supply your licensed assets from the
 [web release](https://github.com/getflyhigh/flyhigh-engine/releases/tag/v0.22.0).
 The free standalone player uses the unmodified assets with [attribution](/flyhigh/README.md).
-To refresh the pinned preview client and worker together, run
-`node scripts/pin-cadence.mjs ../cadence/web` in a sibling checkout.
 
 A host can supply a switchable layer as `videoLayer={{ label, preference, available, mount }}`.
 Use a stable factory for `mount` and a separate local storage key for `preference`.
