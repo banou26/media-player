@@ -1,20 +1,25 @@
 import type { ReactNode } from 'react'
 import type { PlaybackTap } from '../../audio/playback-tap'
-import type { PlaybackOutput } from '../../engine'
+import type { CorePlaybackOutput, PlaybackOutput } from '../../engine'
 
 import { createContext, useLayoutEffect, useRef, useState } from 'react'
 
 import { softwareSurfaces } from '../../engine/video-surface'
 
 /**
+ * Mounted video layer controller returned by {@link VideoLayer}. Pass `bufferedEnd: true` to opt into
+ * `run.bufferedEnd` and `buffered-end` when an earlier seek-back run coalesces into a retained EOF range.
+ */
+export type VideoLayerInstance =
+  | { onOutput: (output: CorePlaybackOutput) => void, destroy: () => void, bufferedEnd?: false }
+  | { onOutput: (output: PlaybackOutput) => void, destroy: () => void, bufferedEnd: true }
+
+/**
  * Enhance a local picture while the video keeps its clock, sound and controls. The canvas starts hidden.
  * Show it only while the replacement is current. The player owns each buffer and may append it again.
  * Copy any bytes kept, changed or transferred. A late attachment receives init and run before new fragments.
  */
-export type VideoLayer = (surface: { video: HTMLVideoElement, canvas: HTMLCanvasElement }) => {
-  onOutput: (output: PlaybackOutput) => void
-  destroy: () => void
-}
+export type VideoLayer = (surface: { video: HTMLVideoElement, canvas: HTMLCanvasElement }) => VideoLayerInstance
 
 /** A named enhancement with a stored on/off switch and optional profile controls. */
 export type SwitchableLayer = {
@@ -76,8 +81,8 @@ export const VideoLayerCanvas = ({ video, tap, mount }: { video: HTMLVideoElemen
     }
     const detach = tap.attachVideo((output) => {
       if (softwareSurfaces.has(video)) return close()
-      try { layer?.onOutput(output) } catch (error) { failed(error) }
-    })
+      try { (layer?.onOutput as ((output: PlaybackOutput) => void) | undefined)?.(output) } catch (error) { failed(error) }
+    }, { bufferedEnd: !!layer.bufferedEnd })
     return () => { detach(); close() }
   }, [video, tap, mount])
 

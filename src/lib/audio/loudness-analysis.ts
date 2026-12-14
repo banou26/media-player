@@ -271,7 +271,8 @@ export const startLoudnessAnalysis = ({ node, element, scriptUrl, source }: {
         open = true
         worker.postMessage({ type: 'run', run: ++run, pts: output.pts, from: output.from, start: !join && output.from <= 0, join })
       } else if (output.type === 'end') end(true)
-      else if (open) {
+      else if (output.type === 'buffered-end') end(false)
+      else if (output.type === 'fragment' && open) {
         const data = output.data.slice(0)
         worker.postMessage({ type: 'fragment', run, data }, [data])
       }

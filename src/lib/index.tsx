@@ -1,7 +1,7 @@
 /// <reference types="@emotion/react/types/css-prop" />
 
 export { MediaPlayer, default } from './react/video-player'
-export type { SwitchableLayer, VideoLayer } from './react/components/video-layer'
+export type { SwitchableLayer, VideoLayer, VideoLayerInstance } from './react/components/video-layer'
 export type {
   BrowseSubtitles,
   EpisodeNavigation,
@@ -64,6 +64,8 @@ export type {
   AmbientFillMode,
   AmbientModeOptions,
   AudioStream,
+  BufferedRange,
+  CorePlaybackOutput,
   ExternalSubtitleFormat,
   GeneratedThumbnail,
   MediaChapter,

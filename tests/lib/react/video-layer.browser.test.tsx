@@ -201,3 +201,70 @@ it('enables a named layer from Settings without restarting the video and remembe
     localStorage.removeItem(option.preference)
   }
 })
+
+it('forwards bufferedEnd and buffered-end through VideoLayerCanvas and MediaPlayer only when layer opts in', async () => {
+  const video = document.createElement('video')
+  const tap = createPlaybackTap(64)
+  const optedOut: string[] = []
+  const optedIn: string[] = []
+  tap.push({ type: 'init', data: new ArrayBuffer(8), audioMimeType: 'mp4a.40.2', audioStreamIndex: 1 })
+  tap.push({ type: 'run', pts: 0, from: 0, bufferedEnd: { from: 40.5, to: 58.5 } })
+  tap.push({ type: 'fragment', data: new ArrayBuffer(4) })
+  tap.push({ type: 'buffered-end', from: 40.5, to: 58.5 })
+
+  const plainScreen = await render(
+    <VideoLayerCanvas video={video} tap={tap} mount={() => ({
+      onOutput: (o) => optedOut.push(o.type + (o.type === 'run' && o.bufferedEnd ? ':tail' : '')),
+      destroy: vi.fn(),
+    })} />,
+  )
+  await plainScreen.unmount()
+  expect(optedOut).toEqual(['init', 'run', 'fragment'])
+
+  const optedScreen = await render(
+    <VideoLayerCanvas video={video} tap={tap} mount={() => ({
+      bufferedEnd: true,
+      onOutput: (o) => optedIn.push(o.type + (o.type === 'run' && o.bufferedEnd ? ':tail' : '')),
+      destroy: vi.fn(),
+    })} />,
+  )
+  await optedScreen.unmount()
+  expect(optedIn).toEqual(['init', 'run:tail', 'fragment', 'buffered-end'])
+
+  const blob = await (await fetch('/step-tone.mkv')).blob()
+  const read = (offset: number, size: number) => blob.slice(offset, offset + size).arrayBuffer()
+  const liveOutputs: Array<string> = []
+  let seekTargetEnd = 0
+  const layer: VideoLayer = () => ({
+    bufferedEnd: true,
+    onOutput: (o) => {
+      if (o.type === 'run') liveOutputs.push(o.bufferedEnd ? `run:${o.bufferedEnd.from.toFixed(1)}-${o.bufferedEnd.to.toFixed(1)}` : 'run')
+      else if (o.type === 'buffered-end') liveOutputs.push(`buffered-end:${o.from.toFixed(1)}-${o.to.toFixed(1)}`)
+      else if (o.type === 'end') seekTargetEnd++
+    },
+    destroy: vi.fn(),
+  })
+  const view = await render(
+    <MediaPlayer {...playerAssets} read={read} size={blob.size} bufferSize={32_768} thumbnailsEnabled={false} videoLayer={layer} />,
+  )
+  try {
+    const playerVideo = document.querySelector('video')!
+    await expect.poll(() => playerVideo.readyState, { timeout: 15_000 }).toBeGreaterThanOrEqual(2)
+    playerVideo.currentTime = 45
+    await expect.poll(() => {
+      return playerVideo.buffered.length === 1 && playerVideo.buffered.start(0) >= 40 && playerVideo.buffered.end(0) >= 59.5 && seekTargetEnd > 0
+    }, { timeout: 15_000 }).toBe(true)
+
+    liveOutputs.length = 0
+    playerVideo.currentTime = 0.5
+    await expect.poll(() => {
+      return [...Array(playerVideo.buffered.length)].some((_, i) => playerVideo.buffered.start(i) <= 0.5 && playerVideo.buffered.end(i) >= 30)
+    }, { timeout: 15_000 }).toBe(true)
+    playerVideo.currentTime = 16
+    await expect.poll(() => liveOutputs.some((entry) => entry.startsWith('buffered-end:')), { timeout: 20_000 }).toBe(true)
+    expect(liveOutputs[0]).toMatch(/^run:\d+\.\d-\d+\.\d$/)
+    expect(liveOutputs.at(-1)).toBe(liveOutputs[0]!.replace(/^run:/, 'buffered-end:'))
+  } finally {
+    await view.unmount()
+  }
+}, 45_000)

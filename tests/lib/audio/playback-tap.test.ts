@@ -95,3 +95,42 @@ it('bounds switch-on replay by bytes, copies the media and forgets the previous 
   tap.attachVideo(current.take)
   expect(current.seen).toEqual(['init 1', 'run 35 at -10'])
 })
+
+it('forwards and replays bufferedEnd only to video listeners that opt in', () => {
+  const tap = createPlaybackTap(64)
+  const audioEvents: PlaybackOutput[] = []
+  const plainVideo: PlaybackOutput[] = []
+  const optedInLive: PlaybackOutput[] = []
+
+  tap.attach(1, (o) => audioEvents.push(o))
+  tap.attachVideo((o) => plainVideo.push(o))
+
+  tap.push(init(1))
+  tap.push({ type: 'run', pts: -10, from: 0, bufferedEnd: { from: 40.5, to: 58.5 } })
+  tap.push(fragment())
+  tap.push({ type: 'buffered-end', from: 40.5, to: 58.5 })
+
+  expect(audioEvents.map((o) => o.type)).toEqual(['init', 'run', 'fragment'])
+  expect(audioEvents[1]).toEqual({ type: 'run', pts: -10, from: 0 })
+  expect(plainVideo.map((o) => o.type)).toEqual(['init', 'run', 'fragment'])
+  expect(plainVideo[1]).toEqual({ type: 'run', pts: -10, from: 0 })
+
+  const latePlain: PlaybackOutput[] = []
+  tap.attachVideo((o) => latePlain.push(o))()
+  expect(latePlain.map((o) => o.type)).toEqual(['init', 'run', 'fragment'])
+  expect(latePlain[1]).toEqual({ type: 'run', pts: -10, from: 0 })
+
+  const lateOptIn: PlaybackOutput[] = []
+  tap.attachVideo((o) => lateOptIn.push(o), { bufferedEnd: true })()
+  expect(lateOptIn.map((o) => o.type)).toEqual(['init', 'run', 'fragment', 'buffered-end'])
+  expect(lateOptIn[1]).toEqual({ type: 'run', pts: -10, from: 0, bufferedEnd: { from: 40.5, to: 58.5 } })
+  expect(lateOptIn[3]).toEqual({ type: 'buffered-end', from: 40.5, to: 58.5 })
+
+  const detachLive = tap.attachVideo((o) => optedInLive.push(o), { bufferedEnd: true })
+  tap.push(run(10))
+  const afterReset: PlaybackOutput[] = []
+  tap.attachVideo((o) => afterReset.push(o), { bufferedEnd: true })()
+  expect(afterReset.map((o) => o.type)).toEqual(['init', 'run'])
+  expect(optedInLive.some((o) => o.type === 'run' && o.from === 10 && o.bufferedEnd === undefined)).toBe(true)
+  detachLive()
+})

@@ -9,16 +9,22 @@ export type PlaybackTap = {
   push: (output: PlaybackOutput) => void
   attach: (audioStreamIndex: number, listener: (output: PlaybackOutput, join?: boolean) => void) => () => void
   /** Video follows the current run independently of the selected audio track. A switchable layer can replay the most recent fragments of this run. */
-  attachVideo: (listener: (output: PlaybackOutput) => void) => () => void
+  attachVideo: (listener: (output: PlaybackOutput) => void, options?: { bufferedEnd?: boolean }) => () => void
 }
+
+const withoutBufferedEnd = (output: PlaybackOutput): PlaybackOutput =>
+  output.type === 'run' && output.bufferedEnd !== undefined
+    ? { type: 'run', pts: output.pts, from: output.from }
+    : output
 
 export const createPlaybackTap = (replayBytes = 0): PlaybackTap => {
   let init: Extract<PlaybackOutput, { type: 'init' }> | undefined
   let run: { output: Extract<PlaybackOutput, { type: 'run' }>, begun: boolean } | undefined
   let listener: { audioStreamIndex: number, take: (output: PlaybackOutput, join?: boolean) => void } | undefined
-  let video: { take: (output: PlaybackOutput) => void } | undefined
+  let video: { take: (output: PlaybackOutput) => void, bufferedEnd: boolean } | undefined
   const fragments: Extract<PlaybackOutput, { type: 'fragment' }>[] = []
   let bytes = 0, ended = false
+  let bufferedEnd: Extract<PlaybackOutput, { type: 'buffered-end' }> | undefined
   const live = () => listener && init?.audioStreamIndex === listener.audioStreamIndex ? listener : undefined
   return {
     push: (output) => {
@@ -32,6 +38,7 @@ export const createPlaybackTap = (replayBytes = 0): PlaybackTap => {
           fragments.length = 0
           bytes = 0
           ended = false
+          bufferedEnd = undefined
         } else if (output.type === 'fragment' && run) {
           const size = output.data.byteLength
           while (fragments.length && (bytes + size > replayBytes || fragments.length >= 128)) {
@@ -41,29 +48,36 @@ export const createPlaybackTap = (replayBytes = 0): PlaybackTap => {
             fragments.push({ type: 'fragment', data: output.data.slice(0) })
             bytes += size
           }
-        } else if (output.type === 'end') ended = true
+        } else if (output.type === 'end') {
+          ended = true
+          bufferedEnd = undefined
+        } else if (output.type === 'buffered-end') bufferedEnd = output
       }
-      live()?.take(output)
-      video?.take(output)
+      if (output.type !== 'buffered-end') live()?.take(withoutBufferedEnd(output))
+      if (video && (output.type !== 'buffered-end' || video.bufferedEnd)) {
+        video.take(video.bufferedEnd ? output : withoutBufferedEnd(output))
+      }
     },
     attach: (audioStreamIndex, take) => {
       const mine = { audioStreamIndex, take }
       listener = mine
       if (live() && init) {
         take(init)
-        if (run) take(run.output, run.begun)
+        if (run) take(withoutBufferedEnd(run.output), run.begun)
       }
       return () => { if (listener === mine) listener = undefined }
     },
-    attachVideo: (take) => {
-      const mine = { take }
+    attachVideo: (take, options) => {
+      const wantBufferedEnd = !!options?.bufferedEnd
+      const mine = { take, bufferedEnd: wantBufferedEnd }
       video = mine
       if (init) {
         take(init)
         if (run) {
-          take(run.output)
+          take(wantBufferedEnd ? run.output : withoutBufferedEnd(run.output))
           for (const part of fragments) take(part)
           if (ended) take({ type: 'end' })
+          else if (bufferedEnd && wantBufferedEnd) take(bufferedEnd)
         }
       }
       return () => { if (video === mine) video = undefined }

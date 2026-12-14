@@ -28,17 +28,29 @@ export type MediaIndex = { pos: number, timestamp: number }
  */
 export type MediaChapter = { start: number, end: number, title: string }
 
+/** Time span of a retained trailing buffered range on the MediaSource timeline, in seconds. */
+export type BufferedRange = { from: number, to: number }
+
+/**
+ * Remuxer stream events emitted before opting into `bufferedEnd`, kept compatible with consumers whose
+ * `onOutput` handles only `init`, `run`, `fragment`, and `end`.
+ */
+export type CorePlaybackOutput =
+  | { type: 'init', data: ArrayBuffer, audioMimeType: string, audioStreamIndex: number }
+  | { type: 'run', pts: number, from: number, bufferedEnd?: BufferedRange }
+  | { type: 'fragment', data: ArrayBuffer }
+  | { type: 'end' }
+
 /**
  * What the remuxer produced, in the order it was appended: the init segment and the input audio stream it carries,
  * a run at load and at every remuxer seek (`pts` is the timestampOffset its fragments are appended at, the same for
- * every run, and `from` the time the run starts at), each fragment, and the end of the file once read. The buffers
+ * every run, and `from` the time the run starts at), each fragment, and either the end of the file once read or
+ * `buffered-end` when an opted-in run merges into the retained EOF range advertised on `run.bufferedEnd`. The buffers
  * are playback's own and may be appended again, so a consumer copies what it keeps.
  */
 export type PlaybackOutput =
-  | { type: 'init', data: ArrayBuffer, audioMimeType: string, audioStreamIndex: number }
-  | { type: 'run', pts: number, from: number }
-  | { type: 'fragment', data: ArrayBuffer }
-  | { type: 'end' }
+  | CorePlaybackOutput
+  | { type: 'buffered-end', from: number, to: number }
 
 export type PlaybackOptions = {
   /** Prefer native MSE and fall back to planar software decoding by default. */
@@ -83,6 +95,8 @@ export type PlaybackOptions = {
   onSimpleCues?: (cues: SubtitleCue[]) => void
   onAudioStreams?: (streams: AudioStream[], selected: number) => void
   onOutput?: (output: PlaybackOutput) => void
+  /** Emit `run.bufferedEnd` and `buffered-end` when an earlier seek-back run coalesces into a retained EOF range. */
+  bufferedEnd?: boolean
 }
 
 export type PlaybackController = {
@@ -263,7 +277,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     jassubWorkerUrl, jassubWasmUrl, jassubWasmWorkerUrl, jassubLegacyWasmUrl, jassubLegacyWasmWorkerUrl,
     defaultFontUrl, cjkFontUrl, bufferSize = DEFAULT_BUFFER_SIZE,
     audioStreamIndex, chooseAudioStream, onReady, onError, onRecovered, onSeek, onSubtitleStreams,
-    simpleMode, onSimpleCues, onAudioStreams, onOutput,
+    simpleMode, onSimpleCues, onAudioStreams, onOutput, bufferedEnd: reportBufferedEnd = false,
   } = options
 
   const mode = options.videoDecode ?? 'auto'
@@ -526,9 +540,11 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     // libav aborts the running task when a new one starts, so both flags need a generation token
     let readGeneration = 0
     let seekGeneration = 0
-    let pending: ArrayBuffer | null = null
+    let pending: { data: ArrayBuffer, pts: number, duration: number } | null = null
     let pendingAttempts = 0
     let lastAppendedEnd = 0
+    let pendingBufferedEnd: BufferedRange | undefined
+    let stoppedAtBufferedEnd = false
     // where the remuxer was last positioned, which is the floor of what it can still read forward from
     let lastSeekPosition = 0
     // whether nothing was removed since, so everything read forward from there is still buffered
@@ -590,6 +606,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         // 1 ms after the keyframe it still holds, so a remove from there keeps that frame for good
         // (measured 2026-10-11).
         if (ranges.length && ranges[0].start < backEnd) {
+          if (pendingBufferedEnd && backEnd > pendingBufferedEnd.from - 0.1) pendingBufferedEnd = undefined
           const beforeBack = bufferedSpan(ranges)
           await remove(0, backEnd)
           if (!destroyed) removedBack = bufferedSpan(getTimeRanges(sourceBuffer)) < beforeBack - 0.05
@@ -601,6 +618,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         const afterBackRanges = getTimeRanges(sourceBuffer)
         const farEnd = afterBackRanges.at(-1)?.end ?? 0
         if (farEnd > afterCt + post) {
+          if (pendingBufferedEnd && afterCt + post < pendingBufferedEnd.to) pendingBufferedEnd = undefined
           const beforeFar = bufferedSpan(afterBackRanges)
           await remove(afterCt + post, farEnd)
           if (!destroyed) removedFar = bufferedSpan(getTimeRanges(sourceBuffer)) < beforeFar - 0.05
@@ -663,12 +681,47 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     const endInBuffer = () =>
       finished || (endAppended && (getTimeRanges(sourceBuffer).at(-1)?.end ?? 0) >= lastAppendedEnd - 0.1)
 
+    const retainedBufferedEnd = (ranges: ReturnType<typeof getTimeRanges>, from: number): BufferedRange | undefined => {
+      if (!reportBufferedEnd || software || silent || !endAppended || !ranges.length) return undefined
+      const tail = ranges.at(-1)!
+      return tail.end >= lastAppendedEnd - 0.1 && from < tail.start ? { from: tail.start, to: tail.end } : undefined
+    }
+
+    const maybeEmitBufferedEnd = (
+      before: ReturnType<typeof getTimeRanges>,
+      chunkStart: number,
+      chunkEnd: number,
+      generation: number,
+    ) => {
+      const target = pendingBufferedEnd
+      if (!target || finished || stoppedAtBufferedEnd || destroyed || generation !== seekGeneration) return
+      const beforeTail = before.at(-1)
+      if (!endInBuffer() || !beforeTail || Math.abs(beforeTail.start - target.from) > 0.1 || beforeTail.end < target.to - 0.1) {
+        pendingBufferedEnd = undefined
+        return
+      }
+      const afterTail = getTimeRanges(sourceBuffer).at(-1)
+      if (!afterTail || afterTail.end < target.to - 0.1) {
+        pendingBufferedEnd = undefined
+        return
+      }
+      const joined = afterTail.start < beforeTail.start - 0.01 &&
+        afterTail.start <= chunkEnd + 0.1 &&
+        chunkEnd >= target.from - 1.5
+      if (!joined || needsData()) return
+      pendingBufferedEnd = undefined
+      stoppedAtBufferedEnd = true
+      onOutput?.({ type: 'buffered-end', from: target.from, to: target.to })
+    }
+
     let preparedVideoTime: number | undefined
     let silentReadDone = false
     const seekTo = async (time: number) => {
       pictures?.invalidate()
       silentReadDone = false
       reanchorOnPump = false
+      pendingBufferedEnd = undefined
+      stoppedAtBufferedEnd = false
       seeking = true
       pending = null
       pendingAttempts = 0
@@ -681,18 +734,24 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         // muxer: libav writes the mp4 trailer and cannot be read from again. Dropping the flag left
         // this side believing the stream was still open, so the next pump read straight back into a
         // context that had already been torn down.
-        const { data, pts, subtitles: fragments, finished: done, generation: id, backpressure } = await remuxer.seek(time)
+        const { data, pts, duration, subtitles: fragments, finished: done, generation: id, backpressure } = await remuxer.seek(time)
         if (destroyed || generation !== seekGeneration) return
         pictures?.start(id, backpressure, preparedVideoTime === time)
         if (silent) return
         if (done) finished = true
         if (fragments?.length) subtitles.pushFragments(fragments)
-        onOutput?.({ type: 'run', pts: metadata.timestampOffset, from: pts })
+        const before = getTimeRanges(sourceBuffer)
+        const bufferedTail = !done ? retainedBufferedEnd(before, pts) : undefined
+        pendingBufferedEnd = bufferedTail
+        onOutput?.(bufferedTail
+          ? { type: 'run', pts: metadata.timestampOffset, from: pts, bufferedEnd: bufferedTail }
+          : { type: 'run', pts: metadata.timestampOffset, from: pts })
         if (data.byteLength) onOutput?.({ type: 'fragment', data })
         if (done) onOutput?.({ type: 'end' })
         if (data.byteLength) {
           await appendBuffer(data)
           trackAppendedEnd()
+          if (!done) maybeEmitBufferedEnd(before, pts, pts + duration, generation)
         }
       } catch (error) {
         if (generation === seekGeneration) positioned = false
@@ -713,9 +772,12 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
           pendingAttempts = 0
         }
       }
+      const seekAtAppend = seekGeneration
+      let before = getTimeRanges(sourceBuffer)
       try {
-        await appendBuffer(segment)
+        await appendBuffer(segment.data)
         accept()
+        maybeEmitBufferedEnd(before, segment.pts, segment.pts + segment.duration, seekAtAppend)
       } catch (error) {
         if (pending !== segment) return
         // Chrome refuses appends past a per-element video budget of roughly 150MB
@@ -734,8 +796,10 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
             // Only data behind the playhead was freed, so `segment` is still the next contiguous
             // fragment; retry it in place without seeking back over the active GOP.
             try {
-              await appendBuffer(segment)
+              before = getTimeRanges(sourceBuffer)
+              await appendBuffer(segment.data)
               accept()
+              maybeEmitBufferedEnd(before, segment.pts, segment.pts + segment.duration, seekAtAppend)
               return
             } catch (retryError) {
               if (pending !== segment) return
@@ -765,8 +829,9 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       // happens to sit is throwing a read away
       if (reading || seeking || dragTimer !== undefined || destroyed) return
       if (managed && mediaSource.streaming === false && preparing === 0 && !pictures?.needsAudio) return
-      if (reanchorOnPump && needsData()) {
+      if ((reanchorOnPump || stoppedAtBufferedEnd) && needsData()) {
         reanchorOnPump = false
+        stoppedAtBufferedEnd = false
         pending = null
         pendingAttempts = 0
         finished = false
@@ -783,7 +848,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       }
       // A full packet queue belongs to the other reader. Let video wake
       // us once it consumes packets, even past the normal read-ahead cap.
-      if (!pending && !pictures?.needsAudio && (finished || !needsData() || (!silent && pictures?.audioBlocked))) return
+      if (!pending && !pictures?.needsAudio && (finished || stoppedAtBufferedEnd || !needsData() || (!silent && pictures?.audioBlocked))) return
       const generation = ++readGeneration
       const seekAtStart = seekGeneration
       const stale = () => destroyed || generation !== readGeneration || seekAtStart !== seekGeneration
@@ -811,12 +876,15 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
               if (known || pictures.ended) { finished = true; trackAppendedEnd() }
               return
             }
-            pending = segment
+            pending = { data: segment, pts: start, duration: Math.max(0, end - start) }
           } else {
-            const { data, subtitles: fragments, finished: done, backpressure } = await remuxer.read()
+            const { data, pts, duration, subtitles: fragments, finished: done, backpressure } = await remuxer.read()
             if (stale()) return
             pictures?.audioRead(backpressure)
-            if (done) finished = true
+            if (done) {
+              finished = true
+              pendingBufferedEnd = undefined
+            }
             if (fragments?.length) subtitles.pushFragments(fragments)
             if (data.byteLength) onOutput?.({ type: 'fragment', data })
             if (done) onOutput?.({ type: 'end' })
@@ -824,7 +892,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
               if (done) trackAppendedEnd()
               return
             }
-            pending = data
+            pending = { data, pts, duration }
           }
           pendingAttempts = 0
         }
@@ -967,7 +1035,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
            * The caller's deadline bounds the wall clock on top of that.
            */
           for (let attempt = 0; attempt < SEEK_RUNWAY_READS; attempt++) {
-            if (destroyed || generation !== seekGeneration || finished) break
+            if (destroyed || generation !== seekGeneration || finished || stoppedAtBufferedEnd) break
             if (runwayFrom(time) >= SEEK_RUNWAY) break
             const before = runwayFrom(time)
             await pump()
@@ -1108,6 +1176,9 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         for (let i = 0; i < removed.length; i++) {
           const start = removed.start(i)
           const end = removed.end(i)
+          if (pendingBufferedEnd && start < pendingBufferedEnd.to && end > pendingBufferedEnd.from) {
+            pendingBufferedEnd = undefined
+          }
           if (
             (start < windowEnd && end > ct) ||
             (lastAppendedEnd > 0 && end >= lastAppendedEnd - 0.1 && bufferedEnd < lastAppendedEnd - 0.1)
