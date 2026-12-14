@@ -399,7 +399,7 @@ export const CadenceSettings = ({ settings, anime, status, timeline, update }: P
           {limit('shotErrorPercent', 'Shot error', '1')}
           <span className="note">Error counts unsupported pixels in one frame or across a shot. A frame limit replaces the local patch check.</span>
           {limit('independentPercent', 'Independent motion', 'Auto')}
-          <span className="note warn">Applies to new scans. Higher limits can move details that should stay still.</span>
+          <span className="note warn">Higher limits can move drawings that should stay still.</span>
           {limit('reversedPercent', 'Reversed motion limit', '10', limits.dragged === 'keep')}
           {limit('edgeDepth', 'Edge depth', '8', limits.edge === 'keep')}
           <label className="row">Check every reversal

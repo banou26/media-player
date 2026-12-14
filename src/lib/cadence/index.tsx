@@ -60,13 +60,7 @@ export const useCadence = ({ workerUrl, decoderUrl, flyHigh }: CadenceAssets, an
       if (active.current === session) active.current = undefined
       renderer.destroy()
     }
-    if (cadence) {
-      return {
-        bufferedEnd: true,
-        onOutput: (output) => cadence.onOutput(output as Parameters<Cadence['onOutput']>[0]),
-        destroy,
-      }
-    }
+    if (cadence) return { bufferedEnd: true, onOutput: cadence.onOutput, destroy }
     return { onOutput: renderer.onOutput, destroy }
   }, [isAnime, workerUrl, decoderUrl, wasmUrl, weightsUrl, manifestUrl, graphUrl])
   const status = useCallback(() => active.current?.status(), [])

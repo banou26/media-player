@@ -111,6 +111,8 @@ it('switches profiles without restarting, restores the live hint and adjusts che
     select.value = 'custom'
     select.dispatchEvent(new Event('change', { bubbles: true }))
     await expect.poll(() => document.querySelectorAll('.cadence select').length).toBe(7)
+    expect(get('.cadence')?.textContent).toContain('Higher limits can move drawings that should stay still.')
+    expect(get('.cadence')?.textContent).not.toContain('Applies to new scans')
     for (const label of ['Frame error', 'Shot error', 'Independent motion']) {
       const el = get<HTMLInputElement>('input[aria-label="' + label + '"]')
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, '3')
@@ -151,11 +153,12 @@ it('selects Keep interpolation with a per-title Anime hint, clarifies the warnin
     await expect.poll(() => mocks.anime.mock.calls.length).toBe(1)
     expect(mocks.anime).toHaveBeenCalledWith(expect.objectContaining({ mode: 'auto' }))
     expect(mocks.other).not.toHaveBeenCalled()
-    expect(mounted.at(-1)?.isAnime).toBe(true)
-    expect(mounted.at(-1)?.instance.bufferedEnd).toBe(true)
+    const cadenceMount = mounted.at(-1)!
+    expect(cadenceMount.isAnime).toBe(true)
+    expect(cadenceMount.instance.bufferedEnd).toBe(true)
 
     const bufferedEndEvent = { type: 'buffered-end' as const, from: 40, to: 58 }
-    ;(mounted.at(-1)!.instance.onOutput as (o: typeof bufferedEndEvent) => void)(bufferedEndEvent)
+    if (cadenceMount.instance.bufferedEnd) cadenceMount.instance.onOutput(bufferedEndEvent)
     expect(mocks.outputAnime).toHaveBeenCalledWith(bufferedEndEvent)
 
     await click('.layer-open')
