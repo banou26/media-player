@@ -433,3 +433,47 @@ it('keeps deep folder names and every playback action in view on a touch screen'
   expect(titleFits).toBe(true)
   expect(rows).toBe(1)
 }, '', true))
+
+it('stops a slow thumbnail worker from requesting new file bytes after navigation starts', () => withPage(async page => {
+  const resume = Promise.withResolvers<void>()
+  await page.route('**/libav-worker.js', async route => {
+    await resume.promise
+    await route.continue()
+  })
+  await page.evaluate(() => {
+    const file = new File(['not a native video'], 'Partial.mkv')
+    window.Worker = class extends Worker {
+      override terminate() {
+        document.body.dataset.terminated = 'yes'
+        super.terminate()
+      }
+    }
+    const slice = file.slice.bind(file)
+    const handle = {
+      kind: 'file', name: file.name, getFile: () => Promise.resolve(file),
+      isSameEntry: () => false,
+    }
+    Object.assign(window, {
+      showDirectoryPicker: async () => ({
+        name: 'Gallery', kind: 'directory', values: () => [handle], getFileHandle: () => Promise.resolve(handle),
+      }),
+    })
+    file.slice = (...args) => {
+      document.body.dataset.requested = 'yes'
+      return slice(...args)
+    }
+  })
+  try {
+    const requested = page.waitForRequest('**/libav-worker.js')
+    await click(page, 'Add folder', '.welcome')
+    await requested
+    const finished = page.waitForResponse(response => response.url().endsWith('/libav-worker.js'))
+    await page.evaluate(() => { window.dispatchEvent(new Event('beforeunload')) })
+    resume.resolve()
+    await finished
+    await page.waitForFunction(() => !!document.body.dataset.requested || !!document.body.dataset.terminated)
+    expect(await page.locator('body').getAttribute('data-requested')).toBeNull()
+  } finally {
+    resume.resolve()
+  }
+}), 20_000)

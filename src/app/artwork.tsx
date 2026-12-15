@@ -53,12 +53,17 @@ const nativePreview = (file: File, audio?: boolean) => new Promise<Preview>(reso
   video.src = url
 })
 
-const keyframe = async (file: File) => {
+const keyframe = async (file: File, signal: AbortSignal) => {
+  signal.throwIfAborted()
   const reader = await makeThumbnailer({
     publicPath, workerUrl: libavWorkerUrl, workerOptions: { type: 'module' }, length: file.size,
-    read: (offset, size) => file.slice(offset, offset + size).arrayBuffer(),
+    read: (offset, size) => {
+      signal.throwIfAborted()
+      return file.slice(offset, offset + size).arrayBuffer()
+    },
   })
   const decode = async () => {
+    signal.throwIfAborted()
     const { duration, indexes } = await reader.init()
     const time = indexes.find(index => index.timestamp >= Math.min(duration * 0.18, 90))?.timestamp ?? 0
     const bitmap = await createImageBitmap(new Blob([await reader.readKeyframe(time)], { type: 'image/png' }))
@@ -74,8 +79,9 @@ const keyframe = async (file: File) => {
   }
 }
 
-const preview = async (item: Media, access: Access): Promise<Preview> => {
+const preview = async (item: Media, access: Access, signal: AbortSignal): Promise<Preview> => {
   const local = await resolveFile(item, access).catch(() => null)
+  signal.throwIfAborted()
   if (!local) return { unavailable: true }
   if (item.audio) {
     const tags = await readTags(local.file, true).catch(() => null)
@@ -86,9 +92,10 @@ const preview = async (item: Media, access: Access): Promise<Preview> => {
     }
     if (tags?.song.duration) return { duration: tags.song.duration }
   }
+  signal.throwIfAborted()
   const result = await nativePreview(local.file, item.audio)
   if (result.image || item.audio) return result
-  return keyframe(local.file).catch(() => result)
+  return keyframe(local.file, signal).catch(() => result)
 }
 
 // Several shelves can show the same title. Limit active decoders and keep only small, session-only previews.
@@ -115,7 +122,15 @@ const usePreview = (item: Media, access?: Access) => {
       let task = cache.get(item)
       if (!task) {
         busy++
-        task = preview(item, access).catch(() => ({})).finally(() => { busy--; pump() })
+        // WebKit stops allowing reads from picked files before pagehide, even while the worker is starting.
+        const controller = new AbortController()
+        const stop = () => { jobs.clear(); controller.abort() }
+        window.addEventListener('beforeunload', stop)
+        task = preview(item, access, controller.signal).catch(() => ({})).finally(() => {
+          window.removeEventListener('beforeunload', stop)
+          busy--
+          pump()
+        })
         if (cache.size >= 160) cache.delete(cache.keys().next().value!)
         cache.set(item, task)
       }
