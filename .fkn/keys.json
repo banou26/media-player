@@ -1,13 +1,15 @@
 {
   "app": "fkn:app:1t4qkt3k6swmnhbfa3kjrhwjzybngyfyw5qbyiqkbxxne5fjowjta",
-  "serial": 1797338285226,
-  "issuedAt": 1797338285,
+  "serial": 1797360190559,
+  "issuedAt": 1797360190,
   "founder": {
     "kind": "root",
     "root": "PNsBPgitd8AYMcRMnUq078IFQ/NGmJO9ilnEE5qiSb8=",
-    "seed": "duaqn970ey58uwttwie0yftxui"
+    "seed": "duaqn970ey58uwttwie0yftxui",
+    "org": "org_c4u5peszyp3bwrky5k2d",
+    "delegation": "Yx327UMEZ4vYXHGgSaFq/hYD0fR1+qanKxUbkk8BbUwYovgoc1nFq9t8aFVWbZjWDvJzL1cItLePeTOUiN6fCg=="
   },
-  "signer": "root",
+  "signer": "fkn-1",
   "name": "Media Player",
   "members": [
     {
@@ -15,5 +17,5 @@
       "since": 1797338285
     }
   ],
-  "sig": "0lOurPEEDFWtEsSW3nQRZne5YbUXttzQdZelrfaqt2+Vk6cGJ7kGiYRMcm02cmnKYEEQAOSWY0dEMZngkNsODw=="
+  "sig": "ovzGn8B7uk0xY54VtdIrCFbsHjrKeujp/fAKWIKqSEXACSiqxRbeVEYJde2fWVHct6GbVcbfR2CsaJEV10rvDw=="
 }
