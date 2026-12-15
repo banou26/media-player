@@ -2,9 +2,10 @@
 import type { CadenceAction, CadenceCheck, CadenceChecks, CadenceDecision } from '@banou/cadence'
 import type { Preferences } from './preferences'
 
+import { CADENCE_BUFFER_MS } from '@banou/cadence'
 import { css } from '@emotion/react'
 import { ChevronDown, ChevronRight, Info } from 'lucide-react'
-import { CADENCE_BUFFER_BOUNDS, clampBufferMs, estimateCadenceBuffer, resolveBufferMs } from './preferences'
+import { clampBufferMs, estimateCadenceBuffer, resolveBufferMs } from './preferences'
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -76,6 +77,8 @@ const style = css`
     box-sizing: border-box;
   }
   .note, .group { font-size: 12px; color: #ccc; line-height: 1.45; overflow-wrap: anywhere; white-space: normal; }
+  .buffer-estimate { text-wrap: balance; }
+  .nowrap { white-space: nowrap; }
   .group { padding-top: 10px; border-top: 1px solid #484848; margin-top: 4px; }
   .warn { color: #ffd395; }
   .timeline { display: grid; gap: 4px; margin: 2px 0 4px; }
@@ -382,7 +385,7 @@ export const CadenceSettings = ({ settings, anime, status, timeline, update }: P
   const estimate = estimateCadenceBuffer(bufferMs)
   const commitBuffer = (next: number) => {
     const clamped = clampBufferMs(next)
-    const stored = clamped === CADENCE_BUFFER_BOUNDS.default ? undefined : clamped
+    const stored = clamped === CADENCE_BUFFER_MS.default ? undefined : clamped
     setBufferDraft(String(clamped))
     if (stored !== settings.bufferMs) update({ ...settings, bufferMs: stored })
   }
@@ -506,8 +509,8 @@ export const CadenceSettings = ({ settings, anime, status, timeline, update }: P
                     type="number"
                     inputMode="numeric"
                     aria-label="Playback buffer in milliseconds"
-                    min={CADENCE_BUFFER_BOUNDS.min}
-                    max={CADENCE_BUFFER_BOUNDS.max}
+                    min={CADENCE_BUFFER_MS.min}
+                    max={CADENCE_BUFFER_MS.max}
                     step={1}
                     value={bufferDraft}
                     onChange={(e) => {
@@ -517,10 +520,10 @@ export const CadenceSettings = ({ settings, anime, status, timeline, update }: P
                       const parsed = Number(raw)
                       if (
                         Number.isInteger(parsed)
-                        && parsed >= CADENCE_BUFFER_BOUNDS.min
-                        && parsed <= CADENCE_BUFFER_BOUNDS.max
+                        && parsed >= CADENCE_BUFFER_MS.min
+                        && parsed <= CADENCE_BUFFER_MS.max
                       ) {
-                        const stored = parsed === CADENCE_BUFFER_BOUNDS.default ? undefined : parsed
+                        const stored = parsed === CADENCE_BUFFER_MS.default ? undefined : parsed
                         if (stored !== settings.bufferMs) update({ ...settings, bufferMs: stored })
                       }
                     }}
@@ -540,21 +543,22 @@ export const CadenceSettings = ({ settings, anime, status, timeline, update }: P
                 className="buffer-slider"
                 aria-label="Playback buffer"
                 aria-valuetext={`${bufferMs} ms`}
-                min={CADENCE_BUFFER_BOUNDS.min}
-                max={CADENCE_BUFFER_BOUNDS.max}
+                min={CADENCE_BUFFER_MS.min}
+                max={CADENCE_BUFFER_MS.max}
                 step={50}
                 value={bufferMs}
                 onChange={(e) => commitBuffer(e.currentTarget.valueAsNumber)}
               />
-              <span className="note" data-cadence-buffer-estimate="">
-                {`About ${estimate.frames} frames ahead at 60 fps · ${estimate.mib} MiB at 1080p (1×)`}
+              <span className="note buffer-estimate" data-cadence-buffer-estimate="">
+                {`About ${estimate.frames} frames ahead at 60 fps · `}
+                <span className="nowrap">{`${estimate.mib} MiB at 1080p (1×)`}</span>
               </span>
               <button
                 type="button"
                 className="reset"
                 data-cadence-buffer-reset=""
-                disabled={bufferMs === CADENCE_BUFFER_BOUNDS.default}
-                onClick={() => commitBuffer(CADENCE_BUFFER_BOUNDS.default)}
+                disabled={bufferMs === CADENCE_BUFFER_MS.default}
+                onClick={() => commitBuffer(CADENCE_BUFFER_MS.default)}
               >
                 Reset playback buffer
               </button>

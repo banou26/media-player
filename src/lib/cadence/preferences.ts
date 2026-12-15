@@ -1,24 +1,6 @@
 import type { CadenceChecks, CadenceMode } from '@banou/cadence'
-import * as cadencePkg from '@banou/cadence'
 
-export type CadenceBufferBounds = Readonly<{ min: number, max: number, default: number }>
-
-const readBufferBounds = (): CadenceBufferBounds => {
-  const exported = (cadencePkg as { CADENCE_BUFFER_MS?: Partial<CadenceBufferBounds> }).CADENCE_BUFFER_MS
-  if (
-    exported
-    && typeof exported.min === 'number' && Number.isInteger(exported.min) && exported.min > 0
-    && typeof exported.max === 'number' && Number.isInteger(exported.max) && exported.max >= exported.min
-    && typeof exported.default === 'number' && Number.isInteger(exported.default)
-    && exported.default >= exported.min && exported.default <= exported.max
-  ) {
-    return { min: exported.min, max: exported.max, default: exported.default }
-  }
-  return { min: 100, max: 1000, default: 300 }
-}
-
-/** Bounds for the worker-to-page picture buffer in whole milliseconds. */
-export const CADENCE_BUFFER_BOUNDS: CadenceBufferBounds = readBufferBounds()
+import { CADENCE_BUFFER_MS } from '@banou/cadence'
 
 /** One viewer preference per origin. The optional title hint is never saved here. */
 export type Preferences = {
@@ -37,18 +19,18 @@ const isValidBufferMs = (value: unknown): value is number =>
   typeof value === 'number'
   && Number.isFinite(value)
   && Number.isInteger(value)
-  && value >= CADENCE_BUFFER_BOUNDS.min
-  && value <= CADENCE_BUFFER_BOUNDS.max
+  && value >= CADENCE_BUFFER_MS.min
+  && value <= CADENCE_BUFFER_MS.max
 
 /** Round and clamp any finite millisecond target into the supported worker-to-page buffer range. */
 export const clampBufferMs = (value: number): number => {
-  if (!Number.isFinite(value)) return CADENCE_BUFFER_BOUNDS.default
-  return Math.min(CADENCE_BUFFER_BOUNDS.max, Math.max(CADENCE_BUFFER_BOUNDS.min, Math.round(value)))
+  if (!Number.isFinite(value)) return CADENCE_BUFFER_MS.default
+  return Math.min(CADENCE_BUFFER_MS.max, Math.max(CADENCE_BUFFER_MS.min, Math.round(value)))
 }
 
 /** Effective worker-to-page buffer target in whole milliseconds. */
 export const resolveBufferMs = (settings: Pick<Preferences, 'bufferMs'>): number =>
-  isValidBufferMs(settings.bufferMs) ? settings.bufferMs : CADENCE_BUFFER_BOUNDS.default
+  isValidBufferMs(settings.bufferMs) ? settings.bufferMs : CADENCE_BUFFER_MS.default
 
 /** Concise worst-case 1080p60 RGBA8 decode/worker-to-page buffer estimate for a target window in ms. */
 export const estimateCadenceBuffer = (bufferMs: number): { frames: number, mib: number } => {

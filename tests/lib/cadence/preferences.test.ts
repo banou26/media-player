@@ -1,7 +1,7 @@
+import { CADENCE_BUFFER_MS } from '@banou/cadence'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import {
   animeProfile,
-  CADENCE_BUFFER_BOUNDS,
   clampBufferMs,
   estimateCadenceBuffer,
   readPreferences,
@@ -42,7 +42,7 @@ it('persists valid whole-ms playback buffer values and resolves defaults for mis
   const store = new Map<string, string>()
   vi.stubGlobal('localStorage', { getItem: (key: string) => store.get(key), setItem: (key: string, value: string) => store.set(key, value) })
 
-  expect(resolveBufferMs(readPreferences())).toBe(CADENCE_BUFFER_BOUNDS.default)
+  expect(resolveBufferMs(readPreferences())).toBe(CADENCE_BUFFER_MS.default)
   for (const ms of [100, 275, 300, 500, 1000]) {
     savePreferences({ preset: 'custom', checks: { edgeDepth: 4 }, anime: true, bufferMs: ms })
     const saved = readPreferences()
@@ -55,7 +55,7 @@ it('persists valid whole-ms playback buffer values and resolves defaults for mis
 
   savePreferences({ ...readPreferences(), bufferMs: undefined })
   expect(readPreferences().bufferMs).toBeUndefined()
-  expect(resolveBufferMs(readPreferences())).toBe(CADENCE_BUFFER_BOUNDS.default)
+  expect(resolveBufferMs(readPreferences())).toBe(CADENCE_BUFFER_MS.default)
 })
 
 it('rejects non-integer and out-of-range bufferMs values without discarding valid settings', () => {
@@ -69,16 +69,16 @@ it('rejects non-integer and out-of-range bufferMs values without discarding vali
     vi.stubGlobal('localStorage', { getItem })
     const loaded = readPreferences()
     expect(loaded).toEqual({ anime: true, preset: 'keep', checks: { dragged: 'shot' } })
-    expect(resolveBufferMs(loaded)).toBe(CADENCE_BUFFER_BOUNDS.default)
+    expect(resolveBufferMs(loaded)).toBe(CADENCE_BUFFER_MS.default)
   }
 })
 
 it('clamps out-of-range bufferMs and estimates frames and memory', () => {
-  expect(clampBufferMs(50)).toBe(CADENCE_BUFFER_BOUNDS.min)
+  expect(clampBufferMs(50)).toBe(CADENCE_BUFFER_MS.min)
   expect(clampBufferMs(275.6)).toBe(276)
-  expect(clampBufferMs(1500)).toBe(CADENCE_BUFFER_BOUNDS.max)
-  expect(clampBufferMs(Number.NaN)).toBe(CADENCE_BUFFER_BOUNDS.default)
-  expect(clampBufferMs(Number.POSITIVE_INFINITY)).toBe(CADENCE_BUFFER_BOUNDS.default)
+  expect(clampBufferMs(1500)).toBe(CADENCE_BUFFER_MS.max)
+  expect(clampBufferMs(Number.NaN)).toBe(CADENCE_BUFFER_MS.default)
+  expect(clampBufferMs(Number.POSITIVE_INFINITY)).toBe(CADENCE_BUFFER_MS.default)
 
   expect(estimateCadenceBuffer(300)).toEqual({ frames: 18, mib: 142 })
   expect(estimateCadenceBuffer(500)).toEqual({ frames: 30, mib: 237 })

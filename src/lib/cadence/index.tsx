@@ -1,4 +1,4 @@
-import type { Cadence, CadenceDecision, CadenceOptions } from '@banou/cadence'
+import type { Cadence, CadenceDecision } from '@banou/cadence'
 import type { FlyHighAssets, FlyHighStatus } from '../flyhigh'
 import type { SwitchableLayer, VideoLayer } from '../react/components/video-layer'
 
@@ -12,9 +12,7 @@ import { CadenceSettings } from './settings'
 /** Supply the worker shipped with this build and the host's licensed FlyHigh v0.22.0 assets. */
 export type CadenceAssets = { workerUrl: string, decoderUrl?: string, flyHigh: FlyHighAssets }
 
-type BufferedCadenceOptions = CadenceOptions & { bufferMs?: number }
-type BufferedCadence = Cadence & { setBufferMs?: (ms: number) => void }
-type Session = { video: HTMLVideoElement, cadence?: BufferedCadence, status: () => string }
+type Session = { video: HTMLVideoElement, cadence?: Cadence, status: () => string }
 const labels: Record<FlyHighStatus, string> = {
   loading: 'Preparing FlyHigh', original: 'Original on screen', interpolating: 'FlyHigh on screen',
   unavailable: 'FlyHigh unavailable',
@@ -37,18 +35,19 @@ export const useCadence = ({ workerUrl, decoderUrl, flyHigh }: CadenceAssets, an
   }, [mode])
   useLayoutEffect(() => {
     selectedBufferMs.current = bufferMs
-    active.current?.cadence?.setBufferMs?.(bufferMs)
+    active.current?.cadence?.setBufferMs(bufferMs)
   }, [bufferMs])
   const mount = useCallback<VideoLayer>(({ video, canvas }) => {
     let message = 'Waiting for analysis'
-    const options: BufferedCadenceOptions = {
-      video, canvas, workerUrl, decoderUrl, mode: selected.current, bufferMs: selectedBufferMs.current,
-      onEvent: (event) => {
-        if (event.type === 'original') message = event.reason
-        if (event.type === 'ready') message = 'Checking motion'
-      },
-    }
-    const cadence = isAnime ? (attachCadence(options) as BufferedCadence) : undefined
+    const cadence = isAnime
+      ? attachCadence({
+        video, canvas, workerUrl, decoderUrl, mode: selected.current, bufferMs: selectedBufferMs.current,
+        onEvent: (event) => {
+          if (event.type === 'original') message = event.reason
+          if (event.type === 'ready') message = 'Checking motion'
+        },
+      })
+      : undefined
     const renderer = cadence ?? attachFlyHigh({
       video, canvas, wasmUrl, weightsUrl, manifestUrl, graphUrl,
       onStatus: (status) => { message = labels[status] },

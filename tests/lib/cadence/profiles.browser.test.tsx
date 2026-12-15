@@ -367,6 +367,8 @@ it('resizes playback buffer live via slider or whole-ms input without restarting
     expect(slider.value).toBe('300')
     expect(numberInput.value).toBe('300')
     expect(estimate.textContent).toBe('About 18 frames ahead at 60 fps · 142 MiB at 1080p (1×)')
+    expect(getComputedStyle(estimate).textWrap).toBe('balance')
+    expect(estimate.querySelector('.nowrap')!.getClientRects()).toHaveLength(1)
     expect(resetBuffer.disabled).toBe(true)
 
     setInput(slider, '550')
@@ -503,6 +505,9 @@ it('supports keyboard controls and avoids horizontal overflow in a narrow 320x22
     await expect.poll(() => mocks.state.bufferMs).toBe(425)
     expect(video.currentTime).toBe(0)
 
+    const narrowEstimate = get('.cadence [data-cadence-buffer-estimate]')
+    expect(getComputedStyle(narrowEstimate).textWrap).toBe('balance')
+    expect(narrowEstimate.querySelector('.nowrap')!.getClientRects()).toHaveLength(1)
     const menuRect = menu.getBoundingClientRect()
     expect(menu.scrollWidth).toBeLessThanOrEqual(menu.clientWidth + 1)
     for (const el of [
