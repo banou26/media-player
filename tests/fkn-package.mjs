@@ -16,6 +16,7 @@ export const playPackage = async (root, entry, contents) => {
     const page = await browser.newPage({ viewport: { width: 1200, height: 800 } })
     page.setDefaultTimeout(20_000)
     const requests = new Set()
+    const decoderReads = []
     const failures = []
     page.on('pageerror', error => failures.push(error.message))
     const host = 'https://host.test/'
@@ -39,6 +40,14 @@ export const playPackage = async (root, entry, contents) => {
         return route.abort()
       }
       requests.add(path)
+      if (path === 'app/libav.wasm' || path === 'app/libav-jspi.wasm') {
+        // In the WebKit FKN frame the page can read the signed file while libav's worker gets a 404.
+        const referrer = await request.headerValue('referer')
+        decoderReads.push(referrer)
+        if (referrer !== app) return route.fulfill({ status: 404, body: '' })
+        // A transient failure must leave the selected media accessible for another attempt.
+        if (decoderReads.length === 1) return route.fulfill({ status: 503, body: '' })
+      }
       return route.fulfill({ contentType: contents.types[path], body: readFileSync(join(root, path)) })
     })
     await page.goto(host)
@@ -47,6 +56,20 @@ export const playPackage = async (root, entry, contents) => {
     await frame.locator('.welcome').waitFor()
     await frame.waitForFunction(() => getComputedStyle(document.querySelector('.player-app')).display === 'grid')
     const button = name => frame.getByRole('button', { name, exact: true })
+    assert.deepEqual(decoderReads, [])
+    const [first] = await Promise.all([page.waitForEvent('filechooser'), button('Open files').click()])
+    const firstRead = page.waitForResponse(response => /\/libav(-jspi)?\.wasm$/.test(response.url()))
+    await first.setFiles(resolve('public/normalizer-aac.mp4'))
+    assert.equal((await firstRead).status(), 503, 'the page should request the decoder before starting a worker')
+    await frame.locator('.notifications').getByText('Could not load the video decoder. Try again.').waitFor()
+    assert.deepEqual(decoderReads, [app])
+    assert.equal(await frame.locator('dialog[open]').count(), 0)
+    await button('Videos').click()
+    await button('Play normalizer-aac.mp4').click()
+    await frame.waitForFunction(() => document.querySelector('video')?.currentTime > 0)
+    await page.mouse.move(250, 170)
+    await button('Close player').click()
+    await button('Add media').click()
     const [picker] = await Promise.all([page.waitForEvent('filechooser'), button('Open files').click()])
     await picker.setFiles([resolve('public/normalizer-aac.mp4'), resolve('public/test-video.mkv')])
     await frame.waitForFunction(() => document.querySelector('video')?.currentTime > 0)
@@ -66,6 +89,7 @@ export const playPackage = async (root, entry, contents) => {
     await frame.locator('h1').getByText('Package check', { exact: true }).waitFor()
     assert.ok(requests.has('app/libav-worker.js'))
     assert.ok(requests.has('app/libav.wasm') || requests.has('app/libav-jspi.wasm'))
+    assert.deepEqual(decoderReads, [app, app])
     assert.ok([...requests].some(path => path.endsWith('.css')))
     assert.deepEqual(failures, [])
   } finally {

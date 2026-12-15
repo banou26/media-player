@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import type { AccessMap, LocalFile } from './files'
 import type { History, Library, Media, Progress, Repeat } from './library'
+import { DecoderLoadError, libavPath } from '../asset-urls'
 import { asFile, requestRead, resolveFile } from './files'
 import { step } from './library'
 import { isStream } from './playlists'
@@ -14,7 +15,7 @@ import { isStream } from './playlists'
 export type Playing = {
   item: Media
   sequence: number
-  source?: RemuxerInput
+  source?: RemuxerInput & { publicPath: string }
   native?: File | string
   subtitles: ExternalSubtitleTrack[]
   selected?: { id: string, seq: number }
@@ -62,7 +63,7 @@ const load = async (item: Media, access: AccessMap, gesture: boolean) => {
       return read(offset, size)
     }
   }
-  return { source, subtitles }
+  return { source: { ...source, publicPath: await libavPath() }, subtitles }
 }
 
 /** Preserve the original play request across the user's permission prompt. */
@@ -120,9 +121,10 @@ export const usePlayback = ({ access, library, items, history, setHistory, setQu
         setExpanded(true)
         setShowQueue(false)
       }
-    } catch {
+    } catch (cause) {
       if (sequence !== ticket.current) return
-      if (item.url) notify('Could not open the link. Check the address and byte-range support.')
+      if (cause instanceof DecoderLoadError) notify(cause.message)
+      else if (item.url) notify('Could not open the link. Check the address and byte-range support.')
       else reconnect({ item, queue, resume })
     } finally {
       if (sequence === ticket.current) setPending(undefined)

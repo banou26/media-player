@@ -219,7 +219,8 @@ export const PlayerView = ({ playing, fullscreen, leave }: {
   if (!source) return null
 
   return (
-    <MediaPlayer {...playerAssets} {...options} read={source.read} size={source.length} readsDownload={source.readsDownload}
+    <MediaPlayer {...playerAssets} {...options} publicPath={source.publicPath}
+      read={source.read} size={source.length} readsDownload={source.readsDownload}
       externalSubtitles={playing.subtitles} externalSubtitleSelection={playing.selected}
       browseSubtitles={{ title: 'Open subtitles', request: () => void imports.chooseSubtitles() }}
       preferredAudioLanguage={library.audioLanguage} preferredSubtitleLanguage={library.subtitleLanguage}

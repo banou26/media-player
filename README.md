@@ -46,6 +46,10 @@ The package and website have separate browser storage. FKN opens the app in a fr
 folder picker can provide a snapshot. Choose that folder again after a reload to reconnect the
 playlist. Opening external media is subject to the site's policies and FKN's network permissions.
 
+When playback or a thumbnail needs libav, the packaged app reads the selected WebAssembly file
+from the signed package. The workers share that copy for the lifetime of the page. Opening the
+empty library or playing music doesn't require a video decoder download.
+
 To test the package locally, run `npm run fixtures`, `npm run build:package` and
 `npm run check:package`. The check extracts the npm tarball, imports the public library entries
 and plays local media from the packaged files in an isolated frame. Only the release workflow

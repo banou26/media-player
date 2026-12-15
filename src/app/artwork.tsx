@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Check, Clapperboard, Disc3, Link2, Play, Unplug } from 'lucide-react'
 import { makeThumbnailer } from 'libav-wasm'
 
-import { libavWorkerUrl, publicPath } from '../asset-urls'
+import { libavPath, libavWorkerUrl } from '../asset-urls'
 import { resolveFile } from './files'
 import { extension, timeLabel } from './library'
 import { readTags } from './music'
@@ -54,6 +54,8 @@ const nativePreview = (file: File, audio?: boolean) => new Promise<Preview>(reso
 })
 
 const keyframe = async (file: File, signal: AbortSignal) => {
+  signal.throwIfAborted()
+  const publicPath = await libavPath()
   signal.throwIfAborted()
   const reader = await makeThumbnailer({
     publicPath, workerUrl: libavWorkerUrl, workerOptions: { type: 'module' }, length: file.size,

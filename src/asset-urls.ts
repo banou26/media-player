@@ -27,6 +27,29 @@ import normalizerWorkletUrl from './lib/audio/volume-normalizer-worklet.js?no-in
 export const publicPath = new URL(import.meta.env.BASE_URL, window.location.origin).href
 export const libavWorkerUrl = new URL('libav-worker.js', publicPath).href
 
+export class DecoderLoadError extends Error {}
+
+// FKN delivers signed package files to the page. Let it read the selected decoder once for
+// playback, thumbnails and audio analysis. A worker fetching the package path can get a 404.
+// libav-wasm appends the filename to publicPath. Keep that name in the fragment so all its
+// workers read the same Blob, which the browser releases when the document is discarded.
+let packagedPath: Promise<string> | undefined
+const loadDecoder = async () => {
+  const jspi = typeof Reflect.get(WebAssembly, 'Suspending') === 'function'
+  const url = new URL(jspi ? 'libav-jspi.wasm' : 'libav.wasm', publicPath)
+  const response = await fetch(url, { signal: AbortSignal.timeout(30_000) })
+  if (!response.ok) throw new Error('HTTP ' + response.status)
+  return URL.createObjectURL(await response.blob()) + '#'
+}
+
+export const libavPath = () => {
+  if (import.meta.env.MODE !== 'package') return Promise.resolve(publicPath)
+  return packagedPath ??= loadDecoder().catch(cause => {
+    packagedPath = undefined
+    throw new DecoderLoadError('Could not load the video decoder. Try again.', { cause })
+  })
+}
+
 export {
   jassubWorkerUrl, jassubWasmUrl, jassubWasmWorkerUrl, jassubLegacyWasmUrl, jassubLegacyWasmWorkerUrl, defaultFontUrl,
   cjkFontUrl, normalizerWorkletUrl,
