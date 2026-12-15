@@ -550,7 +550,9 @@ export const CadenceSettings = ({ settings, anime, status, timeline, update }: P
                 onChange={(e) => commitBuffer(e.currentTarget.valueAsNumber)}
               />
               <span className="note buffer-estimate" data-cadence-buffer-estimate="">
-                {`About ${estimate.frames} frames ahead at 60 fps · `}
+                {`About ${estimate.frames} frames ahead at `}
+                <span className="nowrap">60 fps</span>
+                {' · '}
                 <span className="nowrap">{`${estimate.mib} MiB at 1080p (1×)`}</span>
               </span>
               <button

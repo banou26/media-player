@@ -368,7 +368,9 @@ it('resizes playback buffer live via slider or whole-ms input without restarting
     expect(numberInput.value).toBe('300')
     expect(estimate.textContent).toBe('About 18 frames ahead at 60 fps · 142 MiB at 1080p (1×)')
     expect(getComputedStyle(estimate).textWrap).toBe('balance')
-    expect(estimate.querySelector('.nowrap')!.getClientRects()).toHaveLength(1)
+    const keptTogether = [...estimate.querySelectorAll<HTMLElement>('.nowrap')]
+    expect(keptTogether.map((el) => el.textContent)).toEqual(['60 fps', '142 MiB at 1080p (1×)'])
+    for (const span of keptTogether) expect(span.getClientRects()).toHaveLength(1)
     expect(resetBuffer.disabled).toBe(true)
 
     setInput(slider, '550')
@@ -564,6 +566,10 @@ it('keeps sticky back header opaque over scrolled rows in Advanced and Custom an
       await expect.poll(() => mocks.state.bufferMs).toBe(500)
       const resetButton = get<HTMLButtonElement>('.cadence [data-cadence-buffer-reset]')
       expect(resetButton.disabled).toBe(false)
+      const estimate = get('.cadence [data-cadence-buffer-estimate]')
+      const keptTogether = [...estimate.querySelectorAll<HTMLElement>('.nowrap')]
+      expect(keptTogether.map((el) => el.textContent)).toEqual(['60 fps', '237 MiB at 1080p (1×)'])
+      for (const span of keptTogether) expect(span.getClientRects()).toHaveLength(1)
 
       // Opaque sticky header styles and non-oversized disclosure chevron SVG
       const backStyle = getComputedStyle(back)
