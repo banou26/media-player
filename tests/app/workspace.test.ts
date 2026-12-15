@@ -144,9 +144,12 @@ it('keeps one video alive while browsing, even beside the queue, then advances b
   await page.locator('.queued[data-current=true] strong').getByText('test-video').waitFor()
 }), 35_000)
 
-it('browses a real directory handle after reload and refreshes it without writing to the originals', () => withPage(async page => {
-  await page.evaluate(async () => {
-    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('Videos on disk', { create: true })
+/** Supply the chosen directory only. Enumeration, reads and permissions still use browser handles. */
+const chooseTestDirectory = async (page: Page, path: string[]) => {
+  await page.evaluate(async ([name, ...folders]) => {
+    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true })
+    let dir = root
+    for (const folder of folders) dir = await dir.getDirectoryHandle(folder, { create: true })
     const file = await dir.getFileHandle('Short.mp4', { create: true })
     const stream = await file.createWritable()
     await stream.write(await (await fetch('/test-video.mp4')).blob())
@@ -154,11 +157,15 @@ it('browses a real directory handle after reload and refreshes it without writin
     Object.assign(window, {
       showDirectoryPicker: ({ mode }: { mode: string }) => {
         if (mode !== 'read') throw new Error('Expected read-only access')
-        return Promise.resolve(dir)
+        return Promise.resolve(root)
       },
     })
-  })
+  }, path)
   await click(page, 'Add folder', '.welcome')
+}
+
+it('browses a real directory handle after reload and refreshes it without writing to the originals', () => withPage(async page => {
+  await chooseTestDirectory(page, ['Videos on disk'])
   await page.locator('.browser .media-link').waitFor()
   await page.waitForFunction(async () => {
     const dir = await navigator.storage.getDirectory()
@@ -408,9 +415,10 @@ it('selects existing library items for a playlist and clears all saved reference
 
 it('keeps deep folder names and every playback action in view on a touch screen', () => withPage(async page => {
   await page.setViewportSize({ width: 360, height: 740 })
-  await page.evaluate(() => Object.defineProperty(window, 'showDirectoryPicker', { value: undefined }))
-  await pickFolder(page, 'Add folder', '.welcome')
+  await chooseTestDirectory(page, ['Shows', 'Series A', 'Season 1'])
+  await click(page, 'Series A')
   await click(page, 'Season 1')
+  await page.getByRole('button', { name: 'Play Short.mp4' }).waitFor()
   const titleFits = await page.locator('.breadcrumbs h1').evaluate(node => {
     const title = node.getBoundingClientRect()
     return title.right <= node.parentElement!.getBoundingClientRect().right && node.scrollWidth <= node.clientWidth
