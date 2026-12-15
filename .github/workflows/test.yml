@@ -58,6 +58,11 @@ jobs:
       # is its own gate.
       - run: npm run build
 
+      - name: Play the packed FKN app and import the library
+        run: |
+          npm run build:package
+          npm run check:package
+
       # A failed browser assertion leaves its evidence as a screenshot on disk and nowhere in the log.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()

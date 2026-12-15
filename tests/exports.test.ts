@@ -12,12 +12,20 @@ const { exports } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
 const libConfig = readFileSync(join(ROOT, 'vite.lib.config.ts'), 'utf8')
 
 describe('the package exports', () => {
-  it('packs the video layer and assets without browser test captures', () => {
+  it('packs the app and library without local media, private keys or browser test captures', () => {
     const dir = mkdtempSync(join(tmpdir(), 'media-player-pack-'))
     try {
       writeFileSync(join(dir, 'package.json'), readFileSync(join(ROOT, 'package.json')))
-      const included = ['dist/index.js', 'dist/cadence/index.js', 'dist/cadence-worker.js', 'src/lib/react/components/video-layer.tsx', 'src/lib/assets/noto-sans-jp.otf']
-      const excluded = ['vendor/flyhigh/flyhighfg.bin', 'vendor/flyhigh/graph.json', 'src/lib/react/__screenshots__/play.test.tsx/one.png', 'src/lib/engine/.vitest-attachments/a.json']
+      const included = [
+        'app/index.js', 'app/assets/player.js', 'app/libav.wasm', 'app/player.webmanifest', 'store/cover.webp', 'fkn.json',
+        'dist/index.js', 'dist/cadence/index.js', 'dist/cadence-worker.js', 'src/lib/react/components/video-layer.tsx',
+        'src/lib/assets/noto-sans-jp.otf',
+      ]
+      const excluded = [
+        'public/local.mkv', 'build/test-video.mp4', '.fkn/keys.json', '.fkn/release.key', 'release.key',
+        'vendor/flyhigh/flyhighfg.bin', 'vendor/flyhigh/graph.json', 'src/lib/react/__screenshots__/play.test.tsx/one.png',
+        'src/lib/engine/.vitest-attachments/a.json',
+      ]
       for (const file of [...included, ...excluded]) {
         mkdirSync(dirname(join(dir, file)), { recursive: true })
         writeFileSync(join(dir, file), '')
@@ -25,7 +33,7 @@ describe('the package exports', () => {
       const report = execFileSync('npm', ['pack', '--dry-run', '--offline', '--ignore-scripts', '--json'], {
         cwd: dir, encoding: 'utf8', timeout: 10_000,
       })
-      const [bundle] = JSON.parse(report) as { files: { path: string }[] }[]
+      const [bundle] = Object.values(JSON.parse(report)) as { files: { path: string }[] }[]
       expect(bundle!.files.map((f) => f.path).sort()).toEqual(['package.json', ...included].sort())
     } finally {
       rmSync(dir, { recursive: true, force: true })

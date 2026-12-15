@@ -23,10 +23,9 @@ import cjkFontUrl from './lib/assets/noto-sans-jp.otf?no-inline&url'
 // package name to its source, so it names the file directly
 import normalizerWorkletUrl from './lib/audio/volume-normalizer-worklet.js?no-inline&url'
 
-const origin = new URL(window.location.toString()).origin
-
-export const publicPath = new URL('/', origin).toString()
-export const libavWorkerUrl = new URL('/libav-worker.js', origin).toString()
+// FKN serves the npm files at their package paths, so the app's root there is /app/.
+export const publicPath = new URL(import.meta.env.BASE_URL, window.location.origin).href
+export const libavWorkerUrl = new URL('libav-worker.js', publicPath).href
 
 export {
   jassubWorkerUrl, jassubWasmUrl, jassubWasmWorkerUrl, jassubLegacyWasmUrl, jassubLegacyWasmWorkerUrl, defaultFontUrl,

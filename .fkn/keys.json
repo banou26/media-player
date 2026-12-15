@@ -1,0 +1,19 @@
+{
+  "app": "fkn:app:1t4qkt3k6swmnhbfa3kjrhwjzybngyfyw5qbyiqkbxxne5fjowjta",
+  "serial": 1797338285226,
+  "issuedAt": 1797338285,
+  "founder": {
+    "kind": "root",
+    "root": "PNsBPgitd8AYMcRMnUq078IFQ/NGmJO9ilnEE5qiSb8=",
+    "seed": "duaqn970ey58uwttwie0yftxui"
+  },
+  "signer": "root",
+  "name": "Media Player",
+  "members": [
+    {
+      "key": "yt/E9yNil6cHfzPMsaaeXSHFz8TkWWvY56jtxoEWd1k=",
+      "since": 1797338285
+    }
+  ],
+  "sig": "0lOurPEEDFWtEsSW3nQRZne5YbUXttzQdZelrfaqt2+Vk6cGJ7kGiYRMcm02cmnKYEEQAOSWY0dEMZngkNsODw=="
+}

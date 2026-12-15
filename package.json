@@ -1,9 +1,34 @@
 {
   "name": "@banou/media-player",
   "version": "0.10.79",
-  "description": "A video player for containers and codecs the browser cannot play natively, remuxed on the fly",
+  "description": "Play local videos and music, browse folders, build playlists and open streams. Includes a React player and standalone playback engine.",
+  "homepage": "https://player.fkn.app/",
+  "keywords": [
+    "fkn",
+    "fkn-type:app",
+    "media-player",
+    "video",
+    "audio",
+    "react",
+    "subtitles",
+    "mkv"
+  ],
+  "fkn": {
+    "app": "fkn:app:1t4qkt3k6swmnhbfa3kjrhwjzybngyfyw5qbyiqkbxxne5fjowjta",
+    "signed": true,
+    "url": "https://player.fkn.app/",
+    "background": "store/background.webp",
+    "cover": "store/cover.webp",
+    "screenshots": [
+      "store/library.webp",
+      "store/playing.webp",
+      "store/music.webp",
+      "store/phone.webp"
+    ]
+  },
   "type": "module",
-  "main": "dist/index.js",
+  "main": "app/index.js",
+  "module": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
     ".": {
@@ -41,6 +66,9 @@
     "./cadence-worker.js": "./dist/cadence-worker.js"
   },
   "files": [
+    "app",
+    "store",
+    "fkn.json",
     "dist",
     "src/lib",
     "!src/lib/**/__screenshots__/**",
@@ -53,7 +81,10 @@
     "build": "shx rm -rf build/ && npm run copy-assets && vp build && shx cp -r decoder build/cadence && shx mkdir -p build/flyhigh && shx cp vendor/flyhigh/README.md vendor/flyhigh/NOTICE vendor/flyhigh/LICENSE vendor/flyhigh/WEIGHTS_LICENSE.md build/flyhigh/",
     "preview": "vp preview",
     "build-lib": "shx rm -rf dist/ && vp build -c vite.lib.config.ts && shx cp src/lib/audio/volume-normalizer-worklet.js dist/ && shx cp node_modules/@banou/cadence/dist/worker.js dist/cadence-worker.js && npm run types && node tests/ambient-package.mjs",
-    "prepublishOnly": "npm run build-lib",
+    "build:app": "node scripts/build-app.mjs",
+    "build:package": "npm run build-lib && npm run build:app",
+    "check:package": "node scripts/check-package.mjs --browser",
+    "prepack": "npm run build:package",
     "types": "tsc -p tsconfig.lib.json",
     "copy-assets": "shx mkdir -p public && npm run copy-libav",
     "copy-libav": "shx cp node_modules/libav-wasm/build/worker.js public/libav-worker.js && shx cp node_modules/libav-wasm/build/libav.wasm public/libav.wasm && shx cp node_modules/libav-wasm/build/libav-jspi.wasm public/libav-jspi.wasm",
@@ -81,6 +112,8 @@
     "@banou/cadence": "0.1.0-alpha.9",
     "@emotion/react": "^11.14.0",
     "@fkn/lib": "^0.9.100",
+    "@fkn/package-manifest": "0.1.18",
+    "@fkn/sign": "0.0.20",
     "@fontsource-variable/montserrat": "^5.3.1",
     "@formatjs/cli": "^6.16.35",
     "@types/node": "^22.20.1",

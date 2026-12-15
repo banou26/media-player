@@ -46,7 +46,7 @@ jobs:
         github.event.workflow_run.head_sha == github.sha
       )
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 75
     permissions:
       # the OIDC token npm exchanges for short-lived publish credentials. Without it the job has no
       # way to authenticate at all, because there is deliberately no token secret anywhere.
@@ -141,11 +141,9 @@ jobs:
         if: steps.decide.outputs.changed == 'true'
         run: npm ci
 
-      # `prepublishOnly` builds this again below; building here means a broken build fails on its own
-      # step rather than inside npm's publish output, and gives the verification something to read.
-      - name: Build the library
+      - name: Build the library and FKN app
         if: steps.decide.outputs.changed == 'true'
-        run: npm run build-lib
+        run: npm run build:package
 
       # Read the ARTIFACT, never the source that is supposed to produce it.
       - name: Verify the artifact before it leaves the runner
@@ -191,12 +189,22 @@ jobs:
         env:
           LOCAL: ${{ steps.decide.outputs.local }}
 
-      # No credential is passed. npm exchanges the job's OIDC identity for a short-lived token against
-      # the trusted publisher configured on npmjs.com for banou26/media-player + publish-lib.yml.
-      # BOTH HALVES ARE THE TRUST RELATIONSHIP, and both are case-sensitive.
+      - name: Sign the FKN release
+        if: steps.decide.outputs.changed == 'true'
+        env:
+          FKN_RELEASE_KEY: ${{ secrets.FKN_RELEASE_KEY }}
+        run: |
+          test -n "$FKN_RELEASE_KEY" || { echo "::error::FKN_RELEASE_KEY is missing"; exit 1; }
+          ./node_modules/.bin/fkn-sign release . --npm --list .fkn/keys.json
+
+      - name: Check the signed npm archive
+        if: steps.decide.outputs.changed == 'true'
+        run: node scripts/check-package.mjs --signed
+
+      # A second prepack would replace the files whose digests FKN just signed.
       - name: Publish
         if: steps.decide.outputs.changed == 'true'
-        run: npm publish --access public --loglevel verbose
+        run: npm publish --access public --provenance --ignore-scripts
 
       # Through the API, so the checkout keeps no write token on disk while npm ci runs install scripts.
       - name: Tag the release
@@ -205,3 +213,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.decide.outputs.local }}
         run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/v$VERSION" -f sha="$GITHUB_SHA"
+
+      - name: Verify the signed files served to FKN
+        if: steps.decide.outputs.changed == 'true'
+        env:
+          VERSION: ${{ steps.decide.outputs.local }}
+        run: |
+          for attempt in $(seq 1 40); do
+            result=0
+            ./node_modules/.bin/fkn-sign verify "npm:@banou/media-player@$VERSION" --list .fkn/keys.json || result=$?
+            if [ "$result" = 0 ]; then exit 0; fi
+            if [ "$result" != 2 ]; then exit "$result"; fi
+            echo "Attempt $attempt: waiting for unpkg"
+            sleep 15
+          done
+          exit 1

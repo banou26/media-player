@@ -1,6 +1,8 @@
 node_modules/
 build
 dist
+/app/
+/fkn.json
 public/*
 !public/player.webmanifest
 !public/player-192.png

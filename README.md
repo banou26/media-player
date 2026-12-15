@@ -35,6 +35,23 @@ can also receive a batch of files through **Open with**.
 These features belong to the standalone site. The React component and engine do not access the
 app's catalogue, file handles or storage.
 
+## The FKN package
+
+[Open Media Player on FKN](https://fkn.app/app/npm:@banou/media-player) or
+[view the listing](https://fkn.app/package/npm:@banou/media-player). The app and library ship
+together in `@banou/media-player`. FKN loads the browser app through `main`. JavaScript imports
+use `exports`, and TypeScript resolves the same library declarations as before.
+
+The package and website have separate browser storage. FKN opens the app in a frame, where the
+folder picker can provide a snapshot. Choose that folder again after a reload to reconnect the
+playlist. Opening external media is subject to the site's policies and FKN's network permissions.
+
+To test the package locally, run `npm run fixtures`, `npm run build:package` and
+`npm run check:package`. The check extracts the npm tarball, imports the public library entries
+and plays local media from the packaged files in an isolated frame. Only the release workflow
+signs the public package. It verifies the signed archive before publishing and verifies the
+published files against the same public key list.
+
 ## Usage
 
 ```tsx

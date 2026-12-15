@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 
 const ROOT = join(import.meta.dirname, '..')
 const workflow = (name: string) => readFileSync(join(ROOT, '.github/workflows', name), 'utf8')
@@ -101,6 +101,21 @@ describe('a release waits on Test', () => {
 // setup-node 6 and later turn npm's cache on by themselves when package.json carries a devEngines npm block, which
 // Vite+ has written into it before; a publish restores nothing another job wrote (HOR-1416)
 describe('the publish job', () => {
+  it('builds before signing and publishes the verified contents without rerunning prepack', () => {
+    const phases = [
+      'Build the library and FKN app', 'Sign the FKN release', 'Check the signed npm archive',
+      'Publish', 'Tag the release', 'Verify the signed files served to FKN',
+    ]
+    const indexes = phases.map(phase => steps.indexOf('- name: ' + phase + '\n'))
+    expect(indexes.every(index => index >= 0)).toBe(true)
+    expect(indexes).toEqual(indexes.toSorted((a, b) => a - b))
+    expect(block('Sign the FKN release')).toContain('fkn-sign release . --npm --list .fkn/keys.json')
+    expect(block('Check the signed npm archive')).toContain('node scripts/check-package.mjs --signed')
+    expect(block('Publish')).toMatch(/npm publish .*--ignore-scripts/)
+    expect(block('Verify the signed files served to FKN')).toContain('fkn-sign verify "npm:@banou/media-player@$VERSION"')
+    expect(workflow('test.yml')).toContain('npm run check:package')
+  })
+
   it('restores no cache, even when setup-node would turn one on by itself', () => {
     const setup = steps.split(/\n\s*- /).find((step) => step.includes('actions/setup-node@')) ?? ''
     expect(setup, 'the publish job has a setup-node step').toMatch(/node-version: \d+/)
