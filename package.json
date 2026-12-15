@@ -1,6 +1,6 @@
 {
   "name": "@banou/media-player",
-  "version": "0.10.79",
+  "version": "0.10.80",
   "description": "Play local videos and music, browse folders, build playlists and open streams. Includes a React player and standalone playback engine.",
   "homepage": "https://player.fkn.app/",
   "keywords": [
