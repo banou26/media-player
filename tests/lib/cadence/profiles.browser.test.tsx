@@ -366,14 +366,14 @@ it('resizes playback buffer live via slider or whole-ms input without restarting
 
     expect(slider.value).toBe('300')
     expect(numberInput.value).toBe('300')
-    expect(estimate.textContent).toBe('About 18 frames ahead at 60 fps · 142 MiB at 1080p')
+    expect(estimate.textContent).toBe('About 18 frames ahead at 60 fps · 142 MiB at 1080p (1×)')
     expect(resetBuffer.disabled).toBe(true)
 
     setInput(slider, '550')
     await expect.poll(() => mocks.state.bufferMs).toBe(550)
     expect(mocks.setBufferMs).toHaveBeenLastCalledWith(550)
     expect(numberInput.value).toBe('550')
-    expect(estimate.textContent).toBe('About 33 frames ahead at 60 fps · 261 MiB at 1080p')
+    expect(estimate.textContent).toBe('About 33 frames ahead at 60 fps · 261 MiB at 1080p (1×)')
     expect(resetBuffer.disabled).toBe(false)
 
     setInput(numberInput, '275')
@@ -381,7 +381,7 @@ it('resizes playback buffer live via slider or whole-ms input without restarting
     expect(mocks.setBufferMs).toHaveBeenLastCalledWith(275)
     expect(slider.getAttribute('aria-valuetext')).toBe('275 ms')
     expect(slider.value).toBe('300')
-    expect(estimate.textContent).toBe('About 17 frames ahead at 60 fps · 134 MiB at 1080p')
+    expect(estimate.textContent).toBe('About 17 frames ahead at 60 fps · 134 MiB at 1080p (1×)')
 
     // Out-of-range edits clamp on blur
     numberInput.focus()
