@@ -31,6 +31,15 @@ const tracksFor = async (files: LocalFile[]) => {
   return readDroppedSubtitleFiles(loaded.filter(file => file !== null))
 }
 
+const networkSource = async (url: string, name: string) => {
+  const source = await inputToRemuxerInput({ url, name })
+  // Cross-origin servers can expose the two-byte probe's Content-Length but hide Content-Range.
+  if (source.length > 2) return source
+  const head = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(12_000) })
+  const length = Number(head.headers.get('content-length'))
+  if (head.ok && Number.isSafeInteger(length) && length > 2) return inputToRemuxerInput({ url, name, length })
+}
+
 const load = async (item: Media, access: AccessMap, gesture: boolean) => {
   const handle = access.get(item.folder ?? item.id)
   if (handle && gesture) await requestRead(handle.entry)
@@ -40,7 +49,7 @@ const load = async (item: Media, access: AccessMap, gesture: boolean) => {
   if (item.audio || (item.url && isStream(item.url))) return { native: input, subtitles: [] }
 
   const [source, subtitles] = await Promise.all([
-    typeof input === 'string' ? inputToRemuxerInput({ name: item.name, url: input }).catch(() => undefined)
+    typeof input === 'string' ? networkSource(input, item.name).catch(() => undefined)
       : inputToRemuxerInput({ blob: input }),
     local ? tracksFor(local.subtitles).catch(() => []) : [],
   ])

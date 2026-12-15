@@ -485,3 +485,31 @@ it('stops a slow thumbnail worker from requesting new file bytes after navigatio
     resume.resolve()
   }
 }), 20_000)
+
+it('reads the full size when a media host hides Content-Range from the app', () => withPage(async page => {
+  const video = readFileSync(fixture('test-video.mp4'))
+  const url = 'https://clips.example/short.mp4'
+  let headRequests = 0
+  let largestRead = 0
+  await page.route(url, route => {
+    const request = route.request()
+    const headers = { 'access-control-allow-origin': '*', 'content-type': 'video/mp4' }
+    if (request.method() === 'HEAD') {
+      headRequests++
+      return route.fulfill({ headers: { ...headers, 'content-length': String(video.length) } })
+    }
+    const span = /^bytes=(\d+)-(\d+)$/.exec(request.headers().range)
+    if (!span) return route.fulfill({ status: 416, headers })
+    const body = video.subarray(Number(span[1]), Number(span[2]) + 1)
+    largestRead = Math.max(largestRead, body.length)
+    return route.fulfill({
+      status: 206, body, headers: { ...headers, 'content-range': 'bytes ' + span[1] + '-' + span[2] + '/' + video.length },
+    })
+  })
+  await click(page, 'Open link', '.welcome')
+  await page.fill('#media-url', url)
+  await click(page, 'Open', 'dialog')
+  await playing(page)
+  expect(headRequests).toBe(1)
+  expect(largestRead).toBeGreaterThan(2)
+}))
