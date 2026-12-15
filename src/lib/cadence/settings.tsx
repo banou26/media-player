@@ -39,7 +39,7 @@ const style = css`
   input:invalid { border-color: #fc9; }
   input[type=checkbox] { width: 18px; height: 18px; accent-color: white; }
   button.info { padding: 6px; display: inline-flex; align-items: center; justify-content: center; }
-  button.info svg { width: 16px; height: 16px; }
+  &.cadence .row button.info svg { width: 16px; height: 16px; flex-shrink: 0; }
   button.reset { padding: 6px 0; font-size: 12px; text-decoration: underline; justify-self: start; }
   button.reset:disabled { opacity: 0.45; cursor: default; text-decoration: none; }
   button[role=switch] { min-height: 32px; }
@@ -64,8 +64,8 @@ const style = css`
     border: none;
     text-align: start;
   }
-  button.disclosure:hover { background: rgba(255, 255, 255, 0.08); }
-  button.disclosure svg { width: 16px; height: 16px; flex-shrink: 0; }
+  &.cadence .advanced button.disclosure:hover { background: rgba(255, 255, 255, 0.08); }
+  &.cadence .advanced button.disclosure svg { width: 16px; height: 16px; flex-shrink: 0; }
   .advanced-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
   input[type=range].buffer-slider {
     width: 100%;

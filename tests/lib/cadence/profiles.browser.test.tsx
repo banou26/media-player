@@ -525,3 +525,146 @@ it('supports keyboard controls and avoids horizontal overflow in a narrow 320x22
     container.remove()
   }
 }, 20000)
+
+it('keeps sticky back header opaque over scrolled rows in Advanced and Custom and keeps controls reachable by wheel, Tab, and pointer', async () => {
+  clear()
+  for (const [width, height] of [[1100, 720], [320, 220]] as const) {
+    clear()
+    const container = document.createElement('div')
+    container.style.cssText = `width: ${width}px; height: ${height}px; position: relative;`
+    document.body.append(container)
+    const source = await input()
+    const view = await render(<Player anime source={source} />, { container })
+    try {
+      const video = get<HTMLVideoElement>('video')
+      await expect.poll(() => video.readyState, { timeout: 10000 }).toBeGreaterThanOrEqual(2)
+      await click('.settings')
+      await click('[role=switch][aria-label=Cadence]')
+      await click('.layer-open')
+
+      const menu = get('.popover.layer-settings')
+      const back = get<HTMLButtonElement>('.popover.layer-settings button.back')
+      const select = get<HTMLSelectElement>('select[aria-label=Interpolation]')
+      select.value = 'keep'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+      await expect.poll(() => get('.cadence .warn')?.textContent).toContain('artifacts')
+
+      const disclosure = get<HTMLButtonElement>('.cadence button.disclosure')
+      disclosure.click()
+      await expect.poll(() => disclosure.getAttribute('aria-expanded')).toBe('true')
+
+      const slider = get<HTMLInputElement>('.cadence input[aria-label="Playback buffer"]')
+      const numberInput = get<HTMLInputElement>('.cadence input[aria-label="Playback buffer in milliseconds"]')
+      setInput(slider, '500')
+      await expect.poll(() => mocks.state.bufferMs).toBe(500)
+      const resetButton = get<HTMLButtonElement>('.cadence [data-cadence-buffer-reset]')
+      expect(resetButton.disabled).toBe(false)
+
+      // Opaque sticky header styles and non-oversized disclosure chevron SVG
+      const backStyle = getComputedStyle(back)
+      expect(backStyle.position).toBe('sticky')
+      expect(backStyle.backgroundColor).toBe('rgb(28, 28, 28)')
+      expect(parseFloat(backStyle.borderBottomWidth)).toBeGreaterThanOrEqual(1)
+      expect(Number(backStyle.zIndex)).toBeGreaterThanOrEqual(3)
+      const chevronRect = disclosure.querySelector('svg')!.getBoundingClientRect()
+      expect(chevronRect.width).toBeLessThanOrEqual(18)
+      expect(chevronRect.height).toBeLessThanOrEqual(18)
+
+      // Menu overflows vertically and allows wheel scrolling (no preventDefault)
+      expect(menu.scrollHeight).toBeGreaterThan(menu.clientHeight + 10)
+      const wheelEvent = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 120 })
+      menu.dispatchEvent(wheelEvent)
+      expect(wheelEvent.defaultPrevented).toBe(false)
+
+      const assertHeaderOnTop = async (scrollTop: number) => {
+        menu.scrollTop = scrollTop
+        await new Promise((r) => requestAnimationFrame(() => r(undefined)))
+        const menuRect = menu.getBoundingClientRect()
+        const backRect = back.getBoundingClientRect()
+        expect(Math.round(backRect.top)).toBe(Math.round(menuRect.top))
+        expect(backRect.width).toBeGreaterThanOrEqual(menu.clientWidth - 1)
+        const midY = backRect.top + backRect.height / 2
+        for (const frac of [0.15, 0.5, 0.85]) {
+          const hit = document.elementFromPoint(backRect.left + backRect.width * frac, midY)
+          expect(back.contains(hit)).toBe(true)
+        }
+        return { menuRect, backRect }
+      }
+
+      // Scroll mid-way so the Cadence row sits at the top edge, and all the way down
+      await assertHeaderOnTop(44)
+      await assertHeaderOnTop(menu.scrollHeight)
+
+      // Tab forward from back button through buffer controls and Shift+Tab back up without slipping under sticky header
+      menu.scrollTop = 0
+      back.focus()
+      const visited: HTMLElement[] = []
+      const targets: HTMLElement[] = [numberInput, slider, resetButton]
+      for (let i = 0; i < 12; i++) {
+        await userEvent.keyboard('{Tab}')
+        const active = document.activeElement as HTMLElement | null
+        if (!active || !menu.contains(active)) break
+        if (targets.includes(active)) {
+          visited.push(active)
+          await new Promise((r) => requestAnimationFrame(() => r(undefined)))
+          const menuRect = menu.getBoundingClientRect()
+          const backRect = back.getBoundingClientRect()
+          const elRect = active.getBoundingClientRect()
+          expect(elRect.top).toBeGreaterThanOrEqual(backRect.bottom - 1)
+          expect(elRect.bottom).toBeLessThanOrEqual(menuRect.bottom + 1)
+          const hit = document.elementFromPoint(elRect.left + elRect.width / 2, elRect.top + elRect.height / 2)
+          expect(active.contains(hit)).toBe(true)
+        }
+        if (visited.length === targets.length) break
+      }
+      expect(visited).toEqual(targets)
+
+      const animeSwitch = get<HTMLButtonElement>('[role=switch][aria-label=Anime]')
+      for (let i = 0; i < 12; i++) {
+        await userEvent.keyboard('{Shift>}{Tab}{/Shift}')
+        const active = document.activeElement as HTMLElement | null
+        if (!active) break
+        if (active === select || active === disclosure || active === animeSwitch) {
+          await new Promise((r) => requestAnimationFrame(() => r(undefined)))
+          const menuRect = menu.getBoundingClientRect()
+          const backRect = back.getBoundingClientRect()
+          const elRect = active.getBoundingClientRect()
+          expect(elRect.top).toBeGreaterThanOrEqual(backRect.bottom - 1)
+          expect(elRect.bottom).toBeLessThanOrEqual(menuRect.bottom + 1)
+        }
+        if (active === animeSwitch) break
+      }
+      expect(document.activeElement).toBe(animeSwitch)
+
+      // Pointer reachability after scrolling to bottom in Advanced
+      const { menuRect, backRect } = await assertHeaderOnTop(menu.scrollHeight)
+      for (const control of [numberInput, slider, resetButton]) {
+        control.scrollIntoView({ block: 'nearest' })
+        await new Promise((r) => requestAnimationFrame(() => r(undefined)))
+        const rect = control.getBoundingClientRect()
+        expect(rect.top).toBeGreaterThanOrEqual(backRect.bottom - 1)
+        expect(rect.bottom).toBeLessThanOrEqual(menuRect.bottom + 1)
+        expect(control.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2))).toBe(true)
+      }
+      await userEvent.click(resetButton)
+      await expect.poll(() => mocks.state.bufferMs).toBe(300)
+
+      // Custom mode + Advanced open: scroll mid-way and bottom, confirm header stays opaque on top and resets remain unobstructed
+      select.value = 'custom'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+      await expect.poll(() => document.querySelectorAll('.cadence select').length).toBe(7)
+      await assertHeaderOnTop(180)
+      const customBottom = await assertHeaderOnTop(menu.scrollHeight)
+      const resetChecks = [...document.querySelectorAll<HTMLButtonElement>('.cadence button.reset')]
+        .find((el) => el.textContent === 'Reset Cadence checks')!
+      resetChecks.scrollIntoView({ block: 'nearest' })
+      await new Promise((r) => requestAnimationFrame(() => r(undefined)))
+      const rcRect = resetChecks.getBoundingClientRect()
+      expect(rcRect.top).toBeGreaterThanOrEqual(customBottom.backRect.bottom - 1)
+      expect(rcRect.bottom).toBeLessThanOrEqual(customBottom.menuRect.bottom + 1)
+    } finally {
+      await view.unmount()
+      container.remove()
+    }
+  }
+}, 30000)

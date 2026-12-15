@@ -48,13 +48,27 @@ ${popoverStyle}
 
 .popover.layer-settings {
   width: 340px;
-  scroll-padding-top: 44px;
-  .back {
+  scroll-padding-top: 52px;
+  scroll-padding-bottom: 8px;
+  button.back {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    width: 100%;
+    box-sizing: border-box;
+    background-color: #1c1c1c;
+    border-bottom: 1px solid #4D4D4E;
+    border-radius: 8px 8px 0 0;
+    box-shadow: 0 -2px 0 #1c1c1c;
     cursor: pointer;
     font: inherit;
     color: white;
     padding: 10px 12px;
     flex-shrink: 0;
+    &:not(.no-hover):hover {
+      background-color: #323232;
+      box-shadow: 0 -2px 0 #323232;
+    }
     &:focus-visible { outline: 2px solid white; outline-offset: -3px; }
   }
 }
