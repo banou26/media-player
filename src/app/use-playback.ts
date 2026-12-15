@@ -1,0 +1,164 @@
+import type { ExternalSubtitleTrack, RemuxerInput } from '@banou/media-player'
+import type { Dispatch, SetStateAction } from 'react'
+
+import { inputToRemuxerInput, readDroppedSubtitleFiles } from '@banou/media-player'
+import { useEffect, useRef, useState } from 'react'
+
+import type { AccessMap, LocalFile } from './files'
+import type { History, Library, Media, Progress, Repeat } from './library'
+import { asFile, requestRead, resolveFile } from './files'
+import { step } from './library'
+import { isStream } from './playlists'
+
+/** Each open has its own identity even if two sources have exactly the same byte length. */
+export type Playing = {
+  item: Media
+  sequence: number
+  source?: RemuxerInput
+  native?: File | string
+  subtitles: ExternalSubtitleTrack[]
+  selected?: { id: string, seq: number }
+  start: number
+}
+
+const params = new URLSearchParams(location.search)
+const readDelay = Number(params.get('readDelay'))
+if (params.has('seekDebug')) Object.assign(window, { __mediaPlayerSeekDebug: true })
+export const seekBudget = params.has('seekBudget') ? Number(params.get('seekBudget')) : undefined
+
+const tracksFor = async (files: LocalFile[]) => {
+  const loaded = await Promise.all(files.slice(0, 32).map(file => asFile(file).catch(() => null)))
+  return readDroppedSubtitleFiles(loaded.filter(file => file !== null))
+}
+
+const load = async (item: Media, access: AccessMap, gesture: boolean) => {
+  const handle = access.get(item.folder ?? item.id)
+  if (handle && gesture) await requestRead(handle.entry)
+  const local = handle && await resolveFile(item, handle)
+  const input = item.url ?? local?.file
+  if (!input || (typeof input !== 'string' && !input.size)) throw new Error('File unavailable')
+  if (item.audio || (item.url && isStream(item.url))) return { native: input, subtitles: [] }
+
+  const [source, subtitles] = await Promise.all([
+    typeof input === 'string' ? inputToRemuxerInput({ name: item.name, url: input }).catch(() => undefined)
+      : inputToRemuxerInput({ blob: input }),
+    local ? tracksFor(local.subtitles).catch(() => []) : [],
+  ])
+  // A server may permit native video playback without exposing a byte-range reader to the page.
+  if (!source) return { native: input, subtitles }
+  if (readDelay > 0) {
+    const read = source.read
+    source.read = async (offset, size) => {
+      await new Promise(resolve => setTimeout(resolve, readDelay))
+      return read(offset, size)
+    }
+  }
+  return { source, subtitles }
+}
+
+/** Preserve the original play request across the user's permission prompt. */
+export type Reconnect = { item: Media, queue?: string[], resume: boolean }
+
+type Options = {
+  access: AccessMap
+  library: Library
+  items: Map<string, Media>
+  history: History
+  setHistory: Dispatch<SetStateAction<History>>
+  setQueue: (ids: string[]) => void
+  reconnect: (request: Reconnect) => void
+  notify: (message: string) => void
+}
+
+/** The queue belongs to the app. Only successfully resolved sources replace the active player. */
+export const usePlayback = ({ access, library, items, history, setHistory, setQueue, reconnect, notify }: Options) => {
+  const [playing, setPlaying] = useState<Playing>()
+  const [pending, setPending] = useState<Media>()
+  const [mode, setMode] = useState<'library' | 'theater' | 'beside'>('library')
+  const expanded = mode !== 'library'
+  const beside = mode === 'beside'
+  const setExpanded = (expand: boolean) => setMode(expand ? 'theater' : 'library')
+  const setBeside = (open: boolean) => setMode(open ? 'beside' : 'theater')
+  const [showQueue, setShowQueue] = useState(false)
+  const [repeat, setRepeat] = useState<Repeat>('off')
+  const ticket = useRef(0)
+  const current = playing?.item.id
+  const next = current && step(library.queue, current, 1, repeat)
+  const previous = current && step(library.queue, current, -1, repeat)
+  const cancel = () => {
+    ++ticket.current
+    setPending(undefined)
+  }
+  useEffect(() => () => { ++ticket.current }, [])
+
+  const play = async (item: Media, queue?: string[], resume = true, gesture = true) => {
+    const sequence = ++ticket.current
+    if (!item.url && !access.has(item.folder ?? item.id)) {
+      setPending(undefined)
+      reconnect({ item, queue, resume })
+      return
+    }
+    setPending(item)
+    try {
+      const content = await load(item, access, gesture)
+      if (sequence !== ticket.current) return
+      const progress = history[item.id]
+      const start = resume && library.keepHistory && !progress?.finished && progress?.time > 2 ? progress.time : 0
+      notify('')
+      setPlaying({ item, sequence, ...content, start })
+      if (queue) setQueue(queue)
+      if ((queue || !playing) && !beside) {
+        setExpanded(true)
+        setShowQueue(false)
+      }
+    } catch {
+      if (sequence !== ticket.current) return
+      if (item.url) notify('Could not open the link. Check the address and byte-range support.')
+      else reconnect({ item, queue, resume })
+    } finally {
+      if (sequence === ticket.current) setPending(undefined)
+    }
+  }
+
+  const select = (id: string, gesture = true) => {
+    const item = items.get(id)
+    if (item) void play(item, undefined, gesture && id !== current, gesture)
+  }
+
+  const addSubtitles = async (files: LocalFile[]) => {
+    try {
+      const tracks = await tracksFor(files)
+      if (!tracks.length || !playing?.source) return notify('Open a video and choose a supported subtitle file.')
+      setPlaying(active => active?.sequence === playing.sequence ? {
+        ...active, subtitles: [...active.subtitles, ...tracks].slice(-64),
+        selected: { id: tracks[0].id, seq: (active.selected?.seq ?? 0) + 1 },
+      } : active)
+    } catch { notify('Could not read the subtitles. Choose another file.') }
+  }
+
+  const remember = (progress: Progress) => {
+    if (current && library.keepHistory && !playing?.item.temporary) {
+      setHistory(entries => ({ ...entries, [current]: progress }))
+    }
+  }
+
+  const ended = () => {
+    if (pending || !current) return
+    if (repeat === 'one') select(current, false)
+    else if (next && library.autoplayNext) select(next, false)
+  }
+
+  const close = () => {
+    cancel()
+    setPlaying(undefined)
+    setExpanded(false)
+    setShowQueue(false)
+  }
+
+  return {
+    playing, pending, current, previous, next, repeat, setRepeat, expanded, setExpanded, beside, setBeside, showQueue, setShowQueue,
+    play, cancel, select, ended, close, remember, addSubtitles,
+  }
+}
+
+export type Playback = ReturnType<typeof usePlayback>

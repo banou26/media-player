@@ -2,6 +2,9 @@ node_modules/
 build
 dist
 public/*
+!public/player.webmanifest
+!public/player-192.png
+!public/player-512.png
 video.mkv
 video2.mkv
 video3.mkv

@@ -1,0 +1,218 @@
+import type { Dispatch, SetStateAction } from 'react'
+import type { AccessMap, Entry, LocalFile } from './files'
+import type { Folder, Library, Media, Page } from './library'
+import type { Playback, Reconnect } from './use-playback'
+
+import { useEffect, useRef, useState } from 'react'
+import { showDirectoryPicker, showOpenFilePicker } from '@banou/ponyfill/file-system'
+
+import { asFile, importFiles, isFolder, isSubtitle, networkItem, requestRead, scanFolder } from './files'
+import { mergeMedia } from './library'
+import { isPlaylist, parsePlaylist, readPlaylist } from './playlists'
+import { rememberAccess } from './storage'
+
+export type Destination = 'play' | 'library' | 'queue' | { playlist: string }
+type Options = {
+  library: Library
+  access: AccessMap
+  update: Dispatch<SetStateAction<Library>>
+  go: (page: Page) => void
+  notify: (message: string) => void
+  playback: Playback
+  add: (ids: string[], destination: 'queue' | { playlist: string }) => void
+}
+
+const cancelled = (cause: unknown) => cause instanceof DOMException && cause.name === 'AbortError'
+const subtitleTypes = [{ description: 'Subtitles', accept: { 'text/plain': ['.srt', '.vtt', '.ass', '.ssa'] } }]
+
+/** Pickers run directly from gestures. Only explicit open actions can ask for renewed access. */
+export const useImports = ({ access, library, update, go, notify, playback, add }: Options) => {
+  const { folders } = library
+  const [scanning, setScanning] = useState<{ name: string, count: number }>()
+  const scanningRef = useRef<AbortController | null>(null)
+  useEffect(() => () => scanningRef.current?.abort(), [])
+  const stop = () => scanningRef.current?.abort()
+  const save = (id: string, ref: Parameters<typeof rememberAccess>[2]) => {
+    void rememberAccess(access, id, ref).catch(() => notify('Choose the files again next time to reconnect.'))
+  }
+
+  const openFolder = async (root: FileSystemDirectoryHandle, existing?: Folder, request?: Reconnect) => {
+    stop()
+    const controller = new AbortController()
+    scanningRef.current = controller
+    const report = (count: number) => setScanning({ name: root.name, count })
+    report(0)
+    try {
+      let id = existing?.id
+      if (!id) {
+        for (const folder of folders) {
+          const old = access.get(folder.id)?.entry
+          if (old && isFolder(old) && await root.isSameEntry(old).catch(() => false)) {
+            id = folder.id
+            break
+          }
+        }
+      }
+      const result = await scanFolder(root, id ?? crypto.randomUUID(), controller.signal, report)
+      controller.signal.throwIfAborted()
+      const { folder, items } = result
+      if (!folder.name) return notify('Choose a folder that contains media.')
+      const found = request && items.find(item => item.id === request.item.id)
+      if (request && !found) return notify('File missing. Select the folder that contains it.')
+      save(folder.id, { entry: root })
+      update(lib => mergeMedia(lib, items, folder))
+      if (request && found) void playback.play(found, request.queue, request.resume, false)
+      else if (!existing) go({ folder: folder.id, directory: '' })
+      else notify('Folder refreshed')
+    } catch (cause) {
+      if (!cancelled(cause)) notify('Could not read the folder. Choose it again.')
+    } finally {
+      if (scanningRef.current === controller) setScanning(undefined)
+    }
+  }
+
+  const chooseFolder = async (existing?: Folder, request?: Reconnect) => {
+    try {
+      const root = await showDirectoryPicker({ id: 'player-folders', mode: 'read' })
+      if (existing && root.name !== existing.name) return notify('Choose “' + existing.name + '” to reconnect.')
+      await openFolder(root, existing, request)
+    } catch (cause) {
+      if (!cancelled(cause)) notify('Folder unavailable. Try opening files instead.')
+    }
+  }
+
+  const refresh = async (folder: Folder) => {
+    const root = access.get(folder.id)?.entry
+    if (!root || !isFolder(root) || !('requestPermission' in root)) return chooseFolder(folder)
+    try {
+      await requestRead(root)
+      await openFolder(root, folder)
+    } catch (cause) {
+      if (!cancelled(cause)) notify('Access denied. Reconnect the folder to try again.')
+    }
+  }
+
+  const receive = (items: Media[], destination: Destination) => {
+    update(lib => mergeMedia(lib, items))
+    const ids = items.map(item => item.id)
+    if (destination === 'play') void playback.play(items[0], ids)
+    else if (destination === 'library') go(items[0].audio ? 'music' : 'videos')
+    else add(ids, destination)
+  }
+
+  const importList = async (input: File | string, companions: LocalFile[] = []) => {
+    try {
+      const { name, text, base } = await readPlaylist(input)
+      const local = await importFiles(companions)
+      const combined = mergeMedia(library, local.items)
+      const { ids, added, missing } = parsePlaylist(text, combined.media, folders, base)
+      if (!ids.length) return notify('No matches. Add the media folder first or open a stream link.')
+      const listId = crypto.randomUUID()
+      local.access.forEach((ref, id) => save(id, ref))
+      update(lib => {
+        const next = mergeMedia(lib, [...local.items, ...added])
+        let unique = name
+        for (let n = 2; lib.playlists.some(p => p.name === unique); n++) unique = name + ' (' + n + ')'
+        return { ...next, playlists: [...lib.playlists, { id: listId, name: unique, ids }] }
+      })
+      playback.setExpanded(false)
+      go({ playlist: listId })
+      if (missing) notify('Skipped ' + missing + ' unavailable playlist entries.')
+    } catch {
+      notify('Could not read the playlist. Choose an M3U file or open a stream link.')
+    }
+  }
+
+  const choosePlaylist = async () => {
+    try {
+      const [file] = await showOpenFilePicker({
+        id: 'player-lists', types: [{ description: 'Playlists', accept: { 'audio/x-mpegurl': ['.m3u', '.m3u8'] } }],
+      })
+      if (file) await importList(await file.getFile())
+    } catch (cause) {
+      if (!cancelled(cause)) notify('Could not read the playlist.')
+    }
+  }
+
+  const openFiles = async (files: LocalFile[], destination: Destination = 'play', request?: Reconnect) => {
+    if (!files.length) return
+    try {
+      const list = files.find(file => isPlaylist(file.name))
+      if (list && !request) return await importList(await asFile(list), files.filter(file => file !== list))
+      if (files.every(isSubtitle)) return await playback.addSubtitles(files)
+      const result = await importFiles(files)
+      if (!result.items.length) return notify('Choose a video or audio file.')
+      if (request) {
+        const replacing = request.item
+        const item = result.items[0]
+        if (item.name !== replacing.name || item.size !== replacing.size) return notify('Choose “' + replacing.name + '” to reconnect.')
+        save(replacing.id, result.access.get(item.id)!)
+        void playback.play(replacing, request.queue, request.resume, false)
+        return
+      }
+      result.access.forEach((ref, id) => save(id, ref))
+      receive(result.items, destination)
+      if (result.skipped) notify('Skipped ' + result.skipped + ' unsupported file' + (result.skipped === 1 ? '' : 's'))
+    } catch { notify('Could not read the files. Choose them again.') }
+  }
+
+  const chooseFiles = async (destination: Destination = 'play', replacing?: Reconnect) => {
+    try {
+      const files = await showOpenFilePicker({ multiple: !replacing, id: 'player-files' })
+      await openFiles(files, destination, replacing)
+    } catch (cause) {
+      if (!cancelled(cause)) notify('Could not open the file picker. Try dropping files here.')
+    }
+  }
+
+  const chooseSubtitles = async () => {
+    try {
+      const files = await showOpenFilePicker({ multiple: true, id: 'player-subtitles', types: subtitleTypes })
+      await playback.addSubtitles(files.filter(isSubtitle))
+    } catch (cause) {
+      if (!cancelled(cause)) notify('Could not open subtitles. Try dropping them on the video.')
+    }
+  }
+
+  const link = (value: string, save = false) => {
+    try {
+      const url = new URL(value, location.href)
+      const item = networkItem(url.href, save)
+      if (/\.m3u$/i.test(url.pathname)) {
+        void importList(item.url)
+        return true
+      }
+      receive([item], 'play')
+      return true
+    } catch {
+      notify('Enter an HTTP or HTTPS media link.')
+      return false
+    }
+  }
+
+  const drop = async (transfer: DataTransfer, destination: Destination) => {
+    const picked = await droppedEntries(transfer)
+    const dirs = picked.filter(isFolder)
+    for (const dir of dirs) await openFolder(dir)
+    const files = picked.filter(item => !isFolder(item)) as LocalFile[]
+    if (files.length) await openFiles(files, destination)
+    if (!picked.length) notify('Choose a folder with Add folder.')
+  }
+
+  return { chooseFiles, openFiles, chooseFolder, choosePlaylist, chooseSubtitles, refresh, link, drop, scanning, stop }
+}
+
+type DropItem = DataTransferItem & { getAsFileSystemHandle?: () => Promise<FileSystemHandle | null> }
+
+/** Every handle request must begin in the drop event, before the first await. */
+const droppedEntries = async (transfer: DataTransfer): Promise<Entry[]> => {
+  const files = Array.from(transfer.files)
+  const items: DropItem[] = Array.from(transfer.items ?? []).filter(item => item.kind === 'file')
+  if (!items[0]?.getAsFileSystemHandle) return files
+  const pending = items.map(async item => {
+    const file = item.getAsFile()
+    try { return await item.getAsFileSystemHandle?.() ?? file } catch { return file }
+  })
+  const results = await Promise.all(pending)
+  return results.filter(item => item !== null) as Entry[]
+}

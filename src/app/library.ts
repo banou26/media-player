@@ -1,0 +1,148 @@
+/** A catalogue entry points at a file. Only explicit, reusable network links have a URL on disk. */
+export type Media = {
+  id: string
+  name: string
+  added: number
+  audio?: boolean
+  url?: string
+  temporary?: boolean
+  folder?: string
+  directory?: string
+  subtitles?: string[]
+  size?: number
+  modified?: number
+  missing?: boolean
+}
+
+/** A user-selected root and the subdirectories found on the last refresh. */
+export type Folder = { id: string, name: string, directories: string[] }
+
+/** Each playlist keeps its own order, independent of the active queue. */
+export type Playlist = { id: string, name: string, ids: string[] }
+
+/** Times are in seconds. A completed item starts at the beginning on the next play. */
+export type Progress = { time: number, duration: number, played: number, finished: boolean }
+
+/** Saved separately so regular progress updates never rewrite the whole catalogue. */
+export type History = Record<string, Progress>
+
+/** IDs stay local to this browser, including the keys for its directory handles. */
+export type Library = {
+  media: Media[]
+  folders: Folder[]
+  playlists: Playlist[]
+  queue: string[]
+  favorites: string[]
+  grid: boolean
+  keepHistory: boolean
+  autoplayNext: boolean
+  ambient: boolean
+  normalize: boolean
+  audioLanguage?: string
+  subtitleLanguage?: string | null
+  alwaysShowSubtitles?: boolean
+}
+
+export const emptyLibrary = (): Library => ({
+  media: [], folders: [], playlists: [], queue: [], favorites: [],
+  grid: true, keepHistory: true, autoplayNext: true, ambient: true, normalize: true,
+})
+
+export type Page = 'home' | 'videos' | 'music' | 'links' | 'recent' | 'favorites' |
+  { folder: string, directory: string } | { playlist: string }
+
+export type Sort = 'name' | 'descending' | 'added' | 'recent' | 'unwatched' | 'watched'
+export type Repeat = 'off' | 'all' | 'one'
+
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+export const natural = (a: string, b: string) => collator.compare(a, b)
+export const fileTitle = (name: string) => name.replace(/\.[a-z\d]{2,5}$/i, '') || name
+export const extension = (name: string) => /\.([a-z\d]{2,5})$/i.exec(name)?.[1]?.toUpperCase()
+export const timeLabel = (value: number) => {
+  const seconds = Math.max(Math.floor(value), 0)
+  const hours = Math.floor(seconds / 3600)
+  const pad = (num: number) => String(num).padStart(2, '0')
+  return (hours ? hours + ':' : '') + pad(Math.floor(seconds / 60) % 60) + ':' + pad(seconds % 60)
+}
+
+export const ordered = (items: Media[], sort: Sort, history: History) => {
+  const rank = ({ id, added }: Media) => {
+    switch (sort) {
+      case 'added': return -added
+      case 'recent': return -(history[id]?.played ?? 0)
+      case 'unwatched': return Number(!!history[id]?.finished)
+      case 'watched': return -Number(!!history[id]?.finished)
+      default: return 0
+    }
+  }
+  return items.toSorted((a, b) => rank(a) - rank(b)
+    || (sort === 'descending' ? -1 : 1) * natural(a.name, b.name))
+}
+
+export const toggle = (ids: string[], id: string) => ids.includes(id) ? ids.filter(i => i !== id) : [...ids, id]
+
+/** Move an entry to its final index. Out-of-range keyboard moves do nothing. */
+export const move = (ids: string[], from: number, to: number) => {
+  if (from === to || from < 0 || to < 0 || from >= ids.length || to >= ids.length) return ids
+  const next = [...ids]
+  next.splice(to, 0, ...next.splice(from, 1))
+  return next
+}
+
+export const append = (ids: string[], more: string[]) => [...new Set([...ids, ...more])]
+
+/** Play next moves existing entries, without duplicating them or interrupting the current one. */
+export const playNext = (queue: string[], current: string | undefined, more: string[]) => {
+  const incoming = new Set(more)
+  if (current) incoming.delete(current)
+  const rest = queue.filter(id => !incoming.has(id))
+  rest.splice(current ? rest.indexOf(current) + 1 : 0, 0, ...incoming)
+  return rest
+}
+
+export const shuffled = (ids: string[], current?: string) => {
+  const result = ids.filter(id => id !== current)
+  for (let i = result.length - 1; i > 0; i--) {
+    const target = Math.floor(Math.random() * (i + 1))
+    const previous = result[i]
+    result[i] = result[target]
+    result[target] = previous
+  }
+  return current && ids.includes(current) ? [current, ...result] : result
+}
+
+export const step = (ids: string[], id: string, direction: -1 | 1, repeat: Repeat) => {
+  const index = ids.indexOf(id)
+  if (index < 0) return
+  const next = index + direction
+  return ids[repeat === 'all' ? (next + ids.length) % ids.length : next]
+}
+
+export const removeMedia = (library: Library, removed: Set<string>): Library => {
+  const keep = (id: string) => !removed.has(id)
+  return {
+    ...library,
+    media: library.media.filter(item => keep(item.id)),
+    favorites: library.favorites.filter(keep),
+    queue: library.queue.filter(keep),
+    playlists: library.playlists.map(list => ({ ...list, ids: list.ids.filter(keep) })),
+  }
+}
+
+/** Refreshes retain playlist slots for missing files, including files on a temporarily disconnected drive. */
+export const mergeMedia = (library: Library, incoming: Media[], folder?: Folder): Library => {
+  const entries = new Map(library.media.map(item => [item.id, item]))
+  if (folder) {
+    for (const item of entries.values()) {
+      if (item.folder === folder.id) entries.set(item.id, { ...item, missing: true })
+    }
+  }
+  for (const item of incoming) entries.set(item.id, { ...item, added: entries.get(item.id)?.added ?? item.added })
+  const folders = library.folders
+  return {
+    ...library,
+    media: [...entries.values()],
+    folders: !folder ? folders : folders.some(f => f.id === folder.id)
+      ? folders.map(f => f.id === folder.id ? folder : f) : [...folders, folder],
+  }
+}

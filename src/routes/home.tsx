@@ -1,199 +1,175 @@
-import { usePlayerCadence } from '../cadence'
-import type { ExternalSubtitleTrack, MediaPlayerSource, RemuxerInput } from '@banou/media-player'
+import type { Collection } from '../app/storage'
+import type { Destination } from '../app/use-imports'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { css } from '@emotion/react'
+import { useEffect, useRef, useState } from 'react'
+import { FilePlus2, X } from 'lucide-react'
 
-import MediaPlayer, { inputToRemuxerInput, isSubtitleFile, readDroppedSubtitleFiles } from '@banou/media-player'
-import { playerAssets } from '../asset-urls'
+import { Browser } from '../app/browser'
+import { Button } from '../app/controls'
+import { Dialogs } from '../app/dialogs'
+import { emptyLibrary } from '../app/library'
+import { Sidebar, Toolbar } from '../app/navigation'
+import { PlayerView, useTheater } from '../app/player'
+import { Queue } from '../app/queue'
+import { openLibrary } from '../app/storage'
+import { useApp, useWorkspace, Workspace } from '../app/workspace'
+import '../app/style.css'
 
-const style = css`
-  position: relative;
-  isolation: isolate;
-  height: 100%;
-  width: 100%;
-  background: #000;
-
-  /* The empty player is deliberately bare, so there is no chrome at rest. This appears only while a
-     file is actually over the window, and goes away with it. */
-  .drop-hint {
-    position: absolute;
-    inset: 0;
-    z-index: 5;
-    pointer-events: none;
-    border: 2px dashed rgba(255, 255, 255, 0.35);
-    background: rgba(255, 0, 51, 0.06);
-  }
-
-  /* Covers the picture while nothing is loaded, so a click anywhere opens a file. Not rendered once a
-     source exists, which leaves the player's own click-to-pause alone. */
-  .picker {
-    position: absolute;
-    inset: 0;
-    z-index: 3;
-    cursor: pointer;
-  }
-
-  .source-error {
-    position: absolute;
-    inset: auto 0 12%;
-    z-index: 4;
-    padding: 0 2rem;
-    text-align: center;
-    color: #ff8080;
-    font-size: 1.4rem;
-    text-shadow: 0 0 4px rgba(0, 0, 0, 1);
-    pointer-events: none;
-  }
-`
-
-// Dev only: lets a benchmark drive both arms of the seek change without rebuilding.
-const seekBudgetParam = () => {
-  const raw = new URLSearchParams(window.location.search).get('seekBudget')
-  return raw === null ? undefined : Number(raw)
+const editing = (event: Event) => {
+  const target = event.target
+  return target instanceof HTMLElement && (target.isContentEditable || !!target.closest('input, textarea, select'))
 }
 
-/*
- * Dev only: make reads late, which a local file never is.
- *
- * The firefox decoder wedge needs the buffer to actually run dry, and a file read from disk answers
- * instantly, so the fault cannot happen at all here. Measured on a standalone rig: 4 wedges in 4
- * with a throttle, 0 in 6 without one. Over a torrent this lateness comes free; on this route it has
- * to be manufactured or the whole rig quietly tests nothing.
- */
-// `?seekDebug=1` makes every seek report what it did, which is how someone else's reproduction
-// becomes evidence rather than an anecdote
-if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('seekDebug')) {
-  ;(window as unknown as { __mediaPlayerSeekDebug: boolean }).__mediaPlayerSeekDebug = true
-}
-
-const readDelayParam = () => Number(new URLSearchParams(window.location.search).get('readDelay') ?? 0)
-/** Dev convenience: `?src=/chapters.mkv` opens a file on load, so a case can be linked to. */
-const srcParam = () => new URLSearchParams(window.location.search).get('src')
-
-const slowRead = (read: RemuxerInput['read'], delay: number): RemuxerInput['read'] =>
-  delay > 0
-    ? async (offset, size) => {
-        await new Promise((resolve) => setTimeout(resolve, delay))
-        return read(offset, size)
-      }
-    : read
-
-export const Home = () => {
-  const cadence = usePlayerCadence()
-  const [source, setSource] = useState<RemuxerInput | null>(null)
-  const [externalSubtitles, setExternalSubtitles] = useState<ExternalSubtitleTrack[]>([])
-  const [error, setError] = useState<string | null>(null)
+const usePageEvents = () => {
+  const app = useApp()
   const [dragging, setDragging] = useState(false)
-  const inputRef = useRef<HTMLInputElement>(null)
+  const latest = useRef(app)
+  latest.current = app
+  useEffect(() => {
+    const src = new URLSearchParams(location.search).get('src')
+    if (src) latest.current.imports.link(src)
 
-  const open = useCallback(async (next: Parameters<typeof inputToRemuxerInput>[0]) => {
-    setError(null)
-    setExternalSubtitles([])
-    try {
-      setSource(await inputToRemuxerInput(next))
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
+    const { launchQueue } = window as Window & {
+      launchQueue?: { setConsumer: (receive: (launch: { files: FileSystemFileHandle[] }) => void) => void }
     }
-  }, [])
-
-  const openFile = useCallback((file: File, subtitles?: File[]) => {
-    setError(null)
-    setExternalSubtitles([])
-    void Promise.all([
-      inputToRemuxerInput({ blob: file, name: file.name }),
-      subtitles?.length ? readDroppedSubtitleFiles(subtitles) : Promise.resolve([]),
-    ]).then(([nextSource, tracks]) => {
-      setSource(nextSource)
-      setExternalSubtitles(tracks)
-    }).catch((cause) => {
-      setError(cause instanceof Error ? cause.message : String(cause))
+    launchQueue?.setConsumer(({ files }) => {
+      if (files.length) void latest.current.imports.openFiles(files)
     })
-  }, [])
 
-  useEffect(() => {
-    const src = srcParam()
-    if (!src) return
-    const url = new URL(src, window.location.href).toString()
-    void open({ url, name: decodeURIComponent(url.split('/').pop() || '') })
-  }, [open])
-
-  useEffect(() => {
-    const over = (event: DragEvent) => { event.preventDefault(); setDragging(true) }
-    const leave = (event: DragEvent) => { if (!event.relatedTarget) setDragging(false) }
-    const drop = (event: DragEvent) => {
-      event.preventDefault()
-      setDragging(false)
-      const files = Array.from(event.dataTransfer?.files ?? [])
-      if (!files.length) return
-      const subtitleFiles = files.filter(isSubtitleFile)
-      const mediaFile = files.find((file) => !isSubtitleFile(file))
-      if (source && !mediaFile && subtitleFiles.length) return
-      if (mediaFile) openFile(mediaFile, subtitleFiles)
+    const key = (event: KeyboardEvent) => {
+      const { dialog, sidebar, setSidebar, selection, setSelection, playback, imports } = latest.current
+      if (dialog || editing(event) || event.defaultPrevented || event.altKey || event.isComposing) return
+      if (event.metaKey || event.ctrlKey) {
+        if (event.key.toLowerCase() !== 'o') return
+        event.preventDefault()
+        if (event.shiftKey) void imports.chooseFolder()
+        else void imports.chooseFiles()
+        return
+      }
+      if (event.key === 'Escape' && !document.querySelector(':popover-open')) {
+        if (sidebar) setSidebar(false)
+        else if (playback.showQueue) playback.setShowQueue(false)
+        else if (playback.beside) playback.setBeside(false)
+        else if (playback.expanded) playback.setExpanded(false)
+        else if (selection.length) setSelection([])
+      }
+      if (event.key === '/' && (!playback.expanded || playback.beside)) {
+        event.preventDefault()
+        document.getElementById('library-search')?.focus()
+      }
+      if (event.key === 'q' && !event.repeat) playback.setShowQueue(!playback.showQueue)
     }
 
     const paste = (event: ClipboardEvent) => {
-      const file = event.clipboardData?.files?.[0]
-      if (file) { void openFile(file); return }
+      if (editing(event) || latest.current.dialog) return
+      const files = Array.from(event.clipboardData?.files ?? [])
       const text = event.clipboardData?.getData('text')?.trim()
-      if (!text) return
-      try {
-        const url = new URL(text)
-        if (url.protocol !== 'http:' && url.protocol !== 'https:') return
-        void open({ url: text, name: decodeURIComponent(url.pathname.split('/').pop() || '') })
-      } catch {}
+      if (files.length) void latest.current.imports.openFiles(files)
+      else if (text && /^https?:\/\//i.test(text)) latest.current.imports.link(text)
     }
-    document.addEventListener('dragover', over)
-    document.addEventListener('dragleave', leave)
-    document.addEventListener('drop', drop)
-    document.addEventListener('paste', paste)
-    return () => {
-      document.removeEventListener('dragover', over)
-      document.removeEventListener('dragleave', leave)
-      document.removeEventListener('drop', drop)
-      document.removeEventListener('paste', paste)
+    const over = (event: DragEvent) => {
+      if (!event.dataTransfer?.types.includes('Files')) return
+      event.preventDefault()
+      event.stopPropagation()
+      setDragging(true)
     }
-  }, [open, openFile, source])
+    const leave = (event: DragEvent) => { if (!event.relatedTarget) setDragging(false) }
+    const drop = (event: DragEvent) => {
+      setDragging(false)
+      if (!event.dataTransfer?.types.includes('Files')) return
+      event.preventDefault()
+      event.stopPropagation()
+      const { playlist, imports, dialog } = latest.current
+      if (dialog) return
+      const target = event.target instanceof Element ? event.target : null
+      const destination: Destination = target?.closest('.queue') ? 'queue'
+        : playlist && target?.closest('.browser') ? { playlist: playlist.id } : 'play'
+      void imports.drop(event.dataTransfer, destination)
+    }
 
-  // named rather than spread inline, because an inline ternary widens to two optional keys
-  const sourceProps: MediaPlayerSource = source
-    ? { read: slowRead(source.read, readDelayParam()), size: source.length, readsDownload: source.readsDownload }
-    : {}
+    window.addEventListener('keydown', key)
+    document.addEventListener('paste', paste)
+    document.addEventListener('dragenter', over, true)
+    document.addEventListener('dragover', over, true)
+    document.addEventListener('dragleave', leave)
+    document.addEventListener('drop', drop, true)
+    return () => {
+      window.removeEventListener('keydown', key)
+      document.removeEventListener('paste', paste)
+      document.removeEventListener('dragenter', over, true)
+      document.removeEventListener('dragover', over, true)
+      document.removeEventListener('dragleave', leave)
+      document.removeEventListener('drop', drop, true)
+    }
+  }, [])
+  return dragging
+}
+
+const Desk = () => {
+  const { playback, imports, message } = useApp()
+  const { playing, expanded, showQueue, pending, beside } = playback
+  const theater = useTheater()
+  const dragging = usePageEvents()
+  const { scanning } = imports
 
   return (
-    <div css={style}>
-      <MediaPlayer
-        {...playerAssets}
-        {...sourceProps}
-        title={source?.name}
-        externalSubtitles={externalSubtitles}
-        seekPrepareBudgetMs={seekBudgetParam()}
-        videoLayer={cadence}
-        ambientMode
-        autoplay
-      >
-        {source
-          ? null
-          : (
-            <div
-              className="picker"
-              onClick={(event) => { event.stopPropagation(); inputRef.current?.click() }}
-            />
-          )}
-        {error ? <div className="source-error">{error}</div> : null}
-      </MediaPlayer>
-      {dragging ? <div className="drop-hint" /> : null}
-      <input
-        ref={inputRef}
-        type="file"
-        accept="video/*,.mkv,.avi,.ts,.mov,.webm,.flv,.ogv,.m2ts"
-        style={{ display: 'none' }}
-        onChange={(event) => {
-          const file = event.target.files?.[0]
-          if (file) openFile(file)
-        }}
-      />
+    <div className="player-app" ref={theater.ref} data-expanded={expanded} data-queue={showQueue} data-playing={!!playing} data-beside={beside}>
+      <input hidden type="file" multiple aria-label="Open media files" onChange={event => {
+        void imports.openFiles(Array.from(event.currentTarget.files ?? []))
+        event.currentTarget.value = ''
+      }} />
+      <div className="library" hidden={expanded && !beside}>
+        <Sidebar />
+        <main>
+          <Toolbar />
+          <Browser />
+        </main>
+      </div>
+      {playing && (
+        <div className="stage" {...theater.session}>
+          <PlayerView key={playing.sequence} playing={playing} leave={theater.leave} fullscreen={theater.fullscreen} />
+        </div>
+      )}
+      {showQueue && <Queue />}
+      <Dialogs />
+      <div className="notifications" role="status">
+        {message && <div>{message}</div>}
+        {pending && <div>Opening {pending.name}<Button icon={X} label="Cancel opening" onClick={playback.cancel} /></div>}
+        {scanning && <div>Scanning {scanning.name} · {scanning.count}<Button icon={X} label="Stop scanning" onClick={imports.stop} /></div>}
+      </div>
+      {dragging && <div className="dropping"><FilePlus2 size={32} />Drop media here</div>}
     </div>
+  )
+}
+
+const LibraryApp = ({ store }: { store: Collection }) => {
+  const app = useWorkspace(store)
+  return <Workspace.Provider value={app}><Desk /></Workspace.Provider>
+}
+
+export const Home = () => {
+  const [store, setStore] = useState<Collection>()
+  const [limited, setLimited] = useState(false)
+  useEffect(() => {
+    let active = true
+    void openLibrary().then(data => {
+      if (active) setStore(data)
+    }, () => {
+      if (!active) return
+      setLimited(true)
+      setStore({
+        data: emptyLibrary(), history: {}, access: new Map(),
+        save: () => Promise.resolve(), remember: () => Promise.resolve(),
+      })
+    })
+    return () => { active = false }
+  }, [])
+  if (!store) return <div className="opening" role="status">Opening library…</div>
+  return (
+    <>
+      {limited && <button type="button" className="limited" onClick={() => setLimited(false)}>Storage unavailable. Using this tab only. ×</button>}
+      <LibraryApp store={store} />
+    </>
   )
 }
 

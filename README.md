@@ -11,6 +11,30 @@ byte range.
 Playback state runs on [video.js v10](https://github.com/videojs/v10). None of its skin is used: the
 chrome here is its own.
 
+## The app at [player.fkn.app](https://player.fkn.app)
+
+Open files to start playing, or add a folder to browse it first. A folder grant is read-only.
+The library keeps the folder structure, pairs subtitles such as `Film.en.srt` with `Film.mkv`,
+and lists music by track, artist, album or genre. Refresh a folder to pick up disk changes.
+
+The library button beside the title opens a browser next to the picture. The back arrow returns
+to the full library with a mini player. Drag items to the queue, or use **Play next** or **Add to
+queue**. The queue is independent of the saved playlist. Drag entries to reorder them, use the
+playlist menu to rename or export a list, and **Add** to import an M3U file. Import matches local paths against files
+already in the library. Open web links directly for range-readable media, native formats or HLS.
+The remote site must allow the browser to read the media.
+
+The app uses `@fkn/lib/opfs` for the catalogue, playlists, settings and optional progress on this
+device, falling back to IndexedDB when OPFS is unavailable. Native file and directory handles
+are stored separately in IndexedDB. Local media stays on disk. Browsers with the File System
+Access pickers can renew access after reload. Other browsers provide a snapshot through the file
+or folder input, so choose it again to reconnect. **Settings** has controls for clearing history
+and the library. On browsers that support installed web app file handlers, the installed app
+can also receive a batch of files through **Open with**.
+
+These features belong to the standalone site. The React component and engine do not access the
+app's catalogue, file handles or storage.
+
 ## Usage
 
 ```tsx
@@ -570,11 +594,10 @@ file to FormatJS's `verify` against that English.
 
 ## Layout
 
-One package. `src/` is the demo app, `src/lib` is the library it publishes, and the app imports it by
-its published name so it stays an honest consumer.
+One package. The standalone app imports `src/lib` by its published name.
 
-- `src/` the app: `main.tsx`, `routes/home.tsx`.
-  Built by `vite.config.ts` into `build/`.
+- `src/main.tsx` mounts the site. `src/routes/home.tsx` connects the library, player and queue in
+  `src/app/`. The site builds into `build/` with `vite.config.ts`.
 - `src/lib/engine/` the pipeline, with no React in it: MediaSource feeding, remux, jassub, thumbnails.
   Published as `@banou/media-player/engine`.
 - `src/lib/remote` is the player driven from ANOTHER document, over [osra](https://osra.banou.dev).

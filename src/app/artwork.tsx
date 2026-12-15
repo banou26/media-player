@@ -1,0 +1,161 @@
+import type { Access } from './files'
+import type { Media } from './library'
+
+import { useEffect, useRef, useState } from 'react'
+import { Check, Clapperboard, Disc3, Link2, Play, Unplug } from 'lucide-react'
+import { makeThumbnailer } from 'libav-wasm'
+
+import { libavWorkerUrl, publicPath } from '../asset-urls'
+import { resolveFile } from './files'
+import { extension, timeLabel } from './library'
+import { readTags } from './music'
+import { useApp } from './workspace'
+
+type Preview = { image?: string, duration?: number, unavailable?: boolean }
+
+const snapshot = (source: CanvasImageSource, width: number, height: number) => {
+  if (!width || !height) return
+  const canvas = document.createElement('canvas')
+  const scale = Math.min(420 / width, 310 / height, 1)
+  canvas.width = width * scale
+  canvas.height = height * scale
+  canvas.getContext('2d')!.drawImage(source, 0, 0, canvas.width, canvas.height)
+  return canvas.toDataURL('image/webp', 0.8)
+}
+
+const nativePreview = (file: File, audio?: boolean) => new Promise<Preview>(resolve => {
+  const video = document.createElement('video')
+  const url = URL.createObjectURL(file)
+  const finish = (result: Preview) => {
+    clearTimeout(timeout)
+    video.onerror = video.onloadedmetadata = video.onseeked = null
+    video.removeAttribute('src')
+    video.load()
+    URL.revokeObjectURL(url)
+    resolve(result)
+  }
+  const timeout = setTimeout(() => finish({}), 4500)
+  video.muted = true
+  video.playsInline = true
+  video.preload = 'metadata'
+  video.onerror = () => finish({})
+  video.onloadedmetadata = () => {
+    const duration = video.duration
+    if (!Number.isFinite(duration) || !duration) return finish({})
+    if (audio || !video.videoWidth) return finish({ duration })
+    video.currentTime = Math.min(duration * 0.18, 90)
+  }
+  video.onseeked = () => {
+    const duration = video.duration
+    try { finish({ image: snapshot(video, video.videoWidth, video.videoHeight), duration }) }
+    catch { finish({ duration }) }
+  }
+  video.src = url
+})
+
+const keyframe = async (file: File) => {
+  const reader = await makeThumbnailer({
+    publicPath, workerUrl: libavWorkerUrl, workerOptions: { type: 'module' }, length: file.size,
+    read: (offset, size) => file.slice(offset, offset + size).arrayBuffer(),
+  })
+  const decode = async () => {
+    const { duration, indexes } = await reader.init()
+    const time = indexes.find(index => index.timestamp >= Math.min(duration * 0.18, 90))?.timestamp ?? 0
+    const bitmap = await createImageBitmap(new Blob([await reader.readKeyframe(time)], { type: 'image/png' }))
+    try { return { image: snapshot(bitmap, bitmap.width, bitmap.height), duration } }
+    finally { bitmap.close() }
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([decode(), new Promise<Preview>(resolve => { timer = setTimeout(() => resolve({}), 8000) })])
+  } finally {
+    clearTimeout(timer)
+    reader.worker.terminate()
+  }
+}
+
+const preview = async (item: Media, access: Access): Promise<Preview> => {
+  const local = await resolveFile(item, access).catch(() => null)
+  if (!local) return { unavailable: true }
+  if (item.audio) {
+    const tags = await readTags(local.file, true).catch(() => null)
+    if (tags?.cover) {
+      const bitmap = await createImageBitmap(tags.cover)
+      try { return { image: snapshot(bitmap, bitmap.width, bitmap.height), duration: tags.song.duration } }
+      finally { bitmap.close() }
+    }
+    if (tags?.song.duration) return { duration: tags.song.duration }
+  }
+  const result = await nativePreview(local.file, item.audio)
+  if (result.image || item.audio) return result
+  return keyframe(local.file).catch(() => result)
+}
+
+// Several shelves can show the same title. Limit active decoders and keep only small, session-only previews.
+const cache = new Map<Media, Promise<Preview>>()
+const jobs = new Set<() => void>()
+let busy = 0
+const pump = () => {
+  while (jobs.size && busy < 2) {
+    const next = jobs.values().next().value!
+    jobs.delete(next)
+    next()
+  }
+}
+
+const usePreview = (item: Media, access?: Access) => {
+  const ref = useRef<HTMLSpanElement>(null)
+  const [result, setResult] = useState<Preview>()
+  useEffect(() => {
+    setResult(undefined)
+    if (!access || item.missing || item.url) return
+    let active = true
+    const load = () => {
+      if (!active) return
+      let task = cache.get(item)
+      if (!task) {
+        busy++
+        task = preview(item, access).catch(() => ({})).finally(() => { busy--; pump() })
+        if (cache.size >= 160) cache.delete(cache.keys().next().value!)
+        cache.set(item, task)
+      }
+      void task.then(value => {
+        if (active) setResult(value)
+        if (value.unavailable) cache.delete(item)
+      })
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        observer.disconnect()
+        jobs.add(load)
+        pump()
+      }
+    }, { rootMargin: '90px' })
+    observer.observe(ref.current!)
+    return () => { active = false; observer.disconnect(); jobs.delete(load) }
+  }, [item, access])
+  return { ref, result }
+}
+
+export const Artwork = ({ item, compact = false }: { item: Media, compact?: boolean }) => {
+  const { access, history, playback } = useApp()
+  const handle = access.get(item.folder ?? item.id)
+  const { ref, result } = usePreview(item, handle)
+  const progress = history[item.id]
+  const unavailable = item.missing || (!item.url && !handle) || result?.unavailable
+  const duration = progress?.duration || result?.duration
+  const Icon = item.url ? Link2 : item.audio ? Disc3 : Clapperboard
+  const playing = playback.current === item.id
+  return (
+    <span className={'art' + (item.audio ? ' record' : '')} ref={ref}>
+      {result?.image ? <img src={result.image} alt="" /> : <Icon size={compact ? 20 : 36} strokeWidth={1.3} />}
+      {!compact && !result?.image && !item.audio && !item.url && <span className="format">{extension(item.name)}</span>}
+      {!compact && !!duration && Number.isFinite(duration) && <span className="duration">{timeLabel(duration)}</span>}
+      {progress?.finished && <span className="finished" title="Watched"><Check size={13} /></span>}
+      {unavailable && <span className="unavailable" title="Reconnect"><Unplug size={16} />{!compact && 'Reconnect'}</span>}
+      {progress?.time > 0 && progress.duration > 0 && !progress.finished &&
+        <span className="progress" style={{ width: Math.min(100, progress.time / progress.duration * 100) + '%' }} />}
+      <span className="art-play" data-current={playing}><Play size={compact ? 16 : 22} fill="currentColor" /></span>
+    </span>
+  )
+}

@@ -1,0 +1,231 @@
+import type { ReactNode } from 'react'
+import type { Playlist } from './library'
+
+import { useEffect, useRef, useState } from 'react'
+import { ArrowRight, Check, FilePlus2, FolderOpen, Info, ListMusic, Plus, Trash2, X } from 'lucide-react'
+
+import { Button } from './controls'
+import { natural, toggle } from './library'
+import { useApp } from './workspace'
+
+const Modal = ({ title, children }: { title: string, children: ReactNode }) => {
+  const { show } = useApp()
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const modal = ref.current!
+    modal.showModal()
+    modal.querySelector<HTMLInputElement>('input:not([type=checkbox])')?.focus()
+    return () => modal.close()
+  }, [])
+  return (
+    <dialog ref={ref} className="modal" aria-labelledby="modal-title"
+      onCancel={() => show(undefined)}
+      onKeyDown={event => event.stopPropagation()}
+      onClick={event => { if (event.target === ref.current) show(undefined) }}>
+      <div className="modal-content">
+        <div className="modal-head">
+          <h2 id="modal-title">{title}</h2>
+          <Button icon={X} label="Close dialog" onClick={() => show(undefined)} />
+        </div>
+        {children}
+      </div>
+    </dialog>
+  )
+}
+
+const LibraryChoices = ({ selected, onSelect, exclude = [] }: {
+  selected: string[], onSelect: (ids: string[]) => void, exclude?: string[]
+}) => {
+  const { library } = useApp()
+  const [query, setQuery] = useState('')
+  const [limit, setLimit] = useState(40)
+  const skip = new Set(exclude)
+  const roots = new Map(library.folders.map(dir => [dir.id, dir.name]))
+  const path = (item: typeof library.media[number]) => item.folder ? roots.get(item.folder) + '/' + item.directory : ''
+  const options = library.media.filter(item => !item.missing && !skip.has(item.id)
+    && (path(item) + item.name).toLowerCase().includes(query.trim().toLowerCase()))
+    .sort((a, b) => natural(path(a) + a.name, path(b) + b.name))
+  return (
+    <div className="library-choices">
+      <input type="search" value={query} aria-label="Find media" placeholder="Find media" onChange={event => setQuery(event.target.value)} />
+      <div>
+        {options.slice(0, limit).map(item => {
+          return (
+            <label key={item.id} className="check">
+              <input type="checkbox" checked={selected.includes(item.id)} onChange={() => onSelect(toggle(selected, item.id))} />
+              <span className="title-block">
+                <strong title={item.name} dir="auto">{item.name}</strong>
+                {item.folder && <small>{path(item)}</small>}
+              </span>
+            </label>
+          )
+        })}
+        {!options.length && <p>{query ? 'No matching media' : 'No more items to add'}</p>}
+        {options.length > limit && <Button onClick={() => setLimit(limit + 40)}>Show more</Button>}
+      </div>
+    </div>
+  )
+}
+
+const PickMedia = ({ playlist }: { playlist: Playlist }) => {
+  const { add, show } = useApp()
+  const [selected, setSelected] = useState<string[]>([])
+  return (
+    <Modal title={'Add to ' + playlist.name}>
+      <form onSubmit={event => {
+        event.preventDefault()
+        if (!selected.length) return
+        add(selected, { playlist: playlist.id })
+        show(undefined)
+      }}>
+        <LibraryChoices selected={selected} onSelect={setSelected} exclude={playlist.ids} />
+        <div className="modal-actions">
+          <Button onClick={() => show(undefined)}>Cancel</Button>
+          <Button className="primary" type="submit" disabled={!selected.length}>Add selected{selected.length ? ' (' + selected.length + ')' : ''}</Button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+const PlaylistForm = ({ list, ids }: { list?: Playlist, ids: string[] }) => {
+  const { library, changeList, add, show, create, items } = useApp()
+  const [text, setText] = useState(list?.name ?? '')
+  const name = text.trim()
+  const taken = library.playlists.some(p => p.id !== list?.id && p.name.toLowerCase() === name.toLowerCase())
+  const existing = !list && !!ids.length && !!library.playlists.length
+  const [selected, setSelected] = useState(ids)
+  const temporary = selected.some(id => items.get(id)?.temporary)
+  return (
+    <Modal title={list ? 'Rename playlist' : existing ? 'Add to playlist' : 'New playlist'}>
+      {existing && <div className="playlist-choices">
+        {library.playlists.map(p => {
+          const included = ids.every(id => p.ids.includes(id))
+          return <Button key={p.id} icon={ListMusic} disabled={included}
+            onClick={() => { add(ids, { playlist: p.id }); show(undefined) }}>
+            <span dir="auto">{p.name}</span>{included ? <Check size={16} /> : <Plus size={16} />}
+          </Button>
+        })}
+      </div>}
+      <form onSubmit={event => {
+        event.preventDefault()
+        if (!name || taken) return
+        if (list) changeList(list.id, current => ({ ...current, name }))
+        else create(name, selected)
+        show(undefined)
+      }}>
+        <label htmlFor="playlist-name">{existing ? 'Or create a playlist' : 'Playlist name'}</label>
+        <input id="playlist-name" value={text} placeholder="Playlist name" maxLength={100}
+          onChange={event => setText(event.target.value)} />
+        {taken && <small role="alert">This name is taken.</small>}
+        {!list && !ids.length && !!library.media.length && <details>
+          <summary>Choose from library{selected.length ? ' (' + selected.length + ')' : ''}</summary>
+          <LibraryChoices selected={selected} onSelect={setSelected} />
+        </details>}
+        {temporary && <small>Temporary links expire when you close this tab.</small>}
+        <div className="modal-actions">
+          <Button onClick={() => show(undefined)}>Cancel</Button>
+          <Button type="submit" className="primary" disabled={!name || taken}>{list ? 'Save' : 'Create playlist'}</Button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+const OpenLink = () => {
+  const { imports, show } = useApp()
+  const [value, setValue] = useState('')
+  const [save, setSave] = useState(true)
+  const text = value.trim()
+  const temporary = /[?#]/.test(text)
+  const valid = /^https?:\/\//i.test(text) && URL.canParse(text) && !new URL(text).username && !new URL(text).password
+  return (
+    <Modal title="Open link">
+      <form onSubmit={event => {
+        event.preventDefault()
+        if (valid && imports.link(text, save)) show(undefined)
+      }}>
+        <label htmlFor="media-url">Media, stream or M3U URL</label>
+        <input type="url" id="media-url" value={value} placeholder="https://..." onChange={event => setValue(event.target.value)} />
+        {text && !valid && <small role="alert">Enter an HTTP or HTTPS link without login details.</small>}
+        <label className="check">
+          <input type="checkbox" disabled={temporary} checked={save && !temporary} onChange={event => setSave(event.target.checked)} />
+          {temporary ? 'Temporary link' : 'Save to Links'}
+        </label>
+        <div className="modal-actions"><Button type="submit" icon={ArrowRight} className="primary" disabled={!valid}>Open</Button></div>
+      </form>
+    </Modal>
+  )
+}
+
+const Settings = () => {
+  const { library, patch, clearHistory, history, show } = useApp()
+  return (
+    <Modal title="Settings">
+      {([['autoplayNext', 'Play next automatically'], ['ambient', 'Ambient mode'], ['normalize', 'Normalize volume'],
+        ['keepHistory', 'Remember playback progress']] as const).map(([key, label]) =>
+        <label className="setting" key={key}>{label}
+          <input type="checkbox" role="switch" checked={library[key]} onChange={event => patch({ [key]: event.target.checked })} />
+        </label>)}
+      <div className="settings-actions">
+        <Button icon={Trash2} disabled={!Object.keys(history).length} onClick={clearHistory}>Clear history</Button>
+        <Button icon={Info} onClick={() => show({ type: 'privacy' })}>Storage and privacy</Button>
+      </div>
+    </Modal>
+  )
+}
+
+export const Dialogs = () => {
+  const { dialog, show, library, imports, clearLibrary } = useApp()
+  if (!dialog) return null
+  switch (dialog.type) {
+    case 'create': return <PlaylistForm ids={[]} />
+    case 'add': return <PlaylistForm ids={dialog.ids} />
+    case 'rename': return <PlaylistForm list={dialog.playlist} ids={[]} />
+    case 'pick': return <PickMedia playlist={dialog.playlist} />
+    case 'link': return <OpenLink />
+    case 'settings': return <Settings />
+    case 'privacy': return (
+      <Modal title="Storage and privacy">
+        <p>Local media stays on your device. This browser keeps the library, playlists, saved links, settings and access to files you choose. Playback history is optional.</p>
+        <p>Opening a web link connects to its provider. Links with query parameters or fragments last only for this session.</p>
+        <div className="modal-actions">
+          <Button onClick={() => show({ type: 'settings' })}>Back</Button>
+          <Button icon={Trash2} className="danger" onClick={clearLibrary}>Clear library</Button>
+        </div>
+      </Modal>
+    )
+    case 'help': return (
+      <Modal title="Library shortcuts">
+        {[['Search library', '/'], ['Open files', 'Ctrl / ⌘ + O'], ['Add folder', 'Ctrl / ⌘ + Shift + O'],
+          ['Select several', 'Ctrl / ⌘ + click'], ['Show queue', 'Q'], ['Back to library', 'Esc']].map(([label, key]) =>
+          <div className="setting" key={key}>{label}<kbd>{key}</kbd></div>)}
+      </Modal>
+    )
+    case 'reconnect': {
+      const { item } = dialog.request
+      const folder = library.folders.find(root => root.id === item.folder)
+      return (
+        <Modal title={folder ? 'Reconnect folder' : 'Reconnect file'}>
+          <p>Choose “{folder?.name ?? item.name}” to play this item.</p>
+          <div className="modal-actions">
+            <Button onClick={() => show(undefined)}>Cancel</Button>
+            <Button className="primary" icon={folder ? FolderOpen : FilePlus2} onClick={() => {
+              show(undefined)
+              if (folder) void imports.chooseFolder(folder, dialog.request)
+              else void imports.chooseFiles('play', dialog.request)
+            }}>{folder ? 'Choose folder' : 'Choose file'}</Button>
+          </div>
+        </Modal>
+      )
+    }
+    case 'confirm': return (
+      <Modal title={dialog.title}>
+        <div className="modal-actions">
+          <Button onClick={() => show(undefined)}>Cancel</Button>
+          <Button className="primary" onClick={() => { dialog.accept(); show(undefined) }}>{dialog.action}</Button>
+        </div>
+      </Modal>
+    )
+  }
+}

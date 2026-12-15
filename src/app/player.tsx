@@ -1,0 +1,281 @@
+import type { ReactNode } from 'react'
+import type { MediaPlayerOptions, MediaPlayerRemoteOptions } from '@banou/media-player'
+import type { Playing } from './use-playback'
+import type { Song } from './music'
+
+import { useEffect, useRef, useState } from 'react'
+import { exitFullscreen, fullscreenElement, fullscreenEnabled, requestFullscreen } from '@banou/ponyfill/fullscreen'
+import MediaPlayer, { usePlayer } from '@banou/media-player'
+import { ArrowLeft, Disc3, Expand, ListVideo, PanelLeft, Pause, Play, SkipForward, X } from 'lucide-react'
+
+import { usePlayerCadence } from '../cadence'
+import { playerAssets } from '../asset-urls'
+import { Button } from './controls'
+import { fileTitle } from './library'
+import { readTags } from './music'
+import { isStream } from './playlists'
+import { seekBudget } from './use-playback'
+import { useApp } from './workspace'
+
+const PlaybackEvents = ({ playing }: { playing: Playing }) => {
+  const { playback } = useApp()
+  const player = usePlayer()
+  const ready = usePlayer(state => playing.native ? state.duration > 0 : state.ready)
+  const latest = useRef(playback)
+  latest.current = playback
+  const resumed = useRef(false)
+
+  useEffect(() => {
+    const media = player.target?.media as HTMLMediaElement | undefined
+    if (!media || !ready) return
+    let savedAt = -1
+    let completed = false
+    const resume = () => {
+      if (resumed.current || !media.duration) return
+      resumed.current = true
+      if (playing.start <= 0 || playing.start >= media.duration - 1) return
+      if (player.state.requestSeek) player.state.requestSeek(playing.start)
+      else media.currentTime = playing.start
+    }
+    const record = () => {
+      const { duration, currentTime: time } = media
+      if (!Number.isFinite(duration) || duration <= 0 || (!time && !media.ended) || media.seeking) return
+      savedAt = time
+      latest.current.remember({ duration, time, played: Date.now(), finished: media.ended })
+    }
+    const tick = () => {
+      if (media.ended) return
+      completed = false
+      if (savedAt < 0 || Math.abs(media.currentTime - savedAt) >= 5) record()
+    }
+    const end = () => {
+      if (completed) return
+      completed = true
+      record()
+      latest.current.ended()
+    }
+    resume()
+    media.addEventListener('loadedmetadata', resume)
+    media.addEventListener('timeupdate', tick)
+    media.addEventListener('seeked', record)
+    media.addEventListener('pause', record)
+    media.addEventListener('ended', end)
+    window.addEventListener('pagehide', record)
+    return () => {
+      media.removeEventListener('loadedmetadata', resume)
+      media.removeEventListener('timeupdate', tick)
+      media.removeEventListener('seeked', record)
+      media.removeEventListener('pause', record)
+      media.removeEventListener('ended', end)
+      window.removeEventListener('pagehide', record)
+      if (!completed) record()
+    }
+  }, [player, ready, playing.start])
+  return null
+}
+
+const PlayerHeader = ({ item, leave }: { item: Playing['item'], leave: () => void }) => {
+  const { playback, library, go, playlist } = useApp()
+  const away = usePlayer(state => state.inPictureInPictureWindow)
+  if (away) return null
+  const folder = library.folders.find(root => root.id === item.folder)
+  return (
+    <div className="player-head">
+      <Button icon={ArrowLeft} label="Back to library" onClick={leave} />
+      <Button icon={PanelLeft} className="library-return" label={playback.beside ? 'Hide library' : 'Browse library'}
+        aria-pressed={playback.beside} onClick={() => {
+          if (!playback.beside && folder && !playlist) go({ folder: folder.id, directory: item.directory ?? '' })
+          playback.setBeside(!playback.beside)
+        }}>
+        <span>{playlist?.name ?? folder?.name ?? 'Library'}</span>
+      </Button>
+      <strong dir="auto">{item.name}</strong>
+      <Button icon={ListVideo} label={playback.showQueue ? 'Hide queue' : 'Show queue'} aria-pressed={playback.showQueue}
+        onClick={() => playback.setShowQueue(!playback.showQueue)} />
+      <Button icon={X} label="Close player" onClick={playback.close} />
+    </div>
+  )
+}
+
+const Mini = ({ item }: { item: Playing['item'] }) => {
+  const { playback } = useApp()
+  const player = usePlayer()
+  const paused = usePlayer(state => state.paused)
+  const time = usePlayer(state => state.currentTime)
+  const duration = usePlayer(state => state.duration)
+  const expand = () => playback.setExpanded(true)
+  return (
+    <div className="mini" onClick={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}>
+      <button type="button" className="mini-expand" aria-label="Expand player" onClick={expand}><Expand size={18} /></button>
+      <div className="mini-row">
+        <Button icon={paused ? Play : Pause} label={paused ? 'Play' : 'Pause'}
+          onClick={() => paused ? void player.play().catch(() => {}) : player.pause()} />
+        <button type="button" onClick={expand} className="mini-title" dir="auto">{fileTitle(item.name)}</button>
+        {playback.next && <Button icon={SkipForward} label="Next" onClick={() => playback.select(playback.next!)} />}
+        <Button className="mini-queue" icon={ListVideo} label="Toggle queue" onClick={() => playback.setShowQueue(!playback.showQueue)} />
+        <Button icon={X} label="Close player" onClick={playback.close} />
+      </div>
+      {duration > 0 && <span className="progress" style={{ width: Math.min(100, time / duration * 100) + '%' }} />}
+    </div>
+  )
+}
+
+const AudioCover = ({ source, title }: { source: File | string, title: string }) => {
+  const [details, setDetails] = useState<{ song: Song, picture?: string }>()
+  useEffect(() => {
+    if (typeof source === 'string') return
+    let active = true
+    let picture: string | undefined
+    void readTags(source, true).then(({ song, cover }) => {
+      if (!active) return
+      if (cover) picture = URL.createObjectURL(cover)
+      setDetails({ song, picture })
+    }).catch(() => {})
+    return () => {
+      active = false
+      if (picture) URL.revokeObjectURL(picture)
+    }
+  }, [source])
+  return (
+    <div className="audio-cover">
+      {details?.picture ? <img src={details.picture} alt="" /> : <Disc3 strokeWidth={0.8} />}
+      <strong dir="auto">{details?.song.title ?? fileTitle(title)}</strong>
+      {details?.song.artist && <span dir="auto">{details.song.artist}</span>}
+    </div>
+  )
+}
+
+const NativePlayer = ({ item, source, options, children }: {
+  item: Playing['item'], source: File | string, options: Omit<MediaPlayerRemoteOptions, 'media'>, children: ReactNode
+}) => {
+  const [element, setElement] = useState<HTMLMediaElement | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (!element) return
+    const url = typeof source === 'string' ? source : URL.createObjectURL(source)
+    let destroy: (() => void) | undefined
+    let active = true
+    const fail = () => { if (active) setFailed(true) }
+    const start = async () => {
+      if (isStream(url) && !element.canPlayType('application/vnd.apple.mpegurl')) {
+        const { default: Hls } = await import('hls.js')
+        if (!active) return
+        if (!Hls.isSupported()) return fail()
+        const stream = new Hls()
+        destroy = () => stream.destroy()
+        stream.on(Hls.Events.ERROR, (_, data) => { if (data.fatal) fail() })
+        stream.loadSource(url)
+        stream.attachMedia(element)
+      } else element.src = url
+      void element.play().catch(() => {})
+    }
+    element.onerror = fail
+    void start().catch(fail)
+    return () => {
+      active = false
+      destroy?.()
+      element.onerror = null
+      element.pause()
+      element.removeAttribute('src')
+      element.load()
+      if (typeof source !== 'string') URL.revokeObjectURL(url)
+    }
+  }, [element, source])
+  return (
+    <MediaPlayer {...options} media={element}>
+      {item.audio ? <audio ref={setElement} /> : <video ref={setElement} playsInline />}
+      {failed ? <div className="audio-cover">Could not play this source. Try another file or link.</div>
+        : item.audio && <AudioCover source={source} title={item.name} />}
+      {children}
+    </MediaPlayer>
+  )
+}
+
+export const PlayerView = ({ playing, fullscreen, leave }: {
+  playing: Playing, fullscreen?: MediaPlayerOptions['fullscreen'], leave: () => void
+}) => {
+  const { library, playback, imports, patch, dialog } = useApp()
+  const cadence = usePlayerCadence()
+  const { source, item, native } = playing
+  const { expanded, previous, next } = playback
+  const options = {
+    controls: expanded,
+    shortcuts: expanded && !playback.beside && !playback.showQueue && !dialog ? 'window' : 'player',
+    fullscreen,
+    overlay: expanded ? <PlayerHeader item={item} leave={leave} /> : undefined,
+    episodeNavigation: {
+      previous: previous ? { title: 'Previous', request: () => playback.select(previous) } : undefined,
+      next: next ? { title: 'Next', request: () => playback.select(next) } : undefined,
+    },
+    autoplayNext: library.autoplayNext,
+    onAutoplayNextChange: (autoplayNext: boolean) => patch({ autoplayNext }),
+  } as const
+
+  const observer = <>
+    <PlaybackEvents playing={playing} />
+    {!expanded && <Mini item={item} />}
+  </>
+  if (native) return <NativePlayer item={item} source={native} options={options}>{observer}</NativePlayer>
+  if (!source) return null
+
+  return (
+    <MediaPlayer {...playerAssets} {...options} read={source.read} size={source.length} readsDownload={source.readsDownload}
+      externalSubtitles={playing.subtitles} externalSubtitleSelection={playing.selected}
+      browseSubtitles={{ title: 'Open subtitles', request: () => void imports.chooseSubtitles() }}
+      preferredAudioLanguage={library.audioLanguage} preferredSubtitleLanguage={library.subtitleLanguage}
+      alwaysShowSubtitles={library.alwaysShowSubtitles}
+      onPreferredAudioLanguageChange={audioLanguage => patch({ audioLanguage })}
+      onPreferredSubtitleLanguageChange={subtitleLanguage => patch({ subtitleLanguage })}
+      onAlwaysShowSubtitlesChange={alwaysShowSubtitles => patch({ alwaysShowSubtitles })}
+      seekPrepareBudgetMs={seekBudget} videoLayer={cadence} autoplay
+      normalizeVolume={library.normalize} onNormalizeVolumeChange={normalize => patch({ normalize })}
+      ambientMode={library.ambient} onAmbientModeChange={ambient => patch({ ambient })}>
+      {observer}
+    </MediaPlayer>
+  )
+}
+
+/** Fullscreen belongs to the app shell so it survives queue transitions. */
+export const useTheater = () => {
+  const ref = useRef<HTMLDivElement>(null)
+  const { playback, notify } = useApp()
+  const [active, setActive] = useState(false)
+  const sound = useRef({ volume: 1, muted: false, rate: 1 })
+  const session = {
+    onLoadStartCapture: ({ target }: React.SyntheticEvent) => {
+      if (!(target instanceof HTMLMediaElement)) return
+      const { volume, muted, rate } = sound.current
+      target.muted = muted
+      target.volume = volume
+      target.defaultPlaybackRate = rate
+      target.playbackRate = rate
+    },
+    onVolumeChangeCapture: ({ target }: React.SyntheticEvent) => {
+      if (!(target instanceof HTMLMediaElement)) return
+      sound.current.volume = target.volume
+      sound.current.muted = target.muted
+    },
+    onRateChangeCapture: ({ target }: React.SyntheticEvent) => {
+      if (target instanceof HTMLMediaElement && target.readyState > 0) sound.current.rate = target.playbackRate
+    },
+  }
+  useEffect(() => {
+    const sync = () => setActive(!!ref.current && fullscreenElement(document) === ref.current)
+    document.addEventListener('fullscreenchange', sync)
+    document.addEventListener('webkitfullscreenchange', sync)
+    return () => {
+      document.removeEventListener('fullscreenchange', sync)
+      document.removeEventListener('webkitfullscreenchange', sync)
+    }
+  }, [])
+  useEffect(() => {
+    if (!playback.expanded && active) void exitFullscreen(document).catch(() => {})
+  }, [active, playback.expanded])
+  const request = () => {
+    if (!ref.current) return
+    const result = active ? exitFullscreen(document) : requestFullscreen(ref.current)
+    void result.catch(() => notify('Fullscreen unavailable.'))
+  }
+  const leave = () => playback.setExpanded(false)
+  return { ref, session, leave, fullscreen: fullscreenEnabled(document) ? { active, request } : undefined }
+}

@@ -1,0 +1,435 @@
+/// <reference types="node" />
+import type { Browser, Page } from 'playwright'
+import type { ViteDevServer } from 'vite-plus'
+
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { chromium } from 'playwright'
+import { createServer } from 'vite-plus'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
+
+import { findChrome } from '../find-chrome'
+
+const root = join(import.meta.dirname, '../..')
+const work = mkdtempSync(join(tmpdir(), 'fkn-player-'))
+const folder = join(work, 'Shows')
+const fixture = (name: string) => join(root, 'public', name)
+const subtitle = '1\n00:00:00,000 --> 00:00:03,000\nHello there\n'
+let server: ViteDevServer
+let browser: Browser
+
+beforeAll(async () => {
+  const season = join(folder, 'Season 1')
+  mkdirSync(season, { recursive: true })
+  copyFileSync(fixture('normalizer-aac.mp4'), join(season, 'Episode 2.mp4'))
+  copyFileSync(fixture('test-video.mp4'), join(season, 'Episode 10.mp4'))
+  writeFileSync(join(season, 'Episode 2.en.srt'), subtitle)
+  writeFileSync(join(season, 'Notes.txt'), 'Notes')
+  server = await createServer({
+    root, configFile: join(root, 'vite.config.ts'), cacheDir: join(work, 'cache'),
+    server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'silent',
+  })
+  await server.listen()
+  browser = await chromium.launch({
+    executablePath: findChrome(), headless: true, chromiumSandbox: true,
+    args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required'],
+  })
+}, 60_000)
+
+afterAll(async () => {
+  await browser?.close()
+  await server?.close()
+  rmSync(work, { recursive: true, force: true })
+})
+
+const withPage = async (check: (page: Page) => Promise<void>, suffix = '', hasTouch = false) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch })
+  const page = await context.newPage()
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  page.setDefaultTimeout(8000)
+  try {
+    await page.goto(server.resolvedUrls!.local[0] + suffix)
+    await page.locator('.player-app').waitFor()
+    await check(page)
+    expect(errors).toEqual([])
+  } finally {
+    await context.close()
+  }
+}
+
+const click = async (page: Page, name: string, root = 'body') =>
+  page.locator(root).getByRole('button', { name, exact: true }).click()
+
+const wake = async (page: Page) => {
+  await page.mouse.move(80, 100)
+  await page.mouse.move(145, 130)
+}
+
+const pickFolder = async (page: Page, button: string, container: string) => {
+  const [picker] = await Promise.all([page.waitForEvent('filechooser'), click(page, button, container)])
+  await picker.setFiles(folder)
+}
+
+const playing = (page: Page) => page.waitForFunction(() => {
+  const video = document.querySelector('video')
+  return !!video && !video.paused && video.currentTime > 0
+})
+
+it('restores a playlist, its order and the playback position after reconnecting a snapshot folder', () => withPage(async page => {
+  await page.addInitScript(() => Object.defineProperty(window, 'showDirectoryPicker', { value: undefined }))
+  await page.reload()
+  await pickFolder(page, 'Add folder', '.welcome')
+  await click(page, 'Season 1')
+  const names = () => page.locator('.browser .media-link strong').allTextContents()
+  expect(await names()).toEqual(['Episode 2', 'Episode 10'])
+  expect(await page.locator('.browser .media-link small').first().textContent()).toContain('CC')
+  await click(page, 'Save as playlist')
+  await page.locator('#playlist-name').fill('Weekend')
+  await click(page, 'Create playlist', 'dialog')
+  await click(page, 'List view')
+  await click(page, 'Actions for Episode 2.mp4')
+  await click(page, 'Move down')
+  expect(await names()).toEqual(['Episode 10', 'Episode 2'])
+  await click(page, 'Play Episode 2.mp4')
+  await playing(page)
+  await page.evaluate(() => { document.querySelector('video')!.currentTime = 9 })
+  await page.waitForFunction(() => {
+    const video = document.querySelector('video')!
+    return !video.seeking && video.currentTime >= 9
+  })
+  await wake(page)
+  await click(page, 'Close player')
+  await page.waitForFunction(async () => {
+    const dir = await navigator.storage.getDirectory()
+    try {
+      const stored = await (await dir.getFileHandle('history-v1.json')).getFile()
+      const history: Record<string, { time: number }> = JSON.parse(await stored.text())
+      return Object.values(history).some(item => item.time >= 9)
+    } catch { return false }
+  })
+  await page.reload()
+  await click(page, 'Weekend', 'nav')
+  expect(await names()).toEqual(['Episode 10', 'Episode 2'])
+  await click(page, 'Play Episode 2.mp4')
+  await pickFolder(page, 'Choose folder', 'dialog')
+  await playing(page)
+  await page.waitForFunction(() => document.querySelector('video')!.currentTime >= 9)
+  await wake(page)
+  await click(page, 'Show queue')
+  expect(await page.locator('.queued strong').allTextContents()).toEqual(['Episode 10', 'Episode 2'])
+}), 45_000)
+
+it('keeps one video alive while browsing, even beside the queue, then advances between same-size files', () => withPage(async page => {
+  await page.locator('input[type=file]').setInputFiles([fixture('test-video.mp4'), join(folder, 'Season 1', 'Episode 10.mp4')])
+  await playing(page)
+  await page.locator('video').evaluate(video => video.setAttribute('data-original', ''))
+  await wake(page)
+  await click(page, 'Back to library')
+  await click(page, 'Show queue')
+  expect(await page.locator('.queued').count()).toBe(2)
+  expect(await page.locator('.stage').evaluate(node => getComputedStyle(node).overflow)).toBe('hidden')
+  expect(await page.locator('video[data-original]').count()).toBe(1)
+  await page.evaluate(() => {
+    const video = document.querySelector('video')!
+    video.currentTime = video.duration - 0.25
+  })
+  await page.locator('.queued[data-current=true] strong').getByText('Episode 10').waitFor()
+  await playing(page)
+  expect(await page.locator('video[data-original]').count()).toBe(0)
+  await click(page, 'Expand player')
+  await wake(page)
+  await click(page, 'Previous', '.stage')
+  await page.locator('.queued[data-current=true] strong').getByText('test-video').waitFor()
+}), 35_000)
+
+it('browses a real directory handle after reload and refreshes it without writing to the originals', () => withPage(async page => {
+  await page.evaluate(async () => {
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('Videos on disk', { create: true })
+    const file = await dir.getFileHandle('Short.mp4', { create: true })
+    const stream = await file.createWritable()
+    await stream.write(await (await fetch('/test-video.mp4')).blob())
+    await stream.close()
+    Object.assign(window, {
+      showDirectoryPicker: ({ mode }: { mode: string }) => {
+        if (mode !== 'read') throw new Error('Expected read-only access')
+        return Promise.resolve(dir)
+      },
+    })
+  })
+  await click(page, 'Add folder', '.welcome')
+  await page.locator('.browser .media-link').waitFor()
+  await page.waitForFunction(async () => {
+    const dir = await navigator.storage.getDirectory()
+    try {
+      const file = await (await dir.getFileHandle('library-v1.json')).getFile()
+      return (await file.text()).includes('Short.mp4')
+    } catch { return false }
+  })
+  await page.reload()
+  await click(page, 'Videos on disk', 'nav')
+  await click(page, 'Play Short.mp4')
+  await playing(page)
+  await wake(page)
+  await click(page, 'Full screen')
+  await page.waitForFunction(() => !!document.fullscreenElement)
+  await wake(page)
+  await click(page, 'Browse library')
+  await page.mouse.move(650, 210)
+  await click(page, 'Show queue', '.stage')
+  expect(await page.locator('.library').isVisible()).toBe(true)
+  expect(await page.locator('.queue').isVisible()).toBe(true)
+  expect(await page.evaluate(() => document.fullscreenElement?.className)).toBe('player-app')
+  await click(page, 'Close queue')
+  await page.mouse.move(600, 235)
+  await click(page, 'Close player')
+  await page.waitForFunction(() => !document.fullscreenElement)
+  await page.evaluate(async () => {
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('Videos on disk')
+    await dir.getFileHandle('Second.mp4', { create: true })
+  })
+  await click(page, 'Refresh folder')
+  await page.getByRole('button', { name: 'Play Second.mp4' }).waitFor()
+  await click(page, 'Folder options')
+  await click(page, 'Remove folder')
+  await click(page, 'Remove', 'dialog')
+  await page.locator('.welcome').waitFor()
+  expect(await page.evaluate(async () => {
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('Videos on disk')
+    return (await (await dir.getFileHandle('Short.mp4')).getFile()).size
+  })).toBeGreaterThan(1000)
+}), 35_000)
+
+it('drops media with its subtitles, edits the queue independently, and keeps keyboard input in search', () => withPage(async page => {
+  await page.evaluate(async contents => {
+    const clip = await (await fetch('/normalizer-aac.mp4')).blob()
+    const data = new DataTransfer()
+    data.items.add(new File([clip], 'Day.mp4'))
+    data.items.add(new File([contents], 'Day.en.srt'))
+    data.items.add(new File([clip], 'Night.mp4'))
+    document.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }))
+  }, subtitle)
+  await playing(page)
+  await wake(page)
+  await click(page, 'Back to library')
+  await click(page, 'Videos', 'nav')
+  await click(page, 'Show queue')
+  expect(await page.locator('.browser .media-link small').first().textContent()).toContain('CC')
+  await page.keyboard.press('/')
+  await page.keyboard.type('night q')
+  expect(await page.locator('#library-search').inputValue()).toBe('night q')
+  expect(await page.locator('.queue').isVisible()).toBe(true)
+  await page.keyboard.press('Escape')
+  await page.locator('.queue .queued').nth(1).dragTo(page.locator('.queue .queued').first())
+  expect(await page.locator('.queued strong').allTextContents()).toEqual(['Night', 'Day'])
+  await click(page, 'Save queue as playlist')
+  await page.locator('#playlist-name').fill('In order')
+  await click(page, 'Create playlist', 'dialog')
+  await click(page, 'Clear queue')
+  expect(await page.locator('.queued strong').allTextContents()).toEqual(['Day'])
+  expect(await page.locator('.browser .media-link strong').allTextContents()).toEqual(['Night', 'Day'])
+  await click(page, 'Close queue')
+  await page.locator('.browser .media-item').first().dragTo(page.locator('.browser .media-item').last())
+  expect(await page.locator('.browser .media-link strong').allTextContents()).toEqual(['Day', 'Night'])
+}), 35_000)
+
+it('imports an M3U without loading its entries, then plays a range link and exports only reusable URLs', () => withPage(async page => {
+  const requests: string[] = []
+  page.on('request', request => {
+    if (request.url().includes('normalizer-aac.mp4')) requests.push(request.url())
+  })
+  await page.route('**/channel.m3u', route => route.fulfill({
+    status: 200, body: '#EXTM3U\n#EXTINF:60,Session\n/normalizer-aac.mp4\n/normalizer-aac.mp4?transient=1',
+  }))
+  await click(page, 'Open link', '.welcome')
+  await page.fill('#media-url', new URL('/channel.m3u', page.url()).href)
+  await click(page, 'Open', 'dialog')
+  await page.getByRole('button', { name: 'Play Session' }).waitFor()
+  expect(requests).toHaveLength(0)
+  await click(page, 'Play Session')
+  await playing(page)
+  expect(requests.length).toBeGreaterThan(0)
+  await wake(page)
+  await click(page, 'Back to library')
+  await click(page, 'Playlist options')
+  const [download] = await Promise.all([page.waitForEvent('download'), click(page, 'Export M3U8')])
+  expect(download.suggestedFilename()).toBe('channel.m3u8')
+  const data = readFileSync(await download.path(), 'utf8')
+  expect(data).toContain('#EXTINF:-1,Session')
+  expect(data).not.toContain('transient')
+  await page.reload()
+  await click(page, 'channel', 'nav')
+  expect(await page.locator('.browser .media-link strong').allTextContents()).toEqual(['Session'])
+}), 35_000)
+
+it('fits phone widths and provides a touch route for creating, renaming and removing an empty playlist', () => withPage(async page => {
+  await page.setViewportSize({ width: 360, height: 690 })
+  await click(page, 'Show navigation')
+  await click(page, 'New playlist', 'nav')
+  await page.locator('#playlist-name').fill('Phone playlist')
+  await click(page, 'Create playlist', 'dialog')
+  expect(await page.locator('h1').innerText()).toBe('Phone playlist')
+  await click(page, 'Playlist options')
+  await click(page, 'Rename playlist')
+  await page.locator('#playlist-name').fill('Another playlist with a much longer name')
+  await click(page, 'Save', 'dialog')
+  expect(await page.locator('h1').innerText()).toContain('Another playlist')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+  await click(page, 'Playlist options')
+  await click(page, 'Delete playlist')
+  await click(page, 'Delete playlist', 'dialog')
+  await page.locator('.welcome').waitFor()
+}))
+
+it('keeps direct source links playable without writing their URLs into saved history', () => withPage(async page => {
+  await playing(page)
+  await page.reload()
+  await playing(page)
+  await wake(page)
+  await click(page, 'Close player')
+  await page.goto(server.resolvedUrls!.local[0])
+  await page.locator('.welcome').waitFor()
+  expect(await page.locator('.media-item').count()).toBe(0)
+}, '?src=/test-video.mp4?temporary=yes'))
+
+it('keeps the chosen mute, volume and speed through video, music and video again', () => withPage(async page => {
+  await page.locator('input[type=file]').setInputFiles([
+    fixture('normalizer-aac.mp4'), fixture('normalizer-dialogue.wav'), fixture('test-video.mp4'),
+  ])
+  await playing(page)
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('m')
+  await page.evaluate(() => { document.querySelector('video')!.playbackRate = 1.5 })
+  const sound = () => page.evaluate(() => {
+    const media = document.querySelector<HTMLMediaElement>('.stage video, .stage audio')!
+    return { volume: media.volume, muted: media.muted, rate: media.playbackRate }
+  })
+  const chosen = await sound()
+  expect(chosen.muted).toBe(true)
+  expect(chosen.volume).toBeLessThan(1)
+  await wake(page)
+  await click(page, 'Next')
+  await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 0)
+  expect(await sound()).toEqual(chosen)
+  await wake(page)
+  await click(page, 'Next')
+  await playing(page)
+  expect(await sound()).toEqual(chosen)
+}))
+
+it('accepts a batch of handles in one installed-app launch without a second picker', () => withPage(async page => {
+  const manifest = await (await page.request.get(new URL('/player.webmanifest', page.url()).href)).json()
+  expect(manifest.start_url).toBe('/')
+  expect(manifest.file_handlers[0].accept['video/mp4']).toContain('.mp4')
+  await page.evaluate(async () => {
+    const dir = await navigator.storage.getDirectory()
+    const data = await (await fetch('/normalizer-aac.mp4')).blob()
+    for (const name of ['First.mp4', 'Second.mp4']) {
+      const handle = await dir.getFileHandle(name, { create: true })
+      const writable = await handle.createWritable()
+      await writable.write(data)
+      await writable.close()
+    }
+  })
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'launchQueue', {
+      value: {
+        setConsumer: async (consume: (files: { files: FileSystemFileHandle[] }) => void) => {
+          const dir = await navigator.storage.getDirectory()
+          consume({ files: [await dir.getFileHandle('First.mp4'), await dir.getFileHandle('Second.mp4')] })
+        },
+      },
+    })
+  })
+  await page.reload()
+  await playing(page)
+  await wake(page)
+  await click(page, 'Show queue')
+  expect(await page.locator('.queued strong').allTextContents()).toEqual(['First', 'Second'])
+}))
+
+it('renders a bounded part of a long queue and reorders by the absolute index at the end', () => withPage(async page => {
+  const body = Array.from({ length: 1500 }, (_, index) =>
+    '#EXTINF:5,Episode ' + (index + 1) + '\nhttps://media.example/' + index + '.mp4').join('\n')
+  await page.route('**/large.m3u', route => route.fulfill({ status: 200, body }))
+  await click(page, 'Open link', '.welcome')
+  await page.fill('#media-url', new URL('/large.m3u', page.url()).href)
+  await click(page, 'Open', 'dialog')
+  await click(page, 'Add all to queue')
+  await click(page, 'Show queue')
+  expect(await page.locator('.queued').count()).toBeLessThan(40)
+  expect(await page.locator('.queued').first().getAttribute('aria-setsize')).toBe('1500')
+  await page.locator('.queue-scroll').evaluate(panel => { panel.scrollTop = panel.scrollHeight })
+  await click(page, 'Queue actions for Episode 1500')
+  await click(page, 'Move up', '.queue')
+  expect(await page.locator('.queued strong').last().innerText()).toBe('Episode 1499')
+  expect(await page.locator('.queued').count()).toBeLessThan(40)
+}))
+
+it('selects existing library items for a playlist and clears all saved references on request', () => withPage(async page => {
+  await page.locator('input[type=file]').setInputFiles([fixture('normalizer-aac.mp4'), fixture('test-video.mkv')])
+  await playing(page)
+  await wake(page)
+  await click(page, 'Back to library')
+  await click(page, 'New playlist', 'nav')
+  await page.locator('#playlist-name').fill('Local picks')
+  await page.locator('summary').click()
+  await page.getByLabel('Find media').fill('normalizer')
+  await page.getByRole('checkbox').check()
+  await click(page, 'Create playlist', 'dialog')
+  expect(await page.locator('.browser .media-link strong').allTextContents()).toEqual(['normalizer-aac'])
+  await click(page, 'Add from library')
+  await page.getByRole('checkbox').check()
+  await click(page, 'Add selected (1)')
+  expect(await page.locator('.browser .media-link strong').allTextContents()).toEqual(['normalizer-aac', 'test-video'])
+  await click(page, 'Settings', 'nav')
+  await click(page, 'Storage and privacy', 'dialog')
+  await click(page, 'Clear library', 'dialog')
+  await click(page, 'Cancel', 'dialog')
+  expect(await page.locator('.browser .media-link').count()).toBe(2)
+  await click(page, 'Settings', 'nav')
+  await click(page, 'Storage and privacy', 'dialog')
+  await click(page, 'Clear library', 'dialog')
+  await click(page, 'Clear library', 'dialog')
+  await page.locator('.welcome').waitFor()
+  await page.waitForFunction(async () => {
+    const dir = await navigator.storage.getDirectory()
+    const read = async (name: string) => (await (await dir.getFileHandle(name)).getFile()).text()
+    try {
+      const saved = JSON.parse(await read('library-v1.json'))
+      return !saved.media.length && !saved.playlists.length && !saved.queue.length && (await read('history-v1.json')) === '{}'
+    } catch { return false }
+  })
+  await page.reload()
+  await page.locator('.welcome').waitFor()
+  expect(await page.locator('.nav-item').allTextContents()).not.toContain('Local picks')
+}))
+
+it('keeps deep folder names and every playback action in view on a touch screen', () => withPage(async page => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await page.evaluate(() => Object.defineProperty(window, 'showDirectoryPicker', { value: undefined }))
+  await pickFolder(page, 'Add folder', '.welcome')
+  await click(page, 'Season 1')
+  const titleFits = await page.locator('.breadcrumbs h1').evaluate(node => {
+    const title = node.getBoundingClientRect()
+    return title.right <= node.parentElement!.getBoundingClientRect().right && node.scrollWidth <= node.clientWidth
+  })
+  const rows = await page.locator('.collection-actions > button').evaluateAll(
+    buttons => new Set(buttons.filter(b => b.clientWidth).map(b => Math.round(b.getBoundingClientRect().y))).size,
+  )
+  await page.locator('input[type=file]').setInputFiles([fixture('test-video.mkv'), fixture('normalizer-aac.mp4'), fixture('test-video.mp4')])
+  await playing(page)
+  await wake(page)
+  await click(page, 'Next')
+  await page.waitForFunction(() => document.querySelector('video')!.duration > 30)
+  for (const width of [320, 360, 390, 480, 500, 768]) {
+    await page.setViewportSize({ width, height: 740 })
+    const actions = await page.locator('.control-bar .actions button').evaluateAll(buttons =>
+      buttons.filter(b => b.clientWidth).map(b => ({ end: b.getBoundingClientRect().right, name: b.className })))
+    expect(actions.some(action => action.name.includes('full-screen'))).toBe(true)
+    expect(actions.filter(action => action.end > width), 'off-screen actions at ' + width).toEqual([])
+  }
+  expect(titleFits).toBe(true)
+  expect(rows).toBe(1)
+}, '', true))

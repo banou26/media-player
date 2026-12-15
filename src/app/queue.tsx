@@ -1,0 +1,136 @@
+import { useLayoutEffect, useRef, useState } from 'react'
+import {
+  ArrowDown, ArrowUp, FilePlus2, GripVertical, ListMusic, ListStart, ListVideo, Play, Plus,
+  Repeat, Repeat1, Shuffle, Trash2, X,
+} from 'lucide-react'
+
+import { Artwork } from './artwork'
+import { allowMedia, Button, draggedIds, mediaType, Menu } from './controls'
+import { fileTitle, shuffled } from './library'
+import { useApp } from './workspace'
+
+const rowHeight = 60
+
+/** Keep a few rows on each side for keyboard focus and drag targets, even on very long channel lists. */
+const useQueueWindow = (length: number, active: number) => {
+  const ref = useRef<HTMLDivElement>(null)
+  const [range, setRange] = useState({ start: 0, end: 24 })
+  useLayoutEffect(() => {
+    const panel = ref.current
+    if (!panel) return
+    const sync = () => {
+      const start = Math.max(0, Math.floor(panel.scrollTop / rowHeight) - 6)
+      const end = Math.ceil((panel.scrollTop + panel.clientHeight) / rowHeight) + 6
+      setRange(previous => previous.start === start && previous.end === end ? previous : { start, end })
+    }
+    if (active >= 0) {
+      const top = active * rowHeight
+      if (top < panel.scrollTop) panel.scrollTop = top
+      else if (top + rowHeight > panel.scrollTop + panel.clientHeight) panel.scrollTop = top + rowHeight - panel.clientHeight
+    }
+    sync()
+    const observer = new ResizeObserver(sync)
+    observer.observe(panel)
+    panel.addEventListener('scroll', sync)
+    return () => {
+      observer.disconnect()
+      panel.removeEventListener('scroll', sync)
+    }
+  }, [active, length])
+  const start = Math.min(range.start, Math.max(0, length - (range.end - range.start)))
+  return { ref, start, end: Math.min(range.end, length) }
+}
+
+export const Queue = () => {
+  const { library: { queue }, items, setQueue, playback, imports, show, add, reorder, notify } = useApp()
+  const { current, repeat, setRepeat, select, setShowQueue } = playback
+  const { ref, start, end } = useQueueWindow(queue.length, current ? queue.indexOf(current) : -1)
+  const toggleRepeat = () => setRepeat(repeat === 'off' ? 'all' : repeat === 'all' ? 'one' : 'off')
+  const remove = (id: string) => setQueue(queue.filter(key => key !== id))
+
+  return (
+    <aside aria-label="Play queue" className="queue" onDragOver={allowMedia}
+      onDrop={event => {
+        const ids = draggedIds(event.dataTransfer, items)
+        if (ids.length) {
+          const inserting = new Set(ids)
+          setQueue([...queue.filter(id => !inserting.has(id)), ...ids])
+        }
+      }}>
+      <div className="queue-title">
+        <h2>Queue <small>{queue.length}</small></h2>
+        <Button icon={Plus} label="Add files to queue" onClick={() => void imports.chooseFiles('queue')} />
+        <Button icon={X} label="Close queue" onClick={() => setShowQueue(false)} />
+      </div>
+      {!queue.length ? (
+        <div className="empty">
+          <ListVideo size={34} />
+          <h2>Queue is empty</h2>
+          <Button className="secondary" icon={FilePlus2} onClick={() => void imports.chooseFiles('queue')}>Add files</Button>
+        </div>
+      ) : (
+        <>
+          <div className="queue-actions">
+            {!current && <Button icon={Play} label="Play queue" onClick={() => select(queue[0])} />}
+            <Button icon={Shuffle} label="Shuffle queue" disabled={queue.length < 2} onClick={() => {
+              setQueue(shuffled(queue, current))
+              notify('Queue shuffled')
+            }} />
+            <Button icon={repeat === 'one' ? Repeat1 : Repeat} label={'Repeat ' + repeat} aria-pressed={repeat !== 'off'} onClick={toggleRepeat} />
+            <Button icon={ListMusic} label="Save queue as playlist" onClick={() => show({ type: 'add', ids: queue })} />
+            <Button icon={Trash2} label="Clear queue" disabled={queue.length === 1 && !!current} onClick={() => setQueue(current ? [current] : [])} />
+          </div>
+          <div className="queue-scroll" ref={ref} role="list" aria-label="Queue order">
+            <div style={{ height: start * rowHeight }} />
+            {queue.slice(start, end).map((id, offset) => {
+              const index = start + offset
+              const item = items.get(id)
+              if (!item) return null
+              const active = id === current
+              return (
+                <div key={id} className="queued" data-current={active} draggable style={{ height: rowHeight }}
+                  role="listitem" aria-posinset={index + 1} aria-setsize={queue.length}
+                  onDragStart={event => {
+                    event.dataTransfer.setData(mediaType, id)
+                    event.dataTransfer.effectAllowed = 'move'
+                  }}
+                  onDragOver={allowMedia}
+                  onDrop={event => {
+                    const ids = draggedIds(event.dataTransfer, items)
+                    if (!ids.length) return
+                    event.stopPropagation()
+                    if (ids.length === 1 && queue.includes(ids[0])) reorder('queue', queue.indexOf(ids[0]), index)
+                    else {
+                      const inserting = new Set(ids)
+                      const rest = queue.filter(key => !inserting.has(key))
+                      rest.splice(index, 0, ...ids)
+                      setQueue(rest)
+                    }
+                  }}>
+                  <GripVertical size={15} className="grip" />
+                  <button type="button" className="media-link" title={item.name}
+                    aria-label={'Play ' + item.name} aria-current={active}
+                    onClick={() => active ? playback.setExpanded(true) : select(id)}>
+                    <Artwork item={item} compact />
+                    <span className="title-block">
+                      <strong dir="auto">{fileTitle(item.name)}</strong>
+                      {active && <small>Now playing</small>}
+                    </span>
+                  </button>
+                  <Menu label={'Queue actions for ' + item.name}>
+                    {!active && <Button icon={ListStart} onClick={() => add([id], 'next')}>Play next</Button>}
+                    <Button icon={ArrowUp} disabled={!index} onClick={() => reorder('queue', index, index - 1)}>Move up</Button>
+                    <Button icon={ArrowDown} disabled={index === queue.length - 1} onClick={() => reorder('queue', index, index + 1)}>Move down</Button>
+                    <Button icon={ListMusic} onClick={() => show({ type: 'add', ids: [id] })}>Add to playlist</Button>
+                    {!active && <Button icon={X} onClick={() => remove(id)}>Remove from queue</Button>}
+                  </Menu>
+                </div>
+              )
+            })}
+            <div style={{ height: (queue.length - end) * rowHeight }} />
+          </div>
+        </>
+      )}
+    </aside>
+  )
+}

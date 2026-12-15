@@ -1,6 +1,6 @@
 import { defineConfig, lazyPlugins } from 'vite-plus'
 import react from '@vitejs/plugin-react'
-import { playwright } from '@vitest/browser-playwright'
+import { playwright } from 'vite-plus/test/browser-playwright'
 
 import { findChrome } from './tests/find-chrome'
 
@@ -79,6 +79,7 @@ export default defineConfig({
     // The app imports the library by its published name so it stays an honest consumer, but resolves
     // to the source, so a change to either shows up with no build step in between.
     alias: {
+      buffer: 'buffer/',
       '@banou/media-player': new URL('./src/lib/index.tsx', import.meta.url).pathname,
     },
     dedupe: ['react', 'react-dom'],

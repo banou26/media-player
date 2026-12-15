@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vite-plus/test'
+
+import type { Media } from '../../src/app/library'
+import { importFiles, requestRead, scanFolder } from '../../src/app/files'
+import { append, emptyLibrary, mergeMedia, move, ordered, playNext, removeMedia, shuffled, step } from '../../src/app/library'
+import { formatPlaylist, parsePlaylist } from '../../src/app/playlists'
+
+const root = { name: 'Series', id: 'root', directories: ['A/', 'B/'] }
+const episode = (directory: string, name: string): Media => ({
+  id: root.id + '/' + directory + name, folder: root.id, name, directory, added: 1,
+})
+
+const file = (name: string) => new File(['clip'], name, { lastModified: 23 })
+const first = episode('A/', 'Episode 1.mp4')
+const second = episode('A/', 'Episode 2.mp4')
+const third = episode('B/', 'Episode 1.mp4')
+
+describe('library', () => {
+  it('matches sidecars without mixing seasons or numbered sequels', async () => {
+    const entries = ['A', 'B'].map(name => ({
+      kind: 'directory', name, values: () => [
+        'Film.mp4', 'Film.2.mkv', 'Film.2.en.srt', 'Film.en.forced.ass', 'Film 3.fr.ssa', 'Film.vtt',
+        'readme', '.hidden.mp4', 'Sound.flac', 'Frame.jpg',
+      ].map(name => ({ kind: 'file', name, getFile: () => { throw new Error('scan read a file') } })),
+    }))
+    const folder = { name: 'Series', values: () => entries } as unknown as FileSystemDirectoryHandle
+    const { items } = await scanFolder(folder, 'root', new AbortController().signal, () => {})
+    expect(items).toHaveLength(6)
+    expect(new Set(items.map(item => item.id)).size).toBe(6)
+    expect(items[0].subtitles).toEqual(['Film.en.forced.ass', 'Film.vtt'])
+    expect(items[1].subtitles).toEqual(['Film.2.en.srt'])
+    expect(items[2].audio).toBe(true)
+    expect(items[3].id).toBe('root/B/Film.mp4')
+    await expect(scanFolder(folder, 'root', AbortSignal.abort(), () => {})).rejects.toMatchObject({ name: 'AbortError' })
+  })
+
+  it('pairs explicit subtitles on a single open and never queues them as videos', async () => {
+    const result = await importFiles([file('cap.es.srt'), file('one.mkv'), file('notes.txt')])
+    expect(result.items.map(item => item.name)).toEqual(['one.mkv'])
+    expect(result.items[0].subtitles).toEqual(['cap.es.srt'])
+    expect(result.skipped).toBe(1)
+    const pair = await importFiles([file('1.mkv'), file('2.mkv'), file('2.en.vtt')])
+    expect(pair.items.map(item => item.subtitles)).toEqual([undefined, ['2.en.vtt']])
+  })
+
+  it('requests only read access and reports denial', async () => {
+    const handle = { requestPermission: ({ mode }: { mode: string }) => {
+      expect(mode).toBe('read')
+      return Promise.resolve('denied')
+    } } as unknown as FileSystemDirectoryHandle
+    await expect(requestRead(handle)).rejects.toMatchObject({ name: 'NotAllowedError' })
+  })
+
+  it('keeps missing slots through refresh, restores them in place and forgets references on removal', () => {
+    const ids = [first.id, second.id, third.id]
+    const library = mergeMedia({
+      ...emptyLibrary(), favorites: ids, queue: ids, playlists: [{ id: 'list', name: 'List', ids }],
+    }, [first, second, third], root)
+    const gone = mergeMedia(library, [first, third], root)
+    expect(gone.media.map(item => item.missing)).toEqual([undefined, true, undefined])
+    expect(gone.playlists[0].ids).toEqual(ids)
+    const back = mergeMedia(gone, [{ ...second, added: 2 }, first, third], root)
+    expect(back).toEqual(library)
+    const removed = removeMedia(back, new Set([first.id, third.id]))
+    expect(removed.media).toEqual([second])
+    expect(removed.favorites).toEqual([second.id])
+    expect(removed.playlists[0].ids).toEqual([second.id])
+    expect(removed.queue).toEqual([second.id])
+  })
+
+  it('uses episode order for unplayed items and respects watch state', () => {
+    const ten = episode('A/', 'Episode 10.mp4')
+    const media = [ten, second, first]
+    const history = { [second.id]: { played: 300, duration: 60, time: 60, finished: true } }
+    expect(ordered(media, 'name', history)).toEqual([first, second, ten])
+    expect(ordered(media, 'watched', history)).toEqual([second, first, ten])
+    expect(ordered(media, 'unwatched', history)).toEqual([first, ten, second])
+    expect(media[0]).toBe(ten)
+  })
+})
+
+describe('queue', () => {
+  const ids = ['a', 'b', 'c', 'd']
+  it('moves a selection after the active item, deduplicates and leaves saved order alone', () => {
+    expect(playNext(ids, 'b', ['a', 'd', 'b', 'd'])).toEqual(['b', 'a', 'd', 'c'])
+    expect(playNext(ids, undefined, ['d'])).toEqual(['d', 'a', 'b', 'c'])
+    expect(append(ids, ['a', 'e', 'e'])).toEqual([...ids, 'e'])
+    expect(move(ids, 3, 0)).toEqual(['d', 'a', 'b', 'c'])
+    expect(move(ids, 0, 3)).toEqual(['b', 'c', 'd', 'a'])
+    expect(move(ids, 0, -1)).toBe(ids)
+    const mixed = shuffled(ids, 'b')
+    expect(mixed[0]).toBe('b')
+    expect(mixed.toSorted()).toEqual(ids)
+    expect(ids).toEqual(['a', 'b', 'c', 'd'])
+  })
+  it('wraps only on repeat all and never invents a next item', () => {
+    expect(step(ids, 'd', 1, 'off')).toBeUndefined()
+    expect(step(ids, 'a', -1, 'one')).toBeUndefined()
+    expect(step(ids, 'a', -1, 'all')).toBe('d')
+    expect(step(ids, 'd', 1, 'all')).toBe('a')
+    expect(step([], 'd', 1, 'all')).toBeUndefined()
+  })
+})
+
+describe('portable playlists', () => {
+  it('round-trips relative paths without guessing duplicate names', () => {
+    const list = [first, third, second]
+    const body = formatPlaylist(list, [root])
+    expect(body).toContain('./Series/B/Episode 1.mp4')
+    expect(parsePlaylist(body, list, [root]).ids).toEqual(list.map(item => item.id))
+    expect(parsePlaylist('Episode 1.mp4\r\nA\\Episode 2.mp4', list, [root])).toMatchObject({ missing: 1, ids: [second.id] })
+  })
+
+  it('resolves relative links against the playlist, excludes temporary URLs from export and never queues HLS segments', () => {
+    const list = parsePlaylist('#EXTM3U\n#EXTINF:-1,One\na.mp4\nsong.mp3?temp=1\nfile:///not-in-library',
+      [], [], 'https://media.example/dir/list.m3u')
+    expect(list.missing).toBe(1)
+    expect(list.added[0]).toMatchObject({ name: 'One', url: 'https://media.example/dir/a.mp4' })
+    expect(list.added[1]).toMatchObject({ audio: true, temporary: true })
+    expect(formatPlaylist(list.added, [])).not.toContain('temp')
+    expect(() => parsePlaylist('#EXTM3U\n#EXT-X-VERSION:3\nclip.ts', [], [])).toThrow()
+  })
+})

@@ -1,13 +1,10 @@
 import { createRoot } from 'react-dom/client'
 import { css, Global } from '@emotion/react'
+import '@fontsource-variable/montserrat'
 
 import Home from './routes/home'
 
-// The chrome is sized in rem against a 62.5% root. A host page has to set the same base or every
-// control renders 1.6x too large.
 const globalStyle = css`
-  @import url('https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap');
-
   *, *::before, *::after {
     box-sizing: border-box;
     margin: 0;
@@ -26,7 +23,7 @@ const globalStyle = css`
     height: 100dvh;
     width: 100%;
     font-size: 1.6rem;
-    font-family: Montserrat, system-ui, sans-serif;
+    font-family: 'Montserrat Variable', Montserrat, system-ui, sans-serif;
     color: #fff;
     background: #000;
     overflow: hidden;
