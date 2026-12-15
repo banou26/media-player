@@ -78,7 +78,7 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "@banou/cadence": "0.1.0-alpha.8",
+    "@banou/cadence": "0.1.0-alpha.9",
     "@emotion/react": "^11.14.0",
     "@formatjs/cli": "^6.16.35",
     "@types/node": "^22.20.1",
