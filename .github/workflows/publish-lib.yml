@@ -97,7 +97,7 @@ jobs:
           npm install -g npm@12.2.2
           echo "npm $(npm --version)"
 
-      # Decided BEFORE installing, so an unchanged version costs seconds rather than a full build.
+      # A normal push with no version bump skips the install and build.
       #
       # Compared against the REGISTRY rather than against the previous commit, which makes the step
       # idempotent: a publish that failed halfway is retried correctly, and a re-run of a successful
@@ -131,14 +131,17 @@ jobs:
           echo "published=$PUBLISHED" >> "$GITHUB_OUTPUT"
           if [ "$LOCAL" = "$PUBLISHED" ]; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::@banou/media-player $LOCAL is already published; nothing to do."
+            echo "::notice::@banou/media-player $LOCAL is already published. Skipping upload and tag."
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
             echo "::notice::publishing @banou/media-player ${PUBLISHED:-none} -> $LOCAL"
           fi
 
+      # A retry may be for CDN verification after a successful upload. Install the pinned verifier
+      # on retries and dispatches too, keeping every publishing step conditional on a new version.
       - name: Install
-        if: steps.decide.outputs.changed == 'true'
+        id: install
+        if: steps.decide.outputs.changed == 'true' || github.run_attempt > 1 || github.event_name == 'workflow_dispatch'
         run: npm ci
 
       - name: Build the library and FKN app
@@ -214,17 +217,25 @@ jobs:
           VERSION: ${{ steps.decide.outputs.local }}
         run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/v$VERSION" -f sha="$GITHUB_SHA"
 
+      # npm can accept a version minutes before it can be downloaded. Querying unpkg during
+      # that interval can cache a 404 for fkn.json even after npm has made the version public.
       - name: Verify the signed files served to FKN
-        if: steps.decide.outputs.changed == 'true'
+        if: steps.install.outcome == 'success'
         env:
           VERSION: ${{ steps.decide.outputs.local }}
         run: |
-          for attempt in $(seq 1 40); do
-            result=0
-            ./node_modules/.bin/fkn-sign verify "npm:@banou/media-player@$VERSION" --list .fkn/keys.json || result=$?
-            if [ "$result" = 0 ]; then exit 0; fi
-            if [ "$result" != 2 ]; then exit "$result"; fi
-            echo "Attempt $attempt: waiting for unpkg"
-            sleep 15
+          tarball="https://registry.npmjs.org/@banou/media-player/-/media-player-$VERSION.tgz"
+          for attempt in $(seq 1 120); do
+            if curl -fsSI --max-time 15 -o /dev/null "$tarball"; then
+              result=0
+              ./node_modules/.bin/fkn-sign verify "npm:@banou/media-player@$VERSION" --list .fkn/keys.json || result=$?
+              if [ "$result" = 0 ]; then exit 0; fi
+              if [ "$result" != 2 ]; then exit "$result"; fi
+              echo "Attempt $attempt: waiting for unpkg"
+            else
+              echo "Attempt $attempt: waiting for npm to serve $VERSION"
+            fi
+            if [ "$attempt" -lt 120 ]; then sleep 30; fi
           done
+          echo "::error::Could not verify all files of @banou/media-player $VERSION. Re-run when it is available."
           exit 1

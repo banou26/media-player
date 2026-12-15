@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
@@ -32,9 +32,12 @@ const runStep = (name: string, stubs: Record<string, string>, env: Record<string
     .replace(/\$\{\{\s*github\.(\w+)\s*\}\}/g, (_, key: string) => env[`GITHUB_${key.toUpperCase()}`] ?? '')
   const dir = mkdtempSync(join(tmpdir(), 'media-player-publish-'))
   try {
+    mkdirSync(join(dir, 'node_modules/.bin'), { recursive: true })
     writeFileSync(join(dir, 'step.sh'), script)
     for (const [command, script] of Object.entries(stubs)) writeFileSync(join(dir, command), script, { mode: 0o755 })
     const run = spawnSync('bash', ['-e', join(dir, 'step.sh')], {
+      cwd: dir,
+      timeout: 5000,
       encoding: 'utf8',
       env: { PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: dir, ...env },
     })
@@ -121,5 +124,52 @@ describe('the publish job', () => {
     expect(setup, 'the publish job has a setup-node step').toMatch(/node-version: \d+/)
     expect(setup).toMatch(/^\s*package-manager-cache: false$/m)
     expect(setup).not.toMatch(/^\s*cache:/m)
+  })
+})
+
+describe('checking the published FKN package', () => {
+  const name = 'Verify the signed files served to FKN'
+  const verify = (mode: 'late' | 'invalid' | 'missing') => runStep(name, {
+    seq: '#!/bin/sh\necho 1 2 3 4\n',
+    sleep: '#!/bin/sh\nexit 0\n',
+    curl: `#!/bin/sh
+      echo "registry $*" >&2
+      if [ "$MODE" = missing ] || [ ! -f available ]; then touch available; exit 22; fi
+    `,
+    'node_modules/.bin/fkn-sign': `#!/bin/sh
+      echo "cdn $*" >&2
+      if [ "$MODE" = invalid ]; then exit 1; fi
+      if [ ! -f served ]; then touch served; exit 2; fi
+    `,
+  }, { MODE: mode, VERSION: '0.10.80' })
+
+  it('waits for the npm tarball before asking the CDN and retries a missing file', () => {
+    const run = verify('late')
+    expect(run.status).toBe(0)
+    expect(run.stderr).toContain('https://registry.npmjs.org/@banou/media-player/-/media-player-0.10.80.tgz')
+    expect(run.stderr).toContain('cdn verify npm:@banou/media-player@0.10.80 --list .fkn/keys.json')
+    expect(run.stderr.match(/^(registry|cdn)/gm)).toEqual(['registry', 'registry', 'cdn', 'registry', 'cdn'])
+  })
+
+  it('fails immediately on an invalid signature', () => {
+    const run = verify('invalid')
+    expect(run.status).toBe(1)
+    expect(run.stderr.match(/^cdn/gm)).toHaveLength(1)
+  })
+
+  it('fails after the last attempt if the upload never appears', () => {
+    const run = verify('missing')
+    expect(run.status).toBe(1)
+    expect(run.stderr.match(/^registry/gm)).toHaveLength(4)
+    expect(run.stderr).not.toContain('cdn')
+  })
+
+  it('allows verification on a rerun without building, publishing or tagging twice', () => {
+    expect(block('Install')).toContain('id: install')
+    expect(block('Install')).toContain("if: steps.decide.outputs.changed == 'true' || github.run_attempt > 1 || github.event_name == 'workflow_dispatch'")
+    expect(block(name)).toContain("if: steps.install.outcome == 'success'")
+    for (const phase of ['Build the library and FKN app', 'Sign the FKN release', 'Publish', 'Tag the release']) {
+      expect(block(phase)).toMatch(/if: steps\.decide\.outputs\.changed == 'true'\n/)
+    }
   })
 })
