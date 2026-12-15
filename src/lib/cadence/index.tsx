@@ -1,18 +1,20 @@
-import type { Cadence, CadenceDecision } from '@banou/cadence'
+import type { Cadence, CadenceDecision, CadenceOptions } from '@banou/cadence'
 import type { FlyHighAssets, FlyHighStatus } from '../flyhigh'
 import type { SwitchableLayer, VideoLayer } from '../react/components/video-layer'
 
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { attachCadence } from '@banou/cadence'
 import { attachFlyHigh } from '../flyhigh'
-import { animeProfile, preference, readPreferences, savePreferences } from './preferences'
+import { animeProfile, preference, readPreferences, resolveBufferMs, savePreferences } from './preferences'
 import { describeCadenceReason } from './reason'
 import { CadenceSettings } from './settings'
 
 /** Supply the worker shipped with this build and the host's licensed FlyHigh v0.22.0 assets. */
 export type CadenceAssets = { workerUrl: string, decoderUrl?: string, flyHigh: FlyHighAssets }
 
-type Session = { video: HTMLVideoElement, cadence?: Cadence, status: () => string }
+type BufferedCadenceOptions = CadenceOptions & { bufferMs?: number }
+type BufferedCadence = Cadence & { setBufferMs?: (ms: number) => void }
+type Session = { video: HTMLVideoElement, cadence?: BufferedCadence, status: () => string }
 const labels: Record<FlyHighStatus, string> = {
   loading: 'Preparing FlyHigh', original: 'Original on screen', interpolating: 'FlyHigh on screen',
   unavailable: 'FlyHigh unavailable',
@@ -24,22 +26,29 @@ export const useCadence = ({ workerUrl, decoderUrl, flyHigh }: CadenceAssets, an
   const [settings, setSettings] = useState(readPreferences)
   const isAnime = animeProfile(settings, anime)
   const mode = settings.preset === 'custom' ? settings.checks : settings.preset
+  const bufferMs = resolveBufferMs(settings)
   const selected = useRef(mode)
+  const selectedBufferMs = useRef(bufferMs)
   const active = useRef<Session | undefined>(undefined)
   const { wasmUrl, weightsUrl, manifestUrl, graphUrl } = flyHigh
   useLayoutEffect(() => {
     selected.current = mode
     active.current?.cadence?.setMode(mode)
   }, [mode])
+  useLayoutEffect(() => {
+    selectedBufferMs.current = bufferMs
+    active.current?.cadence?.setBufferMs?.(bufferMs)
+  }, [bufferMs])
   const mount = useCallback<VideoLayer>(({ video, canvas }) => {
     let message = 'Waiting for analysis'
-    const cadence = isAnime ? attachCadence({
-      video, canvas, workerUrl, decoderUrl, mode: selected.current,
+    const options: BufferedCadenceOptions = {
+      video, canvas, workerUrl, decoderUrl, mode: selected.current, bufferMs: selectedBufferMs.current,
       onEvent: (event) => {
         if (event.type === 'original') message = event.reason
         if (event.type === 'ready') message = 'Checking motion'
       },
-    }) : undefined
+    }
+    const cadence = isAnime ? (attachCadence(options) as BufferedCadence) : undefined
     const renderer = cadence ?? attachFlyHigh({
       video, canvas, wasmUrl, weightsUrl, manifestUrl, graphUrl,
       onStatus: (status) => { message = labels[status] },

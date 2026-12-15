@@ -3,7 +3,8 @@ import type { CadenceAction, CadenceCheck, CadenceChecks, CadenceDecision } from
 import type { Preferences } from './preferences'
 
 import { css } from '@emotion/react'
-import { Info } from 'lucide-react'
+import { ChevronDown, ChevronRight, Info } from 'lucide-react'
+import { CADENCE_BUFFER_BOUNDS, clampBufferMs, estimateCadenceBuffer, resolveBufferMs } from './preferences'
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -39,8 +40,41 @@ const style = css`
   input[type=checkbox] { width: 18px; height: 18px; accent-color: white; }
   button.info { padding: 6px; display: inline-flex; align-items: center; justify-content: center; }
   button.info svg { width: 16px; height: 16px; }
-  button.reset { padding: 6px 0; font-size: 12px; text-decoration: underline; }
+  button.reset { padding: 6px 0; font-size: 12px; text-decoration: underline; justify-self: start; }
+  button.reset:disabled { opacity: 0.45; cursor: default; text-decoration: none; }
   button[role=switch] { min-height: 32px; }
+  .advanced {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid #484848;
+    margin-top: 4px;
+    min-width: 0;
+  }
+  button.disclosure {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 36px;
+    padding: 4px 2px;
+    background: none;
+    border: none;
+    text-align: start;
+  }
+  button.disclosure:hover { background: rgba(255, 255, 255, 0.08); }
+  button.disclosure svg { width: 16px; height: 16px; flex-shrink: 0; }
+  .advanced-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
+  input[type=range].buffer-slider {
+    width: 100%;
+    min-width: 0;
+    margin: 2px 0;
+    accent-color: white;
+    cursor: pointer;
+    box-sizing: border-box;
+  }
   .note, .group { font-size: 12px; color: #ccc; line-height: 1.45; overflow-wrap: anywhere; white-space: normal; }
   .group { padding-top: 10px; border-top: 1px solid #484848; margin-top: 4px; }
   .warn { color: #ffd395; }
@@ -56,7 +90,7 @@ const style = css`
   .swatch { display: inline-block; width: 10px; height: 6px; border-radius: 2px; background: #676f72; }
   .swatch.approved { background: #c1f38d; }
   @media (pointer: coarse) {
-    .row, button, select, input[type=number] { min-height: 44px; }
+    .row, button, select, input[type=number], input[type=range] { min-height: 44px; }
   }
 `
 
@@ -339,6 +373,32 @@ const AnimeInfoTip = () => {
 /** The viewer can edit both profiles while the layer is off. A blank percentage restores that check's default. */
 export const CadenceSettings = ({ settings, anime, status, timeline, update }: Props) => {
   const { preset, checks: limits } = settings
+  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const advancedId = useId()
+  const bufferInputId = useId()
+  const bufferMs = resolveBufferMs(settings)
+  const [bufferDraft, setBufferDraft] = useState(() => String(bufferMs))
+  useEffect(() => { setBufferDraft(String(bufferMs)) }, [bufferMs])
+  const estimate = estimateCadenceBuffer(bufferMs)
+  const commitBuffer = (next: number) => {
+    const clamped = clampBufferMs(next)
+    const stored = clamped === CADENCE_BUFFER_BOUNDS.default ? undefined : clamped
+    setBufferDraft(String(clamped))
+    if (stored !== settings.bufferMs) update({ ...settings, bufferMs: stored })
+  }
+  const commitBufferDraft = () => {
+    const trimmed = bufferDraft.trim()
+    if (!trimmed) {
+      setBufferDraft(String(bufferMs))
+      return
+    }
+    const parsed = Number(trimmed)
+    if (!Number.isFinite(parsed)) {
+      setBufferDraft(String(bufferMs))
+      return
+    }
+    commitBuffer(parsed)
+  }
   const edit = (patch: CadenceChecks) => update({ ...settings, checks: { ...limits, ...patch } })
   const limit = (key: Limit, title: string, placeholder: string, disabled = false) => {
     const depth = key === 'edgeDepth'
@@ -425,6 +485,82 @@ export const CadenceSettings = ({ settings, anime, status, timeline, update }: P
           {Object.values(limits).includes('keep') && <span className="note warn">Keeping flagged frames can show artifacts.</span>}
           <button type="button" className="reset" onClick={() => update({ ...settings, checks: {}, preset: 'auto' })}>Reset Cadence checks</button>
         </>}
+        <div className="advanced">
+          <button
+            type="button"
+            className="disclosure"
+            aria-expanded={advancedOpen}
+            aria-controls={advancedId}
+            onClick={() => setAdvancedOpen((open) => !open)}
+          >
+            <span>Advanced</span>
+            {advancedOpen ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+          </button>
+          {advancedOpen && (
+            <div id={advancedId} className="advanced-panel">
+              <label className="row" htmlFor={bufferInputId}>
+                Playback buffer
+                <span className="pair">
+                  <input
+                    id={bufferInputId}
+                    type="number"
+                    inputMode="numeric"
+                    aria-label="Playback buffer in milliseconds"
+                    min={CADENCE_BUFFER_BOUNDS.min}
+                    max={CADENCE_BUFFER_BOUNDS.max}
+                    step={1}
+                    value={bufferDraft}
+                    onChange={(e) => {
+                      const raw = e.currentTarget.value
+                      setBufferDraft(raw)
+                      if (raw.trim() === '') return
+                      const parsed = Number(raw)
+                      if (
+                        Number.isInteger(parsed)
+                        && parsed >= CADENCE_BUFFER_BOUNDS.min
+                        && parsed <= CADENCE_BUFFER_BOUNDS.max
+                      ) {
+                        const stored = parsed === CADENCE_BUFFER_BOUNDS.default ? undefined : parsed
+                        if (stored !== settings.bufferMs) update({ ...settings, bufferMs: stored })
+                      }
+                    }}
+                    onBlur={commitBufferDraft}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        commitBufferDraft()
+                      }
+                    }}
+                  />
+                  ms
+                </span>
+              </label>
+              <input
+                type="range"
+                className="buffer-slider"
+                aria-label="Playback buffer"
+                aria-valuetext={`${bufferMs} ms`}
+                min={CADENCE_BUFFER_BOUNDS.min}
+                max={CADENCE_BUFFER_BOUNDS.max}
+                step={50}
+                value={bufferMs}
+                onChange={(e) => commitBuffer(e.currentTarget.valueAsNumber)}
+              />
+              <span className="note" data-cadence-buffer-estimate="">
+                {`About ${estimate.frames} frames ahead at 60 fps · ${estimate.mib} MiB at 1080p`}
+              </span>
+              <button
+                type="button"
+                className="reset"
+                data-cadence-buffer-reset=""
+                disabled={bufferMs === CADENCE_BUFFER_BOUNDS.default}
+                onClick={() => commitBuffer(CADENCE_BUFFER_BOUNDS.default)}
+              >
+                Reset playback buffer
+              </button>
+            </div>
+          )}
+        </div>
       </>}
     </section>
   )

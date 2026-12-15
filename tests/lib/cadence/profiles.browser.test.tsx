@@ -17,19 +17,30 @@ const mocks = vi.hoisted(() => {
   const stopOther = vi.fn()
   const outputAnime = vi.fn()
   const mode = vi.fn()
+  const setBufferMs = vi.fn((ms: number) => { state.bufferMs = ms })
   const defaultDecisions: Decision[] = [
     { start: 0, end: 15, converted: false, reason: '2.18% independent motion' },
     { start: 15, end: 18, converted: true, reason: 'moved' },
   ]
-  const state = { decisions: defaultDecisions }
-  const anime = vi.fn(() => ({
-    onOutput: outputAnime, destroy: stopAnime, setMode: mode, stats: () => ({ visible: false }),
-    decisions: () => state.decisions,
-  }))
+  const state = { decisions: defaultDecisions, bufferMs: 300 }
+  const anime = vi.fn((options?: { bufferMs?: number }) => {
+    state.bufferMs = options?.bufferMs ?? 300
+    return {
+      onOutput: outputAnime,
+      destroy: stopAnime,
+      setMode: mode,
+      setBufferMs,
+      stats: () => ({ visible: false, bufferMs: state.bufferMs }),
+      decisions: () => state.decisions,
+    }
+  })
   const other = vi.fn(() => ({ onOutput: vi.fn(), destroy: stopOther }))
-  return { anime, other, stopAnime, stopOther, outputAnime, mode, state, defaultDecisions }
+  return { anime, other, stopAnime, stopOther, outputAnime, mode, setBufferMs, state, defaultDecisions }
 })
-vi.mock('@banou/cadence', () => ({ attachCadence: mocks.anime }))
+vi.mock('@banou/cadence', () => ({
+  attachCadence: mocks.anime,
+  CADENCE_BUFFER_MS: { min: 100, default: 300, max: 1000 },
+}))
 vi.mock('../../../src/lib/flyhigh', () => ({ attachFlyHigh: mocks.other }))
 
 const assets = {
@@ -75,8 +86,13 @@ const clear = () => {
   localStorage.removeItem(preference)
   localStorage.removeItem(preference + '.settings')
 }
+const setInput = (el: HTMLInputElement, value: string) => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value)
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+}
 afterEach(() => {
   mocks.state.decisions = mocks.defaultDecisions
+  mocks.state.bufferMs = 300
   clear()
   vi.restoreAllMocks()
   vi.clearAllMocks()
@@ -321,3 +337,191 @@ it('floats Anime info popover outside menu layout without reflow or clipping acr
     }
   }
 }, 30000)
+
+it('resizes playback buffer live via slider or whole-ms input without restarting the layer and resets independently', async () => {
+  clear()
+  const source = await input()
+  const view = await render(<Player anime source={source} />)
+  try {
+    const video = get<HTMLVideoElement>('video')
+    await expect.poll(() => video.readyState, { timeout: 10000 }).toBeGreaterThanOrEqual(2)
+    const url = video.currentSrc
+    await click('.settings')
+    await click('[role=switch][aria-label=Cadence]')
+    await expect.poll(() => mocks.anime.mock.calls.length).toBe(1)
+    expect(mocks.anime).toHaveBeenCalledWith(expect.objectContaining({ bufferMs: 300 }))
+
+    await click('.layer-open')
+    const disclosure = get<HTMLButtonElement>('.cadence button.disclosure')
+    expect(disclosure.textContent).toContain('Advanced')
+    expect(disclosure.getAttribute('aria-expanded')).toBe('false')
+    expect(document.querySelector('.cadence input[type=range]')).toBeNull()
+
+    disclosure.click()
+    await expect.poll(() => disclosure.getAttribute('aria-expanded')).toBe('true')
+    const slider = get<HTMLInputElement>('.cadence input[aria-label="Playback buffer"]')
+    const numberInput = get<HTMLInputElement>('.cadence input[aria-label="Playback buffer in milliseconds"]')
+    const estimate = get('.cadence [data-cadence-buffer-estimate]')
+    const resetBuffer = get<HTMLButtonElement>('.cadence [data-cadence-buffer-reset]')
+
+    expect(slider.value).toBe('300')
+    expect(numberInput.value).toBe('300')
+    expect(estimate.textContent).toBe('About 18 frames ahead at 60 fps · 142 MiB at 1080p')
+    expect(resetBuffer.disabled).toBe(true)
+
+    setInput(slider, '550')
+    await expect.poll(() => mocks.state.bufferMs).toBe(550)
+    expect(mocks.setBufferMs).toHaveBeenLastCalledWith(550)
+    expect(numberInput.value).toBe('550')
+    expect(estimate.textContent).toBe('About 33 frames ahead at 60 fps · 261 MiB at 1080p')
+    expect(resetBuffer.disabled).toBe(false)
+
+    setInput(numberInput, '275')
+    await expect.poll(() => mocks.state.bufferMs).toBe(275)
+    expect(mocks.setBufferMs).toHaveBeenLastCalledWith(275)
+    expect(slider.getAttribute('aria-valuetext')).toBe('275 ms')
+    expect(slider.value).toBe('300')
+    expect(estimate.textContent).toBe('About 17 frames ahead at 60 fps · 134 MiB at 1080p')
+
+    // Out-of-range edits clamp on blur
+    numberInput.focus()
+    setInput(numberInput, '1500')
+    expect(mocks.state.bufferMs).toBe(275)
+    numberInput.blur()
+    await expect.poll(() => mocks.state.bufferMs).toBe(1000)
+    expect(numberInput.value).toBe('1000')
+    expect(slider.value).toBe('1000')
+
+    numberInput.focus()
+    setInput(numberInput, '50')
+    numberInput.blur()
+    await expect.poll(() => mocks.state.bufferMs).toBe(100)
+    expect(numberInput.value).toBe('100')
+
+    expect(mocks.anime).toHaveBeenCalledOnce()
+    expect(mocks.stopAnime).not.toHaveBeenCalled()
+    expect(mocks.mode).not.toHaveBeenCalled()
+    expect(video.currentSrc).toBe(url)
+
+    // Independent from Custom checks reset and Reset playback buffer
+    const select = get<HTMLSelectElement>('select[aria-label=Interpolation]')
+    select.value = 'custom'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    await expect.poll(() => document.querySelectorAll('.cadence select').length).toBe(7)
+    const frameError = get<HTMLInputElement>('input[aria-label="Frame error"]')
+    setInput(frameError, '4')
+    await expect.poll(() => JSON.parse(localStorage.getItem(preference + '.settings')!).checks.frameErrorPercent).toBe(4)
+
+    resetBuffer.click()
+    await expect.poll(() => mocks.state.bufferMs).toBe(300)
+    expect(resetBuffer.disabled).toBe(true)
+    expect(JSON.parse(localStorage.getItem(preference + '.settings')!).checks.frameErrorPercent).toBe(4)
+
+    setInput(slider, '650')
+    await expect.poll(() => mocks.state.bufferMs).toBe(650)
+    const resetChecks = [...document.querySelectorAll<HTMLButtonElement>('.cadence button.reset')]
+      .find((el) => el.textContent === 'Reset Cadence checks')!
+    resetChecks.click()
+    await expect.poll(() => select.value).toBe('auto')
+    expect(mocks.state.bufferMs).toBe(650)
+    expect(JSON.parse(localStorage.getItem(preference + '.settings')!).bufferMs).toBe(650)
+  } finally {
+    await view.unmount()
+  }
+}, 20000)
+
+it('hides Advanced buffer UI for FlyHigh and restores persisted bufferMs across profile switch and remount', async () => {
+  clear()
+  const source = await input()
+  let view = await render(<Player anime source={source} />)
+  try {
+    const video = get<HTMLVideoElement>('video')
+    await expect.poll(() => video.readyState, { timeout: 10000 }).toBeGreaterThanOrEqual(2)
+    await click('.settings')
+    await click('[role=switch][aria-label=Cadence]')
+    await click('.layer-open')
+    await click('.cadence button.disclosure')
+    setInput(get<HTMLInputElement>('.cadence input[aria-label="Playback buffer"]'), '550')
+    await expect.poll(() => mocks.state.bufferMs).toBe(550)
+
+    await click('[role=switch][aria-label=Anime]')
+    await expect.poll(() => mocks.other.mock.calls.length).toBe(1)
+    expect(document.querySelector('.cadence button.disclosure')).toBeNull()
+    expect(document.querySelector('.cadence input[aria-label="Playback buffer"]')).toBeNull()
+
+    await click('[role=switch][aria-label=Anime]')
+    await expect.poll(() => mocks.anime.mock.calls.length).toBe(2)
+    expect(mocks.anime).toHaveBeenLastCalledWith(expect.objectContaining({ bufferMs: 550 }))
+  } finally {
+    await view.unmount()
+  }
+
+  view = await render(<Player anime source={source} />)
+  try {
+    const video = get<HTMLVideoElement>('video')
+    await expect.poll(() => video.readyState, { timeout: 10000 }).toBeGreaterThanOrEqual(2)
+    await click('.settings')
+    await click('[role=switch][aria-label=Cadence]')
+    await expect.poll(() => mocks.anime.mock.calls.length).toBe(3)
+    expect(mocks.anime).toHaveBeenLastCalledWith(expect.objectContaining({ bufferMs: 550 }))
+  } finally {
+    await view.unmount()
+  }
+}, 20000)
+
+it('supports keyboard controls and avoids horizontal overflow in a narrow 320x220 player', async () => {
+  clear()
+  const container = document.createElement('div')
+  container.style.cssText = 'width: 320px; height: 220px; position: relative;'
+  document.body.append(container)
+  const source = await input()
+  const view = await render(<Player anime source={source} />, { container })
+  try {
+    const video = get<HTMLVideoElement>('video')
+    await expect.poll(() => video.readyState, { timeout: 10000 }).toBeGreaterThanOrEqual(2)
+    await click('.settings')
+    await click('[role=switch][aria-label=Cadence]')
+    await click('.layer-open')
+
+    const menu = get('.popover.layer-settings')
+    const disclosure = get<HTMLButtonElement>('.cadence button.disclosure')
+    disclosure.focus()
+    await userEvent.keyboard('{Enter}')
+    await expect.poll(() => disclosure.getAttribute('aria-expanded')).toBe('true')
+
+    const slider = get<HTMLInputElement>('.cadence input[aria-label="Playback buffer"]')
+    slider.focus()
+    await userEvent.keyboard('{ArrowRight}')
+    await expect.poll(() => mocks.state.bufferMs).toBe(350)
+    await userEvent.keyboard('{ArrowLeft}')
+    await expect.poll(() => mocks.state.bufferMs).toBe(300)
+
+    const numberInput = get<HTMLInputElement>('.cadence input[aria-label="Playback buffer in milliseconds"]')
+    numberInput.focus()
+    setInput(numberInput, '425')
+    await userEvent.keyboard('{Enter}')
+    await expect.poll(() => mocks.state.bufferMs).toBe(425)
+    expect(video.currentTime).toBe(0)
+
+    const menuRect = menu.getBoundingClientRect()
+    expect(menu.scrollWidth).toBeLessThanOrEqual(menu.clientWidth + 1)
+    for (const el of [
+      disclosure,
+      slider,
+      numberInput,
+      get<HTMLElement>('.cadence [data-cadence-buffer-reset]'),
+    ]) {
+      const rect = el.getBoundingClientRect()
+      expect(rect.left).toBeGreaterThanOrEqual(menuRect.left - 1)
+      expect(rect.right).toBeLessThanOrEqual(menuRect.right + 1)
+    }
+
+    const resetButton = get<HTMLButtonElement>('.cadence [data-cadence-buffer-reset]')
+    resetButton.focus()
+    await userEvent.keyboard('{Enter}')
+    await expect.poll(() => mocks.state.bufferMs).toBe(300)
+  } finally {
+    await view.unmount()
+    container.remove()
+  }
+}, 20000)
