@@ -54,6 +54,75 @@ it('matches 2D and integer WebGL2 sampling through depth, chroma and matrix chan
   } finally { renderers.forEach(renderer => renderer.destroy()) }
 })
 
+const solid10 = (yValue: number, uValue: number, vValue: number, overrides: Partial<DecodedVideoFrame>): DecodedVideoFrame => {
+  const fill = (count: number, value: number) => new Uint8Array(new Uint16Array(count).fill(value).buffer)
+  return {
+    bitDepth: 10, chromaSubsampling: '420',
+    y: fill(16, yValue), u: fill(4, uValue), v: fill(4, vValue),
+    yStride: 8, uStride: 4, vStride: 4,
+    width: 4, height: 3, colorRange: 'limited', colorMatrix: 'bt2020nc',
+    colorTransfer: 'unknown', colorPrimaries: 'unknown', generation: 0, durationMs: 42, ptsMs: 0,
+    ...overrides,
+  }
+}
+
+it('tone-maps PQ and HLG HDR to SDR identically on WebGL2 and 2D without changing SDR', () => {
+  const gpu = Object.assign(document.createElement('canvas'), { width: 4, height: 3 })
+  const cpu = gpu.cloneNode() as HTMLCanvasElement
+  cpu.getContext('2d')
+  const renderers = [createYuvRenderer(cpu), createYuvRenderer(gpu)]
+  const drawBoth = (frame: DecodedVideoFrame) => {
+    for (const renderer of renderers) renderer.draw(frame)
+    const actual = read(gpu), expected = read(cpu)
+    expect(actual.every((value, i) => Math.abs(value - expected[i]) <= 1)).toBe(true)
+    return actual
+  }
+  try {
+    expect(gpu.getContext('webgl2')).toBeTruthy()
+    const pq = { colorMatrix: 'bt2020nc', colorTransfer: 'smpte2084', colorPrimaries: 'bt2020' }
+    expect(drawBoth(solid10(64, 512, 512, pq))[0]).toBeLessThanOrEqual(1)
+    const pq100 = drawBoth(solid10(509, 512, 512, pq))[0]
+    expect(pq100).toBeGreaterThanOrEqual(182)
+    expect(pq100).toBeLessThanOrEqual(190)
+    const pq203 = drawBoth(solid10(573, 512, 512, pq))[0]
+    expect(pq203).toBeGreaterThanOrEqual(225)
+    expect(pq203).toBeLessThanOrEqual(233)
+    expect(drawBoth(solid10(723, 512, 512, pq))[0]).toBeGreaterThanOrEqual(253)
+    expect(drawBoth(solid10(855, 512, 512, pq))[0]).toBeGreaterThanOrEqual(253)
+
+    const pqRed2020 = drawBoth(solid10(480, 460, 620, pq))
+    const pqRedUnknown = drawBoth(solid10(480, 460, 620, { ...pq, colorPrimaries: 'unknown' }))
+    const pqRed709 = drawBoth(solid10(480, 460, 620, { ...pq, colorPrimaries: 'bt709' }))
+    expect(Math.abs(pqRedUnknown[0] - pqRed2020[0])).toBeLessThanOrEqual(1)
+    expect(pqRed2020[0]).toBeGreaterThan(pqRed709[0])
+    expect(pqRed2020[0]).toBeGreaterThan(100)
+    expect(pqRed2020[1]).toBeLessThan(pqRed2020[0])
+    expect(pqRed2020[2]).toBeLessThan(pqRed2020[0])
+
+    const hlg = { colorMatrix: 'bt2020nc', colorTransfer: 'arib-std-b67', colorPrimaries: 'bt2020' }
+    expect(drawBoth(solid10(64, 512, 512, hlg))[0]).toBeLessThanOrEqual(1)
+    const hlg50 = drawBoth(solid10(502, 512, 512, hlg))[0]
+    expect(hlg50).toBeGreaterThanOrEqual(132)
+    expect(hlg50).toBeLessThanOrEqual(142)
+    const hlg75 = drawBoth(solid10(721, 512, 512, hlg))[0]
+    expect(hlg75).toBeGreaterThanOrEqual(225)
+    expect(hlg75).toBeLessThanOrEqual(233)
+    expect(drawBoth(solid10(940, 512, 512, hlg))[0]).toBeGreaterThanOrEqual(253)
+
+    const sdrBase = drawBoth(solid10(573, 512, 512, { colorMatrix: 'bt709', colorTransfer: 'unknown', colorPrimaries: 'unknown' }))
+    const sdr709 = drawBoth(solid10(573, 512, 512, { colorMatrix: 'bt709', colorTransfer: 'bt709', colorPrimaries: 'bt709' }))
+    const sdrWcgGray = drawBoth(solid10(573, 512, 512, { colorMatrix: 'bt2020nc', colorTransfer: 'bt709', colorPrimaries: 'bt2020' }))
+    expect(sdr709).toEqual(sdrBase)
+    expect(sdrBase[0]).toBeGreaterThanOrEqual(147)
+    expect(sdrBase[0]).toBeLessThanOrEqual(149)
+    expect(Math.abs(sdrWcgGray[0] - sdrBase[0])).toBeLessThanOrEqual(1)
+
+    const sdrWcgRed = drawBoth(solid10(480, 460, 620, { colorMatrix: 'bt2020nc', colorTransfer: 'bt709', colorPrimaries: 'bt2020' }))
+    const sdr709Red = drawBoth(solid10(480, 460, 620, { colorMatrix: 'bt2020nc', colorTransfer: 'bt709', colorPrimaries: 'bt709' }))
+    expect(sdrWcgRed[0]).toBeGreaterThan(sdr709Red[0])
+  } finally { renderers.forEach(renderer => renderer.destroy()) }
+})
+
 it('restores the paused picture after WebGL context loss', async () => {
   const canvas = Object.assign(document.createElement('canvas'), { width: 4, height: 3 })
   const renderer = createYuvRenderer(canvas)

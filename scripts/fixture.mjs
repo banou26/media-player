@@ -998,10 +998,43 @@ const softwareFixture = (name, codec, format, audio = true) => async () => {
   return path
 }
 
+const softwareHdrPqFixture = async () => {
+  const path = PUBLIC_DIR + 'software-hdr-pq.mkv'
+  if (await exists(path)) return path
+  await mkdir(PUBLIC_DIR, { recursive: true })
+  const y4m = path + '.y4m'
+  try {
+    const width = 320, height = 180, frames = 24
+    // 10-bit limited-range neutral grays for PQ 0, 100, 203 and 1000 nits.
+    const bands = [64, 509, 573, 723]
+    const yPlane = Buffer.alloc(width * height * 2)
+    for (let row = 0; row < height; row++) {
+      for (let col = 0; col < width; col++) {
+        yPlane.writeUInt16LE(bands[Math.floor(col * bands.length / width)], (row * width + col) * 2)
+      }
+    }
+    const chroma = Buffer.alloc((width / 2) * (height / 2) * 2)
+    for (let i = 0; i < chroma.length; i += 2) chroma.writeUInt16LE(512, i)
+    const parts = [Buffer.from(`YUV4MPEG2 W${width} H${height} F24:1 Ip A1:1 C420p10\n`)]
+    const frameTag = Buffer.from('FRAME\n')
+    for (let f = 0; f < frames; f++) parts.push(frameTag, yPlane, chroma, chroma)
+    await writeFile(y4m, Buffer.concat(parts))
+    await run('ffmpeg', [
+      '-y', '-loglevel', 'error', '-i', y4m,
+      '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '4', '-pix_fmt', 'yuv420p10le', '-g', '24',
+      '-color_primaries', 'bt2020', '-color_trc', 'smpte2084', '-colorspace', 'bt2020nc', '-color_range', 'tv',
+      '-x264-params', 'colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:range=tv',
+      path,
+    ])
+  } finally { await rm(y4m, { force: true }) }
+  return path
+}
+
 const softwareFixtures = [
   softwareFixture('software-hi10', 'libx264', 'yuv420p10le'),
   softwareFixture('software-mpeg4', 'mpeg4', 'yuv420p'),
   softwareFixture('software-silent', 'libx264', 'yuv420p', false),
+  softwareHdrPqFixture,
 ]
 
 if (import.meta.url === `file://${process.argv[1]}`) {

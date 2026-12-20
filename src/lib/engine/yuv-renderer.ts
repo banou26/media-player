@@ -2,6 +2,7 @@ import type { DecodedVideoFrame as Frame } from 'libav-wasm'
 
 // Apply the same code value offsets and Y'CbCr matrix in both renderers.
 // Unknown SD material usually uses 601, HD uses 709.
+// transferMode: 0 SDR passthrough, 1 PQ, 2 HLG, 3 SDR BT.2020 gamut map.
 const conversion = (frame: Frame) => {
   const matrix = frame.colorMatrix
   const sd = ['smpte170m', 'bt470bg', 'bt601'].includes(matrix) || (matrix === 'unknown' && frame.height <= 576)
@@ -14,10 +15,100 @@ const conversion = (frame: Frame) => {
   const c = limited ? max / (224 * scale) : 1
   const red = 2 * (1 - kr) * c
   const blue = 2 * (1 - kb) * c
+  const transferMode = frame.colorTransfer === 'smpte2084' ? 1
+    : frame.colorTransfer === 'arib-std-b67' ? 2
+      : frame.colorPrimaries === 'bt2020' ? 3 : 0
+  const gamut2020 = frame.colorPrimaries === 'bt2020'
+    || ((transferMode === 1 || transferMode === 2) && frame.colorPrimaries === 'unknown' && matrix === 'bt2020nc')
   return {
     max, black: limited ? 16 * scale / max : 0, neutral: 128 * scale / max,
     y, red, blue, greenU: -kb * blue / kg, greenV: -kr * red / kg,
+    transferMode, gamut2020,
   }
+}
+
+const PQ_M1 = 0.1593017578125
+const PQ_M2 = 78.84375
+const PQ_C1 = 0.8359375
+const PQ_C2 = 18.8515625
+const PQ_C3 = 18.6875
+const HLG_A = 0.17883277
+const HLG_B = 0.28466892
+const HLG_C = 0.55991073
+const BT2390_E_MAX = 0.751827096247041
+const BT2390_MAX_LUM = 0.7723702483460422
+const BT2390_KS = 0.6585553725190634
+
+const clamp01 = (v: number) => v < 0 ? 0 : v > 1 ? 1 : v
+const safePow = (x: number, y: number) => x <= 0 ? 0 : Math.pow(x, y)
+const pqToNits = (v: number) => {
+  const p = safePow(clamp01(v), 1 / PQ_M2)
+  const num = Math.max(p - PQ_C1, 0)
+  const den = Math.max(PQ_C2 - PQ_C3 * p, 1e-12)
+  return 10000 * safePow(num / den, 1 / PQ_M1)
+}
+const nitsToPq = (n: number) => {
+  const ym = safePow(clamp01(n / 10000), PQ_M1)
+  return safePow((PQ_C1 + PQ_C2 * ym) / (1 + PQ_C3 * ym), PQ_M2)
+}
+const hlgInvOetf = (v: number) => {
+  const x = clamp01(v)
+  return x <= 0.5 ? (x * x) / 3 : (Math.exp((x - HLG_C) / HLG_A) + HLG_B) / 12
+}
+const srgbOetf = (v: number) => {
+  const x = clamp01(v)
+  return x <= 0.0031308 ? 12.92 * x : 1.055 * safePow(x, 1 / 2.4) - 0.055
+}
+const srgbInvEotf = (v: number) => {
+  const x = clamp01(v)
+  return x <= 0.04045 ? x / 12.92 : safePow((x + 0.055) / 1.055, 2.4)
+}
+const toBt709Linear = (r: number, g: number, b: number): [number, number, number] => [
+  1.6604910 * r - 0.5876411 * g - 0.0728499 * b,
+  -0.1245505 * r + 1.1328999 * g - 0.0083494 * b,
+  -0.0181508 * r - 0.1005789 * g + 1.1187297 * b,
+]
+const bt2390Scale = (peak: number) => {
+  if (peak <= 0) return 0
+  const e = Math.min(nitsToPq(peak) / BT2390_E_MAX, 1)
+  if (e <= BT2390_KS) return 1 / 203
+  const t = (e - BT2390_KS) / (1 - BT2390_KS)
+  const t2 = t * t
+  const t3 = t2 * t
+  const p = (2 * t3 - 3 * t2 + 1) * BT2390_KS
+    + (t3 - 2 * t2 + t) * (1 - BT2390_KS)
+    + (-2 * t3 + 3 * t2) * BT2390_MAX_LUM
+  return pqToNits(p * BT2390_E_MAX) / (peak * 203)
+}
+
+const mapToSdr = (r: number, g: number, b: number, transferMode: number, gamut2020: boolean): [number, number, number] => {
+  let lr: number, lg: number, lb: number
+  if (transferMode === 3) {
+    lr = srgbInvEotf(r)
+    lg = srgbInvEotf(g)
+    lb = srgbInvEotf(b)
+  } else {
+    if (transferMode === 1) {
+      lr = pqToNits(r)
+      lg = pqToNits(g)
+      lb = pqToNits(b)
+    } else {
+      const sr = hlgInvOetf(r), sg = hlgInvOetf(g), sb = hlgInvOetf(b)
+      const ys = gamut2020
+        ? 0.2627 * sr + 0.6780 * sg + 0.0593 * sb
+        : 0.2126 * sr + 0.7152 * sg + 0.0722 * sb
+      const gain = ys > 0 ? 1000 * Math.pow(ys, 0.2) : 0
+      lr = sr * gain
+      lg = sg * gain
+      lb = sb * gain
+    }
+    const scale = bt2390Scale(Math.max(lr, lg, lb))
+    lr *= scale
+    lg *= scale
+    lb *= scale
+  }
+  if (gamut2020) [lr, lg, lb] = toBt709Linear(lr, lg, lb)
+  return [srgbOetf(lr), srgbOetf(lg), srgbOetf(lb)]
 }
 
 const samples = (plane: Frame['y'], bytes: number) => bytes === 1 ? plane
@@ -56,9 +147,13 @@ const cpuRenderer = (canvas: HTMLCanvasElement) => {
         const luma = (y.data[row * y.stride + x] / m.max - m.black) * m.y
         const cb = u.data[cy * u.stride + cx] / m.max - m.neutral
         const cr = v.data[cy * v.stride + cx] / m.max - m.neutral
-        image.data[i++] = 255 * (luma + m.red * cr)
-        image.data[i++] = 255 * (luma + m.greenU * cb + m.greenV * cr)
-        image.data[i++] = 255 * (luma + m.blue * cb)
+        let r = luma + m.red * cr
+        let g = luma + m.greenU * cb + m.greenV * cr
+        let b = luma + m.blue * cb
+        if (m.transferMode !== 0) [r, g, b] = mapToSdr(r, g, b, m.transferMode, m.gamut2020)
+        image.data[i++] = 255 * r
+        image.data[i++] = 255 * g
+        image.data[i++] = 255 * b
         image.data[i++] = 255
       }
     }
@@ -89,12 +184,85 @@ const gpuRenderer = (gl: WebGL2RenderingContext, ten: boolean) => {
     uniform mat3 rgb;
     uniform vec3 offset;
     uniform vec2 subsampling;
+    uniform int transferMode;
+    uniform int gamut2020;
     out vec4 color;
+    const float PQ_M1 = 0.1593017578125;
+    const float PQ_M2 = 78.84375;
+    const float PQ_C1 = 0.8359375;
+    const float PQ_C2 = 18.8515625;
+    const float PQ_C3 = 18.6875;
+    const float HLG_A = 0.17883277;
+    const float HLG_B = 0.28466892;
+    const float HLG_C = 0.55991073;
+    const float BT2390_E_MAX = 0.751827096247041;
+    const float BT2390_MAX_LUM = 0.7723702483460422;
+    const float BT2390_KS = 0.6585553725190634;
+    const mat3 BT2020_TO_709 = mat3(
+      1.6604910, -0.1245505, -0.0181508,
+      -0.5876411, 1.1328999, -0.1005789,
+      -0.0728499, -0.0083494, 1.1187297
+    );
+    float safePow(float x, float y) { return x <= 0.0 ? 0.0 : pow(x, y); }
+    float pqToNits(float v) {
+      float p = safePow(clamp(v, 0.0, 1.0), 1.0 / PQ_M2);
+      float num = max(p - PQ_C1, 0.0);
+      float den = max(PQ_C2 - PQ_C3 * p, 1e-12);
+      return 10000.0 * safePow(num / den, 1.0 / PQ_M1);
+    }
+    float nitsToPq(float n) {
+      float ym = safePow(clamp(n / 10000.0, 0.0, 1.0), PQ_M1);
+      return safePow((PQ_C1 + PQ_C2 * ym) / (1.0 + PQ_C3 * ym), PQ_M2);
+    }
+    float hlgInvOetf(float v) {
+      float x = clamp(v, 0.0, 1.0);
+      return x <= 0.5 ? (x * x) / 3.0 : (exp((x - HLG_C) / HLG_A) + HLG_B) / 12.0;
+    }
+    float srgbOetf(float v) {
+      float x = clamp(v, 0.0, 1.0);
+      return x <= 0.0031308 ? 12.92 * x : 1.055 * safePow(x, 1.0 / 2.4) - 0.055;
+    }
+    float srgbInvEotf(float v) {
+      float x = clamp(v, 0.0, 1.0);
+      return x <= 0.04045 ? x / 12.92 : safePow((x + 0.055) / 1.055, 2.4);
+    }
+    float bt2390Scale(float peak) {
+      if (peak <= 0.0) return 0.0;
+      float e = min(nitsToPq(peak) / BT2390_E_MAX, 1.0);
+      if (e <= BT2390_KS) return 1.0 / 203.0;
+      float t = (e - BT2390_KS) / (1.0 - BT2390_KS);
+      float t2 = t * t;
+      float t3 = t2 * t;
+      float p = (2.0 * t3 - 3.0 * t2 + 1.0) * BT2390_KS
+        + (t3 - 2.0 * t2 + t) * (1.0 - BT2390_KS)
+        + (-2.0 * t3 + 3.0 * t2) * BT2390_MAX_LUM;
+      return pqToNits(p * BT2390_E_MAX) / (peak * 203.0);
+    }
     void main() {
       ivec2 p = ivec2(uv * vec2(textureSize(Y, 0)));
       ivec2 c = ivec2(vec2(p) / subsampling);
       vec3 yuv = vec3(texelFetch(Y,p,0).r, texelFetch(U,c,0).r, texelFetch(V,c,0).r)${ten ? ' / 1023.0' : ''};
-      color = vec4(rgb * (yuv - offset), 1.0);
+      vec3 outRgb = rgb * (yuv - offset);
+      if (transferMode != 0) {
+        vec3 lin;
+        if (transferMode == 3) {
+          lin = vec3(srgbInvEotf(outRgb.r), srgbInvEotf(outRgb.g), srgbInvEotf(outRgb.b));
+        } else {
+          if (transferMode == 1) {
+            lin = vec3(pqToNits(outRgb.r), pqToNits(outRgb.g), pqToNits(outRgb.b));
+          } else {
+            vec3 scene = vec3(hlgInvOetf(outRgb.r), hlgInvOetf(outRgb.g), hlgInvOetf(outRgb.b));
+            float ys = gamut2020 != 0
+              ? dot(scene, vec3(0.2627, 0.6780, 0.0593))
+              : dot(scene, vec3(0.2126, 0.7152, 0.0722));
+            lin = scene * (ys > 0.0 ? 1000.0 * safePow(ys, 0.2) : 0.0);
+          }
+          lin *= bt2390Scale(max(lin.r, max(lin.g, lin.b)));
+        }
+        if (gamut2020 != 0) lin = BT2020_TO_709 * lin;
+        outRgb = vec3(srgbOetf(lin.r), srgbOetf(lin.g), srgbOetf(lin.b));
+      }
+      color = vec4(outRgb, 1.0);
     }`)
   gl.linkProgram(program)
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) || 'Video shader failed')
@@ -102,6 +270,7 @@ const gpuRenderer = (gl: WebGL2RenderingContext, ten: boolean) => {
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
   const uniform = (name: string) => gl.getUniformLocation(program, name)
   const rgb = uniform('rgb'), offset = uniform('offset'), subsampling = uniform('subsampling')
+  const transferMode = uniform('transferMode'), gamut2020 = uniform('gamut2020')
   const textures = ['Y', 'U', 'V'].map((name, i) => {
     const texture = gl.createTexture()
     gl.activeTexture(gl.TEXTURE0 + i)
@@ -119,6 +288,8 @@ const gpuRenderer = (gl: WebGL2RenderingContext, ten: boolean) => {
       gl.uniformMatrix3fv(rgb, false, [m.y, m.y, m.y, 0, m.greenU, m.blue, m.red, m.greenV, 0])
       gl.uniform3f(offset, m.black, m.neutral, m.neutral)
       gl.uniform2f(subsampling, frame.chromaSubsampling === '444' ? 1 : 2, frame.chromaSubsampling === '420' ? 2 : 1)
+      gl.uniform1i(transferMode, m.transferMode)
+      gl.uniform1i(gamut2020, m.gamut2020 ? 1 : 0)
       planes(frame).forEach(({ width, height, stride, data }, i) => {
         const plane = textures[i]
         gl.activeTexture(gl.TEXTURE0 + i)

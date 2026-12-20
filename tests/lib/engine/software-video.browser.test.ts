@@ -111,6 +111,22 @@ it('samples the software picture for ambient light and burn-in PiP', async () =>
   await expect.poll(() => pixel(glow)[1]).toBeGreaterThan(120)
 }, 15000)
 
+it('tone-maps 10-bit PQ HDR frames through software decode onto the SDR canvas', async () => {
+  const { video, canvas } = await open('software-hdr-pq', 'software')
+  expect(video.videoWidth).toBe(0)
+  expect(canvas).toBeTruthy()
+  const ctx = document.createElement('canvas').getContext('2d')!
+  ctx.drawImage(canvas!, 0, 0, canvas!.width, canvas!.height)
+  const sample = (x: number) => ctx.getImageData(Math.floor(x * canvas!.width / 320), Math.floor(canvas!.height / 2), 1, 1).data[0]
+  const [p0, p100, p203, p1000] = [40, 120, 200, 280].map(sample)
+  expect(p0).toBeLessThanOrEqual(3)
+  expect(p100).toBeGreaterThanOrEqual(180)
+  expect(p100).toBeLessThanOrEqual(192)
+  expect(p203).toBeGreaterThanOrEqual(222)
+  expect(p203).toBeLessThanOrEqual(236)
+  expect(p1000).toBeGreaterThanOrEqual(250)
+}, 15000)
+
 it('passes ordinary 8-bit AVC straight to MSE', async () => {
   const { video, canvas } = await open('test-video')
   expect(canvas).toBeNull()
