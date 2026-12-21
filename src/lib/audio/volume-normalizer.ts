@@ -148,6 +148,7 @@ export const attachVolumeNormalizer = (
       // Chrome keeps a context that is not closed alive, with its worklet node, for the life of the page
       if (!element.isConnected) {
         attached.delete(element)
+        context.removeEventListener('statechange', follow)
         context.close().catch(() => {})
       } else if (context.state === 'running') context.suspend().catch(() => {})
     },

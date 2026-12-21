@@ -733,3 +733,20 @@ it('finds music by artist from any page', () => withPage(async page => {
   await page.locator('.browser').getByText('Harbor').waitFor()
   expect(await titles(page)).toEqual(['Harbor'])
 }))
+
+it('lets go of a player once the next item plays', () => withPage(async page => {
+  const client = await page.context().newCDPSession(page)
+  await page.locator('input[type=file]').setInputFiles([fixture('normalizer-aac.mkv'), fixture('test-video.mkv')])
+  await playing(page)
+  // Long enough for the volume normalizer, its look ahead and the seek previews to have started.
+  await page.waitForFunction(() => document.querySelector('video')!.currentTime > 1.5)
+  await page.evaluate(() => { Object.assign(window, { first: new WeakRef(document.querySelector('video')!) }) })
+  await wake(page)
+  await click(page, 'Next')
+  await page.waitForFunction(() => document.title.startsWith('test-video'))
+  await playing(page)
+  await expect.poll(async () => {
+    await client.send('HeapProfiler.collectGarbage')
+    return page.evaluate(() => (window as unknown as { first: WeakRef<Element> }).first.deref() === undefined)
+  }, { timeout: 8000 }).toBe(true)
+}))

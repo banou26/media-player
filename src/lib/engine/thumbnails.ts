@@ -1,6 +1,6 @@
 import { makeThumbnailer } from 'libav-wasm'
 
-import { terminateRemuxer } from './playback'
+import { openWorker, terminateRemuxer } from './playback'
 
 /** A preview the generator made, covering `startTime` up to `endTime`. An empty `url` is a gap with no preview. */
 export type GeneratedThumbnail = { url: string, startTime: number, endTime: number }
@@ -76,7 +76,7 @@ export type ThumbnailGenerator = {
 export const createThumbnailGenerator = async (options: ThumbnailGeneratorOptions): Promise<ThumbnailGenerator> => {
   const { publicPath, workerUrl, length, read, onThumbnails, width = WIDTH } = options
   // a thumbnailer, not a remuxer: readKeyframe seeks backward, which an output muxer cannot follow
-  const remuxer = await makeThumbnailer({
+  const remuxer = await openWorker(makeThumbnailer, {
     publicPath,
     workerUrl,
     workerOptions: { type: 'module' },

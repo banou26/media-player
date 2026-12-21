@@ -258,9 +258,29 @@ const SEEK_REPORT_MS = 200
 const DRAG_SETTLE_MS = 250
 export const DEFAULT_BUFFER_SIZE = 2_500_000
 
+type Read = (offset: number, size: number) => Promise<ArrayBuffer>
+const readers = new WeakMap<Worker, () => void>()
+
+/**
+ * Opens a libav worker whose reader `terminateRemuxer` lets go of. osra 0.6.17 never frees a connection once a function
+ * sent over it can reach what came back, as a player's reader does, so each file played left its whole player in
+ * memory: 250 elements and 170 listeners (Chromium 151, 2026-12-22).
+ */
+export const openWorker = async <Options extends { read: Read }, Opened extends { worker: Worker }>(
+  make: (options: Options) => Promise<Opened>, options: Options,
+) => {
+  let read: Read | undefined = options.read
+  const opened = await make({
+    ...options, read: (offset: number, size: number) => read ? read(offset, size) : Promise.reject(new Error('The player is closed')),
+  })
+  readers.set(opened.worker, () => { read = undefined })
+  return opened
+}
+
 // destroy() only terminates after a round trip into the wasm, so terminate on our own clock too
 export const terminateRemuxer = (remuxer: { worker: Worker, destroy: () => Promise<void> }) => {
   const { worker } = remuxer
+  readers.get(worker)?.()
   const bail = setTimeout(() => worker.terminate(), 2_000)
   void remuxer
     .destroy()
@@ -282,7 +302,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
 
   const mode = options.videoDecode ?? 'auto'
   let software = mode === 'software'
-  const make = (streamIndex: number | undefined) => makeRemuxer({
+  const make = (streamIndex: number | undefined) => openWorker(makeRemuxer, {
     publicPath,
     workerUrl: libavWorkerUrl,
     video: software ? 'software' : 'passthrough',
