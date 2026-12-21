@@ -8,7 +8,7 @@ import type { AccessMap, LocalFile } from './files'
 import type { History, Library, Media, Progress, Repeat } from './library'
 import { DecoderLoadError, libavPath } from '../asset-urls'
 import { asFile, requestRead, resolveFile } from './files'
-import { step } from './library'
+import { resumable, step } from './library'
 import { isStream } from './playlists'
 
 /** Each open has its own identity even if two sources have exactly the same byte length. */
@@ -115,7 +115,7 @@ export const usePlayback = ({ access, library, items, history, setHistory, setQu
       const content = await load(item, access, gesture)
       if (sequence !== ticket.current) return
       const progress = history[item.id]
-      const start = resume && library.keepHistory && !progress?.finished && progress?.time > 2 ? progress.time : 0
+      const start = resume && library.keepHistory && resumable(item, progress) ? progress.time : 0
       notify('')
       setPlaying({ item, sequence, ...content, start })
       if (queue) setQueue(queue)

@@ -10,7 +10,7 @@ import {
 
 import { Artwork } from './artwork'
 import { allowMedia, Button, draggedIds, mediaType, Menu } from './controls'
-import { extension, fileTitle, ordered, shuffled, timeLabel, toggle } from './library'
+import { extension, fileTitle, ordered, resumable, shuffled, siblings, timeLabel, toggle, upNext } from './library'
 import illustration from './media.svg'
 import { musicGroups } from './music'
 import { Breadcrumbs, ViewOptions } from './navigation'
@@ -33,14 +33,14 @@ const Welcome = () => {
   )
 }
 
-const ItemActions = ({ item, index, list }: { item: Media, index: number, list?: Playlist }) => {
+const ItemActions = ({ item, index, list, queue }: { item: Media, index: number, list?: Playlist, queue: () => string[] }) => {
   const { library, add, favorite, watched, history, show, playback, forget, reorder, changeList } = useApp()
   const { id } = item
   const progress = history[id]
   return (
     <Menu label={'Actions for ' + item.name}>
-      {!!progress?.time && !progress.finished &&
-        <Button icon={RotateCcw} onClick={() => void playback.play(item, [id], false)}>Play from start</Button>}
+      {resumable(item, progress) &&
+        <Button icon={RotateCcw} onClick={() => void playback.play(item, queue(), false)}>Play from start</Button>}
       <Button icon={ListStart} onClick={() => add([id], 'next')}>Play next</Button>
       <Button icon={ListEnd} onClick={() => add([id], 'queue')}>Add to queue</Button>
       <Button icon={ListPlus} onClick={() => show({ type: 'add', ids: [id] })}>Add to playlist</Button>
@@ -62,8 +62,8 @@ const ItemActions = ({ item, index, list }: { item: Media, index: number, list?:
   )
 }
 
-const MediaItem = ({ item, index, queue, list }: {
-  item: Media, index: number, queue: string[], list?: Playlist
+const MediaItem = ({ item, index, queue, list, note }: {
+  item: Media, index: number, queue: () => string[], list?: Playlist, note?: string
 }) => {
   const { library, history, playback, items, add, reorder, selection, setSelection, favorite, songs } = useApp()
   const grid = library.grid && !playback.beside
@@ -73,6 +73,7 @@ const MediaItem = ({ item, index, queue, list }: {
   const folder = library.folders.find(dir => dir.id === item.folder)
   const tags = songs.get(item)
   const detail = [
+    note,
     tags?.artist ?? (item.url ? new URL(item.url).host : folder ? folder.name + (item.directory ? ' / ' + item.directory.slice(0, -1) : '') : undefined),
     tags?.album,
     extension(name), item.subtitles?.length ? 'CC' : undefined,
@@ -97,7 +98,7 @@ const MediaItem = ({ item, index, queue, list }: {
         onClick={event => {
           if (event.ctrlKey || event.metaKey || selection.length) select()
           else if (playback.current === item.id) playback.setExpanded(true)
-          else void playback.play(item, queue)
+          else void playback.play(item, queue())
         }}>
         <Artwork item={item} compact={!grid} />
         <span className="title-block">
@@ -109,7 +110,7 @@ const MediaItem = ({ item, index, queue, list }: {
       <div className="item-actions">
         <Button icon={Heart} label={(liked ? 'Unfavorite ' : 'Favorite ') + name} className="like"
           aria-pressed={liked} onClick={() => favorite(id)} />
-        <ItemActions item={item} index={index} list={list} />
+        <ItemActions item={item} index={index} list={list} queue={queue} />
       </div>
       <Button className="select-item" icon={selected ? Check : Square} label={'Select ' + name}
         aria-pressed={selected} onClick={select} />
@@ -117,15 +118,18 @@ const MediaItem = ({ item, index, queue, list }: {
   )
 }
 
-const Shelf = ({ media, list }: { media: Media[], list?: Playlist }) => {
+/** A mixed shelf holds unrelated items, so each one queues the rest of its own folder and not its neighbors. */
+const Shelf = ({ media, list, mixed = false, note }: {
+  media: Media[], list?: Playlist, mixed?: boolean, note?: (item: Media) => string | undefined
+}) => {
   const { library, selection, playback } = useApp()
   const [count, setCount] = useState(72)
-  const ids = media.map(item => item.id)
+  const queue = (item: Media) => (mixed ? siblings(library.media, item) : media).map(other => other.id)
   return (
     <>
       <div className={library.grid && !playback.beside ? 'tiles' : 'rows'} data-selecting={selection.length > 0}>
         {media.slice(0, count).map((item, index) =>
-          <MediaItem key={item.id} item={item} queue={ids} list={list} index={index} />)}
+          <MediaItem key={item.id} item={item} queue={() => queue(item)} list={list} index={index} note={note?.(item)} />)}
       </div>
       {media.length > count && <Button className="secondary more" onClick={() => setCount(count + 72)}>Show more</Button>}
     </>
@@ -134,17 +138,17 @@ const Shelf = ({ media, list }: { media: Media[], list?: Playlist }) => {
 
 const HomeShelves = ({ all }: { all: Media[] }) => {
   const { library, history, go } = useApp()
-  const resume = ordered(all.filter(item => history[item.id]?.time > 2 && !history[item.id]?.finished), 'recent', history)
+  const resume = useMemo(() => upNext(all, history), [all, history])
   const recent = ordered(all, 'added', history)
   return (
     <>
       {!!resume.length && <section className="shelf">
         <button type="button" className="shelf-title" onClick={() => go('recent')}>Continue playing <ChevronRight size={17} /></button>
-        <Shelf media={resume.slice(0, 4)} />
+        <Shelf media={resume.slice(0, 4)} mixed note={item => history[item.id] ? undefined : 'Up next'} />
       </section>}
       {!!recent.length && <section className="shelf">
         <h2>Recently added</h2>
-        <Shelf media={recent.slice(0, 8)} />
+        <Shelf media={recent.slice(0, 8)} mixed />
       </section>}
       {!!library.playlists.length && <section className="shelf">
         <h2>Playlists</h2>
@@ -338,7 +342,7 @@ export const Browser = () => {
                 <Folder size={20} /><span dir="auto">{path.slice(directory.length, -1)}</span>
               </button>)}
           </div>}
-          {media.length ? <Shelf media={media} list={query ? undefined : playlist} />
+          {media.length ? <Shelf media={media} list={query ? undefined : playlist} mixed={!query && page === 'recent'} />
             : !(directories && directories.length) && <Empty />}
         </>
       )}

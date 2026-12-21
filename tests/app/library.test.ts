@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vite-plus/test'
 
 import type { Media } from '../../src/app/library'
 import { importFiles, requestRead, scanFolder } from '../../src/app/files'
-import { adopt, append, emptyLibrary, mergeMedia, move, ordered, playNext, removeMedia, shuffled, step } from '../../src/app/library'
+import {
+  adopt, append, emptyLibrary, mergeMedia, move, ordered, playNext, removeMedia, resumable, shuffled, siblings, step, upNext,
+} from '../../src/app/library'
 import { formatPlaylist, parsePlaylist } from '../../src/app/playlists'
 
 const root = { name: 'Series', id: 'root', directories: ['A/', 'B/'] }
@@ -124,6 +126,41 @@ describe('library', () => {
     expect(ordered(media, 'watched', history)).toEqual([second, first, ten])
     expect(ordered(media, 'unwatched', history)).toEqual([first, ten, second])
     expect(media[0]).toBe(ten)
+  })
+})
+
+describe('continue playing', () => {
+  const seen = (played: number, finished = true, time = 40) => ({ played, time, duration: 60, finished })
+  const names = (media: Media[]) => media.map(item => item.name)
+  const show = ['Show - 08.mkv', 'Show - 09 - Storm.mkv', 'Show - 10 - Calm.mkv'].map(name => episode('A/', name))
+  const film = episode('B/', 'Arrival.mkv')
+  const other = episode('B/', 'Brazil.mkv')
+
+  it('offers the next episode after a finished one, and never a different film from the same folder', () => {
+    const media = [...show, film, other]
+    expect(names(upNext(media, { [show[0].id]: seen(1), [show[1].id]: seen(2) }))).toEqual(['Show - 10 - Calm.mkv'])
+    expect(upNext(media, { [show[2].id]: seen(3) })).toEqual([])
+    expect(upNext(media, { [film.id]: seen(4) })).toEqual([])
+    expect(names(upNext(media, { [show[0].id]: seen(5), [film.id]: seen(6, false) }))).toEqual(['Arrival.mkv', 'Show - 09 - Storm.mkv'])
+    expect(names(upNext(media, { [show[0].id]: seen(1), [show[1].id]: seen(2, false) }))).toEqual(['Show - 09 - Storm.mkv'])
+    expect(names(upNext(media, { [show[0].id]: seen(1), [show[1].id]: seen(2, false, 1) }))).toEqual(['Show - 09 - Storm.mkv'])
+  })
+
+  it('queues the rest of the same folder, or the files opened together', () => {
+    expect(names(siblings([other, show[2], film, show[0], show[1]], show[1]))).toEqual(names(show))
+    const loose = (name: string, added: number): Media => ({ id: name, name, added })
+    const media = [loose('b.mkv', 1), loose('a.mkv', 1), loose('c.mkv', 2)]
+    expect(names(siblings(media, media[0]))).toEqual(['a.mkv', 'b.mkv'])
+    const link: Media = { ...loose('Live', 1), url: 'https://media.example/live.m3u8' }
+    expect(siblings([...media, link], link)).toEqual([link])
+  })
+
+  it('resumes videos and long recordings, and starts songs over', () => {
+    const song: Media = { ...first, audio: true }
+    expect(resumable(first, seen(1, false))).toBe(true)
+    expect(resumable(first, seen(1))).toBe(false)
+    expect(resumable(song, seen(1, false))).toBe(false)
+    expect(resumable(song, { ...seen(1, false), duration: 3600 })).toBe(true)
   })
 })
 

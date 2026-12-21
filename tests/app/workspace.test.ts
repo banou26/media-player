@@ -562,3 +562,29 @@ it('lists files added since the last visit or while away, and opens subtitles ke
   await click(page, 'Subtitles', '.stage')
   await page.locator('.stage').getByText('2_English').waitFor()
 }))
+
+it('carries on with the same show from Continue playing, and offers its next episode', () => withPage(async page => {
+  await chooseFolder(page, 'Shows', {
+    'Alpha/Alpha 1.mp4': '/test-video.mp4', 'Alpha/Alpha 2.mp4': '/test-video.mp4',
+    'Beta/Beta 1.mp4': '/test-video.mp4', 'Beta/Beta 2.mp4': '/test-video.mp4',
+  })
+  await click(page, 'Beta')
+  await click(page, 'Play Beta 1.mp4')
+  await playing(page)
+  await page.evaluate(() => { document.querySelector('video')!.currentTime = 3 })
+  await page.waitForFunction(() => document.querySelector('video')!.currentTime > 3)
+  await wake(page)
+  await click(page, 'Close player')
+  await click(page, 'Shows', 'nav')
+  await click(page, 'Alpha')
+  await click(page, 'Actions for Alpha 1.mp4')
+  await click(page, 'Mark as watched')
+  await click(page, 'Home', 'nav')
+  expect(await titles(page, '.shelf:first-of-type')).toEqual(['Alpha 2', 'Beta 1'])
+  expect(await page.locator('.shelf').first().locator('small').first().textContent()).toContain('Up next')
+  await click(page, 'Play Beta 1.mp4', '.shelf:first-of-type')
+  await playing(page)
+  await wake(page)
+  await click(page, 'Show queue')
+  expect(await titles(page, '.queue')).toEqual(['Beta 1', 'Beta 2'])
+}))

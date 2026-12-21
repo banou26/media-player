@@ -79,6 +79,44 @@ export const ordered = (items: Media[], sort: Sort, history: History) => {
     || (sort === 'descending' ? -1 : 1) * natural(a.name, b.name))
 }
 
+/** Videos and long recordings pick up where they stopped. A song starts over. */
+export const resumable = (item: Media, progress?: Progress) =>
+  !!progress && !progress.finished && progress.time > 2 && (!item.audio || progress.duration > 20 * 60)
+
+/** Files that belong together: one directory, or loose files opened at the same moment. */
+const place = ({ id, url, folder, directory, added, audio }: Media) =>
+  url ? id : [audio ? 'audio' : 'video', folder ?? added, directory].join('/')
+
+/** What to queue when an item is opened away from its own list. */
+export const siblings = (media: Media[], item: Media) =>
+  ordered(media.filter(other => !other.missing && place(other) === place(item)), 'name', {})
+
+/** Consecutive episodes first differ inside a number, as "Show - 09" and "Show - 10 - Finale" do. */
+const sameSeries = (a: string, b: string) => {
+  let index = 0
+  while (a[index] && a[index] === b[index]) index++
+  return /\d/.test(a[index] ?? '') && /\d/.test(b[index] ?? '')
+}
+
+/** Everything left unfinished, and the next episode of each series whose latest one was finished. */
+export const upNext = (media: Media[], history: History) => {
+  const played = ordered(media.filter(item => !item.missing && history[item.id]), 'recent', history)
+  const seen = new Set<string>()
+  return played.flatMap(item => {
+    const unfinished = resumable(item, history[item.id])
+    // Opening a file for a second says nothing about where its series stands.
+    if (!unfinished && !history[item.id].finished) return []
+    const latest = !seen.has(place(item))
+    seen.add(place(item))
+    if (unfinished) return [item]
+    if (!latest || item.audio) return []
+    const episodes = siblings(media, item)
+    const next = episodes[episodes.indexOf(item) + 1]
+    if (!next || !sameSeries(item.name, next.name)) return []
+    return history[next.id]?.finished || resumable(next, history[next.id]) ? [] : [next]
+  })
+}
+
 export const toggle = (ids: string[], id: string) => ids.includes(id) ? ids.filter(i => i !== id) : [...ids, id]
 
 /** Move an entry to its final index. Out-of-range keyboard moves do nothing. */
