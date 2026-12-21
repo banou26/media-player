@@ -81,7 +81,7 @@ const bt2390Scale = (peak: number) => {
   return pqToNits(p * BT2390_E_MAX) / (peak * 203)
 }
 
-const mapToSdr = (r: number, g: number, b: number, transferMode: number, gamut2020: boolean): [number, number, number] => {
+export const mapToSdr = (r: number, g: number, b: number, transferMode: number, gamut2020: boolean): [number, number, number] => {
   let lr: number, lg: number, lb: number
   if (transferMode === 3) {
     lr = srgbInvEotf(r)

@@ -216,7 +216,9 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
       : !!session && document.pictureInPictureElement === session.mirror
 
   const draw = (composite: HTMLCanvasElement, context: CanvasRenderingContext2D) => {
+    context.filter = video.dataset.hdrFilter ?? 'none'
     context.drawImage(softwareSurfaces.get(video) ?? video, 0, 0, composite.width, composite.height)
+    context.filter = 'none'
     // Resolved per frame: the renderer replaces this element on every pipeline rebuild. A new
     // canvas keeps HTML's 300 by 150 default while jassub's worker boots, and copying it in Firefox
     // then blocks the page for 10 s on OffscreenCanvasDisplayHelper::GetSurfaceSnapshot, so the
@@ -237,11 +239,13 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
     if (cueBox) drawSimpleCueBox(context, composite, subtitles, cueBox)
   }
 
-  // Sized off the intrinsic dimensions, never the layout, so only a video of another size resizes a
-  // canvas that a MediaStream is capturing. A window taken over starts at the size of the video before.
+  // Sized off the intrinsic dimensions, never the layout, so only a video of another size, or HDR losing its filter, resizes
+  // a canvas that a MediaStream is capturing. A window taken over starts at the size of the video before.
   const compositeSize = () => {
     const size = videoSize(video)
-    const width = Math.min(size.width || maxWidth, maxWidth)
+    // the CPU draws the filter HDR needs in Firefox (`hdr-video.ts`): at 1920 wide, 14 of a film's 24 frames a second
+    const limit = video.dataset.hdrFilter ? Math.min(maxWidth, DEFAULT_MAX_WIDTH) : maxWidth
+    const width = Math.min(size.width || limit, limit)
     return { width, height: Math.round(width * ((size.height || 9) / (size.width || 16))) }
   }
 

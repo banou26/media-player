@@ -325,6 +325,8 @@ const createVideoSampler = (video: HTMLVideoElement, options: AmbientRendererOpt
     const frame = surface()
     if (destroyed || !scratchCtx || (frame ? frame.hidden || !frame.width || !frame.height : !nativeReady())) return
     if (!instant && !anyLive()) return
+    // HDR in Firefox, whose frames are not what the page shows (`engine/hdr-video.ts`)
+    scratchCtx.filter = video.dataset.hdrFilter ?? 'none'
     const drawSync = () => {
       sampleSeq += 1
       scratchCtx.drawImage(frame ?? video, 0, 0, AMBIENT_SAMPLE_WIDTH, AMBIENT_SAMPLE_HEIGHT)

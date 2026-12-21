@@ -1,3 +1,4 @@
+import { showHdrAsSdr } from './hdr-video'
 import { createSoftwareVideo } from './software-video'
 import { silentFragment, silentInit } from './silent-audio'
 import type { AudioStream } from 'libav-wasm/build/worker'
@@ -55,9 +56,11 @@ export type PlaybackOutput =
 export type PlaybackOptions = {
   /** Prefer native MSE and fall back to planar software decoding by default. */
   videoDecode?: 'auto' | 'passthrough' | 'software'
+  /** Already in its container, where playback adds what it draws right after it. */
   videoElement: HTMLVideoElement
   /**
-   * The subtitle layer. The renderer creates its own canvas inside it, one per jassub instance.
+   * The subtitle layer: after the video in the markup, or with a z-index. The renderer creates its own canvas inside it,
+   * one per jassub instance.
    *
    * Renamed from `canvasElement` in the jassub 2 migration, deliberately: passing a canvas here now
    * means jassub transfers it to a worker and deletes it on teardown, so a caller that kept handing
@@ -434,7 +437,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       () => { void pump().catch(error => reportError(error, destroyed)) },
       error => reportError(error, destroyed),
     ) : undefined
-    if (pictures) teardown.push(pictures.destroy)
+    teardown.push(pictures ? pictures.destroy : showHdrAsSdr(videoElement, metadata.videoInfo))
     onAudioStreams?.(audioStreams, selectedAudio)
 
     const mediaSource = new MediaSource()

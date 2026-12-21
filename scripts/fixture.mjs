@@ -998,35 +998,29 @@ const softwareFixture = (name, codec, format, audio = true) => async () => {
   return path
 }
 
-const softwareHdrPqFixture = async () => {
-  const path = PUBLIC_DIR + 'software-hdr-pq.mkv'
+/**
+ * One PQ picture for both ways of decoding, as 10-bit limited YUV: grays of 0, 100, 203 and 1000 nits, above the sRGB
+ * colours (150, 37, 39), (47, 129, 59), (49, 65, 154) and (134, 101, 82). Those are dark enough for tone mapping to leave
+ * them alone, and their codes are multiples of 4, which an 8-bit copy of a frame keeps.
+ */
+const hdrPqFixture = (name, ...codec) => async () => {
+  const path = PUBLIC_DIR + name
   if (await exists(path)) return path
   await mkdir(PUBLIC_DIR, { recursive: true })
-  const y4m = path + '.y4m'
+  const raw = path + '.yuv'
+  const grays = [[64, 512, 512], [509, 512, 512], [573, 512, 512], [723, 512, 512]]
+  const colors = [[340, 480, 576], [412, 472, 484], [340, 580, 504], [408, 492, 528]]
+  const plane = (channel, width, height) => Buffer.from(Uint16Array.from({ length: width * height }, (_, i) =>
+    (i < width * height * 2 / 3 ? grays : colors)[Math.floor((i % width) * 4 / width)][channel]).buffer)
   try {
-    const width = 320, height = 180, frames = 24
-    // 10-bit limited-range neutral grays for PQ 0, 100, 203 and 1000 nits.
-    const bands = [64, 509, 573, 723]
-    const yPlane = Buffer.alloc(width * height * 2)
-    for (let row = 0; row < height; row++) {
-      for (let col = 0; col < width; col++) {
-        yPlane.writeUInt16LE(bands[Math.floor(col * bands.length / width)], (row * width + col) * 2)
-      }
-    }
-    const chroma = Buffer.alloc((width / 2) * (height / 2) * 2)
-    for (let i = 0; i < chroma.length; i += 2) chroma.writeUInt16LE(512, i)
-    const parts = [Buffer.from(`YUV4MPEG2 W${width} H${height} F24:1 Ip A1:1 C420p10\n`)]
-    const frameTag = Buffer.from('FRAME\n')
-    for (let f = 0; f < frames; f++) parts.push(frameTag, yPlane, chroma, chroma)
-    await writeFile(y4m, Buffer.concat(parts))
+    await writeFile(raw, Buffer.concat([plane(0, 320, 180), plane(1, 160, 90), plane(2, 160, 90)]))
     await run('ffmpeg', [
-      '-y', '-loglevel', 'error', '-i', y4m,
-      '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '4', '-pix_fmt', 'yuv420p10le', '-g', '24',
-      '-color_primaries', 'bt2020', '-color_trc', 'smpte2084', '-colorspace', 'bt2020nc', '-color_range', 'tv',
-      '-x264-params', 'colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:range=tv',
-      path,
+      '-y', '-loglevel', 'error', '-stream_loop', '95', '-f', 'rawvideo', '-pix_fmt', 'yuv420p10le', '-s', '320x180', '-r', '24',
+      // on the input, since the encoder takes them from the frames and not from its own options
+      '-color_primaries', 'bt2020', '-color_trc', 'smpte2084', '-colorspace', 'bt2020nc', '-color_range', 'tv', '-i', raw,
+      '-g', '24', ...codec, path,
     ])
-  } finally { await rm(y4m, { force: true }) }
+  } finally { await rm(raw, { force: true }) }
   return path
 }
 
@@ -1034,7 +1028,8 @@ const softwareFixtures = [
   softwareFixture('software-hi10', 'libx264', 'yuv420p10le'),
   softwareFixture('software-mpeg4', 'mpeg4', 'yuv420p'),
   softwareFixture('software-silent', 'libx264', 'yuv420p', false),
-  softwareHdrPqFixture,
+  hdrPqFixture('software-hdr-pq.mkv', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '4'),
+  hdrPqFixture('native-hdr-pq.webm', '-c:v', 'libvpx-vp9', '-profile:v', '2', '-deadline', 'realtime', '-cpu-used', '8', '-crf', '4', '-b:v', '0'),
 ]
 
 if (import.meta.url === `file://${process.argv[1]}`) {
