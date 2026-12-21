@@ -650,6 +650,31 @@ it('goes back through the player and the pages with the browser, and keeps the p
   expect(page.url()).toBe('about:blank')
 }))
 
+it('returns to where a long folder was left, and shows a folder added while the player is open', () => withPage(async page => {
+  const scrolled = () => page.locator('.browser').evaluate(node => node.scrollTop)
+  await chooseFolder(page, 'Shows', Object.fromEntries(Array.from({ length: 60 }, (_, index) => ['Show ' + (index + 1) + '/1.mp4', '/test-video.mp4'])))
+  await page.getByRole('button', { name: 'Show 55', exact: true }).scrollIntoViewIfNeeded()
+  const left = await scrolled()
+  expect(left).toBeGreaterThan(100)
+  await click(page, 'Show 55')
+  await heading(page, 'Show 55')
+  expect(await scrolled()).toBe(0)
+  await page.goBack()
+  await heading(page, 'Shows')
+  expect(await scrolled()).toBe(left)
+  await click(page, 'Show 55')
+  await click(page, 'Play 1.mp4')
+  await playing(page)
+  await writeFolder(page, 'More', { 'Other.mp4': '/test-video.mp4' })
+  await page.evaluate(async () => {
+    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('More')
+    Object.assign(window, { showDirectoryPicker: () => Promise.resolve(root) })
+  })
+  await page.keyboard.press('ControlOrMeta+Shift+O')
+  await heading(page, 'More')
+  await page.locator('.player-app[data-expanded=false] .mini').waitFor()
+}))
+
 it('selects a range with Shift, plays it in the order shown, and moves by row and column with the arrow keys', () => withPage(async page => {
   await chooseFolder(page, 'Season', Object.fromEntries(Array.from({ length: 7 }, (_, index) => [index + 1 + '.mp4', '/test-video.mp4'])))
   const links = page.locator('.browser .media-link')
