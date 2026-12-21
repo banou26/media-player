@@ -6,7 +6,7 @@ import type { Playback, Reconnect } from './use-playback'
 import { useEffect, useRef, useState } from 'react'
 import { showDirectoryPicker, showOpenFilePicker } from '@banou/ponyfill/file-system'
 
-import { asFile, importFiles, isFolder, isSubtitle, networkItem, requestRead, scanFolder } from './files'
+import { asFile, canRead, importFiles, isFolder, isSubtitle, networkItem, requestRead, scanFolder } from './files'
 import { mergeMedia } from './library'
 import { isPlaylist, parsePlaylist, readPlaylist } from './playlists'
 import { rememberAccess } from './storage'
@@ -67,7 +67,10 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
     } catch (cause) {
       if (!cancelled(cause)) notify('Could not read the folder. Choose it again.')
     } finally {
-      if (scanningRef.current === controller) setScanning(undefined)
+      if (scanningRef.current === controller) {
+        scanningRef.current = null
+        setScanning(undefined)
+      }
     }
   }
 
@@ -122,6 +125,31 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
       notify('Could not read the playlist. Choose an M3U file or open a stream link.')
     }
   }
+
+  /** Pick up new files on opening, on return to the tab and once playing renews access. This never asks. */
+  const sync = async () => {
+    if (scanningRef.current) return
+    const controller = new AbortController()
+    scanningRef.current = controller
+    for (const { id } of folders) {
+      const root = access.get(id)?.entry
+      if (!root || !isFolder(root)) continue
+      try {
+        if (!await canRead(root)) continue
+        const { folder, items } = await scanFolder(root, id, controller.signal, () => {})
+        update(lib => lib.folders.some(known => known.id === id) ? mergeMedia(lib, items, folder) : lib)
+      } catch { /* A disconnected drive keeps its entries. An aborted scan was replaced by one the user started. */ }
+    }
+    if (scanningRef.current === controller) scanningRef.current = null
+  }
+  const latest = useRef(sync)
+  latest.current = sync
+  useEffect(() => {
+    const check = () => { if (document.visibilityState === 'visible') void latest.current() }
+    check()
+    document.addEventListener('visibilitychange', check)
+    return () => document.removeEventListener('visibilitychange', check)
+  }, [playback.playing])
 
   const choosePlaylist = async () => {
     try {

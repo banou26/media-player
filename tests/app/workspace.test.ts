@@ -540,3 +540,25 @@ it('keeps two open tabs in step, each with its own queue', () => withPage(async 
   await page.locator('.shelf').first().getByText('Two', { exact: true }).waitFor()
   expect(await page.locator('.nav-item').allTextContents()).toEqual(expect.arrayContaining(['Shared', 'Weekend']))
 }))
+
+it('lists files added since the last visit or while away, and opens subtitles kept in a Subs folder', () => withPage(async page => {
+  await chooseFolder(page, 'Films', {
+    'Film/Film.mp4': '/test-video.mp4', 'Film/Subs/2_English.srt': subtitle, 'Extras/Notes.txt': 'Notes',
+  })
+  await page.locator('.browser .collections').waitFor()
+  expect(await page.locator('.browser .collections button').allTextContents()).toEqual(['Film'])
+  await saved(page, 'Film.mp4')
+  await writeFolder(page, 'Films', { 'Added.mp4': '/test-video.mp4' })
+  await page.reload()
+  await click(page, 'Films', 'nav')
+  await page.getByRole('button', { name: 'Play Added.mp4' }).waitFor()
+  await writeFolder(page, 'Films', { 'Later.mp4': '/test-video.mp4' })
+  await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')) })
+  await page.getByRole('button', { name: 'Play Later.mp4' }).waitFor()
+  await click(page, 'Film')
+  await click(page, 'Play Film.mp4')
+  await playing(page)
+  await wake(page)
+  await click(page, 'Subtitles', '.stage')
+  await page.locator('.stage').getByText('2_English').waitFor()
+}))

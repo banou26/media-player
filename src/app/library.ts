@@ -136,20 +136,24 @@ export const adopt = (own: Library, saved: Library): Library => {
   return { ...saved, media, queue: own.queue.filter(id => ids.has(id)) }
 }
 
-/** Refreshes retain playlist slots for missing files, including files on a temporarily disconnected drive. */
+const kept = <T>(old: T, next: T) => JSON.stringify(old) === JSON.stringify(next) ? old : next
+const alike = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((entry, index) => entry === b[index])
+
+/**
+ * Refreshes retain playlist slots for missing files, including files on a temporarily disconnected drive.
+ * Entries that did not change keep their identity, which previews and saves are keyed on, so a refresh
+ * that finds nothing new returns the same library.
+ */
 export const mergeMedia = (library: Library, incoming: Media[], folder?: Folder): Library => {
-  const entries = new Map(library.media.map(item => [item.id, item]))
-  if (folder) {
-    for (const item of entries.values()) {
-      if (item.folder === folder.id) entries.set(item.id, { ...item, missing: true })
-    }
-  }
-  for (const item of incoming) entries.set(item.id, { ...item, added: entries.get(item.id)?.added ?? item.added })
-  const folders = library.folders
-  return {
-    ...library,
-    media: [...entries.values()],
-    folders: !folder ? folders : folders.some(f => f.id === folder.id)
-      ? folders.map(f => f.id === folder.id ? folder : f) : [...folders, folder],
-  }
+  const found = new Map(incoming.map(item => [item.id, item]))
+  const media = library.media.map(old => {
+    const item = found.get(old.id)
+    found.delete(old.id)
+    if (item) return kept(old, { ...item, added: old.added })
+    return folder && old.folder === folder.id && !old.missing ? { ...old, missing: true } : old
+  })
+  media.push(...found.values())
+  const folders = library.folders.map(old => folder?.id === old.id ? kept(old, folder) : old)
+  if (folder && !folders.some(old => old.id === folder.id)) folders.push(folder)
+  return alike(media, library.media) && alike(folders, library.folders) ? library : { ...library, media, folders }
 }

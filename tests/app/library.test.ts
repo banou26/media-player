@@ -34,6 +34,28 @@ describe('library', () => {
     await expect(scanFolder(folder, 'root', AbortSignal.abort(), () => {})).rejects.toMatchObject({ name: 'AbortError' })
   })
 
+  it('finds subtitles one and two folders down, and lists only the folders that lead to media', async () => {
+    type Tree = { [name: string]: Tree | null }
+    const directory = (name: string, tree: Tree): unknown => ({
+      kind: 'directory', name,
+      values: () => Object.entries(tree).map(([child, inner]) => inner ? directory(child, inner) : { kind: 'file', name: child }),
+    })
+    const root = directory('Media', {
+      Film: { 'Film.2019.mkv': null, 'Theme.mp3': null, Subs: { '2_English.srt': null, '._2_English.srt': null } },
+      Show: {
+        'Show 1.mkv': null, 'Show 2.mkv': null,
+        Subtitles: { 'Show 1.en.ass': null, 'Show 2': { 'French.srt': null }, 'Unrelated.srt': null },
+      },
+      Empty: { Deeper: { 'notes.txt': null } },
+    }) as FileSystemDirectoryHandle
+    const { folder, items } = await scanFolder(root, 'root', new AbortController().signal, () => {})
+    expect(folder.directories).toEqual(['Film/', 'Show/'])
+    expect(Object.fromEntries(items.map(item => [item.name, item.subtitles]))).toEqual({
+      'Film.2019.mkv': ['Subs/2_English.srt'], 'Theme.mp3': undefined,
+      'Show 1.mkv': ['Subtitles/Show 1.en.ass'], 'Show 2.mkv': ['Subtitles/Show 2/French.srt'],
+    })
+  })
+
   it('pairs explicit subtitles on a single open and never queues them as videos', async () => {
     const result = await importFiles([file('cap.es.srt'), file('one.mkv'), file('notes.txt')])
     expect(result.items.map(item => item.name)).toEqual(['one.mkv'])
@@ -51,6 +73,17 @@ describe('library', () => {
     await expect(requestRead(handle)).rejects.toMatchObject({ name: 'NotAllowedError' })
   })
 
+  it('asks for access only when the browser does not already give it', async () => {
+    let asked = 0
+    const handle = (state: string) => ({
+      queryPermission: () => Promise.resolve(state), requestPermission: () => { asked++; return Promise.resolve('granted') },
+    }) as unknown as FileSystemDirectoryHandle
+    expect(await requestRead(handle('granted'))).toBe(false)
+    expect(asked).toBe(0)
+    expect(await requestRead(handle('prompt'))).toBe(true)
+    expect(asked).toBe(1)
+  })
+
   it('keeps missing slots through refresh, restores them in place and forgets references on removal', () => {
     const ids = [first.id, second.id, third.id]
     const library = mergeMedia({
@@ -66,6 +99,14 @@ describe('library', () => {
     expect(removed.favorites).toEqual([second.id])
     expect(removed.playlists[0].ids).toEqual([second.id])
     expect(removed.queue).toEqual([second.id])
+  })
+
+  it('returns the same library from a refresh that finds nothing new, so nothing is saved or redrawn', () => {
+    const library = mergeMedia(emptyLibrary(), [first, second], root)
+    expect(mergeMedia(library, [{ ...first, added: 9 }, { ...second, added: 9 }], { ...root })).toBe(library)
+    const gone = mergeMedia(library, [first], root)
+    expect(gone.media[0]).toBe(library.media[0])
+    expect(mergeMedia(gone, [first], root)).toBe(gone)
   })
 
   it('takes another tab\'s library without losing this tab\'s queue or temporary links', () => {

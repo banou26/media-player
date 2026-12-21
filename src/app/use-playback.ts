@@ -42,8 +42,10 @@ const networkSource = async (url: string, name: string) => {
 }
 
 const load = async (item: Media, access: AccessMap, gesture: boolean) => {
-  const handle = access.get(item.folder ?? item.id)
-  if (handle && gesture) await requestRead(handle.entry)
+  const key = item.folder ?? item.id
+  const handle = access.get(key)
+  // A new entry tells every preview from this folder that it can be read again.
+  if (handle && gesture && await requestRead(handle.entry)) access.set(key, { ...handle })
   const local = handle && await resolveFile(item, handle)
   const input = item.url ?? local?.file
   if (!input || (typeof input !== 'string' && !input.size)) throw new Error('File unavailable')

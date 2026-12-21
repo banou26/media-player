@@ -21,60 +21,82 @@ export const isAudio = (name: string, type = '') => audio.test(name) || type.sta
 export const isPlayable = (name: string, type = '') =>
   video.test(name) || isAudio(name, type) || (type.startsWith('video/') && type !== 'video/mp2t' && !isSubtitleFile({ name, type }))
 
-/** Match within a single directory, preferring the longest complete stem before a language suffix. */
-const pairSubtitles = (media: LocalFile[], subtitles: LocalFile[]) => {
-  const pairs = new Map<string, LocalFile[]>()
-  const stems = new Map(media.map(item => [fileTitle(item.name).toLowerCase(), item.name]))
-  for (const file of subtitles) {
-    let stem = fileTitle(file.name).toLowerCase()
-    while (stem) {
-      const target = stems.get(stem)
-      if (target) {
-        pairs.set(target, [...pairs.get(target) ?? [], file])
-        break
-      }
-      const shorter = stem.replace(/[._ -](?:[a-z]{2,3}(?:[-_][a-z]{2,4})?|forced|sdh|default|cc|signs|english|japanese)$/i, '')
-      if (shorter === stem) break
-      stem = shorter
-    }
+const language = /[._ -](?:[a-z]{2,3}(?:[-_][a-z]{2,4})?|forced|sdh|default|cc|signs|english|japanese)$/i
+
+/**
+ * Match by name, preferring the longest complete stem before a language suffix. Inside a subtitle folder
+ * the name can be just a language, so its own folder decides next, then the only video there is.
+ */
+const pairSubtitles = <Track>(media: string[], tracks: [path: string, track: Track][]) => {
+  const pairs = new Map<string, Track[]>()
+  const stems = new Map(media.map(name => [fileTitle(name).toLowerCase(), name]))
+  const videos = media.filter(name => !isAudio(name))
+  const match = (text: string): string | undefined => {
+    const stem = text.toLowerCase()
+    const shorter = stem.replace(language, '')
+    return stems.get(stem) ?? (shorter === stem ? undefined : match(shorter))
+  }
+  for (const [path, track] of tracks) {
+    const [name, parent] = path.split('/').reverse()
+    const target = match(fileTitle(name))
+      ?? (parent ? match(parent) ?? (videos.length === 1 ? videos[0] : undefined) : undefined)
+    if (target) pairs.set(target, [...pairs.get(target) ?? [], track])
   }
   return pairs
+}
+
+const subtitleFolder = /^(?:subs?|subtitles?)$/i
+
+/** Subs/English.srt, or Subs/Episode 1/English.srt. Paths are relative to the folder that holds Subs. */
+const nestedSubtitles = async (dir: FileSystemDirectoryHandle, path: string, signal: AbortSignal): Promise<string[]> => {
+  const paths: string[] = []
+  for await (const child of (dir as Directory).values()) {
+    signal.throwIfAborted()
+    if (child.name.startsWith('.')) continue
+    if (child.kind === 'directory') paths.push(...await nestedSubtitles(child, path + child.name + '/', signal))
+    else if (isSubtitle(child)) paths.push(path + child.name)
+  }
+  return paths
 }
 
 /** Enumerate names and handles only. No media bytes or subtitle text are read during a scan. */
 export const scanFolder = async (
   root: FileSystemDirectoryHandle, id: string, signal: AbortSignal, progress: (count: number) => void,
 ) => {
-  const folder: Folder = { name: root.name, id, directories: [] }
   const items: Media[] = []
+  const directories = new Set<string>()
   const remaining: [FileSystemDirectoryHandle, string][] = [[root, '']]
   const added = Date.now()
   for (const [dir, path] of remaining) {
     signal.throwIfAborted()
-    const media: FileSystemFileHandle[] = []
-    const subtitles: FileSystemFileHandle[] = []
+    const media: string[] = []
+    const subtitles: string[] = []
     for await (const child of (dir as Directory).values()) {
       signal.throwIfAborted()
-      if (child.name.startsWith('.')) continue
+      const { name } = child
+      if (name.startsWith('.')) continue
       if (child.kind === 'directory') {
-        const sub = path + child.name + '/'
-        remaining.push([child, sub])
-        folder.directories.push(sub)
-      } else if (isSubtitle(child)) subtitles.push(child)
-      else if (isPlayable(child.name)) {
-        media.push(child)
+        remaining.push([child, path + name + '/'])
+        if (subtitleFolder.test(name)) subtitles.push(...await nestedSubtitles(child, name + '/', signal))
+      } else if (isSubtitle(child)) subtitles.push(name)
+      else if (isPlayable(name)) {
+        media.push(name)
         if ((items.length + media.length) % 100 === 0) progress(items.length + media.length)
       }
     }
-    const pairs = pairSubtitles(media, subtitles)
-    for (const { name } of media) {
+    const pairs = pairSubtitles(media, subtitles.map(track => [track, track]))
+    for (const name of media) {
       items.push({
         name, id: id + '/' + path + name, folder: id, directory: path, added,
-        audio: isAudio(name), subtitles: pairs.get(name)?.map(file => file.name).sort(natural),
+        audio: isAudio(name), subtitles: pairs.get(name)?.sort(natural),
       })
     }
+    // Only folders that lead to media are worth opening.
+    for (let end = path.indexOf('/'); media.length && end >= 0; end = path.indexOf('/', end + 1)) {
+      directories.add(path.slice(0, end + 1))
+    }
   }
-  folder.directories.sort(natural)
+  const folder: Folder = { name: root.name, id, directories: [...directories].sort(natural) }
   return { folder, items }
 }
 
@@ -83,7 +105,7 @@ export const importFiles = async (files: LocalFile[]) => {
   const subtitles = files.filter(isSubtitle)
   const candidates = files.filter(file => !isSubtitle(file))
   const media = candidates.filter(file => isPlayable(file.name, 'type' in file ? file.type : ''))
-  const pairs = pairSubtitles(media, subtitles)
+  const pairs = pairSubtitles(media.map(file => file.name), subtitles.map(file => [file.name, file]))
   const items: Media[] = []
   const access: AccessMap = new Map()
   const added = Date.now()
@@ -99,20 +121,36 @@ export const importFiles = async (files: LocalFile[]) => {
   return { access, items, subtitles, skipped: candidates.length - media.length }
 }
 
+type Permission = (options: { mode: 'read' }) => Promise<PermissionState>
+type Guarded = Entry & { queryPermission?: Permission, requestPermission?: Permission }
+
+/** Whether a saved handle can be read now, without asking. A snapshot has no permission to query. */
+export const canRead = async (entry: Entry) => await (entry as Guarded).queryPermission?.({ mode: 'read' }) === 'granted'
+
+/** Resolves to whether the browser had to ask first. */
 export const requestRead = async (entry: Entry) => {
-  const handle = entry as Entry & { requestPermission?: (options: { mode: 'read' }) => Promise<PermissionState> }
-  if (handle.requestPermission && await handle.requestPermission({ mode: 'read' }) !== 'granted') {
+  const handle: Guarded = entry
+  if (!handle.requestPermission || await canRead(handle)) return false
+  if (await handle.requestPermission({ mode: 'read' }) !== 'granted') {
     throw new DOMException('Read permission required', 'NotAllowedError')
   }
+  return true
 }
 
-export const resolveFile = async (item: Media, access: Access) => {
-  if (!isFolder(access.entry)) return { file: await asFile(access.entry), subtitles: access.subtitles ?? [] }
-  let parent = access.entry
-  for (const part of (item.directory ?? '').split('/').filter(Boolean)) parent = await parent.getDirectoryHandle(part)
-  const file = await (await parent.getFileHandle(item.name)).getFile()
-  const subtitles = await Promise.all((item.subtitles ?? []).slice(0, 32).map(name => parent.getFileHandle(name).catch(() => null)))
-  return { file, subtitles: subtitles.filter(s => s !== null) }
+const fileAt = async (root: FileSystemDirectoryHandle, path: string) => {
+  const parts = path.split('/')
+  const name = parts.pop()!
+  let parent = root
+  for (const part of parts) parent = await parent.getDirectoryHandle(part)
+  return parent.getFileHandle(name)
+}
+
+export const resolveFile = async (item: Media, { entry, subtitles = [] }: Access) => {
+  if (!isFolder(entry)) return { file: await asFile(entry), subtitles }
+  const path = item.directory ?? ''
+  const file = await (await fileAt(entry, path + item.name)).getFile()
+  const tracks = await Promise.all((item.subtitles ?? []).slice(0, 32).map(track => fileAt(entry, path + track).catch(() => null)))
+  return { file, subtitles: tracks.filter(track => track !== null) }
 }
 
 /** Direct links, credentials and temporary share addresses must never become saved library entries. */
