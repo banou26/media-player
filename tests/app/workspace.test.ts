@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import type { Browser, Page } from 'playwright'
+import type { Browser, Page, Request } from 'playwright'
 import type { ViteDevServer } from 'vite-plus'
 
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -476,10 +476,12 @@ it('stops a slow thumbnail worker from requesting new file bytes after navigatio
     }
   })
   try {
-    const requested = page.waitForRequest('**/libav-worker.js')
+    // Choosing a folder also fetches this file ahead of time. Only the worker's own request counts here.
+    const byWorker = (request: Request) => request.url().endsWith('/libav-worker.js') && request.resourceType() !== 'fetch'
+    const requested = page.waitForRequest(byWorker)
     await click(page, 'Add folder', '.welcome')
     await requested
-    const finished = page.waitForResponse(response => response.url().endsWith('/libav-worker.js'))
+    const finished = page.waitForResponse(response => byWorker(response.request()))
     await page.evaluate(() => { window.dispatchEvent(new Event('beforeunload')) })
     resume.resolve()
     await finished
@@ -732,6 +734,16 @@ it('finds music by artist from any page', () => withPage(async page => {
   await page.fill('#library-search', 'nadia')
   await page.locator('.browser').getByText('Harbor').waitFor()
   expect(await titles(page)).toEqual(['Harbor'])
+}))
+
+it('fetches the decoder while a file is still being chosen', () => withPage(async page => {
+  await page.addInitScript(() => Object.defineProperty(window, 'showOpenFilePicker', { value: undefined }))
+  await page.reload()
+  const decoder = page.waitForResponse(response => /libav(?:-jspi)?\.wasm$/.test(response.url()))
+  const [picker] = await Promise.all([page.waitForEvent('filechooser'), click(page, 'Open files', '.welcome')])
+  expect((await decoder).ok()).toBe(true)
+  await picker.setFiles(fixture('test-video.mkv'))
+  await playing(page)
 }))
 
 it('lets go of a player once the next item plays', () => withPage(async page => {

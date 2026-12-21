@@ -4,6 +4,7 @@ import type { Destination } from '../app/use-imports'
 import { useEffect, useRef, useState } from 'react'
 import { FilePlus2, X } from 'lucide-react'
 
+import { warmDecoder } from '../asset-urls'
 import { Browser } from '../app/browser'
 import { Button } from '../app/controls'
 import { Dialogs } from '../app/dialogs'
@@ -72,6 +73,7 @@ const usePageEvents = () => {
       event.preventDefault()
       event.stopPropagation()
       setDragging(true)
+      warmDecoder()
     }
     const leave = (event: DragEvent) => { if (!event.relatedTarget) setDragging(false) }
     const drop = (event: DragEvent) => {

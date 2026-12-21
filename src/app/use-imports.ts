@@ -6,6 +6,7 @@ import type { Playback, Reconnect } from './use-playback'
 import { useEffect, useRef, useState } from 'react'
 import { showDirectoryPicker, showOpenFilePicker } from '@banou/ponyfill/file-system'
 
+import { warmDecoder } from '../asset-urls'
 import { asFile, canRead, importFiles, isFolder, isSubtitle, networkItem, requestRead, scanFolder } from './files'
 import { mergeMedia } from './library'
 import { isPlaylist, parsePlaylist, readPlaylist } from './playlists'
@@ -75,6 +76,7 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
   }
 
   const chooseFolder = async (existing?: Folder, request?: Reconnect) => {
+    warmDecoder()
     try {
       const root = await showDirectoryPicker({ id: 'player-folders', mode: 'read' })
       if (existing && root.name !== existing.name) return notify('Choose “' + existing.name + '” to reconnect.')
@@ -185,6 +187,7 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
   }
 
   const chooseFiles = async (destination: Destination = 'play', replacing?: Reconnect) => {
+    warmDecoder()
     try {
       const files = await showOpenFilePicker({ multiple: !replacing, id: 'player-files' })
       await openFiles(files, destination, replacing)

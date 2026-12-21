@@ -34,10 +34,10 @@ export class DecoderLoadError extends Error {}
 // libav-wasm appends the filename to publicPath. Keep that name in the fragment so all its
 // workers read the same Blob, which the browser releases when the document is discarded.
 let packagedPath: Promise<string> | undefined
+const decoderUrl = () =>
+  new URL(typeof Reflect.get(WebAssembly, 'Suspending') === 'function' ? 'libav-jspi.wasm' : 'libav.wasm', publicPath)
 const loadDecoder = async () => {
-  const jspi = typeof Reflect.get(WebAssembly, 'Suspending') === 'function'
-  const url = new URL(jspi ? 'libav-jspi.wasm' : 'libav.wasm', publicPath)
-  const response = await fetch(url, { signal: AbortSignal.timeout(30_000) })
+  const response = await fetch(decoderUrl(), { signal: AbortSignal.timeout(30_000) })
   if (!response.ok) throw new Error('HTTP ' + response.status)
   return URL.createObjectURL(await response.blob()) + '#'
 }
@@ -48,6 +48,16 @@ export const libavPath = () => {
     packagedPath = undefined
     throw new DecoderLoadError('Could not load the video decoder. Try again.', { cause })
   })
+}
+
+let warmed = false
+/** Fetch the decoder while a person is still choosing a file. It is most of the wait before a first picture. */
+export const warmDecoder = () => {
+  if (warmed) return
+  warmed = true
+  if (import.meta.env.MODE === 'package') void libavPath().catch(() => {})
+  // Read to the end, or the browser may drop the response instead of keeping it for the worker.
+  else for (const url of [libavWorkerUrl, decoderUrl()]) void fetch(url).then(response => response.blob()).catch(() => {})
 }
 
 export {
