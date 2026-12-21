@@ -649,3 +649,34 @@ it('goes back through the player and the pages with the browser, and keeps the p
   await page.goBack()
   expect(page.url()).toBe('about:blank')
 }))
+
+/** The smallest WAV that carries tags: one silent second and an INFO list. */
+const wave = (tags: Record<string, string>) => {
+  const chunk = (id: string, body: Buffer) => {
+    const head = Buffer.alloc(8)
+    head.write(id)
+    head.writeUInt32LE(body.length, 4)
+    return Buffer.concat([head, body, Buffer.alloc(body.length % 2)])
+  }
+  const format = Buffer.alloc(16)
+  format.writeUInt16LE(1, 0)
+  format.writeUInt16LE(1, 2)
+  format.writeUInt32LE(8000, 4)
+  format.writeUInt32LE(8000, 8)
+  format.writeUInt16LE(1, 12)
+  format.writeUInt16LE(8, 14)
+  const info = Object.entries(tags).map(([id, value]) => chunk(id, Buffer.from(value + '\0')))
+  return chunk('RIFF', Buffer.concat([
+    Buffer.from('WAVE'), chunk('fmt ', format), chunk('LIST', Buffer.concat([Buffer.from('INFO'), ...info])), chunk('data', Buffer.alloc(8000, 128)),
+  ]))
+}
+
+it('finds music by artist from any page', () => withPage(async page => {
+  await chooseFolder(page, 'Music', {
+    'Track 1.wav': wave({ IART: 'Nadia Wells', INAM: 'Harbor' }), 'Track 2.wav': wave({ IART: 'Oslo Trio', INAM: 'Night' }),
+  })
+  await click(page, 'Home', 'nav')
+  await page.fill('#library-search', 'nadia')
+  await page.locator('.browser').getByText('Harbor').waitFor()
+  expect(await titles(page)).toEqual(['Harbor'])
+}))

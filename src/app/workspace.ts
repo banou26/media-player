@@ -148,7 +148,7 @@ export const useWorkspace = (store: Collection) => {
     ? library.folders.find(dir => dir.id === visited.folder) : undefined
   const directory = typeof visited === 'object' && 'directory' in visited ? visited.directory : ''
   const page = typeof visited === 'object' && !playlist && !folder ? 'home' : visited
-  const songs = useSongs(library.media, store.access, page === 'music')
+  const songs = useSongs(library.media, store.access, page === 'music' || !!navigation.search)
 
   const playback = usePlayback({
     library, items, access: store.access, history, setHistory, setQueue, notify,

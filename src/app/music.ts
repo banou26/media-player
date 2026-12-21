@@ -10,7 +10,9 @@ export type Song = {
   title?: string
   artist?: string
   album?: string
+  albumArtist?: string
   genre?: string
+  disc?: number
   track?: number
   duration?: number
 }
@@ -23,8 +25,8 @@ export const readTags = async (file: File, withCover: boolean) => {
   const { common, format } = await parseBlob(file, { skipCovers: !withCover, skipPostHeaders: true })
   const picture = withCover && selectCover(common.picture)
   const song: Song = {
-    title: common.title, artist: common.artist ?? common.albumArtist, album: common.album,
-    track: common.trackNumber, genre: common.genres?.[0], duration: format.duration,
+    title: common.title, artist: common.artist ?? common.albumArtist, album: common.album, albumArtist: common.albumArtist,
+    disc: common.discNumber, track: common.trackNumber, genre: common.genres?.[0], duration: format.duration,
   }
   const cover = picture && picture.data.length <= 8 * 1024 * 1024
     ? new Blob([new Uint8Array(picture.data)], { type: picture.format }) : undefined
@@ -33,7 +35,7 @@ export const readTags = async (file: File, withCover: boolean) => {
 
 const tagCache = new WeakMap<Media, Song>()
 
-/** Read a bounded batch at a time, only while browsing music. Never probe saved links in the background. */
+/** Read a bounded batch at a time, only while browsing music or searching. Never probe saved links in the background. */
 export const useSongs = (media: Media[], access: AccessMap, active: boolean) => {
   const [songs, setSongs] = useState(() => new Map<Media, Song>())
   useEffect(() => {
@@ -66,13 +68,35 @@ export const useSongs = (media: Media[], access: AccessMap, active: boolean) => 
   return songs
 }
 
+/** `credit` tells apart albums that share a name. */
+export type Group = { key: string, name: string, credit?: string, tracks: Media[] }
+
 export const musicGroups = (items: Media[], tags: Map<Media, Song>, category: Category) => {
-  const map = new Map<string, Media[]>()
-  for (const item of items) {
-    const label = tags.get(item)?.[category] || 'Unknown ' + category
-    const group = map.get(label)
-    if (group) group.push(item)
-    else map.set(label, [item])
+  const groups = new Map<string, Group>()
+  const leads = new Map<string, string | undefined>()
+  // Without an album artist, whoever opens the album in its folder stands for it, so a compilation stays whole.
+  const creditOf = ({ folder, directory }: Media, { album, albumArtist, artist }: Song) => {
+    if (albumArtist) return albumArtist
+    const place = [folder, directory, album].join('/')
+    if (!leads.has(place)) leads.set(place, artist)
+    return leads.get(place)
   }
-  return [...map.entries()].sort(([a], [b]) => natural(a, b))
+  for (const item of items) {
+    const song = tags.get(item) ?? {}
+    const name = song[category] || undefined
+    const credit = name && category === 'album' ? creditOf(item, song) : undefined
+    const key = [name, credit].join('\n')
+    const group = groups.get(key) ?? { key, name: name ?? 'Unknown ' + category, credit, tracks: [] }
+    group.tracks.push(item)
+    groups.set(key, group)
+  }
+  return [...groups.values()].sort((a, b) => natural(a.name, b.name) || natural(a.credit ?? '', b.credit ?? ''))
+}
+
+export const inAlbumOrder = (tracks: Media[], tags: Map<Media, Song>) => {
+  const position = (item: Media) => {
+    const { disc = 1, track = 0 } = tags.get(item) ?? {}
+    return disc * 10_000 + track
+  }
+  return tracks.toSorted((a, b) => position(a) - position(b))
 }

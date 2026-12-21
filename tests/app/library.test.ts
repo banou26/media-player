@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vite-plus/test'
 
 import type { Media } from '../../src/app/library'
+import type { Song } from '../../src/app/music'
 import { importFiles, requestRead, scanFolder } from '../../src/app/files'
 import {
   adopt, append, emptyLibrary, mergeMedia, move, ordered, playNext, removeMedia, resumable, shuffled, siblings, step, upNext,
 } from '../../src/app/library'
+import { inAlbumOrder, musicGroups } from '../../src/app/music'
 import { formatPlaylist, parsePlaylist } from '../../src/app/playlists'
 
 const root = { name: 'Series', id: 'root', directories: ['A/', 'B/'] }
@@ -161,6 +163,28 @@ describe('continue playing', () => {
     expect(resumable(first, seen(1))).toBe(false)
     expect(resumable(song, seen(1, false))).toBe(false)
     expect(resumable(song, { ...seen(1, false), duration: 3600 })).toBe(true)
+  })
+})
+
+describe('music', () => {
+  const track = (id: string, directory: string, song: Song): [Media, Song] => [{ ...episode(directory, id), audio: true }, song]
+
+  it('keeps albums that share a name apart, compilations together and discs in order', () => {
+    const tags = new Map([
+      track('1', 'Nadia/CD2/', { album: 'Greatest Hits', artist: 'Nadia', disc: 2, track: 1 }),
+      track('2', 'Nadia/CD1/', { album: 'Greatest Hits', artist: 'Nadia', disc: 1, track: 2 }),
+      track('3', 'Nadia/CD1/', { album: 'Greatest Hits', artist: 'Nadia feat. Omar', disc: 1, track: 1 }),
+      track('4', 'Oslo/', { album: 'Greatest Hits', artist: 'Oslo Trio', track: 1 }),
+      track('5', 'Mixes/', { album: 'Summer', artist: 'One', albumArtist: 'Various' }),
+      track('6', 'More/', { album: 'Summer', artist: 'Two', albumArtist: 'Various' }),
+      track('7', 'Loose/', {}),
+    ])
+    const groups = musicGroups([...tags.keys()], tags, 'album')
+    expect(groups.map(({ name, credit, tracks }) => [name, credit, tracks.length])).toEqual([
+      ['Greatest Hits', 'Nadia', 3], ['Greatest Hits', 'Oslo Trio', 1], ['Summer', 'Various', 2], ['Unknown album', undefined, 1],
+    ])
+    expect(inAlbumOrder(groups[0].tracks, tags).map(item => item.name)).toEqual(['3', '2', '1'])
+    expect(musicGroups([...tags.keys()], tags, 'artist').map(({ name }) => name)).toContain('Nadia')
   })
 })
 

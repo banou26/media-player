@@ -12,7 +12,7 @@ import { Artwork } from './artwork'
 import { allowMedia, Button, draggedIds, mediaType, Menu } from './controls'
 import { extension, fileTitle, ordered, resumable, shuffled, siblings, timeLabel, toggle, upNext } from './library'
 import illustration from './media.svg'
-import { musicGroups } from './music'
+import { inAlbumOrder, musicGroups } from './music'
 import { Breadcrumbs, ViewOptions } from './navigation'
 import { downloadPlaylist } from './playlists'
 import { useApp } from './workspace'
@@ -262,9 +262,8 @@ const MusicBrowser = ({ media }: { media: Media[] }) => {
   const [category, setCategory] = useState<Category>()
   const [group, setGroup] = useState<string>()
   const groups = useMemo(() => category ? musicGroups(media, songs, category) : [], [media, songs, category])
-  const selected = groups.find(([name]) => name === group)?.[1]
-  const visible = selected && category === 'album'
-    ? selected.toSorted((a, b) => (songs.get(a)?.track ?? 0) - (songs.get(b)?.track ?? 0)) : selected ?? media
+  const selected = groups.find(({ key }) => key === group)
+  const visible = !selected ? media : category === 'album' ? inAlbumOrder(selected.tracks, songs) : selected.tracks
   return (
     <div className="music-browser">
       <div className="music-categories">
@@ -273,18 +272,22 @@ const MusicBrowser = ({ media }: { media: Media[] }) => {
             setCategory(key); setGroup(undefined); setSelection([])
           }}>{title}</Button>)}
       </div>
-      {category && !group ? (
+      {category && !selected ? (
         <div className="collections">
-          {groups.map(([name, tracks]) =>
-            <button key={name} type="button" onClick={() => setGroup(name)}>
+          {groups.map(({ key, name, credit, tracks }) =>
+            <button key={key} type="button" onClick={() => setGroup(key)}>
               <Artwork item={tracks[0]} compact />
-              <span dir="auto">{name}</span><small>{tracks.length}</small>
+              <span className="title-block">
+                <strong dir="auto">{name}</strong>
+                {credit && <small dir="auto">{credit}</small>}
+              </span>
+              <small>{tracks.length}</small>
             </button>)}
         </div>
       ) : (
         <>
-          {group && <button type="button" className="shelf-title" onClick={() => { setGroup(undefined); setSelection([]) }}>
-            {group}<X size={16} />
+          {selected && <button type="button" className="shelf-title" onClick={() => { setGroup(undefined); setSelection([]) }}>
+            {selected.name}<X size={16} />
           </button>}
           <CollectionActions media={visible} />
           <Shelf media={visible} />
