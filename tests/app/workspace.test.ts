@@ -749,13 +749,28 @@ it('fetches the decoder while a file is still being chosen', () => withPage(asyn
   await playing(page)
 }))
 
-it('lets go of a player once the next item plays', () => withPage(async page => {
+it('lets go of a player closed in the middle of a read once the next item plays', () => withPage(async page => {
+  // From the moment it is named, a file stops answering, as a slow drive or a big file would.
+  await page.addInitScript(() => {
+    const slice = Blob.prototype.slice
+    Blob.prototype.slice = function (...range) {
+      const part = slice.apply(this, range)
+      if (this instanceof File && this.name === Reflect.get(window, 'stuck')) part.arrayBuffer = () => new Promise(() => {})
+      return part
+    }
+  })
+  await page.reload()
   const client = await page.context().newCDPSession(page)
-  await page.locator('input[type=file]').setInputFiles([fixture('normalizer-aac.mkv'), fixture('test-video.mkv')])
+  await page.locator('input[type=file]').setInputFiles([fixture('normalizer-flac.mkv'), fixture('test-video.mkv')])
   await playing(page)
+  await page.evaluate(() => { Object.assign(window, { stuck: 'normalizer-flac.mkv', first: new WeakRef(document.querySelector('video')!) }) })
   // Long enough for the volume normalizer, its look ahead and the seek previews to have started.
   await page.waitForFunction(() => document.querySelector('video')!.currentTime > 1.5)
-  await page.evaluate(() => { Object.assign(window, { first: new WeakRef(document.querySelector('video')!) }) })
+  // A seek cancels the read in progress too, and is left waiting for its own.
+  await page.evaluate(() => { const video = document.querySelector('video')!; video.currentTime = video.duration - 5 })
+  await page.waitForTimeout(700)
+  await page.evaluate(() => { const video = document.querySelector('video')!; video.currentTime = video.duration / 2 })
+  await page.waitForTimeout(700)
   await wake(page)
   await click(page, 'Next')
   await page.waitForFunction(() => document.title.startsWith('test-video'))

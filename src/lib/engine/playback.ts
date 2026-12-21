@@ -261,10 +261,19 @@ export const DEFAULT_BUFFER_SIZE = 2_500_000
 type Read = (offset: number, size: number) => Promise<ArrayBuffer>
 const readers = new WeakMap<Worker, () => void>()
 
+/** Calls without recording the stack. The recording holds every function on it, and through them their player. */
+const untraced = <Args extends unknown[], Result>(call: (...args: Args) => Result) => (...args: Args) => {
+  const limit: unknown = Reflect.get(Error, 'stackTraceLimit')
+  if (typeof limit !== 'number') return call(...args)
+  Reflect.set(Error, 'stackTraceLimit', 0)
+  try { return call(...args) } finally { Reflect.set(Error, 'stackTraceLimit', limit) }
+}
+
 /**
- * Opens a libav worker whose reader `terminateRemuxer` lets go of. osra 0.6.17 never frees a connection once a function
- * sent over it can reach what came back, as a player's reader does, so each file played left its whole player in
- * memory: 250 elements and 170 listeners (Chromium 151, 2026-12-22).
+ * Opens a libav worker that lets go of its player. osra 0.6.17 never frees a connection once something sent over it can
+ * reach what came back, so each file played left its whole player in memory: 250 elements and 170 listeners (Chromium
+ * 151, 2026-12-22). Two things could. The reader, which `terminateRemuxer` empties, and the error a read in progress is
+ * cancelled with, by closing or by a seek.
  */
 export const openWorker = async <Options extends { read: Read }, Opened extends { worker: Worker }>(
   make: (options: Options) => Promise<Opened>, options: Options,
@@ -274,6 +283,9 @@ export const openWorker = async <Options extends { read: Read }, Opened extends 
     ...options, read: (offset: number, size: number) => read ? read(offset, size) : Promise.reject(new Error('The player is closed')),
   })
   readers.set(opened.worker, () => { read = undefined })
+  for (const [name, method] of Object.entries(opened)) {
+    if (typeof method === 'function') Object.assign(opened, { [name]: untraced(method as (...args: unknown[]) => unknown) })
+  }
   return opened
 }
 
