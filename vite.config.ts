@@ -1,3 +1,5 @@
+import type { Plugin } from 'vite-plus'
+
 import { defineConfig, lazyPlugins } from 'vite-plus'
 import react from '@vitejs/plugin-react'
 import { playwright } from 'vite-plus/test/browser-playwright'
@@ -58,6 +60,25 @@ const browser = (engine: 'chromium' | 'firefox' = 'chromium') => ({
   instances: [{ browser: engine, viewport: { width: 1280, height: 720 } }],
 })
 
+/**
+ * A year of cache for the files the build hashed, named one by one. Cloudflare answers a path it has no file for with
+ * index.html under that path's rules, so /assets/* would keep that page for a year under a script's address. It reads
+ * 100 rules at most, so the smallest files go without.
+ */
+const immutableAssets = (): Plugin => ({
+  name: 'player-immutable-assets',
+  apply: (_, { command, mode }) => command === 'build' && mode !== 'package',
+  generateBundle(_, bundle) {
+    const size = (file: string) => {
+      const output = bundle[file]
+      return (output.type === 'asset' ? output.source : output.code).length
+    }
+    const rules = Object.keys(bundle).filter(file => file.startsWith('assets/')).sort((a, b) => size(b) - size(a)).slice(0, 95)
+      .map(file => `/${file}\n  Cache-Control: public, max-age=31536000, immutable\n`)
+    this.emitFile({ type: 'asset', fileName: '_headers', source: rules.join('') })
+  },
+})
+
 // player.fkn.app. The library it consumes lives at src/lib and is built separately by
 // vite.lib.config.ts, so this config never sees a library concern.
 export default defineConfig({
@@ -88,6 +109,7 @@ export default defineConfig({
     react({
       jsxImportSource: '@emotion/react',
     }),
+    immutableAssets(),
   ]),
   server: {
     fs: {
