@@ -10,6 +10,9 @@ const cataloguePath = 'library-v1.json'
 const historyPath = 'history-v1.json'
 const handles = createStore('player-access', 'handles')
 const fallback = createStore('player-library', 'documents')
+const tabs = new BroadcastChannel('player-library')
+
+type Change = { library?: Library, history?: History, access?: [id: string, access: Access] }
 
 /** The FKN device filesystem owns the catalogue. IndexedDB can also round-trip Chrome's native handles. */
 export const openLibrary = async () => {
@@ -40,9 +43,23 @@ export const openLibrary = async () => {
     data, history, access,
     save: (next: Library) => {
       const temporary = new Set(next.media.filter(item => item.temporary).map(item => item.id))
-      return write(cataloguePath, temporary.size ? removeMedia(next, temporary) : next)
+      const library = temporary.size ? removeMedia(next, temporary) : next
+      tabs.postMessage({ library } satisfies Change)
+      return write(cataloguePath, library)
     },
-    remember: (next: History) => write(historyPath, next),
+    remember: (next: History) => {
+      tabs.postMessage({ history: next } satisfies Change)
+      return write(historyPath, next)
+    },
+    /** Every save writes a whole file, so a tab that misses another's change would later erase it. */
+    follow: (apply: (change: Change) => void) => {
+      const receive = ({ data: change }: MessageEvent<Change>) => {
+        if (change.access) access.set(...change.access)
+        apply(change)
+      }
+      tabs.addEventListener('message', receive)
+      return () => tabs.removeEventListener('message', receive)
+    },
   }
 }
 
@@ -52,9 +69,10 @@ export type Collection = Awaited<ReturnType<typeof openLibrary>>
 export const rememberAccess = async (map: AccessMap, id: string, access: Access) => {
   map.set(id, access)
   if (!('kind' in access.entry)) return
-  const subtitles = access.subtitles?.filter(item => 'kind' in item)
+  const saved = { entry: access.entry, subtitles: access.subtitles?.filter(item => 'kind' in item) }
   try {
-    await set(id, { entry: access.entry, subtitles }, handles)
+    tabs.postMessage({ access: [id, saved] } satisfies Change)
+    await set(id, saved, handles)
   } catch (cause) {
     if (!(cause instanceof DOMException && cause.name === 'DataCloneError')) throw cause
   }

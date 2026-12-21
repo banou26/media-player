@@ -129,6 +129,13 @@ export const removeMedia = (library: Library, removed: Set<string>): Library => 
   }
 }
 
+/** Take what another tab saved, except what belongs to this one: its queue and its unsaved links. */
+export const adopt = (own: Library, saved: Library): Library => {
+  const media = [...saved.media, ...own.media.filter(item => item.temporary)]
+  const ids = new Set(media.map(item => item.id))
+  return { ...saved, media, queue: own.queue.filter(id => ids.has(id)) }
+}
+
 /** Refreshes retain playlist slots for missing files, including files on a temporarily disconnected drive. */
 export const mergeMedia = (library: Library, incoming: Media[], folder?: Folder): Library => {
   const entries = new Map(library.media.map(item => [item.id, item]))

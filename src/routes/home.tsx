@@ -159,7 +159,7 @@ export const Home = () => {
       setLimited(true)
       setStore({
         data: emptyLibrary(), history: {}, access: new Map(),
-        save: () => Promise.resolve(), remember: () => Promise.resolve(),
+        save: () => Promise.resolve(), remember: () => Promise.resolve(), follow: () => () => {},
       })
     })
     return () => { active = false }

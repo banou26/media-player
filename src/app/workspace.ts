@@ -4,7 +4,7 @@ import type { Folder, Library, Page, Playlist, Sort } from './library'
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
-import { append, emptyLibrary, move, playNext, removeMedia, toggle } from './library'
+import { adopt, append, emptyLibrary, move, playNext, removeMedia, toggle } from './library'
 import { useSongs } from './music'
 import { forgetAccess } from './storage'
 import { useImports } from './use-imports'
@@ -71,6 +71,12 @@ export const useWorkspace = (store: Collection) => {
   useEffect(() => {
     if (store.history !== history) void store.remember(history).catch(saveError)
   }, [store, history, saveError])
+  const latest = useRef(library)
+  latest.current = library
+  useEffect(() => store.follow(change => {
+    if (change.library) update(store.data = adopt(latest.current, change.library))
+    if (change.history) setHistory(store.history = change.history)
+  }), [store])
 
   const items = useMemo(() => new Map(library.media.map(item => [item.id, item])), [library.media])
   const patch = (values: Partial<Library>) => update(lib => ({ ...lib, ...values }))

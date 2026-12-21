@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vite-plus/test'
 
 import type { Media } from '../../src/app/library'
 import { importFiles, requestRead, scanFolder } from '../../src/app/files'
-import { append, emptyLibrary, mergeMedia, move, ordered, playNext, removeMedia, shuffled, step } from '../../src/app/library'
+import { adopt, append, emptyLibrary, mergeMedia, move, ordered, playNext, removeMedia, shuffled, step } from '../../src/app/library'
 import { formatPlaylist, parsePlaylist } from '../../src/app/playlists'
 
 const root = { name: 'Series', id: 'root', directories: ['A/', 'B/'] }
@@ -66,6 +66,13 @@ describe('library', () => {
     expect(removed.favorites).toEqual([second.id])
     expect(removed.playlists[0].ids).toEqual([second.id])
     expect(removed.queue).toEqual([second.id])
+  })
+
+  it('takes another tab\'s library without losing this tab\'s queue or temporary links', () => {
+    const link: Media = { id: 'link', name: 'Clip', added: 1, url: 'https://media.example/clip?once=1', temporary: true }
+    const own = { ...emptyLibrary(), media: [first, second, link], queue: [second.id, link.id, first.id] }
+    const saved = { ...emptyLibrary(), media: [second, third], queue: [third.id], playlists: [{ id: 'list', name: 'New', ids: [third.id] }] }
+    expect(adopt(own, saved)).toEqual({ ...saved, media: [second, third, link], queue: [second.id, link.id] })
   })
 
   it('uses episode order for unplayed items and respects watch state', () => {

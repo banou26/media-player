@@ -72,6 +72,13 @@ const pickFolder = async (page: Page, button: string, container: string) => {
   await picker.setFiles(folder)
 }
 
+/** What the app has on disk. Poll it: waitForFunction takes the promise of an async check for a pass. */
+const stored = (page: Page, name: 'library' | 'history') => expect.poll(() => page.evaluate(async name => {
+  const dir = await navigator.storage.getDirectory()
+  try { return await (await (await dir.getFileHandle(name + '-v1.json')).getFile()).text() } catch { return '' }
+}, name), { timeout: 8000 })
+const saved = (page: Page, text: string) => stored(page, 'library').toContain(text)
+
 const playing = (page: Page) => page.waitForFunction(() => {
   const video = document.querySelector('video')
   return !!video && !video.paused && video.currentTime > 0
@@ -101,14 +108,7 @@ it('restores a playlist, its order and the playback position after reconnecting 
   })
   await wake(page)
   await click(page, 'Close player')
-  await page.waitForFunction(async () => {
-    const dir = await navigator.storage.getDirectory()
-    try {
-      const stored = await (await dir.getFileHandle('history-v1.json')).getFile()
-      const history: Record<string, { time: number }> = JSON.parse(await stored.text())
-      return Object.values(history).some(item => item.time >= 9)
-    } catch { return false }
-  })
+  await stored(page, 'history').toMatch(/"time":9/)
   await page.reload()
   await click(page, 'Weekend', 'nav')
   expect(await names()).toEqual(['Episode 10', 'Episode 2'])
@@ -144,36 +144,45 @@ it('keeps one video alive while browsing, even beside the queue, then advances b
   await page.locator('.queued[data-current=true] strong').getByText('test-video').waitFor()
 }), 35_000)
 
-/** Supply the chosen directory only. Enumeration, reads and permissions still use browser handles. */
-const chooseTestDirectory = async (page: Page, path: string[]) => {
-  await page.evaluate(async ([name, ...folders]) => {
-    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true })
+type Contents = Record<string, string | Buffer>
+
+/** Files by path. A string starting with a slash names a fixture to copy, any other one is the content. */
+const writeFolder = (page: Page, name: string, contents: Contents) => page.evaluate(async ([name, files]) => {
+  const root = await (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true })
+  for (const [path, encoded] of files) {
+    const parts = path.split('/')
+    const file = parts.pop()!
     let dir = root
-    for (const folder of folders) dir = await dir.getDirectoryHandle(folder, { create: true })
-    const file = await dir.getFileHandle('Short.mp4', { create: true })
-    const stream = await file.createWritable()
-    await stream.write(await (await fetch('/test-video.mp4')).blob())
+    for (const part of parts) dir = await dir.getDirectoryHandle(part, { create: true })
+    const stream = await (await dir.getFileHandle(file, { create: true })).createWritable()
+    await stream.write(encoded.startsWith('/') ? await (await fetch(encoded)).blob()
+      : Uint8Array.from(atob(encoded.slice(1)), char => char.charCodeAt(0)))
     await stream.close()
+  }
+}, [name, Object.entries(contents).map(([path, data]): [string, string] =>
+  [path, typeof data === 'string' && data.startsWith('/') ? data : '=' + Buffer.from(data).toString('base64')])] as const)
+
+/** Supply the chosen directory only. Enumeration, reads and permissions still use browser handles. */
+const chooseFolder = async (page: Page, name: string, contents: Contents) => {
+  await writeFolder(page, name, contents)
+  await page.evaluate(async name => {
+    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle(name)
     Object.assign(window, {
       showDirectoryPicker: ({ mode }: { mode: string }) => {
         if (mode !== 'read') throw new Error('Expected read-only access')
         return Promise.resolve(root)
       },
     })
-  }, path)
+  }, name)
   await click(page, 'Add folder', '.welcome')
 }
 
+const titles = (page: Page, root = '.browser') => page.locator(root + ' .title-block strong').allTextContents()
+
 it('browses a real directory handle after reload and refreshes it without writing to the originals', () => withPage(async page => {
-  await chooseTestDirectory(page, ['Videos on disk'])
+  await chooseFolder(page, 'Videos on disk', { 'Short.mp4': '/test-video.mp4' })
   await page.locator('.browser .media-link').waitFor()
-  await page.waitForFunction(async () => {
-    const dir = await navigator.storage.getDirectory()
-    try {
-      const file = await (await dir.getFileHandle('library-v1.json')).getFile()
-      return (await file.text()).includes('Short.mp4')
-    } catch { return false }
-  })
+  await saved(page, 'Short.mp4')
   await page.reload()
   await click(page, 'Videos on disk', 'nav')
   await click(page, 'Play Short.mp4')
@@ -400,14 +409,8 @@ it('selects existing library items for a playlist and clears all saved reference
   await click(page, 'Clear library', 'dialog')
   await click(page, 'Clear library', 'dialog')
   await page.locator('.welcome').waitFor()
-  await page.waitForFunction(async () => {
-    const dir = await navigator.storage.getDirectory()
-    const read = async (name: string) => (await (await dir.getFileHandle(name)).getFile()).text()
-    try {
-      const saved = JSON.parse(await read('library-v1.json'))
-      return !saved.media.length && !saved.playlists.length && !saved.queue.length && (await read('history-v1.json')) === '{}'
-    } catch { return false }
-  })
+  await saved(page, '"media":[],"folders":[],"playlists":[],"queue":[]')
+  await stored(page, 'history').toBe('{}')
   await page.reload()
   await page.locator('.welcome').waitFor()
   expect(await page.locator('.nav-item').allTextContents()).not.toContain('Local picks')
@@ -415,7 +418,7 @@ it('selects existing library items for a playlist and clears all saved reference
 
 it('keeps deep folder names and every playback action in view on a touch screen', () => withPage(async page => {
   await page.setViewportSize({ width: 360, height: 740 })
-  await chooseTestDirectory(page, ['Shows', 'Series A', 'Season 1'])
+  await chooseFolder(page, 'Shows', { 'Series A/Season 1/Short.mp4': '/test-video.mp4' })
   await click(page, 'Series A')
   await click(page, 'Season 1')
   await page.getByRole('button', { name: 'Play Short.mp4' }).waitFor()
@@ -512,4 +515,28 @@ it('reads the full size when a media host hides Content-Range from the app', () 
   await playing(page)
   expect(headRequests).toBe(1)
   expect(largestRead).toBeGreaterThan(2)
+}))
+
+it('keeps two open tabs in step, each with its own queue', () => withPage(async page => {
+  const other = await page.context().newPage()
+  await other.goto(page.url())
+  await other.locator('.welcome').waitFor()
+  await chooseFolder(page, 'Shared', { 'One.mp4': '/test-video.mp4', 'Two.mp4': '/test-video.mp4' })
+  await click(page, 'Save as playlist')
+  await page.locator('#playlist-name').fill('Weekend')
+  await click(page, 'Create playlist', 'dialog')
+  // The tab that was open first shows the playlist, reads the folder it never picked, and saves over the same file.
+  await click(other, 'Weekend', 'nav')
+  await click(other, 'Play Two.mp4')
+  await playing(other)
+  await other.evaluate(() => { document.querySelector('video')!.currentTime = 3 })
+  await other.waitForFunction(() => document.querySelector('video')!.currentTime > 3)
+  await wake(other)
+  await click(other, 'Close player')
+  await click(page, 'Show queue')
+  expect(await page.locator('.queued').count()).toBe(0)
+  await page.reload()
+  await click(page, 'Home', 'nav')
+  await page.locator('.shelf').first().getByText('Two', { exact: true }).waitFor()
+  expect(await page.locator('.nav-item').allTextContents()).toEqual(expect.arrayContaining(['Shared', 'Weekend']))
 }))
