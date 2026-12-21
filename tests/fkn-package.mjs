@@ -45,8 +45,8 @@ export const playPackage = async (root, entry, contents) => {
         const referrer = await request.headerValue('referer')
         decoderReads.push(referrer)
         if (referrer !== app) return route.fulfill({ status: 404, body: '' })
-        // A transient failure must leave the selected media accessible for another attempt.
-        if (decoderReads.length === 1) return route.fulfill({ status: 503, body: '' })
+        // The one made ahead, then the one for the chosen file. Neither may stop another attempt.
+        if (decoderReads.length <= 2) return route.fulfill({ status: 503, body: '' })
       }
       return route.fulfill({ contentType: contents.types[path], body: readFileSync(join(root, path)) })
     })
@@ -57,12 +57,17 @@ export const playPackage = async (root, entry, contents) => {
     await frame.waitForFunction(() => getComputedStyle(document.querySelector('.player-app')).display === 'grid')
     const button = name => frame.getByRole('button', { name, exact: true })
     assert.deepEqual(decoderReads, [])
+    const decoderRead = () => page.waitForResponse(response => /\/libav(-jspi)?\.wasm$/.test(response.url()))
+    const ahead = decoderRead()
     const [first] = await Promise.all([page.waitForEvent('filechooser'), button('Open files').click()])
-    const firstRead = page.waitForResponse(response => /\/libav(-jspi)?\.wasm$/.test(response.url()))
+    assert.equal((await ahead).status(), 503, 'the page should request the decoder while a file is being chosen')
+    // Until the page has seen that failure, the chosen file would share it instead of asking again.
+    await frame.evaluate(() => new Promise(resolve => setTimeout(resolve, 250)))
+    const opening = decoderRead()
     await first.setFiles(resolve('public/normalizer-aac.mp4'))
-    assert.equal((await firstRead).status(), 503, 'the page should request the decoder before starting a worker')
+    assert.equal((await opening).status(), 503, 'the page should request the decoder before starting a worker')
     await frame.locator('.notifications').getByText('Could not load the video decoder. Try again.').waitFor()
-    assert.deepEqual(decoderReads, [app])
+    assert.deepEqual(decoderReads, [app, app])
     assert.equal(await frame.locator('dialog[open]').count(), 0)
     await button('Videos').click()
     await button('Play normalizer-aac.mp4').click()
@@ -89,7 +94,7 @@ export const playPackage = async (root, entry, contents) => {
     await frame.locator('h1').getByText('Package check', { exact: true }).waitFor()
     assert.ok(requests.has('app/libav-worker.js'))
     assert.ok(requests.has('app/libav.wasm') || requests.has('app/libav-jspi.wasm'))
-    assert.deepEqual(decoderReads, [app, app])
+    assert.deepEqual(decoderReads, [app, app, app])
     assert.ok([...requests].some(path => path.endsWith('.css')))
     assert.deepEqual(failures, [])
   } finally {
