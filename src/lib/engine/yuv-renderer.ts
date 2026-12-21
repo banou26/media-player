@@ -5,7 +5,7 @@ import type { DecodedVideoFrame as Frame } from 'libav-wasm'
 // transferMode: 0 SDR passthrough, 1 PQ, 2 HLG, 3 SDR BT.2020 gamut map.
 const conversion = (frame: Frame) => {
   const matrix = frame.colorMatrix
-  const sd = ['smpte170m', 'bt470bg', 'bt601'].includes(matrix) || (matrix === 'unknown' && frame.height <= 576)
+  const sd = ['smpte170m', 'bt470bg', 'bt601'].includes(matrix) || (matrix === 'unknown' && frame.width < 1280 && frame.height <= 576)
   const [kr, kb] = matrix === 'bt2020nc' ? [0.2627, 0.0593] : sd ? [0.299, 0.114] : [0.2126, 0.0722]
   const kg = 1 - kr - kb
   const limited = frame.colorRange === 'limited'

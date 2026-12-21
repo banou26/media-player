@@ -54,6 +54,25 @@ it('matches 2D and integer WebGL2 sampling through depth, chroma and matrix chan
   } finally { renderers.forEach(renderer => renderer.destroy()) }
 })
 
+it('takes untagged widescreen 720p for HD, as browsers do', () => {
+  const canvas = Object.assign(document.createElement('canvas'), { width: 4, height: 3 })
+  canvas.getContext('2d')
+  const renderer = createYuvRenderer(canvas)
+  const shown = (width: number, height: number) => {
+    const chroma = (value: number) => new Uint8Array(width * height / 4).fill(value)
+    renderer.draw({
+      ...picture(8, '420'), width, height, colorMatrix: 'unknown',
+      y: new Uint8Array(width * height).fill(80), u: chroma(112), v: chroma(198), yStride: width, uStride: width / 2, vStride: width / 2,
+    })
+    return read(canvas).slice(0, 3)
+  }
+  try {
+    // one red, read with the matrix of BT.709 and of BT.601
+    expect(shown(1280, 536)).toEqual([200, 41, 41])
+    expect(shown(720, 576)).toEqual([186, 24, 42])
+  } finally { renderer.destroy() }
+})
+
 const solid10 = (yValue: number, uValue: number, vValue: number, overrides: Partial<DecodedVideoFrame>): DecodedVideoFrame => {
   const fill = (count: number, value: number) => new Uint8Array(new Uint16Array(count).fill(value).buffer)
   return {
