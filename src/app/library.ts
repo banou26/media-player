@@ -121,6 +121,14 @@ export const upNext = (media: Media[], history: History) => {
 
 export const toggle = (ids: string[], id: string) => ids.includes(id) ? ids.filter(i => i !== id) : [...ids, id]
 
+/** Extend a selection from the last item picked through this one, in the order shown. */
+export const selectThrough = (shown: string[], picked: string[], id: string) => {
+  const from = shown.indexOf(picked.at(-1) ?? id)
+  const to = shown.indexOf(id)
+  const span = from < 0 ? [id] : shown.slice(Math.min(from, to), Math.max(from, to) + 1)
+  return [...new Set([...picked, ...span])].filter(key => key !== id).concat(id)
+}
+
 /** Move an entry to its final index. Out-of-range keyboard moves do nothing. */
 export const move = (ids: string[], from: number, to: number) => {
   if (from === to || from < 0 || to < 0 || from >= ids.length || to >= ids.length) return ids

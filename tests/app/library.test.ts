@@ -4,7 +4,7 @@ import type { Media } from '../../src/app/library'
 import type { Song } from '../../src/app/music'
 import { importFiles, requestRead, scanFolder } from '../../src/app/files'
 import {
-  adopt, append, emptyLibrary, mergeMedia, move, ordered, playNext, removeMedia, resumable, shuffled, siblings, step, upNext,
+  adopt, append, emptyLibrary, mergeMedia, move, ordered, playNext, removeMedia, resumable, selectThrough, shuffled, siblings, step, upNext,
 } from '../../src/app/library'
 import { inAlbumOrder, musicGroups } from '../../src/app/music'
 import { formatPlaylist, parsePlaylist } from '../../src/app/playlists'
@@ -185,6 +185,16 @@ describe('music', () => {
     ])
     expect(inAlbumOrder(groups[0].tracks, tags).map(item => item.name)).toEqual(['3', '2', '1'])
     expect(musicGroups([...tags.keys()], tags, 'artist').map(({ name }) => name)).toContain('Nadia')
+  })
+})
+
+describe('selection', () => {
+  it('extends in the order shown from the last item picked, in either direction', () => {
+    const shown = ['a', 'b', 'c', 'd', 'e']
+    expect(selectThrough(shown, ['b'], 'd')).toEqual(['b', 'c', 'd'])
+    expect(selectThrough(shown, ['d'], 'b').toSorted()).toEqual(['b', 'c', 'd'])
+    expect(selectThrough(shown, ['a', 'e'], 'd')).toEqual(['a', 'e', 'd'])
+    expect(selectThrough(shown, [], 'c')).toEqual(['c'])
   })
 })
 

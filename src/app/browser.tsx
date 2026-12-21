@@ -9,8 +9,10 @@ import {
 } from 'lucide-react'
 
 import { Artwork } from './artwork'
-import { allowMedia, Button, draggedIds, mediaType, Menu } from './controls'
-import { extension, fileTitle, ordered, resumable, shuffled, siblings, timeLabel, toggle, upNext } from './library'
+import { allowMedia, Button, draggedIds, mediaType, Menu, moveFocus } from './controls'
+import {
+  extension, fileTitle, ordered, resumable, selectThrough, shuffled, siblings, timeLabel, toggle, upNext,
+} from './library'
 import illustration from './media.svg'
 import { inAlbumOrder, musicGroups } from './music'
 import { Breadcrumbs, ViewOptions } from './navigation'
@@ -62,8 +64,8 @@ const ItemActions = ({ item, index, list, queue }: { item: Media, index: number,
   )
 }
 
-const MediaItem = ({ item, index, queue, list, note }: {
-  item: Media, index: number, queue: () => string[], list?: Playlist, note?: string
+const MediaItem = ({ item, index, shown, queue, list, note }: {
+  item: Media, index: number, shown: Media[], queue: () => string[], list?: Playlist, note?: string
 }) => {
   const { library, history, playback, items, add, reorder, selection, setSelection, favorite, songs } = useApp()
   const grid = library.grid && !playback.beside
@@ -79,7 +81,8 @@ const MediaItem = ({ item, index, queue, list, note }: {
     extension(name), item.subtitles?.length ? 'CC' : undefined,
   ].filter(Boolean).join(' · ')
   const liked = library.favorites.includes(id)
-  const select = () => setSelection(toggle(selection, id))
+  const select = (event: React.MouseEvent) => setSelection(event.shiftKey
+    ? selectThrough(shown.map(other => other.id), selection, id) : toggle(selection, id))
   return (
     <div className="media-item" data-selected={selected} data-current={playback.current === id} draggable
       onDragStart={event => {
@@ -96,7 +99,7 @@ const MediaItem = ({ item, index, queue, list, note }: {
       <button type="button" className="media-link" title={name}
         aria-label={'Play ' + name}
         onClick={event => {
-          if (event.ctrlKey || event.metaKey || selection.length) select()
+          if (event.shiftKey || event.ctrlKey || event.metaKey || selection.length) select(event)
           else if (playback.current === item.id) playback.setExpanded(true)
           else void playback.play(item, queue())
         }}>
@@ -129,7 +132,7 @@ const Shelf = ({ media, list, mixed = false, note }: {
     <>
       <div className={library.grid && !playback.beside ? 'tiles' : 'rows'} data-selecting={selection.length > 0}>
         {media.slice(0, count).map((item, index) =>
-          <MediaItem key={item.id} item={item} queue={() => queue(item)} list={list} index={index} note={note?.(item)} />)}
+          <MediaItem key={item.id} item={item} shown={media} queue={() => queue(item)} list={list} index={index} note={note?.(item)} />)}
       </div>
       {media.length > count && <Button className="secondary more" onClick={() => setCount(count + 72)}>Show more</Button>}
     </>
@@ -175,7 +178,8 @@ const HomeShelves = ({ all }: { all: Media[] }) => {
 const Selection = ({ all }: { all: Media[] }) => {
   const { selection, setSelection, items, add, show, playback, playlist: activeList, search, changeList, forget } = useApp()
   const playlist = search ? undefined : activeList
-  const ids = selection.filter(id => items.has(id))
+  const picked = new Set(selection)
+  const ids = all.map(item => item.id).filter(id => picked.has(id))
   return (
     <div className="selection">
       <Button label="Cancel selection" icon={X} onClick={() => setSelection([])} />
@@ -333,7 +337,7 @@ export const Browser = () => {
     && path !== directory && !path.slice(directory.length, -1).includes('/'))
 
   return (
-    <div className="browser" ref={viewport}>
+    <div className="browser" ref={viewport} onKeyDown={moveFocus}>
       <div className="page-title">
         <Breadcrumbs />
         {!empty && !!media.length && <ViewOptions sortable={!home && (!!query || (!playlist && page !== 'recent'))} />}

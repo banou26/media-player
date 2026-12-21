@@ -650,6 +650,34 @@ it('goes back through the player and the pages with the browser, and keeps the p
   expect(page.url()).toBe('about:blank')
 }))
 
+it('selects a range with Shift, plays it in the order shown, and moves by row and column with the arrow keys', () => withPage(async page => {
+  await chooseFolder(page, 'Season', Object.fromEntries(Array.from({ length: 7 }, (_, index) => [index + 1 + '.mp4', '/test-video.mp4'])))
+  const links = page.locator('.browser .media-link')
+  await links.nth(4).click({ modifiers: ['Shift'] })
+  await links.nth(2).click({ modifiers: ['Shift'] })
+  expect(await page.locator('.selection strong').innerText()).toBe('3 selected')
+  await click(page, 'Cancel selection')
+  const columns = await links.evaluateAll(nodes => nodes.filter(node => node.getBoundingClientRect().top === nodes[0].getBoundingClientRect().top).length)
+  const focused = () => page.evaluate(() => (document.activeElement as HTMLElement).title)
+  await page.keyboard.press('/')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowRight')
+  expect(await focused()).toBe('2.mp4')
+  await page.keyboard.press('ArrowDown')
+  expect(await focused()).toBe(2 + columns + '.mp4')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('ArrowLeft')
+  expect(await focused()).toBe('1.mp4')
+  await links.nth(4).click({ modifiers: ['Shift'] })
+  await links.nth(2).click({ modifiers: ['Shift'] })
+  await click(page, 'Play selection')
+  await playing(page)
+  await wake(page)
+  await click(page, 'Show queue')
+  expect(await titles(page, '.queue')).toEqual(['3', '4', '5'])
+}))
+
 /** The smallest WAV that carries tags: one silent second and an INFO list. */
 const wave = (tags: Record<string, string>) => {
   const chunk = (id: string, body: Buffer) => {

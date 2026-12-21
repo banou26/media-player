@@ -198,7 +198,8 @@ export const Dialogs = () => {
     case 'help': return (
       <Modal title="Library shortcuts">
         {[['Search library', '/'], ['Open files', 'Ctrl / ⌘ + O'], ['Add folder', 'Ctrl / ⌘ + Shift + O'],
-          ['Select several', 'Ctrl / ⌘ + click'], ['Show queue', 'Q'], ['Back to library', 'Esc']].map(([label, key]) =>
+          ['Move between items', 'Arrow keys'], ['Select several', 'Ctrl / ⌘ + click'], ['Select a range', 'Shift + click'],
+          ['Show queue', 'Q'], ['Back to library', 'Esc']].map(([label, key]) =>
           <div className="setting" key={key}>{label}<kbd>{key}</kbd></div>)}
       </Modal>
     )

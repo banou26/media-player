@@ -67,3 +67,23 @@ export const allowMedia = (event: React.DragEvent) => {
     event.dataTransfer.dropEffect = 'move'
   }
 }
+
+const stops = '.media-link, .collections > button'
+export const focusFirst = () => document.querySelector('.browser')?.querySelector<HTMLElement>(stops)?.focus()
+
+/** Arrow keys move between items the way they are laid out, in rows and columns. */
+export const moveFocus = (event: React.KeyboardEvent<HTMLElement>) => {
+  const { key, target } = event
+  if (!key.startsWith('Arrow') || event.altKey || event.ctrlKey || event.metaKey) return
+  if (!(target instanceof HTMLElement) || !target.matches(stops)) return
+  event.preventDefault()
+  const links = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(stops))
+  if (key === 'ArrowLeft' || key === 'ArrowRight') return links[links.indexOf(target) + (key === 'ArrowLeft' ? -1 : 1)]?.focus()
+  const here = target.getBoundingClientRect()
+  const distance = (link: HTMLElement) => {
+    const { top, left } = link.getBoundingClientRect()
+    const rows = key === 'ArrowDown' ? top - here.top : here.top - top
+    return rows > 1 ? rows * 10_000 + Math.abs(left - here.left) : Infinity
+  }
+  links.reduce((best, link) => distance(link) < distance(best) ? link : best, target).focus()
+}

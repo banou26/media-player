@@ -7,7 +7,7 @@ import {
   ListPlus, ListVideo, Menu as MenuIcon, Music, Plus, Search, Settings2, X,
 } from 'lucide-react'
 
-import { allowMedia, Button, draggedIds, Menu } from './controls'
+import { allowMedia, Button, draggedIds, focusFirst, Menu } from './controls'
 import logo from './player.svg'
 import { useApp } from './workspace'
 
@@ -120,7 +120,10 @@ export const Toolbar = () => {
         <Search size={17} />
         <input type="search" id="library-search" aria-label="Search library" placeholder="Search library" value={search}
           onChange={event => { setSearch(event.target.value); setSelection([]) }}
-          onKeyDown={event => { if (event.key === 'Escape') { setSearch(''); event.currentTarget.blur() } }} />
+          onKeyDown={event => {
+            if (event.key === 'ArrowDown') { event.preventDefault(); focusFirst() }
+            if (event.key === 'Escape') { setSearch(''); event.currentTarget.blur() }
+          }} />
         {search ? <Button icon={X} label="Clear search" onClick={() => { setSearch(''); setSelection([]) }} /> : <kbd>/</kbd>}
       </div>
       <div className="toolbar-actions">
