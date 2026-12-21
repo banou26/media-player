@@ -112,8 +112,9 @@ const PlayerHeader = ({ item, leave }: { item: Playing['item'], leave: () => voi
       <Button icon={ArrowLeft} label="Back to library" onClick={leave} />
       <Button icon={PanelLeft} className="library-return" label={playback.beside ? 'Hide library' : 'Browse library'}
         aria-pressed={playback.beside} onClick={() => {
-          if (!playback.beside && folder && !playlist) go({ folder: folder.id, directory: item.directory ?? '' })
+          // Open the pane first. Pages visited in it then replace each other instead of piling up behind Back.
           playback.setBeside(!playback.beside)
+          if (!playback.beside && folder && !playlist) go({ folder: folder.id, directory: item.directory ?? '' })
         }}>
         <span>{playlist?.name ?? folder?.name ?? 'Library'}</span>
       </Button>

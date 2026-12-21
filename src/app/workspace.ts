@@ -1,6 +1,6 @@
 import type { Collection } from './storage'
 import type { Reconnect } from './use-playback'
-import type { Folder, Library, Page, Playlist, Sort } from './library'
+import type { Folder, Library, Page, Playlist } from './library'
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
@@ -17,37 +17,96 @@ type Dialog =
   | { type: 'reconnect', request: Reconnect }
   | { type: 'confirm', title: string, action: string, accept: () => void }
 
+/** The player over the whole app, beside the library, or reduced to a corner of it. */
+export type View = 'library' | 'theater' | 'beside'
+
+/** What one browser history entry shows. */
+type Place = {
+  page: Page
+  view: View
+  index: number
+  /** Whether an earlier entry shows another page, for the Back button in the toolbar. */
+  back: boolean
+  /** The page the player was opened over. */
+  over?: Page
+  /** How far the page was scrolled when it was left. */
+  top?: number
+}
+
+const same = (a: Page, b: Page) => JSON.stringify(a) === JSON.stringify(b)
+const leave = (place: Place): Place => ({
+  ...place, view: 'library', over: undefined, back: place.back || !!place.over && !same(place.page, place.over),
+})
+
+/** Pages and the opened player are browser history entries, so Back, Forward and reload work as on any site. */
 const useNavigation = () => {
-  const [trail, setTrail] = useState<{ pages: Page[], index: number }>({ pages: ['home'], index: 0 })
+  const [place, setPlace] = useState<Place>(() =>
+    leave(window.history.state?.player ?? { page: 'home', view: 'library', index: 0, back: false }))
+  const [last, setLast] = useState(place.index)
   const [search, setSearch] = useState('')
-  const [sort, setSort] = useState<Sort>('name')
   const [selection, setSelection] = useState<string[]>([])
   const [sidebar, setSidebar] = useState(false)
+  const here = useRef(place)
+  const settle = (next: Place) => {
+    here.current = next
+    setPlace(next)
+  }
+  const replace = (next: Place) => {
+    window.history.replaceState({ player: next }, '')
+    settle(next)
+  }
+  const push = (next: Omit<Place, 'index'>) => {
+    const index = here.current.index + 1
+    replace({ ...here.current, top: document.querySelector('.browser')?.scrollTop })
+    window.history.pushState({ player: { ...next, index } }, '')
+    settle({ ...next, index })
+    setLast(index)
+  }
   const reset = () => {
     setSearch('')
     setSidebar(false)
     setSelection([])
   }
+
+  useEffect(() => {
+    replace(here.current)
+    const arrive = ({ state }: PopStateEvent) => {
+      const from = here.current
+      const next: Place | undefined = state?.player
+      if (!next) return
+      settle(next)
+      if (!same(next.page, from.page)) return reset()
+      // Closing the player leaves a second entry for the same page. Pass over it.
+      if (next.view === 'library' && from.view === 'library') window.history.go(next.index < from.index ? -1 : 1)
+    }
+    window.addEventListener('popstate', arrive)
+    return () => window.removeEventListener('popstate', arrive)
+  }, [])
+
   const go = (page: Page) => {
     reset()
-    setTrail(previous => {
-      const { pages, index } = previous
-      if (JSON.stringify(page) === JSON.stringify(pages[index])) return previous
-      const next = [...pages.slice(0, index + 1), page].slice(-100)
-      return { pages: next, index: next.length - 1 }
-    })
+    const { current } = here
+    if (current.view === 'beside') replace({ ...current, page, top: 0 })
+    else if (current.view === 'theater' || !same(page, current.page)) push({ page, view: 'library', back: true })
   }
-  const clearTrail = () => {
-    reset()
-    setTrail({ pages: ['home'], index: 0 })
-  }
-  const travel = (step: number) => {
-    reset()
-    setTrail(({ pages, index }) => ({ pages, index: Math.max(0, Math.min(index + step, pages.length - 1)) }))
+  const setView = (view: View) => {
+    const { current } = here
+    if (view === current.view) return
+    if (view === 'library') replace(leave(current))
+    else if (current.view === 'library') push({ ...current, view, over: current.page })
+    else replace({ ...current, view })
   }
   return {
-    page: trail.pages[trail.index], canBack: trail.index > 0, canForward: trail.index < trail.pages.length - 1,
-    search, setSearch, sort, setSort, selection, setSelection, sidebar, setSidebar, go, travel, clearTrail,
+    page: place.page, top: place.top ?? 0, view: place.view, setView,
+    canBack: place.back, canForward: place.index < last, travel: (step: 1 | -1) => window.history.go(step),
+    search, setSearch, selection, setSelection, sidebar, setSidebar, go,
+    /** After removing what a page showed. Earlier entries may name it too, and those open Home. */
+    clearTrail: () => {
+      reset()
+      const { index } = here.current
+      replace({ page: 'home', view: 'library', index, back: false })
+      setLast(index)
+    },
   }
 }
 
@@ -82,16 +141,18 @@ export const useWorkspace = (store: Collection) => {
   const patch = (values: Partial<Library>) => update(lib => ({ ...lib, ...values }))
   const setQueue = (queue: string[]) => patch({ queue })
   const navigation = useNavigation()
-  const { page, setSelection, go } = navigation
+  const { page: visited, setSelection, go } = navigation
+  const playlist = typeof visited === 'object' && 'playlist' in visited
+    ? library.playlists.find(list => list.id === visited.playlist) : undefined
+  const folder = typeof visited === 'object' && 'folder' in visited
+    ? library.folders.find(dir => dir.id === visited.folder) : undefined
+  const directory = typeof visited === 'object' && 'directory' in visited ? visited.directory : ''
+  const page = typeof visited === 'object' && !playlist && !folder ? 'home' : visited
   const songs = useSongs(library.media, store.access, page === 'music')
-  const playlist = typeof page === 'object' && 'playlist' in page
-    ? library.playlists.find(list => list.id === page.playlist) : undefined
-  const folder = typeof page === 'object' && 'folder' in page
-    ? library.folders.find(dir => dir.id === page.folder) : undefined
-  const directory = typeof page === 'object' && 'directory' in page ? page.directory : ''
 
   const playback = usePlayback({
     library, items, access: store.access, history, setHistory, setQueue, notify,
+    view: navigation.view, setView: navigation.setView,
     reconnect: request => show({ type: 'reconnect', request }),
   })
   const { current } = playback
@@ -157,7 +218,6 @@ export const useWorkspace = (store: Collection) => {
       playback.close()
       playback.setRepeat('off')
       navigation.clearTrail()
-      navigation.setSort('name')
       update(emptyLibrary())
       setHistory({})
       void forgetAccess(store.access, [...store.access.keys()]).catch(saveError)
@@ -178,7 +238,7 @@ export const useWorkspace = (store: Collection) => {
 
   return {
     library, history, items, access: store.access, songs, message, notify, dialog, show, patch, playlist, folder, directory,
-    ...navigation,
+    ...navigation, page,
     playback, imports, setQueue, add, changeList, create, removeList, forget, clearHistory, clearLibrary,
     favorite, watched, reorder,
   }

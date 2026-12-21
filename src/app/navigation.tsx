@@ -143,12 +143,12 @@ export const Toolbar = () => {
 }
 
 export const ViewOptions = ({ sortable = true }: { sortable?: boolean }) => {
-  const { sort, setSort, library, patch, playback } = useApp()
+  const { library, patch, playback } = useApp()
   return (
     <div className="view-options">
       {sortable && <Menu icon={ArrowUpDown} label="Sort by">
         {sorts.map(([key, label, icon]) =>
-          <Button key={key} icon={icon} aria-pressed={sort === key} onClick={() => setSort(key)}>{label}</Button>)}
+          <Button key={key} icon={icon} aria-pressed={library.sort === key} onClick={() => patch({ sort: key })}>{label}</Button>)}
       </Menu>}
       {!playback.beside && <>
         <Button icon={LayoutGrid} label="Grid view" aria-pressed={library.grid} onClick={() => patch({ grid: true })} />

@@ -296,9 +296,11 @@ const MusicBrowser = ({ media }: { media: Media[] }) => {
 }
 
 export const Browser = () => {
-  const { page, library, folder, directory, sort, history, items, playlist, selection, search, go, songs } = useApp()
+  const { page, top, library, folder, directory, history, items, playlist, selection, search, go, songs } = useApp()
   const viewport = useRef<HTMLDivElement>(null)
-  useEffect(() => { viewport.current?.scrollTo(0, 0) }, [page, search])
+  const { sort } = library
+  useEffect(() => { viewport.current?.scrollTo(0, 0) }, [search])
+  useEffect(() => { viewport.current?.scrollTo(0, top) }, [page])
   const query = search.trim().toLowerCase()
   const home = page === 'home' && !query
   const all = library.media

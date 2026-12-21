@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import type { AccessMap, LocalFile } from './files'
 import type { History, Library, Media, Progress, Repeat } from './library'
+import type { View } from './workspace'
 import { DecoderLoadError, libavPath } from '../asset-urls'
 import { asFile, requestRead, resolveFile } from './files'
 import { resumable, step } from './library'
@@ -78,19 +79,20 @@ type Options = {
   history: History
   setHistory: Dispatch<SetStateAction<History>>
   setQueue: (ids: string[]) => void
+  view: View
+  setView: (view: View) => void
   reconnect: (request: Reconnect) => void
   notify: (message: string) => void
 }
 
 /** The queue belongs to the app. Only successfully resolved sources replace the active player. */
-export const usePlayback = ({ access, library, items, history, setHistory, setQueue, reconnect, notify }: Options) => {
+export const usePlayback = ({ access, library, items, history, setHistory, setQueue, view, setView, reconnect, notify }: Options) => {
   const [playing, setPlaying] = useState<Playing>()
   const [pending, setPending] = useState<Media>()
-  const [mode, setMode] = useState<'library' | 'theater' | 'beside'>('library')
-  const expanded = mode !== 'library'
-  const beside = mode === 'beside'
-  const setExpanded = (expand: boolean) => setMode(expand ? 'theater' : 'library')
-  const setBeside = (open: boolean) => setMode(open ? 'beside' : 'theater')
+  const expanded = !!playing && view !== 'library'
+  const beside = expanded && view === 'beside'
+  const setExpanded = (expand: boolean) => setView(expand ? 'theater' : 'library')
+  const setBeside = (open: boolean) => setView(open ? 'beside' : 'theater')
   const [showQueue, setShowQueue] = useState(false)
   const [repeat, setRepeat] = useState<Repeat>('off')
   const ticket = useRef(0)
