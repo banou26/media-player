@@ -38,6 +38,7 @@ export type Library = {
   autoplayNext: boolean
   ambient: boolean
   normalize: boolean
+  volume: number
   audioLanguage?: string
   subtitleLanguage?: string | null
   alwaysShowSubtitles?: boolean
@@ -45,7 +46,7 @@ export type Library = {
 
 export const emptyLibrary = (): Library => ({
   media: [], folders: [], playlists: [], queue: [], favorites: [],
-  grid: true, keepHistory: true, autoplayNext: true, ambient: true, normalize: true,
+  grid: true, keepHistory: true, autoplayNext: true, ambient: true, normalize: true, volume: 1,
 })
 
 export type Page = 'home' | 'videos' | 'music' | 'links' | 'recent' | 'favorites' |

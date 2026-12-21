@@ -588,3 +588,33 @@ it('carries on with the same show from Continue playing, and offers its next epi
   await click(page, 'Show queue')
   expect(await titles(page, '.queue')).toEqual(['Beta 1', 'Beta 2'])
 }))
+
+it('names the tab, answers the media keys and comes back at the same volume', () => withPage(async page => {
+  await page.addInitScript(() => {
+    const { mediaSession } = navigator
+    const set = mediaSession.setActionHandler.bind(mediaSession)
+    mediaSession.setActionHandler = (action, handler) => {
+      Object.assign(window, { [action]: handler })
+      set(action, handler)
+    }
+  })
+  await page.reload()
+  const open = (...names: string[]) => page.locator('input[type=file]').setInputFiles(names.map(fixture))
+  const volume = () => page.evaluate(() => document.querySelector('video')!.volume)
+  await open('normalizer-aac.mp4', 'test-video.mp4')
+  await playing(page)
+  expect(await page.title()).toBe('normalizer-aac - FKN Player')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  const chosen = await volume()
+  expect(chosen).toBeLessThan(1)
+  await page.evaluate(() => { (window as unknown as { nexttrack: () => void }).nexttrack() })
+  await page.waitForFunction(() => document.title === 'test-video - FKN Player')
+  expect(await page.evaluate(() => [navigator.mediaSession.metadata?.title, Reflect.get(window, 'nexttrack')])).toEqual(['test-video', null])
+  await saved(page, '"volume":' + chosen)
+  await page.reload()
+  expect(await page.title()).toBe('FKN Player')
+  await open('test-video.mp4')
+  await playing(page)
+  expect(await volume()).toBe(chosen)
+}))

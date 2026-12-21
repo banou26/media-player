@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { MediaPlayerOptions, MediaPlayerRemoteOptions } from '@banou/media-player'
 import type { Playing } from './use-playback'
+import type { Media } from './library'
 import type { Song } from './music'
 
 import { useEffect, useRef, useState } from 'react'
@@ -16,6 +17,33 @@ import { readTags } from './music'
 import { isStream } from './playlists'
 import { seekBudget } from './use-playback'
 import { useApp } from './workspace'
+
+const mediaSession = navigator.mediaSession as MediaSession | undefined
+
+/** The tab title, the system's media controls and the media keys follow what is playing. */
+const useNowPlaying = (item: Media) => {
+  const { playback } = useApp()
+  const { previous, next } = playback
+  const latest = useRef(playback)
+  latest.current = playback
+  useEffect(() => {
+    const title = fileTitle(item.name)
+    document.title = title + ' - FKN Player'
+    if (mediaSession) mediaSession.metadata = new MediaMetadata({ title })
+    return () => {
+      document.title = 'FKN Player'
+      if (mediaSession) mediaSession.metadata = null
+    }
+  }, [item])
+  useEffect(() => {
+    mediaSession?.setActionHandler('previoustrack', previous ? () => latest.current.select(previous) : null)
+    mediaSession?.setActionHandler('nexttrack', next ? () => latest.current.select(next) : null)
+    return () => {
+      mediaSession?.setActionHandler('previoustrack', null)
+      mediaSession?.setActionHandler('nexttrack', null)
+    }
+  }, [previous, next])
+}
 
 const PlaybackEvents = ({ playing }: { playing: Playing }) => {
   const { playback } = useApp()
@@ -130,12 +158,15 @@ const AudioCover = ({ source, title }: { source: File | string, title: string })
       if (!active) return
       if (cover) picture = URL.createObjectURL(cover)
       setDetails({ song, picture })
+      if (mediaSession) mediaSession.metadata = new MediaMetadata({
+        title: song.title ?? fileTitle(title), artist: song.artist, album: song.album, artwork: picture ? [{ src: picture }] : [],
+      })
     }).catch(() => {})
     return () => {
       active = false
       if (picture) URL.revokeObjectURL(picture)
     }
-  }, [source])
+  }, [source, title])
   return (
     <div className="audio-cover">
       {details?.picture ? <img src={details.picture} alt="" /> : <Disc3 strokeWidth={0.8} />}
@@ -198,6 +229,7 @@ export const PlayerView = ({ playing, fullscreen, leave }: {
   const cadence = usePlayerCadence()
   const { source, item, native } = playing
   const { expanded, previous, next } = playback
+  useNowPlaying(item)
   const options = {
     controls: expanded,
     shortcuts: expanded && !playback.beside && !playback.showQueue && !dialog ? 'window' : 'player',
@@ -239,9 +271,10 @@ export const PlayerView = ({ playing, fullscreen, leave }: {
 /** Fullscreen belongs to the app shell so it survives queue transitions. */
 export const useTheater = () => {
   const ref = useRef<HTMLDivElement>(null)
-  const { playback, notify } = useApp()
+  const { library, patch, playback, notify } = useApp()
   const [active, setActive] = useState(false)
-  const sound = useRef({ volume: 1, muted: false, rate: 1 })
+  const sound = useRef({ volume: library.volume, muted: false, rate: 1 })
+  const saving = useRef<ReturnType<typeof setTimeout>>(undefined)
   const session = {
     onLoadStartCapture: ({ target }: React.SyntheticEvent) => {
       if (!(target instanceof HTMLMediaElement)) return
@@ -253,8 +286,12 @@ export const useTheater = () => {
     },
     onVolumeChangeCapture: ({ target }: React.SyntheticEvent) => {
       if (!(target instanceof HTMLMediaElement)) return
-      sound.current.volume = target.volume
-      sound.current.muted = target.muted
+      const { volume, muted } = target
+      sound.current.volume = volume
+      sound.current.muted = muted
+      // Dragging the slider fires for every step, and each save writes the whole library.
+      clearTimeout(saving.current)
+      if (volume !== library.volume) saving.current = setTimeout(() => patch({ volume }), 400)
     },
     onRateChangeCapture: ({ target }: React.SyntheticEvent) => {
       if (target instanceof HTMLMediaElement && target.readyState > 0) sound.current.rate = target.playbackRate
