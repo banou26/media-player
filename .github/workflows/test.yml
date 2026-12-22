@@ -52,14 +52,16 @@ jobs:
 
       - run: npm test
         env:
-          MEDIA_PLAYER_SOUND_CARD: none
+          MEDIA_PLAYER_CARDS: none
 
-      # The runner has no sound card. A silent one for the tests that change speakers, after the ones that never had any.
-      - name: Choose a speaker
+      # The runner has no sound card and no graphics card. A silent one, and one on its processor, which is slow beside the
+      # rest.
+      - name: Choose a speaker, and sharpen a film
         run: |
           sudo apt-get install -y --no-install-recommends pulseaudio
           pulseaudio -n --daemonize --exit-idle-time=-1 --load=module-native-protocol-unix --load=module-null-sink
           npx vp test run --project browser tests/lib/react/sound-output.browser.test.tsx
+          npx vp test run --project unit tests/lib/anime4k/layer.test.ts
 
       # The jassub worker and wasm reach the page through bundler queries rather than a copy, and the
       # serve path the browser tests run on resolves those queries differently from the build path.
