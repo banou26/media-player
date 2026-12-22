@@ -1,4 +1,4 @@
-import type { Cloud, Place } from '../../src/settings/store'
+import type { Cloud, Together } from '../../src/settings/store'
 
 import { describe, expect, it, vi } from 'vite-plus/test'
 
@@ -57,8 +57,8 @@ const createBrowser = () => {
   const items = new Map<string, string>()
   const storage = { getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => { items.set(key, value) } } as Storage
   let last: Promise<unknown> = Promise.resolve()
-  const together = (work: () => Promise<Place>) => {
-    const run = last.then(work)
+  const together: Together = (sync) => {
+    const run = last.then(sync)
     last = run.catch(() => {})
     return run
   }

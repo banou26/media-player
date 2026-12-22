@@ -1,5 +1,5 @@
 import type { PlayerSettings } from '@banou/media-player'
-import type { Place } from './store'
+import type { Together } from './store'
 
 import { useSyncExternalStore } from 'react'
 
@@ -10,8 +10,7 @@ const storage = (() => {
 })()
 
 /** Two tabs writing at once would each start from a copy without the other's change. */
-const together = (work: () => Promise<Place>): Promise<Place> =>
-  navigator.locks ? navigator.locks.request('player-settings', work) : work()
+const together: Together = sync => navigator.locks ? navigator.locks.request('player-settings', sync) : sync()
 
 export const settings = createSettings(storage, together)
 window.addEventListener('storage', settings.refresh)

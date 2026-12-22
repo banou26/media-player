@@ -469,18 +469,18 @@ export const useMenu = <Page extends string>(first: Page) => {
       if (trail.length > 1) return back()
       leave()
     }
-    const leave = (ev: Event) => {
+    const closeOutside = (ev: Event) => {
       if (containerRef.current && !containerRef.current.contains(ev.target as Node)) close()
     }
     document.addEventListener('keydown', handleKey, true)
     // pointerdown, because a touch device synthesizes mousedown too late to close reliably
-    document.addEventListener('pointerdown', leave)
-    document.addEventListener('focusin', leave)
+    document.addEventListener('pointerdown', closeOutside)
+    document.addEventListener('focusin', closeOutside)
     view.addEventListener('blur', close)
     return () => {
       document.removeEventListener('keydown', handleKey, true)
-      document.removeEventListener('pointerdown', leave)
-      document.removeEventListener('focusin', leave)
+      document.removeEventListener('pointerdown', closeOutside)
+      document.removeEventListener('focusin', closeOutside)
       view.removeEventListener('blur', close)
     }
   }, [open, view, trail])
