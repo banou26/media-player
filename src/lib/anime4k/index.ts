@@ -10,7 +10,8 @@ const AFFORDABLE = 0.6
  * would lose more in smoothness than it gains in sharpness (Chromium on a 60 Hz screen, 2026-12-22).
  */
 const FASTEST = 21
-const SAMPLE = 24
+/** How many pictures the speed of the film is judged by, and how many the card. */
+const STEPS = 12, SAMPLE = 24
 
 let usable: Promise<boolean> | undefined
 /**
@@ -35,7 +36,7 @@ export const canUpscale = () => usable ??= (async () => {
 
 /**
  * Anime4K over a local video: line art restored and doubled in size on the graphics card, drawn over the picture and
- * under the subtitles. Off by itself while the video is not shown larger than it is or runs at 50 pictures a second or
+ * under the subtitles. Off by itself while the video is not shown larger than it is or runs at 48 pictures a second or
  * more, and for good in this video when the card cannot keep up. The video underneath keeps playing as it always does.
  */
 export const attachAnime4K: VideoLayer = ({ video, canvas }) => {
@@ -51,8 +52,8 @@ export const attachAnime4K: VideoLayer = ({ video, canvas }) => {
   // one picture at a time on the card, and only the newest of those that wait for it
   let busy = false
   let waiting = false
-  let interval = Infinity
   let last: VideoFrameCallbackMetadata | undefined
+  let steps: number[] = []
   let took: number[] = []
 
   const close = () => {
@@ -74,7 +75,10 @@ export const attachAnime4K: VideoLayer = ({ video, canvas }) => {
     destroy()
   }
 
-  const worthwhile = () => video.videoWidth > 0 && interval >= FASTEST && (video.paused || interval < Infinity)
+  // Milliseconds from one picture to the next. One the browser dropped makes a step longer, never shorter, so the film's
+  // own is among the shortest of the last few. Not the very shortest, which can be an odd one.
+  const interval = () => steps.length < STEPS ? Infinity : steps.toSorted((a, b) => a - b)[1]!
+  const worthwhile = () => video.videoWidth > 0 && interval() >= FASTEST && (video.paused || steps.length === STEPS)
     && Math.min(video.clientWidth / video.videoWidth, video.clientHeight / video.videoHeight) * view.devicePixelRatio > WORTHWHILE
   const open = async () => {
     if (opening) return
@@ -130,7 +134,7 @@ export const attachAnime4K: VideoLayer = ({ video, canvas }) => {
     if (signal.aborted || video.paused || took.push(time) < SAMPLE) return
     const typical = took.sort((a, b) => a - b)[SAMPLE / 2]!
     took = []
-    if (typical < AFFORDABLE * interval) return
+    if (typical < AFFORDABLE * interval()) return
     if (quality === 'light') return fail(new Error(`${Math.round(typical)} ms a picture is too slow`))
     quality = 'light'
     void open()
@@ -138,10 +142,11 @@ export const attachAnime4K: VideoLayer = ({ video, canvas }) => {
 
   const follow: VideoFrameRequestCallback = (_, metadata) => {
     callback = video.requestVideoFrameCallback(follow)
-    // pictures the page was not told about still count
-    const pictures = metadata.presentedFrames - (last?.presentedFrames ?? 0)
-    const step = (metadata.mediaTime - (last?.mediaTime ?? 0)) * 1000 / video.playbackRate / pictures
-    if (last && !video.paused && step > 1 && step < 500) interval = interval < Infinity ? interval * 0.9 + step * 0.1 : step
+    if (last && !video.paused) {
+      // pictures the page was not told about still count
+      const step = (metadata.mediaTime - last.mediaTime) * 1000 / video.playbackRate / (metadata.presentedFrames - last.presentedFrames)
+      if (step > 1) steps = [...steps, step].slice(-STEPS)
+    }
     last = metadata
     present()
   }
@@ -151,8 +156,8 @@ export const attachAnime4K: VideoLayer = ({ video, canvas }) => {
   for (const type of ['loadeddata', 'seeked', 'resize']) video.addEventListener(type, present, { signal })
   video.addEventListener('emptied', () => {
     canvas.hidden = true
-    interval = Infinity
     last = undefined
+    steps = []
   }, { signal })
   page.addEventListener('visibilitychange', present, { signal })
   callback = video.requestVideoFrameCallback(follow)

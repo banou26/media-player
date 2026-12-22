@@ -150,25 +150,49 @@ it('rests while the picture is not shown larger than it is, and starts again whe
   await expect.poll(() => canvas(page), { timeout: 20_000 }).toMatchObject({ hidden: false })
 }), 90_000)
 
-it('leaves a film of 60 pictures a second alone, which it would make less smooth', async () => {
-  const shownAfter = async (page: Page, pictures: number) => {
-    await settings(page)
-    await row(page, 'Anime4K').click()
-    await page.evaluate(pictures => new Promise<void>(resolve => {
-      const video = document.querySelector('video')!
-      const count = () => pictures-- ? video.requestVideoFrameCallback(count) : resolve()
-      video.loop = true
-      count()
-      void video.play()
-    }), pictures)
-    return canvas(page)
+it('leaves a film of 60 pictures a second alone, which it would make less smooth, on a busy computer too', async () => {
+  // Such a film whatever this computer makes of it, of which every third picture never reaches the screen. The browser
+  // says so in the time of the next one, not in its count.
+  const busy = () => {
+    const { requestVideoFrameCallback } = HTMLVideoElement.prototype
+    const told = new WeakMap<VideoFrameRequestCallback, number>()
+    HTMLVideoElement.prototype.requestVideoFrameCallback = function (callback) {
+      return requestVideoFrameCallback.call(this, (now, metadata) => {
+        const count = (told.get(callback) ?? 0) + 1
+        told.set(callback, count)
+        callback(now, { ...metadata, presentedFrames: count, mediaTime: Math.floor(count * 1.5) / 60 })
+      })
+    }
   }
-  await withVideo(async page => expect(await shownAfter(page, 60)).toMatchObject({ hidden: true }), { file: 'frame-step-60.mkv' })
+  /** How often a card was opened over some pictures of playback. */
+  const opened = async (page: Page) => {
+    await settings(page)
+    await row(page, 'Anime4K').waitFor()
+    return page.evaluate(() => new Promise<number>(resolve => {
+      const { requestDevice } = GPUAdapter.prototype
+      let opened = 0, pictures = 30
+      GPUAdapter.prototype.requestDevice = function (...args) {
+        opened++
+        return requestDevice.apply(this, args)
+      }
+      const video = document.querySelector('video')!
+      const count = () => pictures-- ? video.requestVideoFrameCallback(count) : resolve(opened)
+      video.loop = true
+      void video.play().then(() => {
+        [...document.querySelectorAll<HTMLElement>('.popover [role=switch]')].find(row => row.textContent === 'Anime4K')!.click()
+        count()
+      })
+    }))
+  }
   await withVideo(async page => {
-    await shownAfter(page, 10)
+    expect(await opened(page)).toBe(0)
+    expect(await canvas(page)).toMatchObject({ hidden: true })
+  }, { prepare: busy })
+  await withVideo(async page => {
+    expect(await opened(page)).toBe(1)
     await expect.poll(() => canvas(page), { timeout: 20_000 }).toMatchObject({ hidden: false })
   })
-}, 90_000)
+}, 120_000)
 
 it('steps down, then stops, on a card that cannot keep up, and the video plays on', () => withVideo(async page => {
   const warnings: string[] = []
