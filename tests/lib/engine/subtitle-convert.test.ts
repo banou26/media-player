@@ -1,5 +1,5 @@
 import { parse } from 'ass-compiler'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 
 import { toAssSubtitles } from '../../../src/lib/engine/subtitle-convert'
 

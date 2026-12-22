@@ -1,6 +1,6 @@
 import type { ThumbnailImage } from '../../../src/lib/engine'
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vite-plus/test'
 
 import { createThumbnailGenerator } from '../../../src/lib/engine'
 import { playerAssets } from '../../../src/asset-urls'

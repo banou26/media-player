@@ -1,7 +1,7 @@
 import type { Labels } from '../../../src/lib/react/labels'
 
 import { createIntl } from '@formatjs/intl'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 
 import { labelTracks, toNamedTracks } from '../../../src/lib/utils/track-label'
 import french from '../../../src/lib/locales/fr.json'

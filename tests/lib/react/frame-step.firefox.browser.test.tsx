@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { server, userEvent } from 'vitest/browser'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { server, userEvent } from 'vite-plus/test/browser'
 import { render } from 'vitest-browser-react'
 
 import MediaPlayer from '../../../src/lib/react/video-player'
@@ -527,7 +527,7 @@ describe('frame step on < and >', () => {
     const source = await httpSource(FILE)
     // the rebuild's reads wait for the press: unheld, the element was empty for as little as 76 ms (Chrome 156,
     // 2026-11-20)
-    let held: Promise<void> | undefined
+    let held = Promise.resolve()
     const read = async (offset: number, length: number) => {
       await held
       return source.read(offset, length)

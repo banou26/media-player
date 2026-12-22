@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 
 import { languageOf, languageTag, playsIn, preferredSelection, preferredTrack, startingTracks } from '../../../src/lib/language'
 

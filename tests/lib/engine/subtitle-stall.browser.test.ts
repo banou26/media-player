@@ -1,6 +1,6 @@
 import type { SubtitleFragment } from 'libav-wasm/build/worker'
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vite-plus/test'
 
 import { SUBTITLES_OFF, createSubtitleRenderer } from '../../../src/lib/engine/subtitles'
 import { ink, readSurface } from '../react/subtitle-surface.fixture'

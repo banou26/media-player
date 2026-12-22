@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 
 import { createVolumeNormalizerNode } from '../../../src/lib/audio/volume-normalizer'
 import { normalizerWorkletUrl as workletUrl } from '../../../src/asset-urls'

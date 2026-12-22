@@ -1,6 +1,6 @@
 // `cdp().send` is typed by the provider's augmentation, which nothing else in tests/ loads
 /// <reference types="@vitest/browser-playwright" />
-import { cdp } from 'vitest/browser'
+import { cdp } from 'vite-plus/test/browser'
 
 type Point = readonly [x: number, y: number]
 

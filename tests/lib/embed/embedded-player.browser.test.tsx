@@ -3,7 +3,7 @@ import type { PlayerSettings } from '../../../src/lib/react/settings'
 import type { MediaPlayerHandle } from '../../../src/lib/remote'
 
 import { StrictMode } from 'react'
-import { userEvent } from 'vitest/browser'
+import { userEvent } from 'vite-plus/test/browser'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { render } from 'vitest-browser-react'
 

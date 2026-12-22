@@ -1,6 +1,6 @@
 import type { BlockMessage } from '../../../src/lib/audio/volume-normalizer-worklet.js'
 
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vite-plus/test'
 
 import { createAnalysis, gainCurve, normalLevel } from '../../../src/lib/audio/volume-normalizer-worklet.js'
 import { RATE, binsOf, normalizerSignal } from './normalizer-signal'

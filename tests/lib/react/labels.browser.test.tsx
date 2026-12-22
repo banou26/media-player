@@ -2,8 +2,8 @@ import type { MediaDetails } from '../../../src/lib'
 import type { DelegatedTracks } from '../../../src/lib/react/media'
 import type { PlaybackErrorEntry, SourceState, SubtitleSettingsControl } from '../../../src/lib/react/source-feature'
 
-import { describe, expect, it, vi } from 'vitest'
-import { page } from 'vitest/browser'
+import { describe, expect, it, vi } from 'vite-plus/test'
+import { page } from 'vite-plus/test/browser'
 import { render } from 'vitest-browser-react'
 
 import MediaPlayer from '../../../src/lib/react/video-player'

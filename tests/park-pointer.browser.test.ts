@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { userEvent } from 'vitest/browser'
+import { describe, expect, it } from 'vite-plus/test'
+import { userEvent } from 'vite-plus/test/browser'
 
 // in order: the first leaves the browser's pointer on a box the second still has, as an earlier file would
 describe('the browser pointer a test starts with', () => {

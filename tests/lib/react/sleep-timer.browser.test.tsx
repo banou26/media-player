@@ -2,7 +2,7 @@ import type { SleepTimer } from '../../../src/lib'
 import type { FakeRemoteMedia } from './remote-media.fixture'
 
 import { useState } from 'react'
-import { userEvent } from 'vitest/browser'
+import { userEvent } from 'vite-plus/test/browser'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { cleanup, render } from 'vitest-browser-react'
 

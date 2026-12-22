@@ -1,6 +1,6 @@
 import type { MediaPlayerRemoteOptions } from '../../../src/lib/react/video-player'
 
-import { userEvent } from 'vitest/browser'
+import { userEvent } from 'vite-plus/test/browser'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { render } from 'vitest-browser-react'
 

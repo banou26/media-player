@@ -1,5 +1,5 @@
-import { beforeEach } from 'vitest'
-import { cdp } from 'vitest/browser'
+import { beforeEach } from 'vite-plus/test'
+import { cdp } from 'vite-plus/test/browser'
 
 /**
  * Every Chromium test starts with the browser's own pointer off the page, as in a fresh session.

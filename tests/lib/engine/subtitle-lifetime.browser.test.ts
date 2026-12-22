@@ -1,6 +1,6 @@
 import type { SubtitleFragment } from 'libav-wasm/build/worker'
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vite-plus/test'
 
 import { createSubtitleRenderer } from '../../../src/lib/engine/subtitles'
 import { playerAssets } from '../../../src/asset-urls'

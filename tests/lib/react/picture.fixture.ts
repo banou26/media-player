@@ -1,4 +1,4 @@
-import { page } from 'vitest/browser'
+import { page } from 'vite-plus/test/browser'
 
 /** The colours in the corners of a picture as it is on screen, clockwise from the top left. */
 export type Corners = readonly [string, string, string, string]

@@ -1,6 +1,6 @@
 import type { PlayerMedia } from '../../../src/lib/react/media'
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 import {
   isMediaBufferCapable,
   isMediaErrorCapable,

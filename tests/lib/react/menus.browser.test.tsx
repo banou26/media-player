@@ -1,6 +1,6 @@
 import type { DelegatedTracks } from '../../../src/lib/react/media'
 
-import { page, server, userEvent } from 'vitest/browser'
+import { page, server, userEvent } from 'vite-plus/test/browser'
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
 import { render } from 'vitest-browser-react'
 

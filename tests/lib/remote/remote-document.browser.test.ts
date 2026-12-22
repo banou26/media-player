@@ -3,7 +3,7 @@
 // remote.test.ts proves the protocol over a port in one realm; what only this can show is the
 // default topology: a player document serving `window.parent` and an embedder pointing
 // `mediaPlayer` at an iframe, with the browser's own message channel and origins between them.
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vite-plus/test'
 
 import { mediaPlayer } from '../../../src/lib/remote/index'
 

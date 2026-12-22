@@ -1,6 +1,6 @@
 import type { MediaChapter } from '../../../src/lib/engine'
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 
 import { classifyChapters } from '../../../src/lib/utils/chapters'
 import CORPUS from './anime-chapters.corpus.json'

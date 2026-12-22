@@ -1,7 +1,7 @@
 import type { ThumbnailImage } from '../../../src/lib/engine'
 import type { ExternalThumbnails } from '../../../src/lib/react/media'
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { render } from 'vitest-browser-react'
 
 import MediaPlayer from '../../../src/lib/react/video-player'

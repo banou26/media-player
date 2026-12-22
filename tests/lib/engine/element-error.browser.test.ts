@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 
 import { MediaElementError, isMediaElementError } from '../../../src/lib/engine/playback'
 
