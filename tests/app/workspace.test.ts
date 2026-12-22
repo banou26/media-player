@@ -651,6 +651,25 @@ it('shows the same settings in its own panel and in the player, and keeps them w
   expect(await kept(page)).toEqual({ normalizeVolume: true, subtitleSize: 1.1, subtitleLanguage: 'fr', audioLanguage: 'ja', ambientMode: false })
 }))
 
+it('takes a subtitle file the viewer opens for their choice of language, but not its name', () => withPage(async page => {
+  await page.addInitScript(() => Object.defineProperty(window, 'showOpenFilePicker', { value: undefined }))
+  await page.reload()
+  await page.locator('input[type=file]').setInputFiles([fixture('test-video.mp4')])
+  await playing(page)
+  const openSubtitles = async (name: string) => {
+    await wake(page)
+    await page.locator('.control-bar button.subtitles').click()
+    const [picker] = await Promise.all([page.waitForEvent('filechooser'), click(page, 'Open subtitles', '.popover')])
+    await picker.setFiles([{ name, mimeType: 'application/x-subrip', buffer: Buffer.from(subtitle) }])
+  }
+  await openSubtitles('Holiday.fr.srt')
+  await expect.poll(() => kept(page)).toEqual({ subtitleLanguage: 'fr' })
+  await page.locator('.subtitle-cue-line, canvas').first().waitFor()
+  await openSubtitles('Holiday 2019.srt')
+  await expect.poll(() => page.locator('.notifications').innerText()).toBe('')
+  expect(await kept(page)).toEqual({ subtitleLanguage: 'fr' })
+}))
+
 it('shows and keeps the settings of the FKN account, once it has answered', () => withPage(async page => {
   const fkn = page.context()
   await fkn.route('https://fkn.app/api', route => route.fulfill({ path: join(root, 'tests/fkn-account.html') }))

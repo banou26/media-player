@@ -149,6 +149,9 @@ export const usePlayback = ({ access, library, items, history, setHistory, setQu
         ...active, subtitles: [...active.subtitles, ...tracks].slice(-64),
         selected: { id: tracks[0].id, seq: (active.selected?.seq ?? 0) + 1 },
       } : active)
+      // the player takes this for the app's doing, but it is the viewer's choice, for the next videos too
+      const { language } = tracks[0]
+      if (language !== 'und' || settings.get().subtitleLanguage === null) settings.change({ subtitleLanguage: language })
     } catch { notify('Could not read the subtitles. Choose another file.') }
   }
 

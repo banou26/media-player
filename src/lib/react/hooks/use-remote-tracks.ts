@@ -35,8 +35,8 @@ export type UseRemoteTracksOptions = {
   allExternalSubtitles?: RemoteSubtitleTrack[]
   embedderSubtitlesRevision: number
   options: {
-    onPreferredSubtitleLanguageChange?: (language: string | null) => void
-    onAlwaysShowSubtitlesChange?: (always: boolean) => void
+    onPreferredSubtitleLanguageChange?: (language: string | null, byApp?: boolean) => void
+    onAlwaysShowSubtitlesChange?: (always: boolean, byApp?: boolean) => void
     onPreferredAudioLanguageChange?: (language: string) => void
   }
   setSourceState: (partial: Partial<SourceState>) => void
@@ -145,10 +145,10 @@ export const useRemoteTracks = ({
       })
       return
     }
-    const notifyLanguage = (language: string | null | undefined, audioTrackTitle?: string) => {
+    const notifyLanguage = (language: string | null | undefined, audioTrackTitle?: string, byApp?: boolean) => {
       const now = latest.current
-      if (language !== undefined) now.options.onPreferredSubtitleLanguageChange?.(language)
-      if (language && playsIn({ title: audioTrackTitle }, language)) now.options.onAlwaysShowSubtitlesChange?.(true)
+      if (language !== undefined) now.options.onPreferredSubtitleLanguageChange?.(language, byApp)
+      if (language && playsIn({ title: audioTrackTitle }, language)) now.options.onAlwaysShowSubtitlesChange?.(true, byApp)
     }
     const audioTitle = () => {
       const now = latest.current
@@ -157,7 +157,7 @@ export const useRemoteTracks = ({
     setSourceState({
       subtitleTracks: mergedTracks,
       selectedSubtitleTrack: activeExternalId ?? subtitles?.selectedId ?? undefined,
-      selectSubtitleTrack: (id) => {
+      selectSubtitleTrack: (id, byApp) => {
         latest.current.onSubtitleSelect?.()
         const now = latest.current
         const gen = ++remoteSubGenRef.current
@@ -184,7 +184,7 @@ export const useRemoteTracks = ({
             setExternalCues(cues)
             const language = languageOf({ language: track.language, title: track.label })
               ?? (wasOff ? track.label.trim() || 'und' : undefined)
-            notifyLanguage(language, audioTitle())
+            notifyLanguage(language, audioTitle(), byApp)
           }
           const cached = remoteCueCacheRef.current.get(track.id)
           if (track.content !== undefined) {
