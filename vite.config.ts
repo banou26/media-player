@@ -117,9 +117,10 @@ export default defineConfig({
     },
   },
   // Vite's default scan, named so that the browser tests scan it too: Vitest starts theirs from the test files, and a
-  // missing file a test asks for is answered with this page (tests/optimize-deps.test.ts has what that cost).
+  // missing file a test asks for is answered with this page (tests/optimize-deps.test.ts has what that cost). The widget's
+  // page is only ever opened by a test, or by FKN.
   optimizeDeps: {
-    entries: ['index.html'],
+    entries: ['index.html', 'src/embed.ts'],
   },
   /**
    * Two kinds of project, because they prove different things.
