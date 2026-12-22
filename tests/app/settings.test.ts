@@ -84,8 +84,13 @@ describe('player settings on one device', () => {
     const { storage, open } = createBrowser()
     storage.setItem('player-settings', JSON.stringify({ device: {
       volume: 4, muted: 'yes', subtitleSize: null, subtitlePosition: { x: 2, y: 0 }, subtitleLanguage: null, subtitleBackground: 0, hologram: true,
+      soundPreset: 'moreBass',
     } }))
     expect(open().get()).toEqual({ subtitleLanguage: null, subtitleBackground: 0 })
+    for (const soundPreset of ['clearerVoices', 'lessBass', 'softerHighs', null]) {
+      storage.setItem('player-settings', JSON.stringify({ device: { soundPreset } }))
+      expect(open().get()).toEqual({ soundPreset })
+    }
     storage.setItem('player-settings', 'not json')
     expect(open().get()).toEqual({})
   })

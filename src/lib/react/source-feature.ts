@@ -1,3 +1,4 @@
+import type { SoundPreset } from '../audio/sound-presets'
 import type { MediaChapter, MediaIndex, PictureInPictureMode, SubtitleCue, ThumbnailImage } from '../engine'
 import type { Picture } from '../engine/picture'
 import type { SubtitlePosition } from '../utils/external-subtitles'
@@ -146,6 +147,13 @@ export type VolumeNormalizerControl = {
   /** False once the engine refused to route the element, which then plays exactly as it did. */
   available: boolean
   setEnabled: (enabled: boolean) => void
+}
+
+/** The settings menu's "Sound" page, for a player whose sound can be changed. */
+export type SoundPresetsControl = {
+  /** null for the original sound. */
+  chosen: SoundPreset | null
+  choose: (preset: SoundPreset | null) => void
 }
 
 /** The settings menu's "Autoplay next episode" switch, for a host or an embedder that offers one (see `autoplayNext`). */
@@ -310,6 +318,9 @@ export type SourceState = {
   /** null when the player offers no volume normalizer: a media it does not own, or no `normalizerWorkletUrl`. */
   volumeNormalizer: VolumeNormalizerControl | null
 
+  /** null where the player's sound cannot be changed, which is where the volume normalizer cannot work either. */
+  soundPresets: SoundPresetsControl | null
+
   /** null when neither the host nor an embedder offers the switch. */
   autoplayNext: AutoplayNextControl | null
 
@@ -439,6 +450,7 @@ const initialState: SourceState = {
   burnedInSubtitles: false,
   inPictureInPictureWindow: false,
   volumeNormalizer: null,
+  soundPresets: null,
   autoplayNext: null,
   sleepTimer: null,
   ambientMode: null,

@@ -845,10 +845,15 @@ it('shows the same settings in its own panel and in the player, and keeps them w
   await click(page, 'Settings', 'nav')
   const panel = page.locator('dialog')
   await panel.getByRole('switch', { name: 'Normalize volume' }).uncheck()
+  const sound = panel.getByRole('combobox', { name: 'Sound', exact: true })
+  expect(await sound.locator('option').allTextContents()).toEqual(['Original', 'Clearer voices', 'Less bass', 'Softer highs'])
+  await sound.selectOption('Less bass')
+  expect(await sound.inputValue()).toBe('lessBass')
   await panel.getByRole('button', { name: 'Text size up' }).click()
   await panel.getByLabel('Subtitle language').selectOption('French')
   await panel.getByLabel('Audio language').selectOption('Japanese')
-  expect(await kept(page)).toEqual({ normalizeVolume: false, subtitleSize: 1.1, subtitleLanguage: 'fr', audioLanguage: 'ja' })
+  const chosen = { soundPreset: 'lessBass', subtitleSize: 1.1, subtitleLanguage: 'fr', audioLanguage: 'ja' }
+  expect(await kept(page)).toEqual({ normalizeVolume: false, ...chosen })
   await click(page, 'Storage and privacy', 'dialog')
   await click(page, 'Clear library', 'dialog')
   await click(page, 'Clear library', 'dialog')
@@ -862,7 +867,10 @@ it('shows the same settings in its own panel and in the player, and keeps them w
   expect(await row.getAttribute('aria-checked')).toBe('false')
   await row.click()
   await page.locator('.popover').getByRole('switch', { name: 'Ambient mode' }).click()
-  expect(await kept(page)).toEqual({ normalizeVolume: true, subtitleSize: 1.1, subtitleLanguage: 'fr', audioLanguage: 'ja', ambientMode: false })
+  expect(await kept(page)).toEqual({ normalizeVolume: true, ambientMode: false, ...chosen })
+  await page.locator('.popover').getByRole('button', { name: 'Sound Less bass' }).click()
+  await page.locator('.popover').getByRole('button', { name: 'Original' }).click()
+  expect(await kept(page)).toEqual({ normalizeVolume: true, ambientMode: false, ...chosen, soundPreset: null })
 }))
 
 it('takes a subtitle file the viewer opens for their choice of language, but not its name', () => withPage(async page => {

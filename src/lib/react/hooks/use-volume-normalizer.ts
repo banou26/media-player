@@ -1,4 +1,5 @@
 import type { VolumeNormalizer } from '../../audio/volume-normalizer'
+import type { SoundPreset } from '../../audio/sound-presets'
 import type { LoudnessSource } from '../../audio/loudness-analysis'
 import type { PlaybackTap } from '../../audio/playback-tap'
 
@@ -6,11 +7,12 @@ import { useEffect, useRef, useState } from 'react'
 
 import { attachVolumeNormalizer } from '../../audio/volume-normalizer'
 import { startLoudnessAnalysis } from '../../audio/loudness-analysis'
+import { isAppleWebKit } from '../../engine/playback'
 
 /**
- * Normalizes the element's volume while `enabled`. Nothing is built until it first is, and turning it off
- * afterwards bypasses rather than unroutes, since an element cannot be handed back. `refused` is true once the
- * engine turned the element down, which leaves it playing exactly as before.
+ * Normalizes the element's volume while `enabled`, and puts its sound through `preset`. Nothing is built until one of
+ * them is first asked for, and turning both off afterwards bypasses rather than unroutes, since an element cannot be
+ * handed back. `refused` is true once the engine turned the element down, which leaves it playing exactly as before.
  *
  * With a `source`, the file is also analysed ahead of the playhead while it is on, reading only the byte `ranges`
  * given (all of them when undefined), or with a `tap`, from the audio playback remuxed.
@@ -19,17 +21,20 @@ export const useVolumeNormalizer = (
   video: HTMLVideoElement | null,
   workletUrl: string | undefined,
   enabled: boolean,
+  preset: SoundPreset | null,
   source?: LoudnessSource | { tap: PlaybackTap, audioStreamIndex: number },
   ranges?: [number, number][],
 ) => {
   const handle = useRef<VolumeNormalizer | null>(null)
   const [refused, setRefused] = useState(false)
   const [node, setNode] = useState<AudioWorkletNode | null>(null)
+  // WebKit refuses every element, but only once it would be routed, and a preset alone is no reason to have it try
+  const wanted = enabled || !!preset && !isAppleWebKit()
 
   useEffect(() => {
     if (!video || !workletUrl) return
-    if (enabled && !handle.current) {
-      const attached = attachVolumeNormalizer(video, workletUrl, { enabled })
+    if (wanted && !handle.current) {
+      const attached = attachVolumeNormalizer(video, workletUrl, { enabled, preset })
       handle.current = attached
       attached.routed.then((routed) => {
         if (handle.current === attached) setNode(routed)
@@ -41,7 +46,8 @@ export const useVolumeNormalizer = (
       })
     }
     handle.current?.setEnabled(enabled)
-  }, [video, workletUrl, enabled])
+    handle.current?.setPreset(preset)
+  }, [video, workletUrl, wanted, enabled, preset])
 
   useEffect(() => () => {
     handle.current?.release()

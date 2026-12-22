@@ -1,4 +1,8 @@
+import type { SoundPreset } from './sound-presets'
+
 import { createMediaElementSource } from '@banou/ponyfill/web-audio'
+
+import { createSoundPresets } from './sound-presets'
 
 /**
  * The worklet's processorOptions, read once when the node is made: `enabled` false starts it bypassed, and
@@ -23,12 +27,20 @@ export const createVolumeNormalizerNode = async (
   })
 }
 
+/** What an element is routed with, each of which can be changed later. */
+type SoundRoute = {
+  /** The normalizer, on unless this is false. */
+  enabled?: boolean
+  preset?: SoundPreset | null
+}
+
 export type VolumeNormalizer = {
   context: AudioContext
   /** Settles once the element is routed, which waits for the context to run. Rejects if it never can be. */
   routed: Promise<AudioWorkletNode>
   /** Engage or bypass. A routed element stays routed: it cannot be handed back. */
   setEnabled: (enabled: boolean) => void
+  setPreset: (preset: SoundPreset | null) => void
   /**
    * For an element going away. One still in the document has its context suspended, and attaching it again resumes
    * it. One out of the document is gone for good, so its context is closed.
@@ -50,8 +62,8 @@ const running = (context: AudioContext) => new Promise<void>((resolve, reject) =
 })
 
 /**
- * Routes `element` through the normalizer, once for its whole life, and returns the same handle on every later
- * call. Measured 2026-10-11 in Chrome 153, Firefox 151 and WebKit 26.5:
+ * Routes `element` through the normalizer and the sound presets, once for its whole life, and returns the same handle
+ * on every later call. Measured 2026-10-11 in Chrome 153, Firefox 151 and WebKit 26.5:
  *
  * - An element routed into a context that autoplay rules hold suspended goes silent (Firefox, WebKit) or stops
  *   advancing (Chrome). So nothing is routed until the context runs; until then the element plays as it always did,
@@ -68,7 +80,7 @@ const running = (context: AudioContext) => new Promise<void>((resolve, reject) =
 export const attachVolumeNormalizer = (
   element: HTMLMediaElement,
   workletUrl: string,
-  options: VolumeNormalizerOptions = {},
+  { enabled = true, preset = null }: SoundRoute = {},
 ): VolumeNormalizer => {
   const existing = attached.get(element)
   if (existing) {
@@ -77,8 +89,8 @@ export const attachVolumeNormalizer = (
   }
 
   const context = new AudioContext()
-  let enabled = options.enabled !== false
   let node: AudioWorkletNode | undefined
+  let choosePreset: ReturnType<typeof createSoundPresets> | undefined
   let released = false
   // paused, so `follow` keeps the context suspended rather than resuming it
   let held = false
@@ -105,11 +117,13 @@ export const attachVolumeNormalizer = (
   follow()
 
   const routed = (async () => {
-    const created = await createVolumeNormalizerNode(context, workletUrl, { ...options, enabled, inputGainDb: inputGainDb() })
+    const created = await createVolumeNormalizerNode(context, workletUrl, { enabled, inputGainDb: inputGainDb() })
     await running(context)
     const source = createMediaElementSource(context, element)
     created.port.postMessage({ enabled, inputGainDb: inputGainDb() })
     source.connect(created).connect(context.destination)
+    choosePreset = createSoundPresets(context, created)
+    choosePreset(preset)
     element.addEventListener('volumechange', () => created.port.postMessage({ inputGainDb: inputGainDb() }))
     // the live detector describes where the playhead was, and a new file owes nothing to the last one's level
     element.addEventListener('seeking', () => created.port.postMessage({ reset: 'seek' }))
@@ -141,6 +155,10 @@ export const attachVolumeNormalizer = (
     setEnabled: (value: boolean) => {
       enabled = value
       node?.port.postMessage({ enabled })
+    },
+    setPreset: (value: SoundPreset | null) => {
+      preset = value
+      choosePreset?.(preset)
     },
     release: () => {
       released = true

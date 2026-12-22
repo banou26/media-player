@@ -2,7 +2,9 @@
 import type { ReactNode } from 'react'
 import type { AmbientArea, AmbientFillMode, AmbientModeOptions, ExternalSubtitleFormat, MediaChapter, SubtitleCue } from '../engine'
 import type { SubtitlePosition } from '../utils/external-subtitles'
-import type { Bookmark, BrowseSubtitles, DownloadedRange, TrackChoice, VolumeNormalizerControl } from './source-feature'
+import type {
+  Bookmark, BrowseSubtitles, DownloadedRange, SoundPresetsControl, TrackChoice, VolumeNormalizerControl,
+} from './source-feature'
 import type { DelegatedTracks, ExternalThumbnails, PassThroughPictureInPicture, PlayerMedia } from './media'
 import type { ExposePlayerOptions } from '../remote'
 import type { SwitchableLayer, VideoLayer } from './components/video-layer'
@@ -15,6 +17,7 @@ import { css } from '@emotion/react'
 import { useContainerAttach, useMediaAttach } from '@videojs/react'
 
 import { coerceAmbientArea, coerceAmbientFillMode, coerceAmbientSpread } from '../engine/ambient'
+import { isAppleWebKit } from '../engine/playback'
 import { Player, usePlayer } from './player'
 import { PlayerWindowContext } from './player-window'
 import { usePlayback } from './hooks/use-playback'
@@ -28,6 +31,7 @@ import { useServedPlayer } from './hooks/use-served-player'
 import { useSleepTimer } from './hooks/use-sleep-timer'
 import { useRemoteTracks } from './hooks/use-remote-tracks'
 import { createPlaybackTap } from '../audio/playback-tap'
+import { SOUND_PRESETS } from '../audio/sound-presets'
 import { LayerContext, useVideoLayer, VideoLayerCanvas } from './components/video-layer'
 import { AmbientGlow, useReducedMotion, useVideoHasFrame } from './components/ambient-glow'
 import Chrome from './components/chrome'
@@ -384,7 +388,7 @@ export type MediaPlayerLocalOptions =
     /**
      * Where this package's `volume-normalizer-worklet.js` is served, a plain script to copy or import as a url
      * (`@banou/media-player/volume-normalizer-worklet.js?no-inline&url` with vite). Without it the settings menu
-     * offers no volume normalizer.
+     * offers no volume normalizer and no sound presets.
      *
      * A url and not a blob, because a page whose CSP says `script-src 'self'` refuses a worklet module from a
      * `blob:` or `data:` url, and `build.lib` inlines an asset as `data:` unless told otherwise.
@@ -712,6 +716,7 @@ const PlayerRoot = ({
   useEffect(() => { setNormalizeVolume(normalizeVolumeProp) }, [normalizeVolumeProp])
   const onNormalizeVolumeChange = useRef(local?.onNormalizeVolumeChange)
   onNormalizeVolumeChange.current = local?.onNormalizeVolumeChange
+  const [soundPreset, setSoundPreset] = useSetting(options, 'soundPreset', null, (preset) => SOUND_PRESETS.find((known) => known === preset) ?? null)
   const normalizerWorkletUrl = local?.normalizerWorkletUrl
   // the background reader, through a ref: a streaming consumer passes a fresh closure several times a second
   const analysisRead = useRef(thumbnailRead ?? read)
@@ -741,10 +746,11 @@ const PlayerRoot = ({
     [downloadedRanges?.map(({ startByteOffset, endByteOffset }) => `${startByteOffset}-${endByteOffset}`).join(',')],
   )
   const { refused: normalizerRefused } = useVolumeNormalizer(
-    video, normalizerWorkletUrl, normalizeVolume, normalizerSource, normalizerRanges,
+    video, normalizerWorkletUrl, normalizeVolume, soundPreset, normalizerSource, normalizerRanges,
   )
+  const hasNormalizer = !!normalizerWorkletUrl && typeof AudioWorkletNode === 'function'
   const volumeNormalizer = useMemo<VolumeNormalizerControl | null>(
-    () => normalizerWorkletUrl && typeof AudioWorkletNode === 'function'
+    () => hasNormalizer
       ? {
         enabled: normalizeVolume,
         available: !normalizerRefused,
@@ -754,7 +760,12 @@ const PlayerRoot = ({
         },
       }
       : null,
-    [normalizerWorkletUrl, normalizeVolume, normalizerRefused],
+    [hasNormalizer, normalizeVolume, normalizerRefused],
+  )
+  const hasSoundPresets = hasNormalizer && !normalizerRefused && !isAppleWebKit()
+  const soundPresets = useMemo<SoundPresetsControl | null>(
+    () => hasSoundPresets ? { chosen: soundPreset, choose: setSoundPreset } : null,
+    [hasSoundPresets, soundPreset, setSoundPreset],
   )
 
   const { thumbnails: generatedThumbnails, requestThumbnail } = useSeekThumbnails({
@@ -825,8 +836,8 @@ const PlayerRoot = ({
   }, [setSourceState])
 
   useEffect(() => {
-    setSourceState({ volumeNormalizer })
-  }, [setSourceState, volumeNormalizer])
+    setSourceState({ volumeNormalizer, soundPresets })
+  }, [setSourceState, volumeNormalizer, soundPresets])
 
   useEffect(() => {
     setSourceState({

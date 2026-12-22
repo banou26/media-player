@@ -1,3 +1,4 @@
+import type { SoundPreset } from '../audio/sound-presets'
 import type { SubtitlePosition } from '../utils/external-subtitles'
 import type { MediaPlayerLocalOptions, MediaPlayerOptions } from './video-player'
 
@@ -12,6 +13,8 @@ export type PlayerSettings = {
   volume?: number
   muted?: boolean
   normalizeVolume?: boolean
+  /** null for the original sound. */
+  soundPreset?: SoundPreset | null
   ambientMode?: boolean
   autoplayNext?: boolean
   /** As `preferredAudioLanguage`. */
