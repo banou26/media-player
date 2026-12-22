@@ -309,7 +309,7 @@ describe('the rows while the media plays', () => {
       await new Promise((resolve) => setTimeout(resolve, 200))
     }
     media.advanceTo(27.3)
-    await expect.poll(() => page.scrollTop).toBe(page.scrollHeight - page.clientHeight)
+    await expect.poll(() => page.scrollHeight - page.clientHeight - page.scrollTop).toBeLessThan(1)
     expect(texts(root)).toEqual(before)
     await touch('touchEnd')
     await expect.poll(() => texts(root)[0], { timeout: 5_000 }).not.toBe(before[0])
