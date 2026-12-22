@@ -6,7 +6,6 @@ import type { EmbeddedKey, EmbeddedOptions, EmbeddedPlayerApi, EmbeddingApp } fr
 
 import { useEffect, useRef, useState } from 'react'
 import { css, keyframes } from '@emotion/react'
-import { transfer } from 'osra'
 
 import { mediaPlayer } from '../remote'
 import { EMBEDDED_OPTIONS, keyOf, pack, PLAYER_PACKAGE, PLAYER_PROTOCOL, PLAYER_WIDGET, placeOf, valueAt } from './protocol'
@@ -110,8 +109,9 @@ export const EmbeddedPlayer = ({ mount, video, fallback = null, onPlayer, ...opt
         const { owner, last } = placeOf(options, path)
         if (typeof valueAt(owner, last) !== 'function') return
         const answer = await (owner as Record<string, (...args: unknown[]) => unknown>)[last]!(...args)
-        // what `read` and a subtitle's `load` answer. Nothing else is waited for, and it may not be able to cross
-        return answer instanceof ArrayBuffer ? transfer(answer) : typeof answer === 'string' ? answer : undefined
+        // What `read` and a subtitle's `load` answer, copied, since the app may keep its buffer for the next read. Nothing
+        // else is waited for, and it may not be able to cross.
+        return answer instanceof ArrayBuffer || typeof answer === 'string' ? answer : undefined
       },
       key: (key: EmbeddedKey) => { frame.current?.dispatchEvent(new KeyboardEvent('keydown', { ...key, bubbles: true, cancelable: true })) },
     }
