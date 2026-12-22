@@ -567,8 +567,9 @@ A page that fullscreens an element of its own around the player, so that fullscr
 The player then calls no `requestFullscreen`. The button, `f` and a double click each call `request` once, during the
 press's own event, so the page's `requestFullscreen` has the press's activation, and the button and
 `shortcuts="player"` follow `active`, which the page keeps up to date from its `fullscreenchange`. Without the prop
-the player fullscreens itself. A player in another document hands its fullscreen over through
-[`<MediaPlayer expose>`](#layout), to a mirror that asks for it.
+the player fullscreens itself. An iPhone fullscreens nothing but the video element, so the subtitles go along as plain
+text there. Where nothing can go fullscreen, as with music on an iPhone, the button is left out. A player in another
+document hands its fullscreen over through [`<MediaPlayer expose>`](#layout), to a mirror that asks for it.
 
 ### The volume normalizer
 
