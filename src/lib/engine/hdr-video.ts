@@ -15,6 +15,23 @@ const svg = (name: string, attributes: Record<string, string>, ...children: Elem
   return element
 }
 
+/** What libav calls the two brightness curves of HDR video, PQ and HLG. */
+export type HdrTransfer = 'smpte2084' | 'arib-std-b67'
+
+/** What turns the values of an HDR file into SDR: `filter`, for CSS and for a canvas, works while `holder` is in the page. */
+export const hdrFilter = (transfer: HdrTransfer) => {
+  // one entry per 8-bit value, which is all a filter is given
+  const curve = Array.from({ length: 256 }, (_, i) => mapToSdr(i / 255, i / 255, i / 255, transfer === 'smpte2084' ? 1 : 2, false)[0]).join(' ')
+  const id = 'hdr-' + Math.random().toString(36).slice(2)
+  const holder = svg('svg', { width: '0', height: '0', 'aria-hidden': 'true' },
+    svg('filter', { id, x: '0', y: '0', width: '100%', height: '100%', 'color-interpolation-filters': 'sRGB' },
+      svg('feComponentTransfer', {},
+        ...['feFuncR', 'feFuncG', 'feFuncB'].map(channel => svg(channel, { type: 'table', tableValues: curve }))),
+      svg('feColorMatrix', { values: BT2020_TO_BT709, 'color-interpolation-filters': 'linearRGB' })))
+  ;(holder as SVGSVGElement).style.position = 'absolute'
+  return { holder, filter: `url("#${id}")` }
+}
+
 /** Firefox loses most frames to the filter when it has no GPU, which its name for the driver gives away. */
 const hasGpu = () => {
   const gl = document.createElement('canvas').getContext('webgl')
@@ -32,21 +49,11 @@ const hasGpu = () => {
  * the element gets the file's values, and has to draw them through `video.dataset.hdrFilter`.
  */
 export const showHdrAsSdr = (video: HTMLVideoElement, { colorTransfer, fps }: VideoInfo) => {
-  const pq = colorTransfer === 'smpte2084'
-  if (!pq && colorTransfer !== 'arib-std-b67') return () => {}
+  if (colorTransfer !== 'smpte2084' && colorTransfer !== 'arib-std-b67') return () => {}
   if (!/X11;.*Firefox/.test(navigator.userAgent) || matchMedia('(video-dynamic-range: high)').matches || !hasGpu()) return () => {}
 
-  // one entry per 8-bit value, which is all a filter is given
-  const curve = Array.from({ length: 256 }, (_, i) => mapToSdr(i / 255, i / 255, i / 255, pq ? 1 : 2, false)[0]).join(' ')
-  const id = 'hdr-' + Math.random().toString(36).slice(2)
-  const holder = svg('svg', { width: '0', height: '0', 'aria-hidden': 'true' },
-    svg('filter', { id, x: '0', y: '0', width: '100%', height: '100%', 'color-interpolation-filters': 'sRGB' },
-      svg('feComponentTransfer', {},
-        ...['feFuncR', 'feFuncG', 'feFuncB'].map(channel => svg(channel, { type: 'table', tableValues: curve }))),
-      svg('feColorMatrix', { values: BT2020_TO_BT709, 'color-interpolation-filters': 'linearRGB' })))
-  ;(holder as SVGSVGElement).style.position = 'absolute'
+  const { holder, filter: entry } = hdrFilter(colorTransfer)
   video.after(holder)
-  const entry = `url("#${id}")`
   video.dataset.hdrFilter = entry
   // also takes over from an earlier start on this element, since two of these make everything white
   video.style.filter = `${entry} ${video.style.filter.replace(/none|url\("#hdr-\w+"\)/g, '')}`

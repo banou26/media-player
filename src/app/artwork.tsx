@@ -1,29 +1,40 @@
 import type { Access } from './files'
 import type { Media } from './library'
+import type { HdrTransfer } from '../lib/engine/hdr-video'
 
 import { useEffect, useRef, useState } from 'react'
 import { Check, Clapperboard, Disc3, Link2, Play, Unplug } from 'lucide-react'
 import { makeThumbnailer } from 'libav-wasm'
 
 import { libavPath, libavWorkerUrl } from '../asset-urls'
+import { hdrFilter } from '../lib/engine/hdr-video'
+import { isGecko } from '../lib/engine/picture-in-picture'
 import { resolveFile } from './files'
+import { hdrTransfer } from './hdr'
 import { extension, timeLabel } from './library'
 import { readTags } from './music'
 import { useApp } from './workspace'
 
 type Preview = { image?: string, duration?: number, unavailable?: boolean }
 
-const snapshot = (source: CanvasImageSource, width: number, height: number) => {
+const snapshot = (source: CanvasImageSource, width: number, height: number, hdr?: HdrTransfer) => {
   if (!width || !height) return
   const canvas = document.createElement('canvas')
   const scale = Math.min(420 / width, 310 / height, 1)
   canvas.width = width * scale
   canvas.height = height * scale
-  canvas.getContext('2d')!.drawImage(source, 0, 0, canvas.width, canvas.height)
+  const context = canvas.getContext('2d')!
+  const sdr = hdr && hdrFilter(hdr)
+  if (sdr) {
+    document.body.append(sdr.holder)
+    context.filter = sdr.filter
+  }
+  context.drawImage(source, 0, 0, canvas.width, canvas.height)
+  sdr?.holder.remove()
   return canvas.toDataURL('image/webp', 0.8)
 }
 
-const nativePreview = (file: File, audio?: boolean) => new Promise<Preview>(resolve => {
+const nativePreview = (file: File, audio?: boolean, hdr?: HdrTransfer) => new Promise<Preview>(resolve => {
   const video = document.createElement('video')
   const url = URL.createObjectURL(file)
   const finish = (result: Preview) => {
@@ -47,7 +58,7 @@ const nativePreview = (file: File, audio?: boolean) => new Promise<Preview>(reso
   }
   video.onseeked = () => {
     const duration = video.duration
-    try { finish({ image: snapshot(video, video.videoWidth, video.videoHeight), duration }) }
+    try { finish({ image: snapshot(video, video.videoWidth, video.videoHeight, hdr), duration }) }
     catch { finish({ duration }) }
   }
   video.src = url
@@ -95,7 +106,9 @@ const preview = async (item: Media, access: Access, signal: AbortSignal): Promis
     if (tags?.song.duration) return { duration: tags.song.duration }
   }
   signal.throwIfAborted()
-  const result = await nativePreview(local.file, item.audio)
+  // Firefox copies an HDR picture with the values of the file, which look gray, and does not tell that it is one
+  const hdr = !item.audio && isGecko() ? await hdrTransfer(local.file) : undefined
+  const result = await nativePreview(local.file, item.audio, hdr)
   if (result.image || item.audio) return result
   return keyframe(local.file, signal).catch(() => result)
 }
