@@ -180,8 +180,7 @@ describe('the details of a file', () => {
     let answer = () => {}
     const held = new Promise<void>((resolve) => { answer = resolve })
     await play({ ...file, read: async (offset: number, length: number) => { await held; return file.read(offset, length) } })
-    await expect.poll(() => facts(root)).toEqual({})
-    openSettings(root)
+    await expect.poll(() => root.querySelector('.popover')).toBeNull()
     openSettings(root)
     await expect.poll(() => row(root, 'Playback speed')).toBeTruthy()
     expect(row(root, 'Details')).toBeUndefined()
