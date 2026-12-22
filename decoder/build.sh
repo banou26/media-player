@@ -29,4 +29,4 @@ cd ffmpeg-7.1.3
 make -j"${JOBS:-4}" libavcodec/libavcodec.a libavutil/libavutil.a
 clang -O3 -msimd128 -mbulk-memory -fvisibility=hidden -I. -mexec-model=reactor \
   "$here/packets.c" -Llibavcodec -Llibavutil -lavcodec -lavutil -lwasi-emulated-signal -lwasi-emulated-process-clocks -lm \
-  -Wl,--gc-sections -Wl,--strip-all -Wl,--max-memory=268435456 -Wl,-z,stack-size=2097152 -o "$dest"
+  -Wl,--gc-sections -Wl,--strip-all -Wl,--max-memory=1073741824 -Wl,-z,stack-size=2097152 -o "$dest"

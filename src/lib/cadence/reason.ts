@@ -8,8 +8,11 @@ const exactReasons: Record<string, string> = {
   'one frame': 'scene too short',
   'already playing': 'checks did not finish before playback',
   'not enough time': 'checks did not finish before playback',
+  'incomplete long-shot plan': 'checks did not finish before playback',
   'partial shot': 'missing start of scene',
+  'piece frames missing': 'missing part of scene',
   'long shot': 'scene too long',
+  'long-shot analysis off': 'scene too long',
 }
 
 /** Map raw Cadence worker reason strings to concise viewer-facing status phrases. */
