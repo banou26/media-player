@@ -108,7 +108,7 @@ export const Breadcrumbs = () => {
 }
 
 export const Toolbar = () => {
-  const { canBack, canForward, travel, setSidebar, search, setSearch, setSelection, imports, show, playback, library } = useApp()
+  const { canBack, canForward, travel, setSidebar, search, find, imports, show, playback, library } = useApp()
   return (
     <header className="toolbar">
       <Button icon={MenuIcon} className="mobile" label="Show navigation" onClick={() => setSidebar(true)} />
@@ -119,12 +119,12 @@ export const Toolbar = () => {
       <div className="search">
         <Search size={17} />
         <input type="search" id="library-search" aria-label="Search library" placeholder="Search library" value={search}
-          onChange={event => { setSearch(event.target.value); setSelection([]) }}
+          onChange={event => find(event.target.value)}
           onKeyDown={event => {
             if (event.key === 'ArrowDown') { event.preventDefault(); focusFirst() }
-            if (event.key === 'Escape') { setSearch(''); event.currentTarget.blur() }
+            if (event.key === 'Escape') { find(''); event.currentTarget.blur() }
           }} />
-        {search ? <Button icon={X} label="Clear search" onClick={() => { setSearch(''); setSelection([]) }} /> : <kbd>/</kbd>}
+        {search ? <Button icon={X} label="Clear search" onClick={() => find('')} /> : <kbd>/</kbd>}
       </div>
       <div className="toolbar-actions">
         <Menu icon={Plus} label="Add media" title={<span>Add</span>} className="add">

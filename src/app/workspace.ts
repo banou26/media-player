@@ -68,6 +68,12 @@ const useNavigation = () => {
     setSidebar(false)
     setSelection([])
   }
+  /** What is selected is part of what is shown, which another search changes. */
+  const find = (text: string) => {
+    if (text === search) return
+    setSearch(text)
+    setSelection([])
+  }
 
   useEffect(() => {
     replace(here.current)
@@ -100,7 +106,7 @@ const useNavigation = () => {
   return {
     page: place.page, top: place.top ?? 0, view: place.view, setView,
     canBack: place.back, canForward: place.index < last, travel: (step: 1 | -1) => window.history.go(step),
-    search, setSearch, selection, setSelection, sidebar, setSidebar, go,
+    search, find, selection, setSelection, sidebar, setSidebar, go,
     /** After removing what a page showed. Earlier entries may name it too, and those open Home. */
     clearTrail: () => {
       reset()

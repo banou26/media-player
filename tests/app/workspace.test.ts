@@ -1127,6 +1127,20 @@ const wave = (tags: Record<string, string>) => {
   ]))
 }
 
+it('drops what was selected in a search along with the search', () => withPage(async page => {
+  await chooseFolder(page, 'Films', { 'A/Apple.mp4': '/test-video.mp4', 'B/Berry.mp4': '/test-video.mp4' })
+  await click(page, 'A')
+  await click(page, 'Select Apple.mp4')
+  const search = page.locator('#library-search')
+  await search.press('Escape')
+  expect(await page.locator('.selection strong').innerText()).toBe('1 selected')
+  await search.fill('berry')
+  await click(page, 'Select Berry.mp4')
+  await search.press('Escape')
+  await page.getByRole('button', { name: 'Play Apple.mp4' }).waitFor()
+  expect(await page.locator('.selection').count()).toBe(0)
+}))
+
 it('finds music by artist from any page', () => withPage(async page => {
   await chooseFolder(page, 'Music', {
     'Track 1.wav': wave({ IART: 'Nadia Wells', INAM: 'Harbor' }), 'Track 2.wav': wave({ IART: 'Oslo Trio', INAM: 'Night' }),
