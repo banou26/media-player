@@ -1,3 +1,4 @@
+import type { UseSeekThumbnailsOptions } from '../../../../src/lib/react/hooks/use-thumbnails'
 import type { DownloadedRange } from '../../../../src/lib/react/source-feature'
 
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
@@ -47,14 +48,14 @@ const watchBoots = () => {
   return { boots, live }
 }
 
-const mount = (source: Awaited<ReturnType<typeof reopened>>) =>
+const mount = (source: Pick<UseSeekThumbnailsOptions, 'read'> & { size: number }, downloaded: DownloadedRange[] = []) =>
   renderHook((ranges?: DownloadedRange[]) => useSeekThumbnails({
     publicPath: playerAssets.publicPath,
     workerUrl: playerAssets.libavWorkerUrl,
     length: source.size,
     read: source.read,
     downloadedRanges: ranges,
-  }), { initialProps: [] as DownloadedRange[] })
+  }), { initialProps: downloaded })
 
 describe('seekbar previews on a reopened torrent', () => {
   afterEach(() => { vi.unstubAllGlobals() })
@@ -173,5 +174,60 @@ describe('seekbar previews on a reopened torrent', () => {
     await expect.poll(() => result.current.thumbnails.filter(({ url }) => url).length, { timeout: 20_000 }).toBeGreaterThan(0)
     await unmount()
     await expect.poll(() => live.size, { timeout: 3000 }).toBe(0)
+  }, 40_000)
+})
+
+describe('seekbar previews of a film that is still downloading', () => {
+  const HEAD: [number, number] = [0, 1_100_000]
+  const spans = (have: [number, number][]) => have.map(([startByteOffset, endByteOffset]) => ({ startByteOffset, endByteOffset }))
+
+  /** Refuses to read what is not there, as a torrent's reader for the previews does. */
+  const download = async (first: (size: number) => [number, number][], refusal = Promise.resolve()) => {
+    const film = await (await fetch(FIXTURE)).arrayBuffer()
+    const size = film.byteLength
+    let have = first(size)
+    const state = { refusals: 0 }
+    const { result, rerender } = await mount({
+      size,
+      read: async (offset, length) => {
+        const end = Math.min(offset + length, size)
+        if (have.some(([from, to]) => from <= offset && end <= to)) return film.slice(offset, end)
+        state.refusals++
+        await refusal
+        throw new Error('not downloaded yet')
+      },
+    }, spans(have))
+    return {
+      state, result,
+      finish: async () => {
+        have = [[0, size]]
+        await rerender(spans(have))
+      },
+    }
+  }
+
+  const expectOneForEachPlace = async (result: Awaited<ReturnType<typeof download>>['result']) => {
+    const drawn = () => result.current.thumbnails.filter(({ url }) => url)
+    await expect.poll(() => drawn().length, { timeout: 20_000 }).toBeGreaterThan(5)
+    expect(Math.max(...drawn().map(({ startTime, endTime }) => endTime - startTime))).toBeLessThan(15)
+  }
+
+  it('has one for each place though the end of the film came before the piece in front of it', async () => {
+    // the list of its keyframes, 1,207 bytes at the very end, begins in the missing piece
+    const { result, state, finish } = await download((size) => [HEAD, [size - 600, size]])
+    await expect.poll(() => result.current.thumbnails.length, { timeout: 10_000 }).toBeGreaterThan(0)
+    // the control: the list was asked for and is not known
+    expect(state.refusals).toBeGreaterThan(0)
+    await finish()
+    await expectOneForEachPlace(result)
+  }, 40_000)
+
+  it('has one for each place though the rest of the film came during the first look at it', async () => {
+    let release!: () => void
+    const { result, state, finish } = await download(() => [HEAD], new Promise((done) => { release = done }))
+    await expect.poll(() => state.refusals, { timeout: 10_000 }).toBeGreaterThan(0)
+    await finish()
+    release()
+    await expectOneForEachPlace(result)
   }, 40_000)
 })

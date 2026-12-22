@@ -57,7 +57,12 @@ const REINDEX_MIN_BYTES = 4_000_000
 const REINDEX_TIMEOUT = 30_000
 
 export type ThumbnailGenerator = {
-  /** Report which byte ranges are readable. Called with no argument when the whole file is. */
+  /**
+   * Report which byte ranges are readable, none twice. Called with no argument when the whole file is.
+   *
+   * The first report is taken for what was readable as the generator was made, so make that one first even if more has
+   * arrived since.
+   */
   update: (ranges?: [number, number][]) => void
   /**
    * Where the viewer is pointing, so that preview is decoded next. `undefined` when they stop.
@@ -141,9 +146,8 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
     /**
      * How much of the file was readable when the current index was built.
      *
-     * Negative until the first update, which establishes it: the boot walk has just happened against
-     * whatever was readable then, so the first report of the ranges is the baseline rather than a
-     * reason to walk again.
+     * Negative until the first update, which establishes it: the boot walk has happened against
+     * those ranges, so they are the baseline rather than a reason to walk again.
      */
     let indexedBytes = -1
     let reindexWanted = false
@@ -216,7 +220,7 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
       if (reindexWanted) {
         reindexWanted = false
         const ranges = lastRanges
-        void reindex(readableTo(ranges)).then(() => {
+        void reindex(readableBytes(ranges)).then(() => {
           claimReadable(ranges)
           pump()
         })
@@ -285,9 +289,9 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
       }
     }
 
-    /** The end of what can be read, which is what an index walk can reach. */
-    const readableTo = (ranges?: [number, number][]) =>
-      ranges ? ranges.reduce((most, [, to]) => Math.max(most, to), 0) : length
+    // counted, since the end of a file can arrive before what is in front of it
+    const readableBytes = (ranges?: [number, number][]) =>
+      ranges ? ranges.reduce((sum, [from, to]) => sum + to - from, 0) : length
 
     const claimReadable = (ranges?: [number, number][]) => {
       for (const slot of slots) {
@@ -302,7 +306,7 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
       update: (ranges) => {
         if (destroyed) return
         lastRanges = ranges
-        const readable = readableTo(ranges)
+        const readable = readableBytes(ranges)
         if (indexedBytes < 0) indexedBytes = readable
         else {
           const grown = readable >= Math.max(indexedBytes * REINDEX_GROWTH, indexedBytes + REINDEX_MIN_BYTES)

@@ -61,7 +61,8 @@ export const useSeekThumbnails = ({
     let delay = RETRY_DELAY
     const boot = () => {
       retryOnHead.current = null
-      const early = !holdsHead(rangesRef.current, length)
+      const { current: readable } = rangesRef
+      const early = !holdsHead(readable, length)
       createThumbnailGenerator({
         publicPath,
         workerUrl,
@@ -75,6 +76,7 @@ export const useSeekThumbnails = ({
         }
         generator = created
         generatorRef.current = created
+        created.update(readable)
         created.update(rangesRef.current)
       }, () => {
         if (cancelled) return
