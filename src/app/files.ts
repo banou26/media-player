@@ -167,13 +167,16 @@ export const resolveFile = async (item: Media, { entry, subtitles = [] }: Access
   return { file, subtitles: tracks.filter(track => track !== null) }
 }
 
+/** Percent encoded text as it reads. What cannot be decoded stays as it is. */
+export const decoded = (text: string) => {
+  try { return decodeURIComponent(text) } catch { return text }
+}
+
 /** Direct links, credentials and temporary share addresses must never become saved library entries. */
 export const networkItem = (value: string, save = false) => {
   const url = new URL(value)
   if (!/^https?:$/.test(url.protocol) || url.username || url.password) throw new Error('Use an HTTP or HTTPS link')
-  const tail = url.pathname.split('/').pop() || url.hostname
-  let name = tail
-  try { name = decodeURIComponent(tail) } catch {}
+  const name = decoded(url.pathname.split('/').pop() || url.hostname)
   const temporary = !save || !!url.search || !!url.hash
   const id = temporary ? crypto.randomUUID() : 'url/' + url.href
   return { id, name, url: url.href, added: Date.now(), audio: isAudio(name), temporary }

@@ -1,15 +1,15 @@
 import type { Folder, Media, Playlist } from './library'
 
 import { decodeText } from '../lib/utils/decode-text'
-import { networkItem } from './files'
+import { decoded, networkItem } from './files'
 import { fileTitle } from './library'
 
 const MAX_BYTES = 4 * 1024 * 1024
 export const isPlaylist = (name: string) => /\.m3u8?$/i.test(name)
 export const isStream = (url: string) => /\.m3u8$/i.test(new URL(url).pathname)
 
-const relativeName = (item: Media, roots: Map<string, string>) =>
-  item.folder ? roots.get(item.folder) + '/' + (item.directory ?? '') + item.name : item.name
+const relativePath = (item: Media, roots: Map<string, string>) =>
+  './' + (item.folder ? roots.get(item.folder) + '/' + (item.directory ?? '') : '') + item.name
 
 /** No absolute disk paths, local handles or temporary link parameters in exported playlists. */
 export const formatPlaylist = (media: Media[], folders: Folder[]) => {
@@ -17,7 +17,7 @@ export const formatPlaylist = (media: Media[], folders: Folder[]) => {
   const lines = ['#EXTM3U']
   for (const item of media) {
     if (item.temporary) continue
-    const path = item.url ?? './' + relativeName(item, roots)
+    const path = item.url ?? relativePath(item, roots)
     if (/[\r\n]/.test(path)) continue
     lines.push('#EXTINF:-1,' + item.name.replace(/[\r\n]/g, ' '), path)
   }
@@ -36,31 +36,40 @@ export const downloadPlaylist = (playlist: Playlist, media: Media[], folders: Fo
   return true
 }
 
-const localIndex = (media: Media[], folders: Folder[]) => {
+/** A path, then what is left of it as its folders are dropped one by one from the front. */
+function* endings(path: string) {
+  let ending = path.replaceAll('\\', '/')
+  yield ending
+  while (ending.includes('/')) yield ending = ending.slice(ending.indexOf('/') + 1)
+}
+
+/** Lists come from other programs and computers, so a line means the file that shares its longest ending, or none if several do. */
+const localFiles = (media: Media[], folders: Folder[]) => {
   const roots = new Map(folders.map(folder => [folder.id, folder.name]))
-  const paths = new Map<string, string | null>()
+  const ids = new Map<string, string | null>()
   for (const item of media) {
     if (item.url) continue
-    for (const path of new Set([relativeName(item, roots), (item.directory ?? '') + item.name, item.name])) {
-      paths.set(path, paths.has(path) ? null : item.id)
-    }
+    for (const ending of endings(relativePath(item, roots))) ids.set(ending, ids.has(ending) ? null : item.id)
   }
-  return paths
+  return (path: string) => {
+    for (const ending of endings(path)) if (ids.has(ending)) return ids.get(ending)
+  }
 }
 
 /** Import only references. Unresolved or ambiguous files are skipped, and links wait for an explicit play. */
 export const parsePlaylist = (body: string, media: Media[], folders: Folder[], base?: string) => {
   if (/^#EXT-X-/im.test(body)) throw new Error('Open an HLS stream with its web link.')
-  const paths = localIndex(media, folders)
+  const find = localFiles(media, folders)
   const added = new Map<string, Media>()
   const ids = new Set<string>()
   let missing = 0
   let title = ''
-  for (const raw of body.split(/\r?\n/)) {
+  for (const raw of body.split(/[\r\n]+/)) {
     const line = raw.trim()
     if (!line) continue
     if (line.startsWith('#')) {
-      if (line.startsWith('#EXTINF:')) title = line.slice(line.indexOf(',') + 1).trim()
+      // the title follows the first comma outside quotes
+      if (line.startsWith('#EXTINF:')) title = /^[^",]*(?:"[^"]*"[^",]*)*,(.*)/.exec(line)?.[1].trim() ?? ''
       continue
     }
     if (base || /^https?:\/\//i.test(line)) {
@@ -72,8 +81,7 @@ export const parsePlaylist = (body: string, media: Media[], folders: Folder[], b
         added.set(item.id, item)
       } catch { missing++ }
     } else {
-      const key = line.replaceAll('\\', '/').replace(/^\.\//, '')
-      const id = paths.get(key)
+      const id = find(line) ?? find(decoded(line))
       if (id) ids.add(id)
       else missing++
     }

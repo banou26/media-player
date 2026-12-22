@@ -265,7 +265,33 @@ describe('portable playlists', () => {
     const body = formatPlaylist(list, [root])
     expect(body).toContain('./Series/B/Episode 1.mp4')
     expect(parsePlaylist(body, list, [root]).ids).toEqual(list.map(item => item.id))
-    expect(parsePlaylist('Episode 1.mp4\r\nA\\Episode 2.mp4', list, [root])).toMatchObject({ missing: 1, ids: [second.id] })
+    expect(parsePlaylist('Episode 1.mp4\r\nA\\Episode 2.mp4\r\n/home/me/Episode 1.mp4', list, [root])).toMatchObject({ missing: 2, ids: [second.id] })
+  })
+
+  it.for([
+    ['a path on Windows', 'C:\\Users\\me\\Series\\A\\Two words.mp4'],
+    ['a path on Linux or a Mac', '/home/me/Series/A/Two words.mp4'],
+    ['an address', 'file:///home/me/Series/A/Two%20words.mp4'],
+    ['percent encoded text', 'A/Two%20words.mp4'],
+    ['a path from the folder of the list', '../Series/A/Two words.mp4'],
+    ['a path under another name', '/mnt/Shows/A/Two words.mp4'],
+    ['a list with the line ends of old Macs', '#EXTM3U\r#EXTINF:200,Two words\rA/Two words.mp4'],
+  ])('finds a file by %s', ([, body]) => {
+    const list = [episode('A/', 'Two words.mp4'), episode('B/', 'Two words.mp4')]
+    expect(parsePlaylist(body, list, [root])).toMatchObject({ missing: 0, ids: [list[0].id] })
+  })
+
+  it('reads its own lists back exactly', () => {
+    const list = ['100%.mp4', '50%25.mp4', '50%.mp4', 'AC\\DC.mp4', '#1.mp4'].map(name => episode('A/', name))
+      .concat({ id: 'loose', name: first.name, added: 1 }, first, third)
+    expect(parsePlaylist(formatPlaylist(list, [root]), list, [root])).toMatchObject({ missing: 0, ids: list.map(item => item.id) })
+  })
+
+  it('names a link by what follows the first comma outside quotes, or else by its address', () => {
+    const { added } = parsePlaylist([
+      '#EXTINF:60', 'https://media.example/film.mp4', '#EXTINF:-1 group-title="Movies, Series",One, "two"', '#EXTGRP:Movies', 'https://media.example/2.mp4',
+    ].join('\n'), [], [])
+    expect(added.map(item => item.name)).toEqual(['film.mp4', 'One, "two"'])
   })
 
   it('reads a list saved as UTF-16', async () => {

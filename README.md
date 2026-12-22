@@ -22,7 +22,8 @@ to the full library with a mini player. Drag items to the queue, or use **Play n
 queue**. The queue is independent of the saved playlist. It goes on by itself, past entries that
 cannot be played. Drag entries to reorder them, use the
 playlist menu to rename or export a list, and **Add** to import an M3U file. Import matches local paths against files
-already in the library. Open web links directly for range-readable media, native formats or HLS.
+already in the library, also when another program or computer wrote them. Open web links directly for range-readable media,
+native formats or HLS.
 The remote site must allow the browser to read the media.
 
 The app uses `@fkn/lib/opfs` for the catalogue, playlists, saved moments and optional progress on this
