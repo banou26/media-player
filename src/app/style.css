@@ -297,7 +297,7 @@
 .art.record { background: linear-gradient(135deg, #343437, #1a1a1c); }
 .art.record > svg { color: #bfbfbf; width: 52%; height: 78%; stroke-width: .65; }
 .art .format { position: absolute; bottom: 1rem; left: 1.2rem; font-weight: 650; }
-.duration, .finished, .unavailable {
+.duration, .finished, .art .unavailable {
   display: flex;
   position: absolute;
   align-items: center;
@@ -312,7 +312,7 @@
 }
 .duration { bottom: .7rem; right: .7rem; }
 .finished { top: .8rem; right: .8rem; padding: .4rem; }
-.unavailable { padding: .6rem 1rem; }
+.art .unavailable { padding: .6rem 1rem; }
 .progress { height: .3rem; position: absolute; bottom: 0; left: 0; background: var(--hot); }
 .art-play {
   position: absolute;
