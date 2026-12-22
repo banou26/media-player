@@ -198,12 +198,12 @@ describe('the picture on screen', () => {
 })
 
 describe('the picture of a media the page owns', () => {
-  it('turns when it is a video of this page, with nothing else the page put beside it', async () => {
+  it('turns when it is a video of this page, wherever the page moves it, with nothing else the page put beside it', async () => {
     const [first, second, other] = await Promise.all([cornersVideo(160, 90), cornersVideo(90, 160), cornersVideo(90, 160)])
-    const Host = ({ video }: { video: HTMLVideoElement }) => (
+    other.video.style.cssText = 'position: absolute; inset: 0; visibility: hidden'
+    const Host = ({ video, place = 'here' }: { video: HTMLVideoElement, place?: string }) => (
       <MediaPlayer media={video}>
-        <div style={{ height: '100%' }} ref={(slot) => { slot?.replaceChildren(video) }} />
-        <div className='beside' style={{ position: 'absolute', inset: 0, visibility: 'hidden' }} ref={(slot) => { slot?.replaceChildren(other.video) }} />
+        <div key={place} style={{ height: '100%' }} ref={(slot) => { slot?.replaceChildren(video, other.video) }} />
       </MediaPlayer>
     )
     try {
@@ -212,7 +212,11 @@ describe('the picture of a media the page owns', () => {
       await openPicture(root)
       await press(root, 'Rotate')
       await shows(root, turned(FILE), TALL)
-      expect([...root.querySelectorAll('.beside, .beside video')].map((element) => getComputedStyle(element).transform)).toEqual(['none', 'none'])
+      expect(getComputedStyle(other.video).transform).toBe('none')
+
+      await rerender(<Host video={first.video} place='there' />)
+      await shows(root, turned(FILE), TALL)
+      expect(row(root, 'Rotate')!.textContent).toBe('Rotate90°')
 
       await rerender(<Host video={second.video} />)
       await shows(root, FILE, TALL)

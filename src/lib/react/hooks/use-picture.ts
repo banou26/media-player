@@ -20,20 +20,22 @@ export const usePicture = (video: HTMLVideoElement | null, media: unknown, view:
   const changed = turn > 0 || mirror || fill
 
   useLayoutEffect(() => {
-    const parent = video?.parentElement
-    if (!video || !parent) return
+    if (!video) return
     if (!changed) {
       if (pictures.delete(video)) video.dispatchEvent(new Event(pictureChange))
       return
     }
     const picture = { turn, mirror, fill }
+    // The mark is on the video itself, since its page may move it or have another beside it. The transform is on the
+    // player's own box, where the canvases that take the video's place inherit it.
+    const surface = video.closest<HTMLElement>('.video')
     const show = () => {
       if (!videoSize(video).width) return
-      parent.style.setProperty('--mp-picture', pictureTransform(video, picture))
+      surface?.style.setProperty('--mp-picture', pictureTransform(video, picture))
       video.dispatchEvent(new Event(pictureChange))
     }
     pictures.set(video, picture)
-    parent.dataset.picture = ''
+    video.dataset.picture = ''
     // reports the box it finds as well, before the next paint
     const observer = new (view as Window & typeof globalThis).ResizeObserver(show)
     observer.observe(video)
@@ -41,8 +43,8 @@ export const usePicture = (video: HTMLVideoElement | null, media: unknown, view:
     return () => {
       observer.disconnect()
       video.removeEventListener('resize', show)
-      parent.style.removeProperty('--mp-picture')
-      delete parent.dataset.picture
+      surface?.style.removeProperty('--mp-picture')
+      delete video.dataset.picture
     }
   }, [video, turn, mirror, fill, changed, view])
 

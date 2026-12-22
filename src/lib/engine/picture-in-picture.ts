@@ -534,7 +534,6 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
     if (!context) throw new Error('the picture in picture composite has no 2d context')
 
     const mirror = document.createElement('video')
-    mirror.dataset.composite = ''
     mirror.muted = true
     mirror.playsInline = true
     // Burn-in gets its real size from `present`. Firefox will not offer its own control below 140px

@@ -46,7 +46,7 @@ const mount = async (options: object) => {
     const button = root.querySelector<HTMLButtonElement>('button.picture-in-picture')!
     await expect.poll(() => button.disabled, { timeout: 10_000 }).toBe(false)
     button.click()
-    await expect.poll(() => root.querySelector<HTMLVideoElement>('video[data-composite]')?.videoWidth, { timeout: 10_000 }).toBeGreaterThan(0)
+    await expect.poll(() => root.querySelectorAll('video')[1]?.videoWidth, { timeout: 10_000 }).toBeGreaterThan(0)
   }
   const shows = (corners: Corners, shape: number, fill = false) =>
     expect.poll(async () => mistakes(await photograph(root), corners, shape, fill), { timeout: 10_000 }).toEqual([])

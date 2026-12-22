@@ -118,9 +118,9 @@ const style = css`
     position: relative;
   }
 
-  /* The picture's own elements, one by one: turned as a whole, .video would turn the host's children too and trap them
-     in a stacking context. A composite holds the picture as it is shown already (picture-in-picture.ts). */
-  [data-picture] > :is(video:not([data-composite]), canvas[data-software-video], canvas[data-video-layer]) {
+  /* The video and the canvases that take its place, one by one: turned as a whole, .video would turn the host's
+     children too and trap them in a stacking context. */
+  video[data-picture], video[data-picture] ~ :is(canvas[data-software-video], canvas[data-video-layer]) {
     transform: var(--mp-picture);
   }
 
