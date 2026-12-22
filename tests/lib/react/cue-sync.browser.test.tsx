@@ -357,6 +357,20 @@ describe('the row that opens them', () => {
     expect(settingsRows(root)).not.toContain('Which line do you hear?')
   })
 
+  it('goes with the file, and its page does not open again on the next one', async () => {
+    const view = (media: ReturnType<typeof createFakeRemoteMedia>, externalSubtitles?: ExternalSubtitleTrack[]) =>
+      <MediaPlayer media={media} externalSubtitles={externalSubtitles}><Store /></MediaPlayer>
+    const { container: root, rerender } = await render(view(createFakeRemoteMedia(), [track(srt(SCRIPT))]), sized())
+    await pickTrack(root, 'Track one')
+    await openLines(root)
+    const next = createFakeRemoteMedia()
+    await rerender(view(next))
+    await expect.poll(() => root.querySelector('button.subtitles')).toBeNull()
+    await rerender(view(next, [track(srt(SCRIPT), 'srt', 'two')]))
+    await has(root, 'button.subtitles')
+    expect(root.querySelector('.popover')).toBeNull()
+  })
+
   it('works from the keyboard, and Escape goes back to it', async () => {
     const { root, media } = await mount([track(srt(SCRIPT))], 14.2)
     await openSettings(root)
