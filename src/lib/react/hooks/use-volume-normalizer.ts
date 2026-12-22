@@ -3,16 +3,22 @@ import type { SoundPreset } from '../../audio/sound-presets'
 import type { LoudnessSource } from '../../audio/loudness-analysis'
 import type { PlaybackTap } from '../../audio/playback-tap'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { attachVolumeNormalizer } from '../../audio/volume-normalizer'
+import { canSwitchRouted, chooseSoundOutput, chosenSoundOutput, subscribeSoundOutput } from '../../audio/sound-output'
 import { startLoudnessAnalysis } from '../../audio/loudness-analysis'
 import { isAppleWebKit } from '../../engine/playback'
+
+// out here, since a context can outlive its player and would keep what a listener made in the hook can see
+const leaveLostOutput = () => { chooseSoundOutput(null).catch(() => {}) }
 
 /**
  * Normalizes the element's volume while `enabled`, and puts its sound through `preset`. Nothing is built until one of
  * them is first asked for, and turning both off afterwards bypasses rather than unroutes, since an element cannot be
- * handed back. `refused` is true once the engine turned the element down, which leaves it playing exactly as before.
+ * handed back. `available` is false once the engine turned the element down, which leaves it playing exactly as before,
+ * and while an output is chosen that a routed element would not play on. `routed` is true from the moment the element
+ * is going to be.
  *
  * With a `source`, the file is also analysed ahead of the playhead while it is on, reading only the byte `ranges`
  * given (all of them when undefined), or with a `tap`, from the audio playback remuxed.
@@ -28,13 +34,17 @@ export const useVolumeNormalizer = (
   const handle = useRef<VolumeNormalizer | null>(null)
   const [refused, setRefused] = useState(false)
   const [node, setNode] = useState<AudioWorkletNode | null>(null)
-  // WebKit refuses every element, but only once it would be routed, and a preset alone is no reason to have it try
-  const wanted = enabled || !!preset && !isAppleWebKit()
+  const output = useSyncExternalStore(subscribeSoundOutput, chosenSoundOutput)
+  const allowed = !output || canSwitchRouted()
+  // refuses every element, but only once it would be routed, and a preset alone is no reason to have it try
+  const webkit = isAppleWebKit()
+  const wanted = (enabled || !!preset && !webkit) && allowed
 
   useEffect(() => {
     if (!video || !workletUrl) return
     if (wanted && !handle.current) {
-      const attached = attachVolumeNormalizer(video, workletUrl, { enabled, preset })
+      const attached = attachVolumeNormalizer(video, workletUrl, { enabled, preset, output: output?.id })
+      attached.context.addEventListener('error', leaveLostOutput)
       handle.current = attached
       attached.routed.then((routed) => {
         if (handle.current === attached) setNode(routed)
@@ -77,5 +87,8 @@ export const useVolumeNormalizer = (
 
   useEffect(() => { analysis.current?.update(ranges) }, [ranges])
 
-  return { refused }
+  return {
+    available: !refused && (!!node || allowed),
+    routed: !!node || !!video && !!workletUrl && wanted && !refused && !webkit,
+  }
 }

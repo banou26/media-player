@@ -27,10 +27,12 @@ import { usePicture } from './hooks/use-picture'
 import { usePictureInPicture } from './hooks/use-picture-in-picture'
 import { usePassThroughPictureInPicture } from './hooks/use-pass-through-picture-in-picture'
 import { useVolumeNormalizer } from './hooks/use-volume-normalizer'
+import { useSoundOutput } from './hooks/use-sound-output'
 import { useServedPlayer } from './hooks/use-served-player'
 import { useSleepTimer } from './hooks/use-sleep-timer'
 import { useRemoteTracks } from './hooks/use-remote-tracks'
 import { createPlaybackTap } from '../audio/playback-tap'
+import { canSwitchRouted } from '../audio/sound-output'
 import { SOUND_PRESETS } from '../audio/sound-presets'
 import { LayerContext, useVideoLayer, VideoLayerCanvas } from './components/video-layer'
 import { AmbientGlow, useReducedMotion, useVideoHasFrame } from './components/ambient-glow'
@@ -745,7 +747,7 @@ const PlayerRoot = ({
     // a streaming consumer changes the array identity every tick, so compare contents
     [downloadedRanges?.map(({ startByteOffset, endByteOffset }) => `${startByteOffset}-${endByteOffset}`).join(',')],
   )
-  const { refused: normalizerRefused } = useVolumeNormalizer(
+  const { available: routable, routed } = useVolumeNormalizer(
     video, normalizerWorkletUrl, normalizeVolume, soundPreset, normalizerSource, normalizerRanges,
   )
   const hasNormalizer = !!normalizerWorkletUrl && typeof AudioWorkletNode === 'function'
@@ -753,16 +755,16 @@ const PlayerRoot = ({
     () => hasNormalizer
       ? {
         enabled: normalizeVolume,
-        available: !normalizerRefused,
+        available: routable,
         setEnabled: (enabled) => {
           setNormalizeVolume(enabled)
           onNormalizeVolumeChange.current?.(enabled)
         },
       }
       : null,
-    [hasNormalizer, normalizeVolume, normalizerRefused],
+    [hasNormalizer, normalizeVolume, routable],
   )
-  const hasSoundPresets = hasNormalizer && !normalizerRefused && !isAppleWebKit()
+  const hasSoundPresets = hasNormalizer && routable && !isAppleWebKit()
   const soundPresets = useMemo<SoundPresetsControl | null>(
     () => hasSoundPresets ? { chosen: soundPreset, choose: setSoundPreset } : null,
     [hasSoundPresets, soundPreset, setSoundPreset],
@@ -786,6 +788,8 @@ const PlayerRoot = ({
   const playerWindow = pictureInPictureWindow ?? stage.ownerDocument.defaultView
   // `ambientVideo` is null in that window, whose own `HTMLVideoElement` the player's video is not an instance of
   const picture = usePicture(video ?? ambientVideo, mediaIdentity, playerWindow)
+  // not in its own window, whose page, where the browser would ask, may be hidden
+  const soundOutput = useSoundOutput(media, !inPictureInPictureWindow && (!routed || canSwitchRouted()))
 
   // jassub sizes its canvas from a ResizeObserver of the page's, which does not run while the page is hidden, as it
   // mostly is while the player is in its own window
@@ -836,8 +840,8 @@ const PlayerRoot = ({
   }, [setSourceState])
 
   useEffect(() => {
-    setSourceState({ volumeNormalizer, soundPresets })
-  }, [setSourceState, volumeNormalizer, soundPresets])
+    setSourceState({ volumeNormalizer, soundPresets, soundOutput })
+  }, [setSourceState, volumeNormalizer, soundPresets, soundOutput])
 
   useEffect(() => {
     setSourceState({

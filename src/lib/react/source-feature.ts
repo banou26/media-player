@@ -1,3 +1,4 @@
+import type { SoundOutput } from '../audio/sound-output'
 import type { SoundPreset } from '../audio/sound-presets'
 import type { MediaChapter, MediaIndex, PictureInPictureMode, SubtitleCue, ThumbnailImage } from '../engine'
 import type { Picture } from '../engine/picture'
@@ -154,6 +155,18 @@ export type SoundPresetsControl = {
   /** null for the original sound. */
   chosen: SoundPreset | null
   choose: (preset: SoundPreset | null) => void
+}
+
+/** The settings menu's "Sound output" page, for a player whose sound this browser can send to another device. */
+export type SoundOutputControl = {
+  /** null for the system's default, on every player of the page. */
+  chosen: SoundOutput | null
+  /** The devices to choose from besides the default, undefined until any is known. */
+  outputs: SoundOutput[] | undefined
+  /** Looks for them. The browser may ask the viewer something first, so only call it in their press. */
+  find: () => Promise<void>
+  /** Rejects when the browser refuses, and the sound is then on the default. */
+  choose: (output: SoundOutput | null) => Promise<void>
 }
 
 /** The settings menu's "Autoplay next episode" switch, for a host or an embedder that offers one (see `autoplayNext`). */
@@ -321,6 +334,9 @@ export type SourceState = {
   /** null where the player's sound cannot be changed, which is where the volume normalizer cannot work either. */
   soundPresets: SoundPresetsControl | null
 
+  /** null where the browser cannot switch the output of what plays now. */
+  soundOutput: SoundOutputControl | null
+
   /** null when neither the host nor an embedder offers the switch. */
   autoplayNext: AutoplayNextControl | null
 
@@ -451,6 +467,7 @@ const initialState: SourceState = {
   inPictureInPictureWindow: false,
   volumeNormalizer: null,
   soundPresets: null,
+  soundOutput: null,
   autoplayNext: null,
   sleepTimer: null,
   ambientMode: null,

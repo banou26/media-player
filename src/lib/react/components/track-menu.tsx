@@ -411,10 +411,13 @@ export const TrackMenu = (
 /**
  * The open, page and in-flight state every menu in the bar needs, starting on `first` each time it opens.
  *
+ * The window losing the focus closes the menu, except on the page `asks`: the browser may ask the viewer something
+ * there, which takes the focus, and they come back to the answer.
+ *
  * One hook rather than two, because `runSelect` is what decides when the menu may close: splitting
  * the popover state from the selection state would wire them in a circle.
  */
-export const useMenu = <Page extends string>(first: Page) => {
+export const useMenu = <Page extends string>(first: Page, asks?: Page) => {
   const player = usePlayer()
   const menuBlurSeq = usePlayer((state) => state.menuBlurSeq)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -506,16 +509,17 @@ export const useMenu = <Page extends string>(first: Page) => {
     const closeOutside = (ev: Event) => {
       if (containerRef.current && !containerRef.current.contains(ev.target as Node)) close()
     }
+    const handleBlur = () => { if (trail.at(-1) !== asks) close() }
     document.addEventListener('keydown', handleKey, true)
     // pointerdown, because a touch device synthesizes mousedown too late to close reliably
     document.addEventListener('pointerdown', closeOutside)
     document.addEventListener('focusin', closeOutside)
-    view.addEventListener('blur', close)
+    view.addEventListener('blur', handleBlur)
     return () => {
       document.removeEventListener('keydown', handleKey, true)
       document.removeEventListener('pointerdown', closeOutside)
       document.removeEventListener('focusin', closeOutside)
-      view.removeEventListener('blur', close)
+      view.removeEventListener('blur', handleBlur)
     }
   }, [open, view, trail])
 

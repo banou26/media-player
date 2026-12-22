@@ -326,6 +326,24 @@ it('composites the subtitles into an element window where Document Picture-in-Pi
   }
 }, 120_000)
 
+it('offers another sound output in the page, not in its window, where the browser may be unable to ask for it', async () => {
+  const { page, problems, close } = await playing()
+  try {
+    await wake(page)
+    await page.click('button.settings')
+    await page.waitForSelector('.popover .sound-output')
+    await page.keyboard.press('Escape')
+    const pip = await openWindow(page)
+    await wake(pip)
+    await pip.click('button.settings')
+    await pip.waitForSelector('.popover.menu')
+    expect(await pip.locator('.popover .sound-output').count()).toBe(0)
+    expect(problems).toEqual([])
+  } finally {
+    await close()
+  }
+}, 120_000)
+
 it('pauses ambient lighting while inside Document Picture-in-Picture and resumes on return', async () => {
   const { page, problems, close } = await playing(false, '?ambient=1')
   try {
