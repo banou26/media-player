@@ -28,6 +28,17 @@ const reader = async (file: string) => {
 }
 const wait = { timeout: 30_000 }
 
+/** In a page that may not start with sound, as before the viewer's first press. A test that ran earlier has pressed something. */
+const silent: MountPackage = async (uri, options) => {
+  const mounted = await mountPage(PAGE)(uri, options)
+  const { prototype } = (options.iframe.contentWindow as Window & typeof globalThis).HTMLMediaElement
+  const { play } = prototype
+  prototype.play = function () {
+    return this.muted ? play.call(this) : Promise.reject(new DOMException('', 'NotAllowedError'))
+  }
+  return mounted
+}
+
 const open = async (props: Omit<EmbeddedPlayerProps, 'mount'> & { mount?: MountPackage }) => {
   let player: MediaPlayerHandle | null = null
   const view = (next: typeof props) => <EmbeddedPlayer mount={mountPage(PAGE)} onPlayer={(opened) => { player = opened }} {...next} />
@@ -48,14 +59,14 @@ describe('the viewer\'s player in an app\'s page', () => {
     const next = vi.fn()
     const first = await reader('/languages.mkv')
     const { frame, page, player, update } = await open({
-      video: 1, ...first, title: 'One', autoplay: true, episodeNavigation: { next: { title: 'Two', request: next } },
+      mount: silent, video: 1, ...first, title: 'One', autoplay: true, episodeNavigation: { next: { title: 'Two', request: next } },
       chapters: [{ start: 0, end: 10, title: 'Start' }],
     })
     expect(frame.referrerPolicy).toBe('origin')
     expect(frame.allow).toContain('autoplay')
     await expect.poll(() => player().duration, wait).toBeGreaterThan(5)
     expect(player().chapters).toEqual([{ start: 0, end: 10, title: 'Start' }])
-    // nobody has pressed anything here, so the browser only allows a start without sound, which is not the viewer's choice
+    // starting without sound is not the viewer's choice
     await expect.poll(() => player().currentTime, wait).toBeGreaterThan(0)
     expect(player().muted).toBe(true)
     expect(localStorage.getItem('player-settings')).toBeNull()
