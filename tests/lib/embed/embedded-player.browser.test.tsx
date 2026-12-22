@@ -127,6 +127,22 @@ describe('the viewer\'s player in an app\'s page', () => {
     await expect.poll(() => row('Normalize volume'), wait).toBe('true')
   }, 60_000)
 
+  it('shows the moments the app keeps, and hands it each change to them', async () => {
+    const keep = vi.fn()
+    const props = { video: 1, ...await reader('/languages.mkv'), onBookmarksChange: keep }
+    const { page, player, update } = await open({ ...props, bookmarks: [{ time: 4, title: 'The bridge' }] })
+    await expect.poll(() => player().duration, wait).toBeGreaterThan(5)
+    const marks = () => page().querySelectorAll('.saved-moment').length
+    await expect.poll(marks, wait).toBe(1)
+    await press(page, 'button.settings')
+    await press(page, '.popover.menu > div', 'Chapters')
+    await press(page, '.track-footer-action', 'Save this moment')
+    await expect.poll(() => keep.mock.lastCall).toEqual([[{ time: expect.any(Number) }, { time: 4, title: 'The bridge' }]])
+    expect(marks()).toBe(1)
+    await update({ ...props, bookmarks: keep.mock.lastCall![0] })
+    await expect.poll(marks).toBe(2)
+  }, 60_000)
+
   it('starts where the app asks, and gives it the keys the player does not use', async () => {
     const keys: string[] = []
     const heard = (event: KeyboardEvent) => { keys.push(event.key) }

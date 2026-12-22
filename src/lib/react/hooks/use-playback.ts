@@ -153,6 +153,7 @@ export const usePlayback = (
       player.setSourceState({
         playbackErrors: [],
         seekingTo: undefined,
+        chapters: chaptersRef.current ?? [],
         frameRate: undefined,
         selectedSubtitleTrack: undefined,
         subtitleTracks: externalSubtitlesRef.current.map((track): TrackChoice => ({

@@ -14,6 +14,9 @@ export type BrowseSubtitles = {
   request: () => void
 }
 
+/** A moment of the media the viewer saved, in seconds. Without a title it goes by a name of the player's. */
+export type Bookmark = { time: number, title?: string }
+
 /**
  * One row of a track menu, already named.
  *
@@ -127,6 +130,14 @@ export type SubtitleSettingsControl = {
   resetPosition: () => void
 }
 
+/** The moments the viewer saved, listed among the chapters and marked on the seek bar (see `bookmarks`). */
+export type BookmarksControl = {
+  /** Sorted by time. */
+  moments: readonly Bookmark[]
+  /** Hands the host the whole new list. Absent when it keeps none: there is then nothing to save, rename or remove. */
+  change?: (moments: Bookmark[]) => void
+}
+
 /** The settings menu's volume normalizer switch, for a player that offers one (see `normalizeVolume`). */
 export type VolumeNormalizerControl = {
   enabled: boolean
@@ -171,6 +182,8 @@ export type SourceState = {
    * is whatever the caller knows.
    */
   chapters: MediaChapter[]
+  /** null when the host neither passes any nor keeps those the viewer saves. */
+  bookmarks: BookmarksControl | null
   /** Container video frame rate in frames per second when known to the local pipeline. */
   frameRate?: number
   thumbnails: ThumbnailImage[]
@@ -377,6 +390,7 @@ const rangesEqual = (a: readonly [number, number][], b: readonly [number, number
 const initialState: SourceState = {
   indexes: [],
   chapters: [],
+  bookmarks: null,
   frameRate: undefined,
   thumbnails: [],
   requestThumbnail: () => {},

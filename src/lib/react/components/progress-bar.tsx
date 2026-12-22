@@ -95,6 +95,19 @@ const style = css`
     background-color: hsla(0, 100%, 100%, .2);
   }
 
+  /* outside the tracks, whose mask would cut it and whose growth would stretch it */
+  .saved-moment {
+    position: absolute;
+    top: 50%;
+    width: calc(.3 * var(--mp-unit));
+    height: calc(1 * var(--mp-unit));
+    transform: translate(-50%, -50%);
+    border-radius: calc(.2 * var(--mp-unit));
+    background-color: #fff;
+    box-shadow: 0 0 calc(.3 * var(--mp-unit)) rgba(0, 0, 0, .8);
+    pointer-events: none;
+  }
+
   .cursor-time {
     display: flex;
     justify-content: center;
@@ -247,6 +260,8 @@ const style = css`
 
 /** Movement from the press, in px, past which a gesture is a scrub rather than a click. */
 const SCRUB_THRESHOLD_PX = 4
+/** How close to a saved moment the pointer means it, in px. */
+const MOMENT_REACH_PX = 8
 
 /** Paints the image itself, because an `<img>` would need a `blob:` url a strict `img-src` refuses. */
 const BlobThumbnail = ({ blob }: { blob: Blob }) => {
@@ -294,6 +309,7 @@ export const ProgressBar = () => {
   const thumbnailAt = usePlayer((state) => state.thumbnailAt)
   const requestThumbnail = usePlayer((state) => state.requestThumbnail)
   const chapters = usePlayer((state) => state.chapters)
+  const bookmarks = usePlayer((state) => state.bookmarks)
   const seekingTo = usePlayer((state) => state.seekingTo)
   const setSourceState = usePlayer((state) => state.setSourceState)
   const hideUI = usePlayer((state) => state.hideUI)
@@ -316,6 +332,19 @@ export const ProgressBar = () => {
     return liveWindow
   }
 
+  // one past the end of this file has no place on its bar
+  const moments = isLive ? [] : bookmarks?.moments.filter(({ time }) => time <= duration) ?? []
+
+  /** The time the pointer means at `fraction`: that of a saved moment close by, unless it is dragging the playhead. */
+  const timeMeantAt = (fraction: number) => {
+    if (!activeWindow) return undefined
+    const time = timeAtFraction(activeWindow, fraction)
+    if (isScrub.current) return time
+    const nearest = moments.reduce((best, moment) => Math.abs(moment.time - time) < Math.abs(best - time) ? moment.time : best, Infinity)
+    const { width } = progressBarRef.current!.getBoundingClientRect()
+    return Math.abs(nearest - time) / duration * width <= MOMENT_REACH_PX ? nearest : time
+  }
+
   const seekToFraction = (fraction: number, now?: boolean) => {
     if (isLive) {
       const window = currentLiveWindow()
@@ -326,8 +355,8 @@ export const ProgressBar = () => {
       else void player.seek(timestamp)
       return
     }
-    if (!duration) return
-    const timestamp = fraction * duration
+    const timestamp = timeMeantAt(fraction)
+    if (timestamp === undefined) return
     if (requestSeek) requestSeek(timestamp, now)
     else void player.seek(timestamp)
   }
@@ -397,7 +426,7 @@ export const ProgressBar = () => {
     }
     setSeekFraction(fraction)
     if (dragPointerType.current === 'mouse') return
-    showPreviewAt(activeWindow ? timeAtFraction(activeWindow, fraction) : undefined)
+    showPreviewAt(timeMeantAt(fraction))
   }
 
   const { dragging, handlers } = useDragValue({ ref: progressBarRef, onChange: onSeekDrag })
@@ -436,9 +465,7 @@ export const ProgressBar = () => {
     const { left, right } = progressBarRef.current.getBoundingClientRect()
     const width = right - left
     if (width <= 0) return undefined
-    const fraction = Math.min(Math.max((clientX - left) / width, 0), 1)
-    if (isLive) return liveWindow ? timeAtFraction(liveWindow, fraction) : undefined
-    return duration > 0 ? fraction * duration : undefined
+    return timeMeantAt(Math.min(Math.max((clientX - left) / width, 0), 1))
   }
 
   /*
@@ -578,6 +605,8 @@ export const ProgressBar = () => {
     if (progressBarHoverTime === undefined) return undefined
     return chapters.find(({ start, end }) => start <= progressBarHoverTime && progressBarHoverTime < end)
   }, [chapters, progressBarHoverTime])
+  const hoveredMoment = moments.find(({ time }) => time === progressBarHoverTime)
+  const hoveredName = hoveredMoment ? hoveredMoment.title || format(LABELS.savedMoment) : hoveredChapter?.title
 
   // an empty url is a gap sentinel, so it renders nothing
   const thumbnail = useMemo(() => {
@@ -641,16 +670,16 @@ export const ProgressBar = () => {
                  chapter title the box is wider again and capped, so the clamp switches to half that
                  cap, which is the only width a centred box can be kept inside the bar by. */
               style={{
-                left: hoveredChapter
+                left: hoveredName
                   ? `clamp(var(--thumbnail-half), ${timePercentage(progressBarHoverTime)}%, calc(100% - var(--thumbnail-half)))`
                   : `clamp(calc(3 * var(--mp-unit)), ${timePercentage(progressBarHoverTime)}%, calc(100% - calc(3 * var(--mp-unit))))`,
-                maxWidth: hoveredChapter ? 'var(--thumbnail-width)' : undefined,
+                maxWidth: hoveredName ? 'var(--thumbnail-width)' : undefined,
               }}
             >
               <span className="cursor-time-value">
                 {isLive ? formatLiveOffset(liveWindow, progressBarHoverTime, format(LABELS.live)) : formatTime(progressBarHoverTime)}
               </span>
-              {hoveredChapter ? <span className="chapter-title">{hoveredChapter.title}</span> : undefined}
+              {hoveredName ? <span className="chapter-title">{hoveredName}</span> : undefined}
             </div>
           )
           : undefined
@@ -661,6 +690,9 @@ export const ProgressBar = () => {
       {/* the segment under the pointer, drawn taller. Sits after the flat track so it paints over
           it, and before .padding so it never takes the press. */}
       {focusMask ? track('focus', focusMask) : undefined}
+      {moments.map(({ time }, index) => (
+        <div key={index} className="saved-moment" style={{ left: `${timePercentage(time)}%` }} />
+      ))}
       <div className="scrubber"></div>
       <div
         className="padding"

@@ -307,6 +307,22 @@ They are `{ start, end, title }` in seconds, ordered and non-overlapping, and th
 whole duration. A local file gets them from libav automatically, so this is for a source that knows
 chapters the container does not.
 
+Settings lists them under **Chapters**, and a press on one goes there. One with no title reads `Chapter 3`.
+
+### Saved moments
+
+```tsx
+<MediaPlayer {...source} bookmarks={saved} onBookmarksChange={save} />
+```
+
+With `onBookmarksChange` the viewer can save the moment that plays, and rename and remove the ones they saved, among the
+chapters in Settings. The player keeps none of them: each change hands over the whole new list, `{ time, title? }` in
+seconds and sorted by time, to keep with the media and pass back in `bookmarks`. Without it, those passed are listed and
+marked on the seekbar all the same.
+
+A click near a mark lands exactly on its moment. One past the end of the file has no mark and cannot be gone to, but
+stays in the list. A live stream has none.
+
 ### Late or early subtitles
 
 The settings in the subtitles menu move the timing in steps, or by ear: **Which line do you hear?** lists the lines
@@ -604,7 +620,7 @@ import { EmbeddedPlayer } from '@banou/media-player/embed'
 ```
 
 It fills its parent and takes the options of `MediaPlayer` that can cross to another page: the source and what is known
-about it, `episodeNavigation`, `sourceSwitch`, `externalSubtitles`, `fullscreen` and the callbacks. `read` runs in the app's
+about it, `bookmarks`, `episodeNavigation`, `sourceSwitch`, `externalSubtitles`, `fullscreen` and the callbacks. `read` runs in the app's
 page, so a source only the app can open stays there. Pass `blob` in its place when the app has the whole file,
 `thumbnails` as pictures (`{ blob, startTime, endTime }`), and `startAt` to resume. `overlay` and `children` cannot
 cross: draw over the player's parent instead.

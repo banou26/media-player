@@ -423,7 +423,11 @@ export const useMenu = <Page extends string>(first: Page) => {
   const lastBlurSeq = useRef(menuBlurSeq)
   // whether the page on screen was reached with the keyboard, which then has to find its focus there
   const keyboard = useRef(false)
+  /** The field a name is being typed in. */
+  const typing = () => containerRef.current?.querySelector<HTMLInputElement>('input[type=text]:focus')
   const show = (next: Page[]) => {
+    // the name is saved as its field loses the focus, which the field would not hear of while the page goes
+    typing()?.blur()
     keyboard.current = !!containerRef.current?.querySelector(':focus-visible')
     setTrail(next)
   }
@@ -466,7 +470,8 @@ export const useMenu = <Page extends string>(first: Page) => {
     const { document } = view
     // before the page's own Escape, and after a bubble inside the menu that listens on the window for it
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
+      // the field has an Escape of its own
+      if (event.key !== 'Escape' || typing()) return
       event.preventDefault()
       event.stopPropagation()
       if (trail.length > 1) return back()

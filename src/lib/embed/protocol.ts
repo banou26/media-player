@@ -11,7 +11,7 @@ export const PLAYER_WIDGET = 'player'
  */
 export const EMBEDDED_OPTIONS = [
   'read', 'size', 'readsDownload', 'downloadedRanges', 'thumbnailRead', 'thumbnailsEnabled', 'onSeek', 'onPlaybackError',
-  'title', 'autoplay', 'chapters', 'controls', 'language', 'originalLanguage', 'fullscreen',
+  'title', 'autoplay', 'chapters', 'bookmarks', 'onBookmarksChange', 'controls', 'language', 'originalLanguage', 'fullscreen',
   'externalSubtitles', 'externalSubtitleSelection', 'onExternalSubtitleDrop', 'browseSubtitles',
   'episodeNavigation', 'sourceSwitch', 'autoplayNext', 'onAutoplayNextChange',
   'preferredAudioLanguage', 'preferredSubtitleLanguage', 'alwaysShowSubtitles', 'normalizeVolume', 'ambientMode',
