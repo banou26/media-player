@@ -871,11 +871,19 @@ it('takes a subtitle file the viewer opens for their choice of language, but not
   expect(await kept(page)).toEqual({ subtitleLanguage: 'fr' })
 }))
 
-it('shows and keeps the settings of the FKN account, once it has answered', () => withPage(async page => {
+it('shows and keeps the settings of the FKN account, asked for by the settings and by later visits', () => withPage(async page => {
   const fkn = page.context()
-  await fkn.route('https://fkn.app/api', route => route.fulfill({ path: join(root, 'tests/fkn-account.html') }))
+  let asked = 0
+  await fkn.route('https://fkn.app/api', route => {
+    asked++
+    return route.fulfill({ path: join(root, 'tests/fkn-account.html') })
+  })
   await fkn.route('https://fkn.app/osra/**', route => route.fulfill({ path: join(root, 'node_modules/osra/build/index.js') }))
   await page.reload()
+  await page.locator('.player-app').waitFor()
+  // well past the moment a later visit asks at
+  await page.waitForTimeout(2500)
+  expect(asked).toBe(0)
   await click(page, 'Settings', 'nav')
   const panel = page.locator('dialog')
   await panel.getByText('Synced', { exact: true }).waitFor()
@@ -884,6 +892,8 @@ it('shows and keeps the settings of the FKN account, once it has answered', () =
   const account = page.frames().find(frame => frame.url() === 'https://fkn.app/api')!
   await expect.poll(() => account.evaluate(() => JSON.parse(Reflect.get(window, 'file'))), { timeout: 8000 })
     .toEqual({ file: 'theirs', values: { subtitleSize: 1.5, normalizeVolume: false } })
+  await page.reload()
+  await expect.poll(() => asked, { timeout: 8000 }).toBe(2)
 }))
 
 it('keeps its controls on screen when FKN docks its bar above the page', () => withPage(async page => {
