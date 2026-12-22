@@ -56,7 +56,8 @@ const press = async (page: () => Document, selector: string, text?: string) => {
 
 describe('the viewer\'s player in an app\'s page', () => {
   it('plays what the app reads, reports to it, and opens the next video in the same page', async () => {
-    const next = vi.fn()
+    const next = vi.fn(() => { throw new Error('the app failed') })
+    const unhandled = vi.fn()
     const first = await reader('/languages.mkv')
     const { frame, page, player, update } = await open({
       mount: silent, video: 1, ...first, title: 'One', autoplay: true, episodeNavigation: { next: { title: 'Two', request: next } },
@@ -64,6 +65,7 @@ describe('the viewer\'s player in an app\'s page', () => {
     })
     expect(frame.referrerPolicy).toBe('origin')
     expect(frame.allow).toContain('autoplay')
+    frame.contentWindow!.addEventListener('unhandledrejection', unhandled)
     await expect.poll(() => player().duration, wait).toBeGreaterThan(5)
     expect(player().chapters).toEqual([{ start: 0, end: 10, title: 'Start' }])
     // starting without sound is not the viewer's choice
@@ -79,6 +81,7 @@ describe('the viewer\'s player in an app\'s page', () => {
     await expect.poll(() => player().duration, wait).toBeLessThan(6)
     expect(page()).toBe(before)
     expect(page().querySelector('button.next')).toBeNull()
+    expect(unhandled).not.toHaveBeenCalled()
   }, 60_000)
 
   it('keeps what the viewer chose over what the app asks for, in this video and the next', async () => {

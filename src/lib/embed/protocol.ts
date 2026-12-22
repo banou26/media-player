@@ -83,9 +83,14 @@ export const unpack = ([name, value, functions]: WireOption, call: (path: string
   const root: Record<string, unknown> = { [name]: value }
   for (const path of functions) {
     const { owner, last } = placeOf(root, path)
-    if (isPlain(owner) || Array.isArray(owner)) {
-      Object.defineProperty(owner, last, { value: (...args: unknown[]) => call(path, args), configurable: true, enumerable: true, writable: true })
+    if (!isPlain(owner) && !Array.isArray(owner)) continue
+    const value = (...args: unknown[]) => {
+      const answer = call(path, args)
+      // for all but `read` and `load` nobody waits, and the app may have gone on to another video
+      answer.catch(() => {})
+      return answer
     }
+    Object.defineProperty(owner, last, { value, configurable: true, enumerable: true, writable: true })
   }
   return root[name]
 }
