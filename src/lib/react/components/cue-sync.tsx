@@ -16,8 +16,6 @@ const HOLD_MS = 2_000
 
 const style = css`
   &.popover.cue-sync > div {
-    padding-right: 12px;
-
     > div:first-of-type {
       min-width: 0;
     }

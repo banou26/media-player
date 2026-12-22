@@ -16,7 +16,6 @@ const style = css`
   /* Named in full, or the bar's rules for its buttons and their icons win over these. */
   &.popover.chapters {
     > div {
-      padding-right: 12px;
       overflow-wrap: anywhere;
     }
 
@@ -38,9 +37,6 @@ const style = css`
       justify-content: flex-start;
       gap: 8px;
       padding: 8px 6px 8px 12px;
-      &:last-child {
-        padding-right: 12px;
-      }
     }
 
     .name {
