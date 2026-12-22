@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
 import type { Place } from '../settings/store'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Info, Minus, Plus, Trash2 } from 'lucide-react'
 
 import { languageTag } from '../lib/language'
@@ -63,7 +63,9 @@ const ACCOUNT: Record<Place, { state?: string, action?: 'signIn' | 'unlock', lab
 const Account = () => {
   const { notify } = useApp()
   const [busy, setBusy] = useState(false)
-  const { state, action, label } = ACCOUNT[useSettingsPlace()]
+  const place = useSettingsPlace()
+  const { state, action, label } = place ? ACCOUNT[place] : {}
+  useEffect(() => { void followAccount().catch(() => {}) }, [])
   return (
     <div className="setting">FKN account
       {action ? <Button className="secondary" disabled={busy} onClick={() => {
