@@ -11,6 +11,8 @@ import { TooltipDisplay } from './tooltip-display'
 import PlaybackSlider from './playback-slider'
 import { MenuPage, MenuRow, MenuSwitch, pressable } from './menu'
 import { TrackMenu, popoverStyle, useMenu } from './track-menu'
+import { SubtitleTracks, useSubtitlesOffered } from './subtitles'
+import { SubtitleSettingsMenu } from './subtitle-settings'
 
 const style = css`
 /* Deliberately NOT a containing block. The menu anchors to the control bar instead, which is exactly
@@ -121,7 +123,7 @@ ${popoverStyle}
 
 const SPEEDS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4]
 
-type Page = 'settings' | 'speed' | 'audio' | 'quality' | 'layer'
+type Page = 'settings' | 'speed' | 'audio' | 'subtitles' | 'subtitleSettings' | 'quality' | 'layer'
 
 export const SettingsAction = () => {
   const player = usePlayer()
@@ -130,13 +132,15 @@ export const SettingsAction = () => {
   const audioTracks = usePlayer((state) => state.audioTracks)
   const selectedAudioTrack = usePlayer((state) => state.selectedAudioTrack)
   const selectAudioTrack = usePlayer((state) => state.selectAudioTrack)
+  const subtitlesOffered = useSubtitlesOffered()
   const quality = usePlayer((state) => state.quality)
   const layer = useContext(LayerContext)
   const volumeNormalizer = usePlayer((state) => state.volumeNormalizer)
   const autoplayNext = usePlayer((state) => state.autoplayNext)
   const ambientMode = usePlayer((state) => state.ambientMode)
 
-  const { open, toggle, page, go, back, containerRef, pending, failed, runSelect } = useMenu<Page>('settings')
+  const menu = useMenu<Page>('settings')
+  const { open, toggle, page, go, back, containerRef, pending, failed, runSelect } = menu
 
   const setPlaybackRate = (rate: number) => {
     player.setPlaybackRate(rate)
@@ -180,9 +184,7 @@ export const SettingsAction = () => {
         <div className='popover menu'>
           {/*
             A row is offered only where there is more than one thing behind it to choose between,
-            so audio needs two tracks. Subtitles is NOT here: it has its own button in the bar,
-            because it is the control in this player that gets reached for most and it does not
-            belong two clicks deep next to playback speed.
+            so audio needs two tracks.
 
             Autoplay comes first: a host's next episode card sits over the lower right of the picture, where
             the menu's last rows are.
@@ -192,6 +194,9 @@ export const SettingsAction = () => {
             : null}
           {audioTracks.length > 1
             ? <MenuRow label={format(LABELS.audio)} opens onPress={() => go('audio')} />
+            : null}
+          {subtitlesOffered
+            ? <MenuRow label={format(LABELS.subtitles)} opens onPress={() => go('subtitles')} />
             : null}
           {qualityRows > 1
             ? <MenuRow label={format(LABELS.quality)} value={qualityLabel} opens onPress={() => go('quality')} />
@@ -274,6 +279,10 @@ export const SettingsAction = () => {
           failed={failed}
         />
       ) : null}
+      {open && page === 'subtitles' ? (
+        <SubtitleTracks menu={menu} onBack={back} onSettings={() => go('subtitleSettings')} />
+      ) : null}
+      {open && page === 'subtitleSettings' ? <SubtitleSettingsMenu onBack={back} /> : null}
       {open && page === 'quality' && quality ? (
         <TrackMenu
           title={format(LABELS.quality)}

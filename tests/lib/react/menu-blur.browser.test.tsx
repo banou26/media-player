@@ -54,7 +54,7 @@ describe('player menu blur dismissal', () => {
     // Open Settings and enter Playback speed submenu
     ;(screen.container.querySelector('button.settings') as HTMLButtonElement).click()
     await expect.poll(() => !!screen.container.querySelector('.popover.menu')).toBe(true)
-    ;(screen.container.querySelectorAll('.popover.menu > div')[0] as HTMLElement).click()
+    ;[...screen.container.querySelectorAll<HTMLElement>('.popover.menu > div')].find((row) => row.textContent?.startsWith('Playback speed'))!.click()
     await expect.poll(() => !!screen.container.querySelector('.popover.playback-rate')).toBe(true)
 
     await screen.rerender(view(1))

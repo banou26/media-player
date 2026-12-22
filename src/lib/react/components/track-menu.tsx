@@ -38,8 +38,8 @@ export const popoverStyle = css`
      which equals the player only when the player is the whole document, and it is the wrong kind of
      guard besides: a max-width shrinks the box, it never moves it back inside. */
   max-width: calc(100% - 24px);
-  /* Sized to its rows, capped at what fits. A fixed height left the settings menu two thirds empty
-     once subtitles moved out to its own button, and a long track list scrolls at the cap either way. */
+  /* Sized to its rows, capped at what fits. A fixed height left a short menu two thirds empty, and a long track
+     list scrolls at the cap either way. */
   height: max-content;
   /* The room actually above the bar. A short player had the top of the menu clipped by that same
      \`overflow: hidden\`. \`--mp-height\` is the player's own height, which the chrome writes: with no
@@ -320,7 +320,7 @@ export const popoverStyle = css`
 `
 
 /**
- * One track picker, used by the subtitles button and by the settings menu's audio page.
+ * One track picker, for subtitles, audio and quality.
  *
  * `pending` and `failed` describe the switch the viewer just asked for, not the menu: while a source
  * is working, every row is inert and the one being switched to says so, because the selection has not
@@ -431,6 +431,12 @@ export const useMenu = <Page extends string>(first: Page) => {
     show([first])
   }
 
+  /** Closes it, with the focus back on the button that opened it. */
+  const leave = () => {
+    close()
+    containerRef.current?.querySelector('button')?.focus()
+  }
+
   const toggle = () => {
     setOpen((wasOpen) => !wasOpen)
     setFailed(false)
@@ -461,8 +467,7 @@ export const useMenu = <Page extends string>(first: Page) => {
       event.preventDefault()
       event.stopPropagation()
       if (trail.length > 1) return back()
-      close()
-      containerRef.current?.querySelector('button')?.focus()
+      leave()
     }
     const handleClickOutside = (ev: PointerEvent) => {
       if (containerRef.current && !containerRef.current.contains(ev.target as Node)) close()
@@ -515,5 +520,5 @@ export const useMenu = <Page extends string>(first: Page) => {
     )
   }
 
-  return { open, toggle, close, page: trail.at(-1)!, go, back, containerRef, pending, failed, runSelect }
+  return { open, toggle, leave, page: trail.at(-1)!, go, back, containerRef, pending, failed, runSelect }
 }

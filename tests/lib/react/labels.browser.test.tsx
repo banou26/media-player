@@ -152,12 +152,12 @@ const walk = async ({ root, media, fullscreen }: Awaited<ReturnType<typeof mount
   see('audio menu', rows(root, 'track-list').join(' | '))
   root.querySelector<HTMLElement>('.popover .back')!.click()
   await settle()
-  row(root, 'menu', 1).click()
+  row(root, 'menu', 2).click()
   await settle()
   see('quality menu', rows(root, 'track-list').join(' | '))
   root.querySelector<HTMLElement>('.popover .back')!.click()
   await settle()
-  row(root, 'menu', 2).click()
+  row(root, 'menu', 3).click()
   await settle()
   see('speed menu', root.querySelector('.playback-rate .back')!.textContent)
   see('speed presets', [...root.querySelectorAll('.playback-rate .options > div')].map((preset) => preset.textContent?.trim()).join(' | '))
@@ -271,14 +271,14 @@ const ENGLISH: [string, string][] = [
   ['active full-screen tooltip', 'Exit full screen (f)'],
   ['subtitles menu', 'Subtitles | Disable | EnglishNative✓'],
   ['subtitles menu failed', 'Could not switch. Try again.'],
-  ['settings menu', 'Audio | QualityAuto | Playback speed(Default)'],
+  ['settings menu', 'Audio | Subtitles | QualityAuto | Playback speed(Default)'],
   ['audio menu', 'Audio | Japanese✓ | English'],
   ['quality menu', 'Quality | Auto✓ | 1080p | 720p'],
   ['speed menu', 'Playback speed'],
   ['speed presets', '0.5x | 1x | 1.5x | 2x | 2.5x | 3x | 3.5x | 4x'],
   ['speed readout', '1.00x'],
-  ['settings menu at 1.25', 'Audio | QualityAuto | Playback speed1.25 | Normalize volume'],
-  ['settings menu refused', 'Audio | QualityAuto | Playback speed1.25 | Normalize volumeUnavailable'],
+  ['settings menu at 1.25', 'Audio | Subtitles | QualityAuto | Playback speed1.25 | Normalize volume'],
+  ['settings menu refused', 'Audio | Subtitles | QualityAuto | Playback speed1.25 | Normalize volumeUnavailable'],
   ['opening offer', 'Skip Opening'],
   ['ending offer', 'Skip Ending'],
   ['play name', 'Replay'],
@@ -359,7 +359,7 @@ describe('a player given a language', () => {
     expect(seen.map(([where]) => where)).toEqual(ENGLISH.map(([where]) => where))
     expect(unchanged(seen)).toEqual(['play name', 'playing play tooltip', 'audio menu'])
     const shown = Object.fromEntries(seen)
-    expect(shown['settings menu']).toBe('Audio | QualitéAuto | Vitesse de lecture(Normale)')
+    expect(shown['settings menu']).toBe('Audio | Sous-titres | QualitéAuto | Vitesse de lecture(Normale)')
     expect(shown['speed presets']).toBe('0,5x | 1x | 1,5x | 2x | 2,5x | 3x | 3,5x | 4x')
     expect(shown['speed readout']).toBe('1,00x')
     expect(shown['volume-slider tooltip']).toBe(new Intl.NumberFormat('fr', { style: 'percent' }).format(1))
@@ -372,12 +372,12 @@ describe('a player given a language', () => {
     await translated(player.root)
     const seen = await walk(player)
     expect(unchanged(seen)).toEqual(['play name', 'playing play tooltip', 'audio menu'])
-    expect(Object.fromEntries(seen)['settings menu']).toBe('Audio | QualitätAuto | Geschwindigkeit(Normal)')
+    expect(Object.fromEntries(seen)['settings menu']).toBe('Audio | Untertitel | QualitätAuto | Geschwindigkeit(Normal)')
   }, 60_000)
 
   it.each([
-    ['ar', 'الصوت | الجودةAuto | سرعة التشغيل(عادية)'],
-    ['he', 'שמע | איכותAuto | מהירות הפעלה(רגילה)'],
+    ['ar', 'الصوت | الترجمة | الجودةAuto | سرعة التشغيل(عادية)'],
+    ['he', 'שמע | כתוביות | איכותAuto | מהירות הפעלה(רגילה)'],
   ])('shows every label in %s', async (language, settings) => {
     const player = await mount({ language })
     await translated(player.root)
@@ -408,7 +408,7 @@ describe('a player given a language', () => {
     const { root } = await mount({ language: 'en-DE' })
     button(root, 'settings').click()
     await settle()
-    row(root, 'menu', 2).click()
+    row(root, 'menu', 3).click()
     await settle()
     expect(root.querySelector('.playback-rate .back')!.textContent).toBe('Playback speed')
     expect([...root.querySelectorAll('.playback-rate .options > div')].map((preset) => preset.textContent?.trim())).toEqual(['0,5x', '1x', '1,5x', '2x', '2,5x', '3x', '3,5x', '4x'])
@@ -422,7 +422,7 @@ describe('a player given a language', () => {
     expect(button(root, 'play').getAttribute('aria-label')).toBe('Reproducir')
     button(root, 'settings').click()
     await settle()
-    row(root, 'menu', 2).click()
+    row(root, 'menu', 3).click()
     await settle()
     // es-419 itself writes 0.5
     expect([...root.querySelectorAll('.playback-rate .options > div')].map((preset) => preset.textContent?.trim())).toEqual(['0,5x', '1x', '1,5x', '2x', '2,5x', '3x', '3,5x', '4x'])
@@ -535,7 +535,7 @@ describe('at a phone\'s width', () => {
       button(root, 'settings').click()
       await settle()
       look('settings menu')
-      row(root, 'menu', 2).click()
+      row(root, 'menu', 3).click()
       await settle()
       look('speed menu')
       button(root, 'settings').click()

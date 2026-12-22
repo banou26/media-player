@@ -7,11 +7,10 @@ import MediaPlayer from '../../../src/lib/react/video-player'
 import { createFakeRemoteMedia } from './remote-media.fixture'
 
 /**
- * Subtitles, one click from the bar.
+ * Subtitles, one click from the bar, and in the settings menu as well.
  *
- * It used to be a row inside the settings menu, which put the control people reach for most two
- * clicks deep behind a gear, next to playback speed. Audio stays behind the gear: switching it is
- * rare, and on a source that owns its own player it is slow enough to be a considered act.
+ * Audio stays behind the gear only: switching it is rare, and on a source that owns its own player it is slow enough to
+ * be a considered act.
  */
 const sized = () => {
   const container = document.createElement('div')
@@ -112,22 +111,48 @@ describe('the subtitles button', () => {
     settle()
   })
 
-  it('leaves the settings menu holding audio and playback speed, and no subtitles row', async () => {
-    const screen = await render(
+  it('has the same list in the settings menu, one page further in', async () => {
+    const picked: (string | null)[] = []
+    const { container } = await render(
       <MediaPlayer
         media={createFakeRemoteMedia()}
-        subtitles={tracks(() => {})}
+        subtitles={tracks((id) => { picked.push(id) })}
         audioTracks={tracks(() => {}, { options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }] })}
       />,
       sized(),
     )
-    await expect.poll(() => !!screen.container.querySelector('button.settings'), { timeout: 5000 })
-      .toBe(true)
-    ;(screen.container.querySelector('button.settings') as HTMLElement).click()
+    const press = async (selector: string, text = '') => {
+      const find = () => [...container.querySelectorAll<HTMLElement>(selector)].find((element) => element.textContent!.startsWith(text))
+      await expect.poll(() => !!find(), { timeout: 5000 }).toBe(true)
+      find()!.click()
+    }
+    const page = () => [...container.querySelectorAll('.popover > div')].map((row) => row.textContent)
+    const menu = ['Audio', 'Subtitles', 'Playback speed(Default)']
 
-    await expect.poll(
-      () => [...screen.container.querySelectorAll('.popover.menu > div')].map((row) => row.textContent),
-      { timeout: 2000 },
-    ).toEqual(['Audio', 'Playback speed(Default)'])
+    await press('button.settings')
+    await expect.poll(page).toEqual(menu)
+    await press('.popover > div', 'Subtitles')
+    await expect.poll(page).toEqual(['Subtitles', 'Disable', 'EnglishNative\u2713', 'JapaneseNative'])
+
+    // its settings are a page of the list, so the way back leads through it
+    await press('.subtitle-options-btn')
+    await expect.poll(() => !!container.querySelector('.subtitle-settings')).toBe(true)
+    await press('.popover .back')
+    await expect.poll(() => page().length).toBe(4)
+    await press('.popover .back')
+    await expect.poll(page).toEqual(menu)
+
+    await press('.popover > div', 'Subtitles')
+    await press('.popover .description', 'Japanese')
+    expect(picked).toEqual(['ja'])
+    await expect.poll(() => container.querySelector('.popover')).toBeNull()
+  })
+
+  it('is not in the settings menu either when there is nothing to caption with', async () => {
+    const { container } = await render(<MediaPlayer media={createFakeRemoteMedia()} />, sized())
+    await expect.poll(() => !!container.querySelector('button.settings'), { timeout: 5000 }).toBe(true)
+    ;(container.querySelector('button.settings') as HTMLElement).click()
+    await expect.poll(() => [...container.querySelectorAll('.popover > div')].map((row) => row.textContent))
+      .toEqual(['Playback speed(Default)'])
   })
 })
