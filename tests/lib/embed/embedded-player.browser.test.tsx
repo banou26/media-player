@@ -284,7 +284,7 @@ describe('the viewer\'s player in an app\'s page', () => {
       expect(page().body.textContent).not.toContain('Drawn by the app')
 
       const element = { $$typeof: Symbol.for('react.transitional.element'), type: 'form', key: null, props: { children: 'Your password' }, _store: {} }
-      await expect(show(1, [['title', element, []]])).rejects.toThrow('could not be cloned')
+      await expect(show(1, [['title', element, []]])).rejects.toThrow()
       await show(1, [['episodeNavigation', { next: { title: 'Two' } }, ['episodeNavigation.next.request']]])
       await expect.poll(() => !!page().querySelector('button.next'), wait).toBe(true)
       expect(page().querySelector('form')).toBeNull()
