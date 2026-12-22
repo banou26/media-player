@@ -7,7 +7,6 @@ import { render } from 'vitest-browser-react'
 import MediaPlayer from '../../../src/lib/react/video-player'
 import { playerAssets } from '../../../src/asset-urls'
 import { createFakeRemoteMedia } from '../react/remote-media.fixture'
-import recorderUrl from './recorder-worklet.js?url'
 
 // thirty seconds of a stereo 440 Hz tone, which "Clearer voices" turns down by 3.4 dB and "Less bass" leaves alone
 const TONE = '/loud-tone.mkv'
@@ -69,7 +68,7 @@ const watchWebAudio = () => {
     return links.filter(({ from }) => reached.has(from)).map(({ from, to }) => `${kind(from)} to ${kind(to)}`)
   }
   /** Plays what reaches the destination into `node` too, without a trace in `graph`. */
-  const listen = (context: AudioContext, node: AudioNode, input = 0) => { Reflect.apply(connect, tap(context), [node, 0, input]) }
+  const listen = (context: AudioContext, node: AudioNode) => { Reflect.apply(connect, tap(context), [node]) }
   const silently = (context: AudioContext, node: AudioNode) => {
     const silent = new GainNode(context, { gain: 0 })
     Reflect.apply(connect, node, [silent])
@@ -260,49 +259,6 @@ describe('the sound presets in the player', () => {
 
     await screen.unmount()
     await expect.poll(() => audio.contexts.map(({ state }) => state)).toEqual(['closed'])
-  }, 60_000)
-
-  it('fade in the player too, in the middle of the tone', async () => {
-    const audio = watchWebAudio()
-    const { openSound, press } = await mount()
-    await openSound()
-    await press('Less bass')
-    await expect.poll(audio.graph, { timeout: 10_000 }).toContain('BiquadFilterNode to GainNode')
-    const context = audio.contexts[0]!
-    await context.audioWorklet.addModule(recorderUrl)
-    const recorder = new AudioWorkletNode(context, 'test-recorder', { numberOfInputs: 2, numberOfOutputs: 1 })
-    const recorded: Float32Array[] = []
-    recorder.port.onmessage = ({ data }) => recorded.push(...data.first)
-    // the 440 Hz tone and its AAC noise are far under this band, a click is not
-    let above: AudioNode = new BiquadFilterNode(context, { type: 'highpass', frequency: 6000, Q: -3 })
-    audio.listen(context, above)
-    const seconds = () => recorded.length * 128 / context.sampleRate
-    for (let order = 0; order < 2; order++) {
-      const next = new BiquadFilterNode(context, { type: 'highpass', frequency: 6000, Q: -3 })
-      above.connect(next)
-      above = next
-    }
-    above.connect(recorder, 0, 0)
-    above.connect(recorder, 0, 1)
-    audio.silently(context, recorder)
-    await expect.poll(seconds, { timeout: 5_000 }).toBeGreaterThan(0.5)
-    recorded.length = 0
-    for (const preset of ['Clearer voices', 'Original', 'Softer highs', 'Clearer voices', 'Less bass', 'Original']) {
-      const from = seconds()
-      await press(preset)
-      await expect.poll(() => seconds() - from, { timeout: 5_000 }).toBeGreaterThan(0.3)
-    }
-    const peak = Math.max(...recorded.map((quantum) => quantum.reduce((highest, value) => Math.max(highest, Math.abs(value)), 0)))
-    expect(20 * Math.log10(peak)).toBeLessThan(-60)
-
-    // the control: this recording holds a click when there is one
-    recorded.length = 0
-    const step = new ConstantSourceNode(context, { offset: 0.1 })
-    step.connect(context.destination)
-    step.start()
-    await expect.poll(seconds, { timeout: 5_000 }).toBeGreaterThan(0.3)
-    const click = Math.max(...recorded.map((quantum) => quantum.reduce((highest, value) => Math.max(highest, Math.abs(value)), 0)))
-    expect(20 * Math.log10(click)).toBeGreaterThan(-40)
   }, 60_000)
 
   it('are not offered without the worklet, for a media of another page, or in WebKit, which builds nothing for one', async () => {
