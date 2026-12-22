@@ -1,7 +1,6 @@
 import type { Access, AccessMap } from './files'
 import type { Library, History } from './library'
 
-import opfs from '@fkn/lib/opfs'
 import { createStore, delMany, entries, get, set } from 'idb-keyval'
 
 import { settings } from '../settings'
@@ -10,8 +9,8 @@ import { emptyLibrary, removeMedia } from './library'
 const cataloguePath = 'library-v1.json'
 const historyPath = 'history-v1.json'
 const handles = createStore('player-access', 'handles')
-const fallback = createStore('player-library', 'documents')
-const tabs = new BroadcastChannel('player-library')
+const documents = createStore('player-library', 'documents')
+let tabs: BroadcastChannel | undefined
 
 type Change = { library?: Library, history?: History, access?: [id: string, access: Access] }
 
@@ -30,15 +29,48 @@ const splitSettings = (saved: Record<string, unknown>) => {
   }
 }
 
-/** The FKN device filesystem owns the catalogue. IndexedDB can also round-trip Chrome's native handles. */
+const database = {
+  read: (path: string) => get<string>(path, documents),
+  write: (path: string, text: string) => set(path, text, documents),
+}
+
+/** The files the browser keeps for this site, if a page can write them. In Safari it can from version 26 on. */
+const openFiles = async (): Promise<typeof database> => {
+  const folder = await navigator.storage.getDirectory()
+  const open = (path: string) => folder.getFileHandle(path, { create: true })
+  if (!('createWritable' in await open(cataloguePath))) return database
+  return {
+    read: async path => {
+      const file = await open(path)
+      for (let left = 5; ; left--) {
+        try {
+          const text = await (await file.getFile()).text()
+          // or what this browser saved before it could write files
+          return text || await database.read(path).catch(() => undefined)
+        } catch (cause) {
+          // Another tab has just saved, which takes the file at hand away.
+          if (!left) throw cause
+          await new Promise(resolve => setTimeout(resolve, 50))
+        }
+      }
+    },
+    write: async (path, text) => {
+      const stream = await (await open(path)).createWritable()
+      await stream.write(text)
+      await stream.close()
+    },
+  }
+}
+
+/** IndexedDB can also round-trip Chrome's native handles. */
 export const openLibrary = async () => {
-  const useFiles = await opfs.available()
-  if (useFiles) await opfs.mount()
+  // Firefox refuses it to a site that may store nothing
+  tabs ??= new BroadcastChannel('player-library')
+  const channel = tabs
+  const store = await openFiles().catch(() => database)
   const read = async (path: string) => {
-    const json = useFiles
-      ? opfs.existsSync(path) && opfs.readFileSync(path, 'utf8')
-      : await get<string>(path, fallback)
-    return json ? JSON.parse(String(json)) : undefined
+    const json = await store.read(path)
+    return json ? JSON.parse(json) : undefined
   }
   const former = splitSettings(await read(cataloguePath) ?? {})
   const data: Library = { ...emptyLibrary(), ...former.library }
@@ -51,9 +83,7 @@ export const openLibrary = async () => {
   let writing = Promise.resolve()
   const write = (path: string, value: unknown) => {
     const text = JSON.stringify(value)
-    if (!useFiles) return set(path, text, fallback)
-    opfs.writeFileSync(path, text)
-    writing = writing.then(opfs.flush, opfs.flush)
+    writing = writing.catch(() => {}).then(() => store.write(path, text))
     return writing
   }
   if (former.moved) {
@@ -65,11 +95,11 @@ export const openLibrary = async () => {
     save: (next: Library) => {
       const temporary = new Set(next.media.filter(item => item.temporary).map(item => item.id))
       const library = temporary.size ? removeMedia(next, temporary) : next
-      tabs.postMessage({ library } satisfies Change)
+      channel.postMessage({ library } satisfies Change)
       return write(cataloguePath, library)
     },
     remember: (next: History) => {
-      tabs.postMessage({ history: next } satisfies Change)
+      channel.postMessage({ history: next } satisfies Change)
       return write(historyPath, next)
     },
     /** Every save writes a whole file, so a tab that misses another's change would later erase it. */
@@ -78,8 +108,8 @@ export const openLibrary = async () => {
         if (change.access) access.set(...change.access)
         apply(change)
       }
-      tabs.addEventListener('message', receive)
-      return () => tabs.removeEventListener('message', receive)
+      channel.addEventListener('message', receive)
+      return () => channel.removeEventListener('message', receive)
     },
   }
 }
@@ -92,7 +122,7 @@ export const rememberAccess = async (map: AccessMap, id: string, access: Access)
   if (!('kind' in access.entry)) return
   const saved = { entry: access.entry, subtitles: access.subtitles?.filter(item => 'kind' in item) }
   try {
-    tabs.postMessage({ access: [id, saved] } satisfies Change)
+    tabs?.postMessage({ access: [id, saved] } satisfies Change)
     await set(id, saved, handles)
   } catch (cause) {
     if (!(cause instanceof DOMException && cause.name === 'DataCloneError')) throw cause
