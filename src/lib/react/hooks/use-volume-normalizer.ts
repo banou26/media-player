@@ -10,8 +10,8 @@ import { canSwitchRouted, chooseSoundOutput, chosenSoundOutput, subscribeSoundOu
 import { startLoudnessAnalysis } from '../../audio/loudness-analysis'
 import { isAppleWebKit } from '../../engine/playback'
 
-// Out here, since a context can outlive its player and would keep what a listener made in the hook can see. A context on
-// the default output, whose `sinkId` is empty, is brought back by the browser.
+// Out here, since a context can outlive its player and would keep what a listener made in the hook can see. One that is
+// on the default output already, with an empty `sinkId`, has nowhere else to go.
 const leaveLostOutput = ({ currentTarget }: Event) => {
   if ((currentTarget as AudioContext & { sinkId?: unknown }).sinkId) chooseSoundOutput(null).catch(() => {})
 }

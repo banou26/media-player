@@ -179,7 +179,7 @@ describe('the sound output', () => {
     await routed(devices, video)
     await openSettings()
     expect(row('Sound output')?.textContent).toBe('Sound output')
-    // nor does the output change with an error of the sound, which the browser gets over by itself
+    // nor does an error of the sound touch the output, which is the default already
     devices.contexts[0]!.dispatchEvent(new Event('error'))
     expect((AudioContext.prototype as SinkContext).setSinkId).not.toHaveBeenCalled()
     expect(navigator.mediaDevices.enumerateDevices).not.toHaveBeenCalled()
