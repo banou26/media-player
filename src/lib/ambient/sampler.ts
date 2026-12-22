@@ -32,10 +32,19 @@ export type AmbientCanvasSource = {
   frameEvent: string
 }
 
+/** For a page that turns or mirrors its video with a CSS transform, so the glow has the colors where the viewer sees them. */
+export type AmbientOrientation = {
+  /** `turn` is 90, 180 or 270 degrees clockwise on screen. Undefined for a video that is shown straight. */
+  get: (video: HTMLVideoElement) => { turn: number, mirror: boolean } | undefined
+  /** Event dispatched on the video after its transform changed. */
+  changeEvent: string
+}
+
 /** The default renderer uses rem units and reads frames directly from the video element. */
 export type AmbientRendererOptions = {
   unit?: AmbientUnit
   canvasSource?: AmbientCanvasSource
+  orientation?: AmbientOrientation
 }
 
 // Poll still scenes more often for cuts. During motion the GPU already updates the glow every 100 ms.
@@ -88,8 +97,9 @@ const measureTarget = (video: HTMLVideoElement, target: CanvasTarget, options: A
   const cRect = canvas.getBoundingClientRect()
   const vRect = video.getBoundingClientRect()
   const canvasFrame = options.canvasSource?.get(video)
-  const width = canvasFrame?.width ?? video.videoWidth
-  const height = canvasFrame?.height ?? video.videoHeight
+  const size = [canvasFrame?.width ?? video.videoWidth, canvasFrame?.height ?? video.videoHeight] as const
+  // a video on its side was measured with its box on its side
+  const [width, height] = (options.orientation?.get(video)?.turn ?? 0) % 180 ? [size[1], size[0]] : size
   const measurable = cRect.width > 0 && cRect.height > 0 && vRect.width > 0 && vRect.height > 0
   const contained = computeContainedVideoRect(vRect.width, vRect.height, width, height)
   const rect = measurable
@@ -148,7 +158,7 @@ const maxChannelDelta = (a: Uint8ClampedArray, b: Uint8ClampedArray) => {
 const createVideoSampler = (video: HTMLVideoElement, options: AmbientRendererOptions): VideoSampler => {
   const doc = video.ownerDocument
   const view = doc.defaultView ?? window
-  const { canvasSource } = options
+  const { canvasSource, orientation } = options
   const surface = () => canvasSource?.get(video)
 
   // Keep scaling on the GPU. CPU-backed drawImage copied the full 4K frame back at 7 ms per sample in Chromium.
@@ -319,6 +329,19 @@ const createVideoSampler = (video: HTMLVideoElement, options: AmbientRendererOpt
     scheduleEase()
   }
 
+  /** Stretches the frame over the whole sample, turned and mirrored as it is on screen. */
+  const drawSample = (ctx: CanvasRenderingContext2D, frame: CanvasImageSource) => {
+    const shown = orientation?.get(video)
+    if (!shown) return ctx.drawImage(frame, 0, 0, AMBIENT_SAMPLE_WIDTH, AMBIENT_SAMPLE_HEIGHT)
+    ctx.save()
+    ctx.scale(AMBIENT_SAMPLE_WIDTH, AMBIENT_SAMPLE_HEIGHT)
+    ctx.translate(0.5, 0.5)
+    ctx.rotate(shown.turn * Math.PI / 180)
+    ctx.scale(shown.mirror ? -1 : 1, 1)
+    ctx.drawImage(frame, -0.5, -0.5, 1, 1)
+    ctx.restore()
+  }
+
   const nativeReady = () => video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0
 
   const sample = (instant: boolean, now = view.performance.now()) => {
@@ -329,7 +352,7 @@ const createVideoSampler = (video: HTMLVideoElement, options: AmbientRendererOpt
     scratchCtx.filter = video.dataset.hdrFilter ?? 'none'
     const drawSync = () => {
       sampleSeq += 1
-      scratchCtx.drawImage(frame ?? video, 0, 0, AMBIENT_SAMPLE_WIDTH, AMBIENT_SAMPLE_HEIGHT)
+      drawSample(scratchCtx, frame ?? video)
       processScratchFrame(instant, now)
     }
     if (instant || frame || !shouldUseImageBitmapSampling()) {
@@ -356,7 +379,7 @@ const createVideoSampler = (video: HTMLVideoElement, options: AmbientRendererOpt
             if (destroyed || seq !== sampleSeq) return
             if (!anyLive() || surface() || !nativeReady()) return
             scratchCtx.clearRect(0, 0, AMBIENT_SAMPLE_WIDTH, AMBIENT_SAMPLE_HEIGHT)
-            scratchCtx.drawImage(bitmap, 0, 0, AMBIENT_SAMPLE_WIDTH, AMBIENT_SAMPLE_HEIGHT)
+            drawSample(scratchCtx, bitmap)
             processScratchFrame(false, view.performance.now())
           } catch {
             // Ignore transient frame-read errors once bitmap capture succeeded.
@@ -445,6 +468,12 @@ const createVideoSampler = (video: HTMLVideoElement, options: AmbientRendererOpt
     sample(!hasSample || video.paused)
   }
 
+  // At once, as the picture itself, and for the bars it covered until now as well.
+  const onTurned = () => {
+    for (const target of targets) target.rectDirty = true
+    sample(true)
+  }
+
   const syncPlayback = () => {
     sample(true)
     cancelLoop()
@@ -529,6 +558,7 @@ const createVideoSampler = (video: HTMLVideoElement, options: AmbientRendererOpt
   }
 
   if (canvasSource) video.addEventListener(canvasSource.frameEvent, onCanvasFrame)
+  if (orientation) video.addEventListener(orientation.changeEvent, onTurned)
   video.addEventListener('emptied', onEmptied)
   video.addEventListener('loadedmetadata', syncPlayback)
   video.addEventListener('loadeddata', syncPlayback)
@@ -552,6 +582,7 @@ const createVideoSampler = (video: HTMLVideoElement, options: AmbientRendererOpt
       destroyed = true
       cancelLoop()
       if (canvasSource) video.removeEventListener(canvasSource.frameEvent, onCanvasFrame)
+      if (orientation) video.removeEventListener(orientation.changeEvent, onTurned)
       video.removeEventListener('emptied', onEmptied)
       video.removeEventListener('loadedmetadata', syncPlayback)
       video.removeEventListener('loadeddata', syncPlayback)

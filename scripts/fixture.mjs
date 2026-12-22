@@ -781,6 +781,36 @@ export const ensureFrameStep60Fixture = () => frameStepFixture(FRAME_STEP_60_FIX
 export const ensurePictureTimeFixture = () => frameStepFixture(PICTURE_TIME_FIXTURE_PATH, '24000/1001', 60,
   "aevalsrc=exprs='if(gte(mod(t,1),0.5)*lt(mod(t,1),0.51),0.8*sin(2*PI*2000*t),0)':s=48000:d=60")
 
+export const PICTURE_WIDE_FIXTURE = 'picture-wide.mkv'
+export const PICTURE_TALL_FIXTURE = 'picture-tall.mkv'
+
+/**
+ * Four seconds with a colour in each corner, red, green, blue and yellow clockwise from the top left, so a screenshot
+ * says how the picture was turned, mirrored and cut. Under one subtitle line, and without sound.
+ */
+const pictureFixture = (name, size) => async () => {
+  const path = PUBLIC_DIR + name
+  if (await exists(path)) return path
+  await mkdir(PUBLIC_DIR, { recursive: true })
+  const subs = path + '.ass'
+  await writeFile(subs, SCALE_HEADER)
+  const corner = (x, y, colour) => `drawbox=${x}:${y}:iw/2:ih/2:${colour}:fill`
+  await run('ffmpeg', [
+    '-y', '-loglevel', 'error',
+    '-f', 'lavfi', '-i', `color=red:s=${size}:r=24:d=4,format=gbrp,${corner('iw/2', 0, 'lime')},${corner('iw/2', 'ih/2', 'blue')},${corner(0, 'ih/2', 'yellow')}`,
+    '-i', subs,
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-g', '24',
+    '-c:s', 'copy',
+    '-map', '0:v', '-map', '1:s',
+    '-metadata:s:s:0', 'language=eng',
+    path,
+  ])
+  await rm(subs, { force: true })
+  return path
+}
+export const ensurePictureWideFixture = pictureFixture(PICTURE_WIDE_FIXTURE, '160x90')
+export const ensurePictureTallFixture = pictureFixture(PICTURE_TALL_FIXTURE, '90x160')
+
 /**
  * The volume normalizer's own signal: a minute of synthetic dialogue at about -24 LUFS over a room tone, with loud
  * events at starts off the 1 ms grid (HOR-498 review, shortened from its 240 s). Written as float WAVs, the mix and
@@ -1033,7 +1063,7 @@ const softwareFixtures = [
 ]
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  for (const make of [...softwareFixtures, ensureNormalizerFixtures, ensureLoudFixture, ensureCueFixture, ensureStepFixture, ensureLongGopFixture, ensureShortAudioFixture, ensureShortVideoFixture, ensureShorterAudioFixture, ensureShortGopFixture, ensureEac3Fixture, ensureFixture, ensureNativeFixture, ensureScaleFixture, ensureSeekFixture, ensureSubRipFixture, ensureMatrixFixture, ensureMatrixDefaultFixture, ensureHeaderFixture, ensureCjkFixture, ensureStallFixture, ensureThumbnailFixture, ensureChapterFixture, ensureAnimeFixture, ensureFrameStepFixture, ensureFrameStep60Fixture, ensurePictureTimeFixture, ensureLanguagesFixture, ensureLanguagesUndFixture]) {
+  for (const make of [...softwareFixtures, ensureNormalizerFixtures, ensureLoudFixture, ensureCueFixture, ensureStepFixture, ensureLongGopFixture, ensureShortAudioFixture, ensureShortVideoFixture, ensureShorterAudioFixture, ensureShortGopFixture, ensureEac3Fixture, ensureFixture, ensureNativeFixture, ensureScaleFixture, ensureSeekFixture, ensureSubRipFixture, ensureMatrixFixture, ensureMatrixDefaultFixture, ensureHeaderFixture, ensureCjkFixture, ensureStallFixture, ensureThumbnailFixture, ensureChapterFixture, ensureAnimeFixture, ensureFrameStepFixture, ensureFrameStep60Fixture, ensurePictureTimeFixture, ensurePictureWideFixture, ensurePictureTallFixture, ensureLanguagesFixture, ensureLanguagesUndFixture]) {
     const path = await make()
     const { size } = await stat(path)
     console.log(`fixture ready: ${path} (${size} bytes)`)

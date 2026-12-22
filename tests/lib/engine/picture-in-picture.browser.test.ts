@@ -1,6 +1,10 @@
+import type { Picture } from '../../../src/lib/engine/picture'
+
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 
+import { pictureChange, pictures } from '../../../src/lib/engine/picture'
 import { createPictureInPicture, pictureInPictureMode } from '../../../src/lib/engine/picture-in-picture'
+import { cornersVideo, FILE, mirrored, mistakes, photoOf, turned } from '../react/picture.fixture'
 
 /**
  * The two shapes of picture in picture, and the loop that used to happen between them.
@@ -364,26 +368,26 @@ describe('burn-in picture in picture', () => {
 
 })
 
-describe('window picture in picture', () => {
-  const stubWindowPip = () => {
-    let pipElement: Element | null = null
-    const setPipElement = (el: HTMLVideoElement) => { pipElement = el }
-    stub(HTMLVideoElement.prototype, 'requestPictureInPicture', async function (this: HTMLVideoElement) {
-      setPipElement(this)
-      return {} as PictureInPictureWindow
-    })
-    stub(Document.prototype, 'pictureInPictureEnabled', true)
-    const pipElDesc = Object.getOwnPropertyDescriptor(Document.prototype, 'pictureInPictureElement')
-    Object.defineProperty(document, 'pictureInPictureElement', { configurable: true, get: () => pipElement })
-    cleanups.push(() => {
-      pipElement = null
-      if (pipElDesc) Object.defineProperty(document, 'pictureInPictureElement', pipElDesc)
-      else delete (document as unknown as Record<string, unknown>).pictureInPictureElement
-    })
-    stub(Document.prototype, 'exitPictureInPicture', async () => { pipElement = null })
-    return { current: () => pipElement as HTMLVideoElement | null, clear: () => { pipElement = null } }
-  }
+const stubWindowPip = () => {
+  let pipElement: Element | null = null
+  const setPipElement = (el: HTMLVideoElement) => { pipElement = el }
+  stub(HTMLVideoElement.prototype, 'requestPictureInPicture', async function (this: HTMLVideoElement) {
+    setPipElement(this)
+    return {} as PictureInPictureWindow
+  })
+  stub(Document.prototype, 'pictureInPictureEnabled', true)
+  const pipElDesc = Object.getOwnPropertyDescriptor(Document.prototype, 'pictureInPictureElement')
+  Object.defineProperty(document, 'pictureInPictureElement', { configurable: true, get: () => pipElement })
+  cleanups.push(() => {
+    pipElement = null
+    if (pipElDesc) Object.defineProperty(document, 'pictureInPictureElement', pipElDesc)
+    else delete (document as unknown as Record<string, unknown>).pictureInPictureElement
+  })
+  stub(Document.prototype, 'exitPictureInPicture', async () => { pipElement = null })
+  return { current: () => pipElement as HTMLVideoElement | null, clear: () => { pipElement = null } }
+}
 
+describe('window picture in picture', () => {
   it('keeps video paused in window mode when restarting the mirror fires play asynchronously', async () => {
     const { video, subtitles } = await playingVideo()
     const pipSlot = stubWindowPip()
@@ -436,5 +440,86 @@ describe('window picture in picture', () => {
     await new Promise((resolve) => setTimeout(resolve, 100))
 
     expect(video.paused, 'stale rejection cleared syncing for the active restart').toBe(true)
+  })
+})
+
+describe('a picture the viewer turned', () => {
+  /** The player's box is 640 by 360, and its subtitles a white line across the lower part of the picture's 320 by 180. */
+  const open = async (mode: 'window' | 'burn-in') => {
+    const { video, stop } = await cornersVideo(320, 180)
+    const host = document.createElement('div')
+    host.style.cssText = 'position:relative;width:640px;height:360px'
+    video.style.cssText = 'width:100%;height:100%'
+    const subtitles = document.createElement('div')
+    const surface = Object.assign(document.createElement('canvas'), { width: 320, height: 180 })
+    subtitles.append(surface)
+    host.append(video, subtitles)
+    document.body.append(host)
+    const slot = mode === 'window' ? stubWindowPip() : undefined
+    const pip = createPictureInPicture({ video, subtitles, mode })
+    cleanups.push(() => { slot?.clear(); pip.destroy(); stop(); host.remove() })
+    await pip.toggle()
+    const mirror = slot ? slot.current()! : [...host.querySelectorAll('video')].find((element) => element !== video)!
+    return {
+      video,
+      mirror,
+      show: (picture: Picture) => {
+        pictures.set(video, picture)
+        video.dispatchEvent(new Event(pictureChange))
+      },
+      size: () => [mirror.videoWidth, mirror.videoHeight],
+      photo: () => photoOf(mirror, mirror.videoWidth, mirror.videoHeight),
+      say: () => {
+        const context = surface.getContext('2d')!
+        context.fillStyle = 'white'
+        context.fillRect(0, 150, 320, 20)
+      },
+    }
+  }
+
+  it('has a window of its own shape, with the subtitles whole at the bottom', async () => {
+    const { show, size, photo, say } = await open('window')
+    expect(size()).toEqual([320, 180])
+    show({ turn: 90, mirror: false, fill: false })
+    await expect.poll(size, { timeout: 5_000 }).toEqual([180, 320])
+    await expect.poll(() => mistakes(photo(), turned(FILE), 9 / 16), { timeout: 5_000 }).toEqual([])
+    // the window has the shape of the picture, so there is nothing to fill
+    show({ turn: 90, mirror: true, fill: true })
+    await expect.poll(() => mistakes(photo(), turned(mirrored(FILE)), 9 / 16), { timeout: 5_000 }).toEqual([])
+    expect(size()).toEqual([180, 320])
+
+    say()
+    // 180 of 320 wide, so 56% of the size: the line is 11 high, and ends 6 over the bottom
+    await expect.poll(() => [2, 90, 177].map((x) => photo().at(x, 308)), { timeout: 5_000 }).toEqual(['white', 'white', 'white'])
+    expect([298, 318].map((y) => photo().at(45, y))).not.toContain('white')
+  })
+
+  it('is burned in as the page shows it, in the player\'s own shape', async () => {
+    const { show, size, photo, say } = await open('burn-in')
+    expect(size()).toEqual([320, 180])
+    show({ turn: 90, mirror: false, fill: false })
+    await expect.poll(size, { timeout: 5_000 }).toEqual([640, 360])
+    await expect.poll(() => mistakes(photo(), turned(FILE), 9 / 16), { timeout: 5_000 }).toEqual([])
+    show({ turn: 90, mirror: false, fill: true })
+    await expect.poll(() => mistakes(photo(), turned(FILE), 9 / 16, true), { timeout: 5_000 }).toEqual([])
+
+    show({ turn: 90, mirror: false, fill: false })
+    say()
+    // as wide as the player, so over the black beside the picture too
+    await expect.poll(() => [2, 320, 637].map((x) => photo().at(x, 320)), { timeout: 5_000 }).toEqual(['white', 'white', 'white'])
+    expect([296, 344].map((y) => photo().at(20, y))).toEqual(['black', 'black'])
+  })
+
+  it('is the last one asked for, however fast, burned into a paused video', async () => {
+    const { video, mirror, show, photo } = await open('burn-in')
+    video.pause()
+    await expect.poll(() => mirror.paused, { timeout: 5_000 }).toBe(true)
+    show({ turn: 90, mirror: false, fill: false })
+    await expect.poll(() => mistakes(photo(), turned(FILE), 9 / 16), { timeout: 5_000 }).toEqual([])
+    // a quick second press, once the mirror has stopped again for the first
+    await expect.poll(() => mirror.paused, { interval: 5, timeout: 5_000 }).toBe(true)
+    show({ turn: 180, mirror: false, fill: false })
+    await expect.poll(() => mistakes(photo(), turned(turned(FILE)), 16 / 9), { timeout: 5_000 }).toEqual([])
+    expect(video.paused).toBe(true)
   })
 })

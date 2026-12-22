@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vite-plus/test'
 
 import { AMBIENT_BARS_FILTER_DEFAULT } from '../../../src/lib/ambient'
 import { subscribeAmbientVideo } from '../../../src/lib/engine/ambient'
+import { pictureChange, pictures } from '../../../src/lib/engine/picture'
 import { softwareFrame, softwareSurfaces } from '../../../src/lib/engine/video-surface'
 
 const picture = (color: string) => {
@@ -57,5 +58,39 @@ it('shares a sampler, drops the old picture on empty and detaches after the last
     softwareSurfaces.delete(video)
     host.remove()
     vi.restoreAllMocks()
+  }
+})
+
+it('lights the bars from where the picture is once the page turns the video', () => {
+  // red on its first quarter, and shown a quarter clockwise in a box of its own shape: 101 by 180, in the middle
+  const frame = Object.assign(document.createElement('canvas'), { width: 320, height: 180 })
+  const ctx = frame.getContext('2d')!
+  for (const [color, x, width] of [['red', 0, 80], ['blue', 80, 240]] as const) {
+    ctx.fillStyle = color
+    ctx.fillRect(x, 0, width, 180)
+  }
+  const host = document.createElement('div')
+  host.style.cssText = 'position:relative;width:320px;height:180px;--mp-unit:10px'
+  const video = document.createElement('video')
+  const bars = document.createElement('canvas')
+  for (const element of [video, bars]) element.style.cssText = 'position:absolute;inset:0;width:100%;height:100%'
+  host.append(bars, video)
+  document.body.append(host)
+  softwareSurfaces.set(video, frame)
+  const stop = subscribeAmbientVideo(video, bars, 'bars', 'edge', { blurUnits: 0, saturate: 1, brightness: 1 })
+  try {
+    video.style.transform = 'rotate(90deg) scale(0.5625)'
+    pictures.set(video, { turn: 90, mirror: false, fill: false })
+    video.dispatchEvent(new Event(pictureChange))
+    // beside the picture, from its top down: red for the first 45 pixels
+    const beside = [20, 70, 160].map((y) => {
+      const at = bars.getContext('2d')!.getImageData(Math.round(bars.width / 16), Math.round(y / 180 * bars.height), 1, 1).data
+      return at[0]! > at[2]! ? 'red' : 'blue'
+    })
+    expect(beside).toEqual(['red', 'blue', 'blue'])
+  } finally {
+    stop()
+    softwareSurfaces.delete(video)
+    host.remove()
   }
 })

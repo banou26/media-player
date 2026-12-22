@@ -29,7 +29,8 @@ const httpSource = async (file: string) => {
 // text in any style element for a copy to read.
 const cache = createCache({ key: 'css', speedy: true })
 
-const episodes = await Promise.all([httpSource('/frame-step.mkv'), httpSource('/test-video.mkv')])
+const query = new URLSearchParams(window.location.search)
+const episodes = await Promise.all([httpSource(query.get('file') ?? '/frame-step.mkv'), httpSource('/test-video.mkv')])
 
 const App = () => {
   const [episode, setEpisode] = useState(0)
@@ -38,7 +39,7 @@ const App = () => {
   useEffect(() => {
     Object.assign(window, { videoOnMount: !!document.querySelector('#player video') })
   }, [episode])
-  const ambientMode = new URLSearchParams(window.location.search).has('ambient') ? true : undefined
+  const ambientMode = query.has('ambient') ? true : undefined
   return (
     <CacheProvider value={cache}>
       <MediaPlayer key={episode} {...episodes[episode]!} {...playerAssets} preferredSubtitleLanguage='eng' ambientMode={ambientMode} autoplay />

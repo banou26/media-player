@@ -25,4 +25,4 @@ export type {
   AmbientUnit,
 } from './options.js'
 export { createAmbientRenderer } from './sampler.js'
-export type { AmbientCanvasSource, AmbientRendererOptions } from './sampler.js'
+export type { AmbientCanvasSource, AmbientOrientation, AmbientRendererOptions } from './sampler.js'
