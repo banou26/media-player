@@ -13,6 +13,9 @@ const chromiumOnlyTests = [
   // intermittently stays on the live stage past the 6 s warm-up (Firefox 1538, 2026-11-24).
   'tests/lib/audio/volume-normalizer-sync.browser.test.tsx',
   'tests/lib/engine/subtitle-matrix-at-start.browser.test.ts',
+  // real fingers and a held mouse come through Chromium's own protocol, in these and in most of the rest
+  'tests/lib/react/bookmarks.browser.test.tsx',
+  'tests/lib/react/cue-sync.browser.test.tsx',
   'tests/lib/react/double-click-fullscreen.browser.test.tsx',
   'tests/lib/react/host-fullscreen.browser.test.tsx',
   'tests/lib/react/idle-hide.browser.test.tsx',
