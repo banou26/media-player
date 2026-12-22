@@ -16,16 +16,17 @@ const cacheDir = mkdtempSync(join(tmpdir(), 'anime4k-layer-'))
 let server: ViteDevServer
 let browser: Browser
 
-// MEDIA_PLAYER_GPU=metal, or another backend of ANGLE, runs the same checks on this computer's own graphics card.
+// The layer itself wants a graphics card: MEDIA_PLAYER_GPU=metal, or another backend of ANGLE, uses this computer's. The
+// processor takes minutes over a film, so without it only what needs no card is checked, and the pictures next door.
 const gpu = process.env.MEDIA_PLAYER_GPU
+const onCard = it.skipIf(!gpu)
 
 beforeAll(async () => {
   server = await createServer({ root, configFile: join(root, 'vite.config.ts'), cacheDir, server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'silent' })
   await server.listen()
   browser = await chromium.launch({
     executablePath: findChrome(), headless: true, chromiumSandbox: true,
-    args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required', '--enable-unsafe-webgpu',
-      ...gpu ? ['--use-angle=' + gpu] : ['--use-webgpu-adapter=swiftshader', '--use-angle=swiftshader']],
+    args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required', ...gpu ? ['--enable-unsafe-webgpu', '--use-angle=' + gpu] : []],
   })
 }, 60_000)
 
@@ -35,29 +36,10 @@ afterAll(async () => {
   rmSync(cacheDir, { recursive: true, force: true })
 })
 
-/** Chromium's software card draws, but takes no video frames. Hand it their pixels, and let it pass for a real one. */
-const standIn = () => {
-  Object.defineProperty(GPUAdapterInfo.prototype, 'isFallbackAdapter', { get: () => false })
-  GPUQueue.prototype.copyExternalImageToTexture = function ({ source }, destination, size) {
-    const [width, height] = size as [number, number]
-    const context = new OffscreenCanvas(width, height).getContext('2d')!
-    context.drawImage(source as HTMLVideoElement, 0, 0)
-    const { data } = context.getImageData(0, 0, width, height)
-    const half = (value: number) => {
-      if (!value) return 0
-      const exponent = Math.floor(Math.log2(value))
-      return (exponent + 15) << 10 | Math.round((value / 2 ** exponent - 1) * 1024)
-    }
-    const steps = Uint16Array.from({ length: 256 }, (_, value) => half(value / 255))
-    this.writeTexture(destination, Uint16Array.from(data, value => steps[value]!), { bytesPerRow: width * 8 }, [width, height])
-  }
-}
-
 /** The app with a 320 by 240 video open. */
 const withVideo = async (check: (page: Page) => Promise<void>, { card = true, file = 'test-video.mkv', viewport = { width: 1280, height: 800 } } = {}) => {
   const context = await browser.newContext({ viewport })
   await context.route('https://fkn.app/**', route => route.fulfill({ contentType: 'text/html', body: '' }))
-  if (card && !gpu) await context.addInitScript(standIn)
   const page = await context.newPage()
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
@@ -96,7 +78,7 @@ const difference = (page: Page, one: Buffer, other: Buffer) => page.evaluate(asy
 // where the test picture has both edges and something that moves, clear of the menu and the controls
 const look = (page: Page) => page.screenshot({ clip: { x: 150, y: 400, width: 600, height: 290 } })
 
-it('redraws a paused picture at twice its size, follows a seek, and gives way to Cadence and back', () => withVideo(async page => {
+onCard('redraws a paused picture at twice its size, follows a seek, and gives way to Cadence and back', () => withVideo(async page => {
   const seek = async (time: number) => {
     await page.evaluate(time => { document.querySelector('video')!.currentTime = time }, time)
     await page.waitForFunction(() => !document.querySelector('video')!.seeking)
@@ -144,7 +126,7 @@ it('redraws a paused picture at twice its size, follows a seek, and gives way to
   expect(await kept()).toBeNull()
 }), 90_000)
 
-it('rests while the picture is not shown larger than it is, and starts again when it is', () => withVideo(async page => {
+onCard('rests while the picture is not shown larger than it is, and starts again when it is', () => withVideo(async page => {
   await settings(page)
   await row(page, 'Anime4K').click()
   await expect.poll(() => canvas(page), { timeout: 20_000 }).toMatchObject({ hidden: false })
@@ -154,7 +136,7 @@ it('rests while the picture is not shown larger than it is, and starts again whe
   await expect.poll(() => canvas(page), { timeout: 20_000 }).toMatchObject({ hidden: false })
 }), 90_000)
 
-it('leaves a film of 60 pictures a second alone, which it would make less smooth', async () => {
+onCard('leaves a film of 60 pictures a second alone, which it would make less smooth', async () => {
   const shownAfter = async (page: Page, pictures: number) => {
     await settings(page)
     await row(page, 'Anime4K').click()
@@ -174,7 +156,7 @@ it('leaves a film of 60 pictures a second alone, which it would make less smooth
   })
 }, 90_000)
 
-it('steps down, then stops, on a card that cannot keep up, and the video plays on', () => withVideo(async page => {
+onCard('steps down, then stops, on a card that cannot keep up, and the video plays on', () => withVideo(async page => {
   const warnings: string[] = []
   page.on('console', message => { if (message.type() === 'warning') warnings.push(message.text()) })
   await settings(page)

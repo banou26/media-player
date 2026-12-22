@@ -6,9 +6,8 @@ import { playwright } from 'vite-plus/test/browser-playwright'
 
 import { findChrome } from './tests/find-chrome'
 
-// They want a sound card and a graphics card. GitHub's runner has neither, and plays both by itself after the rest.
-const cardTests = ['tests/lib/react/sound-output.browser.test.tsx', 'tests/lib/anime4k/layer.test.ts']
-const noCards = process.env.MEDIA_PLAYER_CARDS === 'none' ? cardTests : []
+// It wants a sound card. GitHub's runner has none, and gives it one of its own after the rest.
+const noSoundCard = process.env.MEDIA_PLAYER_SOUND_CARD === 'none' ? ['tests/lib/react/sound-output.browser.test.tsx'] : []
 
 const firefoxAll = process.env.MEDIA_PLAYER_FIREFOX_ALL === '1'
 const chromiumOnlyTests = [
@@ -152,7 +151,7 @@ export default defineConfig({
         test: {
           name: 'unit',
           include: ['tests/**/*.test.{ts,tsx}'],
-          exclude: ['tests/**/*.browser.test.{ts,tsx}', ...noCards],
+          exclude: ['tests/**/*.browser.test.{ts,tsx}'],
           // the audio tests run real analysis: 0.7 to 1.1 s here, 6.3 to 6.4 s on GitHub's runner (2026-10-26)
           testTimeout: 30_000,
         },
@@ -162,7 +161,7 @@ export default defineConfig({
         test: {
           name: 'browser',
           include: ['tests/**/*.browser.test.{ts,tsx}'],
-          exclude: ['tests/**/*.autoplay.browser.test.{ts,tsx}', ...noCards],
+          exclude: ['tests/**/*.autoplay.browser.test.{ts,tsx}', ...noSoundCard],
           setupFiles: ['tests/park-pointer.ts'],
           browser: browser(),
         },
