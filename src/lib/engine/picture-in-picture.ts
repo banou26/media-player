@@ -186,7 +186,7 @@ export const pictureInPictureMode = (): PictureInPictureMode | null => {
   return null
 }
 
-/** Takes over the document's Media Session play/pause handlers while a session is open. */
+/** Takes over the document's Media Session play/pause handlers and playback state while a session is open. */
 export const createPictureInPicture = (options: PictureInPictureOptions): PictureInPictureController => {
   const { video, subtitles } = options
   const mode = options.mode ?? pictureInPictureMode() ?? 'window'
@@ -422,6 +422,8 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
         // an action the browser does not know is not worth surfacing
       }
     }
+    // left as it was, it would win over what the browser sees of the page from here on
+    if (!bind) navigator.mediaSession.playbackState = 'none'
   }
 
   const start = () => {
@@ -459,7 +461,7 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
   const detach = () => {
     releaseSync?.()
     stopLoop()
-    bindMediaSession(false)
+    if (session) bindMediaSession(false)
     video.removeEventListener('play', onVideoPlay)
     video.removeEventListener('pause', onVideoPause)
     video.removeEventListener('seeked', onVideoSeeked)

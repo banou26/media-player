@@ -203,6 +203,21 @@ describe('burn-in picture in picture', () => {
     expect(replacement.offsetWidth, 'the replaced surface never came back').toBeGreaterThan(0)
   })
 
+  it('gives the media session back once it is off, and leaves it alone from then on', async () => {
+    const { video, subtitles } = await playingVideo()
+    cleanups.push(() => { navigator.mediaSession.playbackState = 'none' })
+    const pip = createPictureInPicture({ video, subtitles, mode: 'burn-in' })
+    cleanups.push(() => pip.destroy())
+    await pip.toggle()
+    expect(navigator.mediaSession.playbackState).toBe('playing')
+    await pip.toggle()
+    expect(navigator.mediaSession.playbackState).toBe('none')
+
+    navigator.mediaSession.playbackState = 'paused'
+    pip.destroy()
+    expect(navigator.mediaSession.playbackState).toBe('paused')
+  })
+
   it('lets a pause from the browser window stick, and resume again', async () => {
     const { video, subtitles, host } = await playingVideo()
     const pip = createPictureInPicture({ video, subtitles, mode: 'burn-in' })
