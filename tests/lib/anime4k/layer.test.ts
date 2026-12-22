@@ -147,6 +147,26 @@ it('rests while the picture is not shown larger than it is, and starts again whe
   await expect.poll(() => canvas(page), { timeout: 20_000 }).toMatchObject({ hidden: false })
 }), 90_000)
 
+it('leaves a film of 60 pictures a second alone, which it would make less smooth', async () => {
+  const shownAfter = async (page: Page, pictures: number) => {
+    await settings(page)
+    await row(page, 'Anime4K').click()
+    await page.evaluate(pictures => new Promise<void>(resolve => {
+      const video = document.querySelector('video')!
+      const count = () => pictures-- ? video.requestVideoFrameCallback(count) : resolve()
+      video.loop = true
+      count()
+      void video.play()
+    }), pictures)
+    return canvas(page)
+  }
+  await withVideo(async page => expect(await shownAfter(page, 60)).toMatchObject({ hidden: true }), { file: 'frame-step-60.mkv' })
+  await withVideo(async page => {
+    await shownAfter(page, 10)
+    await expect.poll(() => canvas(page), { timeout: 20_000 }).toMatchObject({ hidden: false })
+  })
+}, 90_000)
+
 it('steps down, then stops, on a card that cannot keep up, and the video plays on', () => withVideo(async page => {
   const warnings: string[] = []
   page.on('console', message => { if (message.type() === 'warning') warnings.push(message.text()) })

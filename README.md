@@ -499,7 +499,8 @@ graphics card, drawn over the picture and under the subtitles. It is off until t
 enhancement is on at a time, so it gives way to Cadence and the other way round. There is nothing to pass or to serve.
 
 It needs WebGPU on a real graphics card. The row is not shown without one, for a media the player does not own, or for a
-picture the player decodes itself. While the picture is not enlarged by a fifth or more it rests. A card that takes more than 60 % of
+picture the player decodes itself. While the picture is not enlarged by a fifth or more it rests, and so it does for a film of 50 pictures
+a second or more, which it would make less smooth. A card that takes more than 60 % of
 a frame's time gets a lighter version, and the plain video when that is too slow as well.
 
 The shaders are upstream's "Mode A (Fast)" by [bloc97](https://github.com/bloc97/Anime4K), MIT licensed
