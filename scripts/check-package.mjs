@@ -31,9 +31,9 @@ const check = async () => {
   assert.equal(pkg.fkn.url, 'https://player.fkn.app/')
 
   // FKN drops a widget whose entry is missing without a word
-  const widgets = pkg.fkn.widgets.map(widget => widget.entry)
+  const { widgets } = pkg.fkn
   const required = [
-    pkg.main, ...widgets, 'app/libav-worker.js', 'app/libav.wasm', 'app/libav-jspi.wasm',
+    pkg.main, ...widgets.map(widget => widget.entry), 'app/libav-worker.js', 'app/libav.wasm', 'app/libav-jspi.wasm',
     ...json('app/player.webmanifest').icons.map(icon => 'app/' + icon.src),
     ...Object.values(pkg.exports).flatMap(entry => typeof entry === 'string' ? entry : Object.values(entry))
       .map(path => path.replace(/^\.\//, '')),
@@ -47,10 +47,10 @@ const check = async () => {
   const [app] = /\/app\/assets\/[\w.-]+\.js/.exec(bytes(pkg.main).toString())
   const loaded = path => [...bytes(path).toString().matchAll(/\bfrom\s*["'](\.[^"']+)["']|\bimport\s*\(?\s*["'](\.[^"']+)["']/g)]
     .map(match => join(path, '..', match[1] ?? match[2]))
-  for (const widget of widgets) {
-    const seen = new Set([widget])
+  for (const { entry } of widgets) {
+    const seen = new Set([entry])
     for (const path of seen) for (const next of loaded(path)) seen.add(next)
-    assert.ok(seen.size > 3 && !seen.has(app.slice(1)), widget + ' loads ' + [...seen])
+    assert.ok(seen.size > 3 && !seen.has(app.slice(1)), entry + ' loads ' + [...seen])
   }
 
   const hashes = paths.filter(path => path !== 'fkn.json').map(path => ({
