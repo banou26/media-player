@@ -1155,11 +1155,25 @@ it('goes on past files that are gone, empty, refused or broken, and stops once n
     // nothing came after their headers
     '9.wav': wave({}, 0), '10.mp4': film.subarray(0, film.indexOf('mdat') + 4),
   })
+  // The damaged film fails three times with more than a minute in between, then every 25 s, as from a slow drive.
+  await page.evaluate(() => {
+    let failures = 0
+    document.addEventListener('error', ({ target }) => {
+      if (!(target instanceof HTMLVideoElement)) return
+      const passed = ++failures > 3 ? 25_000 : 61_000
+      document.body.dataset.failures = String(failures)
+      for (const clock of [Date, performance]) {
+        const now = clock.now.bind(clock)
+        clock.now = () => now() + passed
+      }
+    }, true)
+  })
   await click(page, 'Play 1.mp4')
   await playing(page)
   await removeFiles(page, 'Songs', ['2.mp4'])
   await nearEnd(page)
   await said(page).toBe('Could not play “6.mp4”.')
+  expect(await page.locator('body').getAttribute('data-failures')).toBe('7')
   await expect.poll(() => current(page)).toBe('7')
   await playing(page)
   await removeFiles(page, 'Songs', ['7.mkv'])

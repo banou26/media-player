@@ -55,17 +55,24 @@ const PlaybackEvents = ({ playing }: { playing: Playing }) => {
   const resumed = useRef(false)
   const played = useRef(false)
   // A failed read is tried again while what is loaded plays. After that a file is lost, but the server of a link can come back.
-  // A failed element is rebuilt without end, and with damaged sound or pictures it fails again at the same place. Firefox names
-  // the one or the other in turn, so every failure counts (Chromium 151 and Firefox 153, 2026-12-23).
-  const over = usePlayer(({ playbackError, playbackErrors, ready, waiting }) => {
-    if (playbackError) return !ready || (waiting && !playing.item.url)
-    const since = (playbackErrors.at(-1)?.lastAt ?? 0) - 60_000
-    return playbackErrors.reduce((sum, { recovered, at, count }) => recovered && at > since ? sum + count : sum, 0) > 4
-  })
+  const over = usePlayer(({ playbackError, ready, waiting }) => !!playbackError && (!ready || (waiting && !playing.item.url)))
   useEffect(() => { if (over) playback.giveUp() }, [over])
   // A sound file without any sound has no length, so it is never `ready` (Chromium 151).
   const empty = usePlayer(({ ended, duration }) => ended && !duration)
   useEffect(() => { if (empty) playback.ended(false) }, [empty])
+
+  // A failed element is rebuilt without end, and with damaged sound or pictures it fails again at the same place. Firefox names
+  // the one or the other in turn, so every failure counts that follows the last one within a minute. From a slow source they
+  // come every half a minute (Chromium 151 and Firefox 153, 2026-12-23).
+  const errors = usePlayer(state => state.playbackErrors)
+  const streak = useRef({ count: 0, at: 0 })
+  useEffect(() => {
+    const last = errors.at(-1)
+    if (!last?.recovered) return
+    const { count, at } = streak.current
+    streak.current = { count: last.lastAt - at < 60_000 ? count + 1 : 1, at: last.lastAt }
+    if (streak.current.count === 5) playback.giveUp()
+  }, [errors])
 
   useEffect(() => {
     const media = player.target?.media as HTMLMediaElement | undefined
