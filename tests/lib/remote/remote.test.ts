@@ -53,7 +53,8 @@ const pair = () => {
   return { media, player, stop }
 }
 
-const settled = () => new Promise(resolve => setTimeout(resolve, 20))
+// Turns of the event loop, for each message to have one. On a busy machine 20 ms can pass without a single turn.
+const settled = async () => { for (let turn = 0; turn < 20; turn++) await new Promise(resolve => setTimeout(resolve, 1)) }
 
 const open: (() => void)[] = []
 afterEach(() => { for (const close of open.splice(0)) close() })

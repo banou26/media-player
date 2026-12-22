@@ -156,8 +156,8 @@ describe('Apple WebKit rebuild init-append settle', () => {
     const { video, subtitles } = mountElements()
     let newer = ''
     spyMediaSourceOpenTimes((index) => {
-      // what a newer start does once its own file is open, here in the middle of the settle
-      if (index === 1) setTimeout(() => { video.src = newer = URL.createObjectURL(new MediaSource()) }, 100)
+      // what a newer start does once its own file is open, here in the middle of the settle, which can be as short as 50 ms
+      if (index === 1) setTimeout(() => { video.src = newer = URL.createObjectURL(new MediaSource()) }, 10)
     })
     const start = () => startPlayback({
       videoElement: video,

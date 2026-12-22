@@ -313,7 +313,9 @@ describe('ambient mode', () => {
     await waitHasPaintedCanvas(glow.querySelector('canvas')!)
 
     const frame = container.querySelector<HTMLElement>('.media-player-frame')!
-    const chrome = frame.querySelector<HTMLElement>('[data-ambient-seamless="true"]')!
+    const seamless = () => frame.querySelector<HTMLElement>('[data-ambient-seamless="true"]')
+    await expect.poll(seamless).not.toBeNull()
+    const chrome = seamless()!
     const videoWrapper = chrome.querySelector<HTMLElement>('.video')!
     expect(getComputedStyle(glow).position).toBe('fixed')
     expect(getComputedStyle(glow).zIndex).toBe('-1')
