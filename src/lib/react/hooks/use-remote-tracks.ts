@@ -198,7 +198,9 @@ export const useRemoteTracks = ({
           }
           if (!track.load) return Promise.reject(new Error('External subtitle track has no content or loader'))
           return track.load().then((raw) => {
-            if (remoteSubGenRef.current !== gen || latest.current.media !== now.media) return
+            const { media, externalSubtitles } = latest.current
+            const offered = externalSubtitles?.some((entry) => entry.id === rawId)
+            if (remoteSubGenRef.current !== gen || media !== now.media || !offered) return
             const cues = parseSubtitleCues(raw, track.format)
             remoteCueCacheRef.current.set(track.id, { raw, cues })
             activate(cues)

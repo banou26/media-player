@@ -175,4 +175,37 @@ describe('external subtitles on the remote arm', () => {
       mirror.destroy()
     }
   })
+
+  it('leaves the subtitles that are on alone when the pick still loading is no longer offered', async () => {
+    const { port1, port2 } = new MessageChannel()
+    const select = vi.fn()
+    const saved = vi.fn()
+    const text = Promise.withResolvers<string>()
+    const { container } = await render(
+      <MediaPlayer
+        media={createFakeRemoteMedia({ duration: 120 })}
+        subtitles={{ selection: { options: [{ id: 'native-en', label: 'English' }], selectedId: 'native-en', select } }}
+        externalSubtitles={[{ id: 'fr', language: 'fr', label: 'French', format: 'srt', load: () => text.promise }]}
+        onPreferredSubtitleLanguageChange={saved}
+        expose={{ transport: port1 }}
+      />,
+      sized(),
+    )
+    const mirror = mediaPlayer(port2)
+    try {
+      await mirror.ready
+      await openSubtitles(container)
+      clickTrack(container, 'French')
+      // these take the place of the page's own
+      mirror.externalSubtitles = [{ id: 'de', language: 'de', label: 'German', format: 'srt' }]
+      await expect.poll(() => rowsOf(container), { timeout: 2_000 }).toEqual(['Subtitles', 'Disable', 'EnglishNative✓', 'GermanExternal'])
+      text.resolve('1\n00:00:00,000 --> 00:01:00,000\nBonjour')
+      // the menu closes once the pick is over
+      await expect.poll(() => container.querySelector('.track-list'), { timeout: 2_000 }).toBeNull()
+      expect(select).not.toHaveBeenCalled()
+      expect(saved).not.toHaveBeenCalled()
+    } finally {
+      mirror.destroy()
+    }
+  })
 })
