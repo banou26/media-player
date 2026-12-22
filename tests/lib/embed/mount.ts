@@ -25,6 +25,11 @@ export const mountPage = (page: string): MountPackage => async (uri, { iframe, p
   iframe.contentWindow!.postMessage(
     { type: 'fkn-packages-port', from: location.origin, protocol, uri, name: '@banou/media-player', version: '' }, '*', [port2],
   )
-  const remote = await expose(payload as never, { transport: port, key: 'fkn-packages-connection', unregisterSignal: lifetime.signal })
+  const refused = new Promise<never>((_, reject) => port.addEventListener('message', ({ data }) => {
+    if (data?.type === 'fkn-packages-nack') reject(new Error(data.message))
+  }))
+  const remote = await Promise.race([
+    expose(payload as never, { transport: port, key: 'fkn-packages-connection', unregisterSignal: lifetime.signal }), refused,
+  ])
   return { remote, port, closed }
 }

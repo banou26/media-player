@@ -214,13 +214,14 @@ describe('the viewer\'s player in an app\'s page', () => {
     expect(container.querySelector('iframe')).toBeNull()
   }, 90_000)
 
-  it('gives way to the app\'s own player when it is refused', async () => {
+  it.for<[string, MountPackage]>([
+    ['is refused', async () => { throw Object.assign(new Error('declined'), { code: 'denied' }) }],
+    ['cannot load its own code', mountPage(PAGE + '?broken')],
+  ])('gives way to the app\'s own player when it %s', async ([, mount]) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
-      const { container } = await render(
-        <EmbeddedPlayer mount={async () => { throw Object.assign(new Error('declined'), { code: 'denied' }) }} video={1} fallback={<b>Own player</b>} />, box(),
-      )
-      await expect.poll(() => container.textContent).toBe('Own player')
+      const { container } = await render(<EmbeddedPlayer mount={mount} video={1} fallback={<b>Own player</b>} />, box())
+      await expect.poll(() => container.textContent, { timeout: 5_000 }).toBe('Own player')
     } finally {
       warn.mockRestore()
     }
