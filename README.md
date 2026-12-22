@@ -24,7 +24,7 @@ playlist menu to rename or export a list, and **Add** to import an M3U file. Imp
 already in the library. Open web links directly for range-readable media, native formats or HLS.
 The remote site must allow the browser to read the media.
 
-The app uses `@fkn/lib/opfs` for the catalogue, playlists and optional progress on this
+The app uses `@fkn/lib/opfs` for the catalogue, playlists, saved moments and optional progress on this
 device, falling back to IndexedDB when OPFS is unavailable. Native file and directory handles
 are stored separately in IndexedDB. The player's settings (subtitle look, languages, volume, sound and picture)
 are kept in this browser and, once someone signs in, in one encrypted file of their FKN account, which the website,

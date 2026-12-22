@@ -570,6 +570,71 @@ it('lists files added since the last visit or while away, and opens subtitles ke
   await page.locator('.stage').getByText('2_English').waitFor()
 }))
 
+/** Pauses at 21 s and opens the page that lists the moments saved in what is playing. */
+const openMoments = async (page: Page) => {
+  await page.evaluate(() => {
+    const video = document.querySelector('video')!
+    video.pause()
+    video.currentTime = 21
+  })
+  await page.waitForFunction(() => !document.querySelector('video')!.seeking)
+  await wake(page)
+  await page.locator('.control-bar button.settings').click()
+  await click(page, 'Chapters', '.popover')
+}
+const moments = (page: Page) => expect.poll(() => page.locator('.popover .moment').allTextContents())
+
+it('keeps the moments saved in a file through a new scan and a reload, and forgets them with the file', () => withPage(async page => {
+  await chooseFolder(page, 'Films', { 'Film.mp4': '/normalizer-aac.mp4' })
+  await click(page, 'Play Film.mp4')
+  await playing(page)
+  await openMoments(page)
+  await click(page, 'Save this moment', '.popover')
+  await moments(page).toEqual(['Saved moment0:21'])
+  await click(page, 'Rename', '.popover')
+  await page.keyboard.type('Film / fog q')
+  await page.keyboard.press('Enter')
+  await moments(page).toEqual(['Film / fog q0:21'])
+  expect(await page.evaluate(() => document.fullscreenElement)).toBeNull()
+  await saved(page, '"bookmarks":[{"time":21,"title":"Film / fog q"}]')
+
+  await writeFolder(page, 'Films', { 'Added.mp4': '/test-video.mp4' })
+  await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')) })
+  await saved(page, 'Added.mp4')
+  await saved(page, 'Film / fog q')
+  await page.reload()
+  await click(page, 'Films', 'nav')
+  await click(page, 'Play Film.mp4')
+  await playing(page)
+  await openMoments(page)
+  await moments(page).toEqual(['Film / fog q0:21'])
+
+  await click(page, 'Close player')
+  await click(page, 'Actions for Film.mp4')
+  await click(page, 'Remove from library')
+  await click(page, 'Remove', 'dialog')
+  await stored(page, 'library').not.toContain('Film / fog q')
+}))
+
+it('keeps the moments saved in a temporary link for this visit alone', () => withPage(async page => {
+  await playing(page)
+  await openMoments(page)
+  await click(page, 'Save this moment', '.popover')
+  await moments(page).toEqual(['Saved moment0:21'])
+  await click(page, 'Close player')
+  await click(page, 'Videos', 'nav')
+  await click(page, 'Play normalizer-aac.mp4')
+  await playing(page)
+  await openMoments(page)
+  await moments(page).toEqual(['Saved moment0:21'])
+  await click(page, 'Close player')
+  await click(page, 'New playlist', 'nav')
+  await page.locator('#playlist-name').fill('Saved after it')
+  await click(page, 'Create playlist', 'dialog')
+  await saved(page, 'Saved after it')
+  await stored(page, 'library').not.toContain('bookmarks')
+}, '?src=/normalizer-aac.mp4?temporary=yes'))
+
 it('carries on with the same show from Continue playing, and offers its next episode', () => withPage(async page => {
   await chooseFolder(page, 'Shows', {
     'Alpha/Alpha 1.mp4': '/test-video.mp4', 'Alpha/Alpha 2.mp4': '/test-video.mp4',

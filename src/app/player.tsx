@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { MediaPlayerOptions, MediaPlayerRemoteOptions } from '@banou/media-player'
+import type { Bookmark, MediaPlayerOptions, MediaPlayerRemoteOptions } from '@banou/media-player'
 import type { Playing } from './use-playback'
 import type { Media } from './library'
 import type { Song } from './music'
@@ -227,7 +227,7 @@ const NativePlayer = ({ item, source, options, children }: {
 export const PlayerView = ({ playing, fullscreen, leave }: {
   playing: Playing, fullscreen?: MediaPlayerOptions['fullscreen'], leave: () => void
 }) => {
-  const { playback, imports, dialog } = useApp()
+  const { playback, imports, dialog, items, bookmark } = useApp()
   const chosen = useSettings()
   const cadence = usePlayerCadence()
   const { source, item, native } = playing
@@ -244,6 +244,9 @@ export const PlayerView = ({ playing, fullscreen, leave }: {
     },
     autoplayNext: true, ambientMode: true,
     settings: chosen, onSettingsChange: settings.change,
+    // from the library, since what is playing is the item as it was when it was opened
+    bookmarks: items.get(item.id)?.bookmarks,
+    onBookmarksChange: (bookmarks: Bookmark[]) => bookmark(item.id, bookmarks),
   } as const
 
   const observer = <>

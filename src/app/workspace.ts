@@ -1,3 +1,4 @@
+import type { Bookmark } from '@banou/media-player'
 import type { Collection } from './storage'
 import type { Reconnect } from './use-playback'
 import type { Folder, Library, Page, Playlist } from './library'
@@ -224,6 +225,9 @@ export const useWorkspace = (store: Collection) => {
     },
   })
   const favorite = (id: string) => patch({ favorites: toggle(library.favorites, id) })
+  const bookmark = (id: string, bookmarks: Bookmark[]) => {
+    update(lib => ({ ...lib, media: lib.media.map(item => item.id === id ? { ...item, bookmarks } : item) }))
+  }
   const watched = (id: string) => setHistory(records => {
     const next = { ...records }
     if (next[id]?.finished) delete next[id]
@@ -240,7 +244,7 @@ export const useWorkspace = (store: Collection) => {
     library, history, items, access: store.access, songs, message, notify, dialog, show, patch, playlist, folder, directory,
     ...navigation, page,
     playback, imports, setQueue, add, changeList, create, removeList, forget, clearHistory, clearLibrary,
-    favorite, watched, reorder,
+    favorite, bookmark, watched, reorder,
   }
 }
 
