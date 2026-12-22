@@ -45,12 +45,17 @@ const useStage = () => {
   return { ref, fullscreen: fullscreenEnabled(document) ? { active, request } : undefined }
 }
 
-/** Starts where the app asks, and without sound where the browser allows no other start. */
+/**
+ * Starts where the app asks, and without sound where the browser allows no other start. Once, since the player gets
+ * ready again for another audio track.
+ */
 const Start = ({ at, autoplay }: { at?: number, autoplay?: boolean }) => {
   const player = usePlayer()
   const ready = usePlayer(state => state.ready && state.duration > 0)
+  const started = useRef(false)
   useEffect(() => {
-    if (!ready) return
+    if (!ready || started.current) return
+    started.current = true
     if (at) player.state.requestSeek?.(at)
     const media = player.target?.media as HTMLVideoElement | undefined
     if (!autoplay || !media?.paused) return

@@ -119,6 +119,22 @@ describe('the viewer\'s player in an app\'s page', () => {
     }
   }, 60_000)
 
+  it('leaves the viewer where they are, and paused, when they switch the audio', async () => {
+    const { page, player } = await open({ video: 1, ...await reader('/languages.mkv'), startAt: 0.5, autoplay: true })
+    await expect.poll(() => player().currentTime, wait).toBeGreaterThan(0.5)
+    const video = page().querySelector('video')!
+    const seeked = () => new Promise((resolve) => video.addEventListener('seeked', () => resolve([video.currentTime, video.paused]), { once: true }))
+    video.pause()
+    const there = seeked()
+    video.currentTime = 5
+    expect(await there).toEqual([5, true])
+    const again = seeked()
+    await press(page, 'button.settings')
+    await press(page, '.popover.menu > div', 'Audio')
+    await press(page, '.track-list > div', 'Japanese')
+    expect(await again).toEqual([5, true])
+  }, 60_000)
+
   it('opens once more, where it was, after FKN has replaced its page, then gives way to the app\'s own player', async () => {
     const { container } = box()
     const seen: (MediaPlayerHandle | null)[] = []
