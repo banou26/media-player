@@ -11,6 +11,7 @@ import { ArrowLeft, Disc3, Expand, ListVideo, PanelLeft, Pause, Play, SkipForwar
 
 import { usePlayerCadence } from '../cadence'
 import { playerAssets } from '../asset-urls'
+import { settings, useSettings } from '../settings'
 import { Button } from './controls'
 import { fileTitle } from './library'
 import { readTags } from './music'
@@ -226,7 +227,8 @@ const NativePlayer = ({ item, source, options, children }: {
 export const PlayerView = ({ playing, fullscreen, leave }: {
   playing: Playing, fullscreen?: MediaPlayerOptions['fullscreen'], leave: () => void
 }) => {
-  const { library, playback, imports, patch, dialog } = useApp()
+  const { playback, imports, dialog } = useApp()
+  const chosen = useSettings()
   const cadence = usePlayerCadence()
   const { source, item, native } = playing
   const { expanded, previous, next } = playback
@@ -240,8 +242,8 @@ export const PlayerView = ({ playing, fullscreen, leave }: {
       previous: previous ? { title: 'Previous', request: () => playback.select(previous) } : undefined,
       next: next ? { title: 'Next', request: () => playback.select(next) } : undefined,
     },
-    autoplayNext: library.autoplayNext,
-    onAutoplayNextChange: (autoplayNext: boolean) => patch({ autoplayNext }),
+    autoplayNext: true, ambientMode: true,
+    settings: chosen, onSettingsChange: settings.change,
   } as const
 
   const observer = <>
@@ -256,14 +258,7 @@ export const PlayerView = ({ playing, fullscreen, leave }: {
       read={source.read} size={source.length} readsDownload={source.readsDownload}
       externalSubtitles={playing.subtitles} externalSubtitleSelection={playing.selected}
       browseSubtitles={{ title: 'Open subtitles', request: () => void imports.chooseSubtitles() }}
-      preferredAudioLanguage={library.audioLanguage} preferredSubtitleLanguage={library.subtitleLanguage}
-      alwaysShowSubtitles={library.alwaysShowSubtitles}
-      onPreferredAudioLanguageChange={audioLanguage => patch({ audioLanguage })}
-      onPreferredSubtitleLanguageChange={subtitleLanguage => patch({ subtitleLanguage })}
-      onAlwaysShowSubtitlesChange={alwaysShowSubtitles => patch({ alwaysShowSubtitles })}
-      seekPrepareBudgetMs={seekBudget} videoLayer={cadence} autoplay
-      normalizeVolume={library.normalize} onNormalizeVolumeChange={normalize => patch({ normalize })}
-      ambientMode={library.ambient} onAmbientModeChange={ambient => patch({ ambient })}>
+      seekPrepareBudgetMs={seekBudget} videoLayer={cadence} autoplay>
       {observer}
     </MediaPlayer>
   )
@@ -272,30 +267,18 @@ export const PlayerView = ({ playing, fullscreen, leave }: {
 /** Fullscreen belongs to the app shell so it survives queue transitions. */
 export const useTheater = () => {
   const ref = useRef<HTMLDivElement>(null)
-  const { library, patch, playback, notify } = useApp()
+  const { playback, notify } = useApp()
   const [active, setActive] = useState(false)
-  const sound = useRef({ volume: library.volume, muted: false, rate: 1 })
-  const saving = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const rate = useRef(1)
+  // The speed holds for this visit, from one item to the next.
   const session = {
     onLoadStartCapture: ({ target }: React.SyntheticEvent) => {
       if (!(target instanceof HTMLMediaElement)) return
-      const { volume, muted, rate } = sound.current
-      target.muted = muted
-      target.volume = volume
-      target.defaultPlaybackRate = rate
-      target.playbackRate = rate
-    },
-    onVolumeChangeCapture: ({ target }: React.SyntheticEvent) => {
-      if (!(target instanceof HTMLMediaElement)) return
-      const { volume, muted } = target
-      sound.current.volume = volume
-      sound.current.muted = muted
-      // Dragging the slider fires for every step, and each save writes the whole library.
-      clearTimeout(saving.current)
-      if (volume !== library.volume) saving.current = setTimeout(() => patch({ volume }), 400)
+      target.defaultPlaybackRate = rate.current
+      target.playbackRate = rate.current
     },
     onRateChangeCapture: ({ target }: React.SyntheticEvent) => {
-      if (target instanceof HTMLMediaElement && target.readyState > 0) sound.current.rate = target.playbackRate
+      if (target instanceof HTMLMediaElement && target.readyState > 0) rate.current = target.playbackRate
     },
   }
   useEffect(() => {

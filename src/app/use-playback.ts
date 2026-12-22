@@ -8,6 +8,7 @@ import type { AccessMap, LocalFile } from './files'
 import type { History, Library, Media, Progress, Repeat } from './library'
 import type { View } from './workspace'
 import { DecoderLoadError, libavPath } from '../asset-urls'
+import { settings } from '../settings'
 import { asFile, requestRead, resolveFile } from './files'
 import { resumable, step } from './library'
 import { isStream } from './playlists'
@@ -160,7 +161,7 @@ export const usePlayback = ({ access, library, items, history, setHistory, setQu
   const ended = () => {
     if (pending || !current) return
     if (repeat === 'one') select(current, false)
-    else if (next && library.autoplayNext) select(next, false)
+    else if (next && settings.get().autoplayNext !== false) select(next, false)
   }
 
   const close = () => {

@@ -35,19 +35,12 @@ export type Library = {
   favorites: string[]
   grid: boolean
   keepHistory: boolean
-  autoplayNext: boolean
-  ambient: boolean
-  normalize: boolean
-  volume: number
   sort: Sort
-  audioLanguage?: string
-  subtitleLanguage?: string | null
-  alwaysShowSubtitles?: boolean
 }
 
 export const emptyLibrary = (): Library => ({
   media: [], folders: [], playlists: [], queue: [], favorites: [],
-  grid: true, keepHistory: true, autoplayNext: true, ambient: true, normalize: true, volume: 1, sort: 'name',
+  grid: true, keepHistory: true, sort: 'name',
 })
 
 export type Page = 'home' | 'videos' | 'music' | 'links' | 'recent' | 'favorites' |

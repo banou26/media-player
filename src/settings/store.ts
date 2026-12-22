@@ -1,0 +1,197 @@
+import type { PlayerSettings } from '@banou/media-player'
+
+/** The FKN account storage, as `@fkn/lib/cloud/fs` gives it. */
+export type Cloud = Pick<typeof import('@fkn/lib/cloud/fs'),
+  'availability' | 'encryption' | 'readFileSealed' | 'isNotFound' | 'isConflict'> & {
+  promises: Pick<typeof import('@fkn/lib/cloud/fs')['promises'], 'writeFile'>
+}
+
+/** Where the settings are kept: on this device alone, or in the account as well. */
+export type Place = 'device' | 'account' | 'locked' | 'unreachable'
+
+type Values = Record<string, unknown>
+/**
+ * What this browser remembers. The account's copy is kept beside the device's own, which comes back at a sign out, and
+ * `base` is that copy as last read, so an edit made while offline is still known as one. `file` tells accounts apart.
+ */
+type Saved = { device: Values, account?: { file: string, base: Values, values: Values } }
+
+const PATH = 'settings/v1/settings.json'
+const KEY = 'player-settings'
+const ANSWER_MS = 10_000
+const SEND_MS = 500
+
+const isRecord = (value: unknown): value is Values => !!value && typeof value === 'object' && !Array.isArray(value)
+const isBoolean = (value: unknown) => typeof value === 'boolean'
+const isText = (value: unknown) => typeof value === 'string' && value.length < 200
+const isWithin = (low: number, high: number) => (value: unknown) => typeof value === 'number' && value >= low && value <= high
+const isShare = isWithin(0, 1)
+
+const CHECKS: { [Name in keyof Required<PlayerSettings>]: (value: unknown) => boolean } = {
+  volume: isShare,
+  muted: isBoolean,
+  normalizeVolume: isBoolean,
+  ambientMode: isBoolean,
+  autoplayNext: isBoolean,
+  audioLanguage: isText,
+  subtitleLanguage: value => value === null || isText(value),
+  alwaysShowSubtitles: isBoolean,
+  subtitleSize: isWithin(0.5, 2),
+  subtitleBackground: isShare,
+  subtitlePosition: value => value === null || isRecord(value) && isShare(value.x) && isShare(value.y),
+  simpleSubtitles: isBoolean,
+}
+
+/** What this version understands. The rest stays in the file, for the newer player that wrote it. */
+const understood = (values: Values): PlayerSettings =>
+  Object.fromEntries(Object.entries(values).filter(([name, value]) => CHECKS[name as keyof PlayerSettings]?.(value)))
+
+const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right)
+const changesSince = (base: Values, values: Values) =>
+  Object.fromEntries(Object.entries(values).filter(([name, value]) => !same(base[name], value)))
+const valuesOf = ({ device, account }: Saved) => account?.values ?? device
+
+const within = async <T>(answer: Promise<T>) => {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('FKN did not answer')), ANSWER_MS) })
+  try {
+    return await Promise.race([answer, late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** A file whose encryption key the person has since reset never opens again, so it is written anew. */
+const isLost = (cause: unknown) => cause instanceof Error && /^fkn:e2e-(stale-epoch|retired-format)/.test(cause.message)
+
+type Remote = { file?: string, values: Values, updatedAt: string | null, lost?: boolean }
+const readRemote = async (fs: Cloud): Promise<Remote> => {
+  try {
+    const { data, updatedAt } = await within(fs.readFileSealed(PATH))
+    const { file, values } = JSON.parse(new TextDecoder().decode(data))
+    if (typeof file !== 'string' || !isRecord(values) || !updatedAt) throw new Error('Unknown settings file')
+    return { file, values, updatedAt }
+  } catch (cause) {
+    if (fs.isNotFound(cause)) return { values: {}, updatedAt: null }
+    if (isLost(cause)) return { values: {}, updatedAt: null, lost: true }
+    throw cause
+  }
+}
+
+/**
+ * A person's player settings: read at once from this browser, then kept in step with their FKN account, where the
+ * website, the installed app and every app that embeds the player find the same file.
+ */
+export const createSettings = (storage: Storage | undefined, together: (work: () => Promise<Place>) => Promise<Place>) => {
+  let memory: Saved = { device: {} }
+  // read again before every change, or one tab would undo another's
+  const load = (): Saved => {
+    try {
+      const saved = JSON.parse(storage?.getItem(KEY) ?? 'null')
+      if (isRecord(saved?.device)) memory = saved
+    } catch { /* A private window or a blocked frame keeps the settings until it closes. */ }
+    return memory
+  }
+  let shown = understood(valuesOf(load()))
+  let place: Place = 'device'
+  const listeners = new Set<() => void>()
+  const tell = () => { for (const listener of listeners) listener() }
+  const show = () => {
+    const next = understood(valuesOf(load()))
+    if (same(next, shown)) return
+    shown = next
+    tell()
+  }
+  const keep = (saved: Saved) => {
+    memory = saved
+    try { storage?.setItem(KEY, JSON.stringify(saved)) } catch { /* As above. */ }
+    show()
+  }
+
+  let cloud: Cloud | undefined
+  let accounts = 0
+  let sending: ReturnType<typeof setTimeout> | undefined
+  const step = async (fs: Cloud): Promise<Place> => {
+    const available = await within(fs.availability())
+    if (available === 'disconnected') {
+      const { device, account } = load()
+      if (account) keep({ device })
+      return 'device'
+    }
+    if (available !== 'connected') return 'unreachable'
+    if (!(await within(fs.encryption())).unlocked) return 'locked'
+
+    for (let attempt = 1; ; attempt++) {
+      const account = accounts
+      const remote = await readRemote(fs)
+      const saved = load()
+      const known = saved.account && (remote.lost || saved.account.file === remote.file) ? saved.account : undefined
+      // The account's own values win the first time. This device only fills in what is not there yet.
+      const values = !known ? { ...saved.device, ...remote.values }
+        : remote.lost ? known.values
+          : { ...remote.values, ...changesSince(known.base, known.values) }
+      const file = remote.file ?? crypto.randomUUID()
+      // a switch of account since the read would send this one's settings to the other
+      if (account !== accounts) return step(fs)
+      if (!remote.file || Object.keys(changesSince(remote.values, values)).length) {
+        const text = JSON.stringify({ file, values })
+        const written: Promise<unknown> = remote.lost
+          ? fs.promises.writeFile(PATH, text) : fs.promises.writeFile(PATH, text, { ifUpdatedAt: remote.updatedAt })
+        try {
+          await within(written)
+        } catch (cause) {
+          if (fs.isConflict(cause) && attempt < 3) continue
+          throw cause
+        }
+      }
+      const now = load()
+      const since = changesSince(valuesOf(saved), valuesOf(now))
+      keep({ device: now.device, account: { file, base: values, values: { ...values, ...since } } })
+      if (Object.keys(since).length) send()
+      return 'account'
+    }
+  }
+  const sync = async () => {
+    clearTimeout(sending)
+    sending = undefined
+    const fs = cloud
+    if (!fs) return
+    const next = await together(() => step(fs)).catch((): Place => 'unreachable')
+    if (next === place) return
+    place = next
+    tell()
+  }
+  const send = () => {
+    clearTimeout(sending)
+    sending = setTimeout(sync, SEND_MS)
+  }
+
+  return {
+    get: () => shown,
+    place: () => place,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    /** Another tab saved something. */
+    refresh: show,
+    change: (change: PlayerSettings) => {
+      const { device, account } = load()
+      keep(account ? { device, account: { ...account, values: { ...account.values, ...change } } } : { device: { ...device, ...change } })
+      if (cloud && place !== 'device') send()
+    },
+    /** From here on the account is read and written, first of all now. */
+    connect: (fs: Cloud) => {
+      cloud = fs
+      return sync()
+    },
+    sync,
+    /** Another account may be signed in now, or none. */
+    accountChanged: () => {
+      accounts++
+      return sync()
+    },
+    /** The page is going away: what waits to be sent goes now. */
+    flush: () => sending === undefined ? undefined : sync(),
+  }
+}

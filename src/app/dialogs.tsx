@@ -2,10 +2,11 @@ import type { ReactNode } from 'react'
 import type { Playlist } from './library'
 
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, Check, FilePlus2, FolderOpen, Info, ListMusic, Plus, Trash2, X } from 'lucide-react'
+import { ArrowRight, Check, FilePlus2, FolderOpen, ListMusic, Plus, Trash2, X } from 'lucide-react'
 
 import { Button } from './controls'
 import { natural, toggle } from './library'
+import { Preferences } from './preferences'
 import { useApp } from './workspace'
 
 const Modal = ({ title, children }: { title: string, children: ReactNode }) => {
@@ -158,23 +159,6 @@ const OpenLink = () => {
   )
 }
 
-const Settings = () => {
-  const { library, patch, clearHistory, history, show } = useApp()
-  return (
-    <Modal title="Settings">
-      {([['autoplayNext', 'Play next automatically'], ['ambient', 'Ambient mode'], ['normalize', 'Normalize volume'],
-        ['keepHistory', 'Remember playback progress']] as const).map(([key, label]) =>
-        <label className="setting" key={key}>{label}
-          <input type="checkbox" role="switch" checked={library[key]} onChange={event => patch({ [key]: event.target.checked })} />
-        </label>)}
-      <div className="settings-actions">
-        <Button icon={Trash2} disabled={!Object.keys(history).length} onClick={clearHistory}>Clear history</Button>
-        <Button icon={Info} onClick={() => show({ type: 'privacy' })}>Storage and privacy</Button>
-      </div>
-    </Modal>
-  )
-}
-
 export const Dialogs = () => {
   const { dialog, show, library, imports, clearLibrary } = useApp()
   if (!dialog) return null
@@ -184,10 +168,11 @@ export const Dialogs = () => {
     case 'rename': return <PlaylistForm list={dialog.playlist} ids={[]} />
     case 'pick': return <PickMedia playlist={dialog.playlist} />
     case 'link': return <OpenLink />
-    case 'settings': return <Settings />
+    case 'settings': return <Modal title="Settings"><Preferences /></Modal>
     case 'privacy': return (
       <Modal title="Storage and privacy">
         <p>Local media stays on your device. This browser keeps the library, playlists, saved links, settings and access to files you choose. Playback history is optional.</p>
+        <p>With an FKN account, your player settings are also kept in it, encrypted by this browser: subtitle look, languages, volume, sound and picture choices. Your other devices and the apps that show videos in this player use the same ones. FKN sees when that file changes, not what is in it.</p>
         <p>Opening a web link connects to its provider. Links with query parameters or fragments last only for this session.</p>
         <div className="modal-actions">
           <Button onClick={() => show({ type: 'settings' })}>Back</Button>

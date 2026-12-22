@@ -14,6 +14,7 @@ import { PlayerView, useTheater } from '../app/player'
 import { Queue } from '../app/queue'
 import { openLibrary } from '../app/storage'
 import { useApp, useWorkspace, Workspace } from '../app/workspace'
+import { followAccount } from '../settings'
 import '../app/style.css'
 
 const editing = (event: Event) => {
@@ -146,6 +147,11 @@ const Desk = () => {
 
 const LibraryApp = ({ store }: { store: Collection }) => {
   const app = useWorkspace(store)
+  // The account's settings can wait until the page itself is there.
+  useEffect(() => {
+    const later = setTimeout(() => void followAccount().catch(() => {}), 1500)
+    return () => clearTimeout(later)
+  }, [])
   return <Workspace.Provider value={app}><Desk /></Workspace.Provider>
 }
 

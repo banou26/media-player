@@ -45,6 +45,8 @@ afterAll(async () => {
 
 const withPage = async (check: (page: Page) => Promise<void>, suffix = '', hasTouch = false) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch })
+  // no FKN here: an empty page never answers, which is what a person offline has
+  await context.route('https://fkn.app/**', route => route.fulfill({ contentType: 'text/html', body: '' }))
   const page = await context.newPage()
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
@@ -78,6 +80,9 @@ const stored = (page: Page, name: 'library' | 'history') => expect.poll(() => pa
   try { return await (await (await dir.getFileHandle(name + '-v1.json')).getFile()).text() } catch { return '' }
 }, name), { timeout: 8000 })
 const saved = (page: Page, text: string) => stored(page, 'library').toContain(text)
+
+/** The player settings this browser remembers. */
+const kept = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('player-settings') ?? '{}').device)
 
 const playing = (page: Page) => page.waitForFunction(() => {
   const video = document.querySelector('video')
@@ -610,8 +615,6 @@ it('names the tab, answers the media keys and comes back at the same volume', ()
   await page.keyboard.press('ArrowDown')
   const chosen = await volume()
   expect(chosen).toBeLessThan(1)
-  // The browser reports the change a moment later. Skipping before it does, faster than anyone could, would lose it.
-  await saved(page, '"volume":' + chosen)
   await page.evaluate(() => { (window as unknown as { nexttrack: () => void }).nexttrack() })
   await page.waitForFunction(() => document.title === 'test-video - FKN Player')
   expect(await page.evaluate(() => [navigator.mediaSession.metadata?.title, Reflect.get(window, 'nexttrack')])).toEqual(['test-video', null])
@@ -622,6 +625,52 @@ it('names the tab, answers the media keys and comes back at the same volume', ()
   await open('test-video.mp4')
   await playing(page)
   expect(await volume()).toBe(chosen)
+}))
+
+it('shows the same settings in its own panel and in the player, and keeps them when the library is cleared', () => withPage(async page => {
+  await click(page, 'Settings', 'nav')
+  const panel = page.locator('dialog')
+  await panel.getByRole('switch', { name: 'Normalize volume' }).uncheck()
+  await panel.getByRole('button', { name: 'Text size up' }).click()
+  await panel.getByLabel('Subtitle language').selectOption('French')
+  await panel.getByLabel('Audio language').selectOption('Japanese')
+  expect(await kept(page)).toEqual({ normalizeVolume: false, subtitleSize: 1.1, subtitleLanguage: 'fr', audioLanguage: 'ja' })
+  await click(page, 'Storage and privacy', 'dialog')
+  await click(page, 'Clear library', 'dialog')
+  await click(page, 'Clear library', 'dialog')
+  await page.reload()
+
+  await page.locator('input[type=file]').setInputFiles([fixture('languages.mkv')])
+  await playing(page)
+  await wake(page)
+  await page.locator('.control-bar button.settings').click()
+  const row = page.locator('.popover').getByRole('switch', { name: 'Normalize volume' })
+  expect(await row.getAttribute('aria-checked')).toBe('false')
+  await row.click()
+  await page.locator('.popover').getByRole('switch', { name: 'Ambient mode' }).click()
+  expect(await kept(page)).toEqual({ normalizeVolume: true, subtitleSize: 1.1, subtitleLanguage: 'fr', audioLanguage: 'ja', ambientMode: false })
+}))
+
+it('takes over once the settings an earlier version kept with the library', () => withPage(async page => {
+  const former = { media: [], folders: [], playlists: [], queue: [], favorites: [], grid: false, keepHistory: true, sort: 'added',
+    autoplayNext: true, ambient: false, normalize: true, volume: 0.25, subtitleLanguage: null }
+  const write = (library: object) => page.evaluate(async text => {
+    const file = await (await navigator.storage.getDirectory()).getFileHandle('library-v1.json', { create: true })
+    const writer = await file.createWritable()
+    await writer.write(text)
+    await writer.close()
+  }, JSON.stringify(library))
+  await write(former)
+  await page.reload()
+  await page.locator('.player-app').waitFor()
+  expect(await kept(page)).toEqual({ ambientMode: false, volume: 0.25, subtitleLanguage: null })
+  await stored(page, 'library').toBe(JSON.stringify(
+    { media: [], folders: [], playlists: [], queue: [], favorites: [], grid: false, keepHistory: true, sort: 'added' }))
+  await click(page, 'Settings', 'nav')
+  await page.locator('dialog').getByRole('switch', { name: 'Ambient mode' }).check()
+  await page.reload()
+  await page.locator('.player-app').waitFor()
+  expect(await kept(page)).toEqual({ ambientMode: true, volume: 0.25, subtitleLanguage: null })
 }))
 
 it('goes back through the player and the pages with the browser, and keeps the page on reload', () => withPage(async page => {
