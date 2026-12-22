@@ -16,6 +16,24 @@ const launch = () => chromium.launch({
 const POLICY = "default-src 'self' data: blob:; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; "
   + "worker-src 'self'; frame-src 'self' https://fkn.app; form-action 'self'; object-src 'none'; base-uri 'self'"
 
+/** FKN's frame with someone signed in, as `@fkn/lib` speaks to it, holding the one file the player keeps in their account. */
+const fknPage = `<!doctype html><script type="module">
+  import { expose } from '/osra/index.js'
+  window.file = JSON.stringify({ file: 'theirs', values: { subtitleSize: 1.5 } })
+  let stamp = 1
+  expose({
+    account: { onChange: async () => () => {} },
+    cloud: { fs: {
+      availability: async () => 'connected',
+      encryption: async () => ({ unlocked: true, enrolled: true, keyEpoch: 1 }),
+      accountPin: async () => 'pin',
+      readFileSealed: async () => ({ bytes: new TextEncoder().encode(window.file), sealedAt: null, updatedAt: String(stamp) }),
+      writeFileIf: async (path, bytes) => { window.file = new TextDecoder().decode(bytes); return String(++stamp) },
+    } },
+  }, { transport: { emit: parent, receive: window }, key: 'fkn-api' })
+</script>`
+const osra = path => readFileSync('node_modules/osra/build/' + path.split('osra/')[1])
+
 /** An app that mounts the widget, doing by hand what `packages.mount` does once FKN has allowed it. */
 const hostPage = (app, protocol) => `<!doctype html><script type="module">
   import { expose, transfer } from '/osra/index.js'
@@ -60,7 +78,7 @@ export const playWidget = async (root, { entry, protocol }, contents) => {
   const host = await serve('localhost', path => {
     if (!path) return { type: 'text/html', body: hostPage(app.origin, protocol) }
     if (path === 'film.mkv') return { type: 'video/x-matroska', body: readFileSync('public/test-video.mkv') }
-    if (path.startsWith('osra/')) return { type: 'text/javascript', body: readFileSync('node_modules/osra/build/' + path.slice('osra/'.length)) }
+    if (path.startsWith('osra/')) return { type: 'text/javascript', body: osra(path) }
   })
   const browser = await launch()
   try {
@@ -69,7 +87,9 @@ export const playWidget = async (root, { entry, protocol }, contents) => {
     const failures = []
     page.on('pageerror', error => failures.push(error.message))
     page.on('console', message => { if (/Content Security Policy|unavailable/.test(message.text())) failures.push(message.text()) })
-    await page.route('https://fkn.app/**', route => route.fulfill({ contentType: 'text/html', body: '' }))
+    await page.route('https://fkn.app/**', route => route.request().url().includes('osra/')
+      ? route.fulfill({ contentType: 'text/javascript', body: osra(route.request().url()) })
+      : route.fulfill({ contentType: 'text/html', body: fknPage }))
     await page.goto(host.origin)
     await page.waitForFunction(() => document.querySelector('iframe'))
     const frame = await (await page.locator('iframe').elementHandle()).contentFrame()
@@ -79,8 +99,12 @@ export const playWidget = async (root, { entry, protocol }, contents) => {
     await frame.getByText('From the app', { exact: true }).waitFor()
     await page.mouse.move(400, 300)
     await frame.locator('button.settings').click()
+    await frame.waitForFunction(() => JSON.parse(localStorage.getItem('player-settings') ?? '{}').account?.values.subtitleSize === 1.5)
     await frame.getByRole('switch', { name: 'Normalize volume' }).click()
-    assert.deepEqual(await frame.evaluate(() => JSON.parse(localStorage.getItem('player-settings')).device), { normalizeVolume: false })
+    const fkn = page.frames().find(item => item.url().startsWith('https://fkn.app/'))
+    // by the clock, since FKN's frame is out of view and gets no animation frames
+    await fkn.waitForFunction(() => JSON.parse(window.file).values.normalizeVolume === false, undefined, { polling: 100 })
+    assert.deepEqual(await fkn.evaluate(() => JSON.parse(window.file)), { file: 'theirs', values: { subtitleSize: 1.5, normalizeVolume: false } })
     // the first closes the menu, the second is of no use to the player
     await page.keyboard.press('Escape')
     await page.keyboard.press('Escape')

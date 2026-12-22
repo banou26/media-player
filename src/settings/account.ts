@@ -1,13 +1,9 @@
-import { shell } from '@fkn/lib'
+// never the library's root, which needs Node's streams to load at all, and reloads the page, video and all, whenever
+// another tab takes an update of FKN
 import * as account from '@fkn/lib/account'
 import * as fs from '@fkn/lib/cloud/fs'
 
 import { settings } from '.'
-
-// Without a handler FKN reloads this page when any tab takes its update, in the middle of a video too.
-shell.onUpdateTaken(() => {
-  if (!document.querySelector('video, audio')) location.reload()
-})
 
 void account.onChange(settings.accountChanged)
 document.addEventListener('visibilitychange', () => void (document.hidden ? settings.flush() : settings.sync()))
