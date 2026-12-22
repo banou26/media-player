@@ -43,6 +43,8 @@ const fakeDevices = () => {
     stopped: vi.fn(),
     /** Set for a device that is listed and does not open. */
     broken: false,
+    /** Set while there is no output at all, and so no default either, which Chromium refuses to a context then. */
+    none: false,
     /** Settles once a device an element is sent to has opened. */
     opens: () => Promise.resolve(),
     /** Set while autoplay rules hold every new context back. */
@@ -88,7 +90,7 @@ const fakeDevices = () => {
   const Native = AudioContext as unknown as { new (options?: AudioContextOptions): SinkContext, prototype: SinkContext }
   const { setSinkId, resume, createMediaElementSource } = Native.prototype
   vi.spyOn(Native.prototype, 'setSinkId').mockImplementation(async function (this: SinkContext, id) {
-    if (missing(String(id))) refuse(String(id))
+    if (missing(String(id)) || devices.none) refuse(String(id))
     sinks.set(this, String(id))
     // the real switch, so the context stops and runs again as it does in one
     await setSinkId.call(this, id === '' ? '' : { type: 'none' })
@@ -177,6 +179,9 @@ describe('the sound output', () => {
     await routed(devices, video)
     await openSettings()
     expect(row('Sound output')?.textContent).toBe('Sound output')
+    // nor does the output change with an error of the sound, which the browser gets over by itself
+    devices.contexts[0]!.dispatchEvent(new Event('error'))
+    expect((AudioContext.prototype as SinkContext).setSinkId).not.toHaveBeenCalled()
     expect(navigator.mediaDevices.enumerateDevices).not.toHaveBeenCalled()
 
     await press('Sound output')
@@ -370,6 +375,28 @@ describe('the sound output', () => {
     await plays(video)
     await openSettings()
     expect(row('Sound output')?.textContent).toBe('Sound output')
+  }, 60_000)
+
+  it('comes back with the next device when the only one was unplugged', async () => {
+    const devices = fakeDevices()
+    const { openOutputs, press, closed, video } = await mount()
+    await routed(devices, video)
+    await openOutputs()
+    await press('Kitchen Headphones')
+    await closed()
+
+    const [context] = devices.unplug(HEADPHONES)
+    devices.none = true
+    await context!.suspend()
+    context!.dispatchEvent(new Event('error'))
+    await expect.poll(() => devices.stuck.mock.calls.length).toBeGreaterThan(0)
+    expect(devices.playsOn(video)).toBe(HEADPHONES.deviceId)
+    // Chromium reports the lost one again once there is another
+    devices.none = false
+    context!.dispatchEvent(new Event('error'))
+    await expect.poll(() => devices.playsOn(video)).toBe('')
+    await expect.poll(() => context!.state).toBe('running')
+    await plays(video)
   }, 60_000)
 
   it('is found gone when the row is pressed, in a browser that never said so', async () => {

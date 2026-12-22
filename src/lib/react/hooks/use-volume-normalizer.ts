@@ -10,8 +10,11 @@ import { canSwitchRouted, chooseSoundOutput, chosenSoundOutput, subscribeSoundOu
 import { startLoudnessAnalysis } from '../../audio/loudness-analysis'
 import { isAppleWebKit } from '../../engine/playback'
 
-// out here, since a context can outlive its player and would keep what a listener made in the hook can see
-const leaveLostOutput = () => { chooseSoundOutput(null).catch(() => {}) }
+// Out here, since a context can outlive its player and would keep what a listener made in the hook can see. A context on
+// the default output, whose `sinkId` is empty, is brought back by the browser.
+const leaveLostOutput = ({ currentTarget }: Event) => {
+  if ((currentTarget as AudioContext & { sinkId?: unknown }).sinkId) chooseSoundOutput(null).catch(() => {})
+}
 
 /**
  * Normalizes the element's volume while `enabled`, and puts its sound through `preset`. Nothing is built until one of
