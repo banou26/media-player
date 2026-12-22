@@ -275,6 +275,22 @@ describe('the viewer\'s player in an app\'s page', () => {
     expect(container.querySelector('iframe')).toBeNull()
   }, 90_000)
 
+  it('gives way to the app\'s own player when it does not open in time, as behind a question nobody sees', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const mount: MountPackage = (_, { signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
+      const { container } = await render(<EmbeddedPlayer mount={mount} video={1} fallback={<b>Own player</b>} />, box())
+      await vi.advanceTimersByTimeAsync(11_000)
+      expect(container.querySelector('iframe')).not.toBeNull()
+      await vi.advanceTimersByTimeAsync(1_000)
+      await expect.poll(() => container.textContent).toBe('Own player')
+    } finally {
+      vi.useRealTimers()
+      warn.mockRestore()
+    }
+  })
+
   it.for<[string, MountPackage]>([
     ['is refused', async () => { throw Object.assign(new Error('declined'), { code: 'denied' }) }],
     ['cannot load its own code', mountPage(PAGE + '?broken')],
