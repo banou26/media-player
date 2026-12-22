@@ -494,6 +494,40 @@ describe('the analysis ahead, in the player', () => {
     await screen.unmount()
   }, 90_000)
 
+  it('leaves the picture of a film where it is, and hands over its sound alone', async () => {
+    const file = await bytesOf('/long-gop.mkv')
+    const size = file.byteLength
+    const { last } = watchWorkers()
+    const pieces: number[] = []
+    const post = Worker.prototype.postMessage
+    vi.spyOn(Worker.prototype, 'postMessage').mockImplementation(function (this: Worker, ...message: any[]) {
+      if (message[0].type === 'fragment') pieces.push(message[0].data.byteLength)
+      Reflect.apply(post, this, message)
+    })
+    const node = { port: { postMessage: () => {} }, context: { currentTime: 0 } } as unknown as AudioWorkletNode
+    const running = startLoudnessAnalysis({
+      node,
+      element: document.createElement('video'),
+      scriptUrl: playerAssets.normalizerWorkletUrl,
+      source: {
+        read: async (offset, length) => file.slice(offset, Math.min(offset + length, size)),
+        length: size,
+        publicPath: playerAssets.publicPath,
+        libavWorkerUrl: playerAssets.libavWorkerUrl,
+        audioStreamIndex: 1,
+      },
+    })
+    try {
+      await expect.poll(() => last()?.end ?? null, { timeout: 30_000 }).not.toBeNull()
+      const handed = pieces.reduce((sum, piece) => sum + piece, 0)
+      // 259 kB of sound beside 9.5 MB of picture
+      expect(handed).toBeGreaterThan(250_000)
+      expect(handed).toBeLessThan(300_000)
+    } finally {
+      running.stop()
+    }
+  }, 60_000)
+
   it('terminates its remuxer after one pass when audio starts past 0 s', async () => {
     const file = await bytesOf('/eac3-tone.mkv')
     const size = file.byteLength
