@@ -519,8 +519,9 @@ export const usePlayback = (
 
   const selectAudioTrack = useCallback((id: string | number) => {
     if (typeof id !== 'number' || sizeRef.current === undefined) return
+    // the one that plays needs no new pipeline
+    if (id !== player.selectedAudioTrack) setAudioChoice({ size: sizeRef.current, streamIndex: id })
     player.setSourceState({ selectedAudioTrack: id })
-    setAudioChoice({ size: sizeRef.current, streamIndex: id })
     const language = languageOf(streams.current.audio.find((stream) => stream.streamIndex === id))
     if (language !== undefined) onAudioLanguageRef.current?.(language)
   }, [player])

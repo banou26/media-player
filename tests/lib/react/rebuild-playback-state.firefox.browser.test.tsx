@@ -240,6 +240,21 @@ describe('pipeline rebuilds preserve play/pause state', () => {
     await expect.poll(() => !video().paused && video().currentTime > 0.5, { timeout: 10_000 }).toBe(true)
   }, 60_000)
 
+  it('leaves the film alone when the audio track that plays is picked, and reports its language', async () => {
+    const languages: string[] = []
+    const screen = await render(
+      <MediaPlayer {...await httpSource(LANG_FILE)} {...playerAssets} normalizeVolume={false} onPreferredAudioLanguageChange={(language) => languages.push(language)} />,
+      sized(),
+    )
+    const video = () => screen.container.querySelector('video')!
+    await expect.poll(() => video()?.readyState, { timeout: 30_000 }).toBeGreaterThanOrEqual(2)
+    const { src } = video()
+    await switchAudioTrack(screen.container, 'English')
+    await wait(400)
+    expect(video().src).toBe(src)
+    expect(languages).toEqual(['eng'])
+  }, 60_000)
+
   it('does not restart an ended video on recovery when autoplay is true', async () => {
     const source = await httpSource(SHORT_FILE)
     const screen = await render(
