@@ -35,6 +35,8 @@ type StepCallbackName = typeof STEP_SETTINGS[number][1]
 type StepSettingValue = boolean | string | null
 const STEP_SETTING_CALLBACKS = Object.fromEntries(STEP_SETTINGS) as Record<StepSettingName, StepCallbackName>
 const isStepSetting = (name: string): name is StepSettingName => Object.hasOwn(STEP_SETTING_CALLBACKS, name)
+/** What a mirror reads as the far player last said it, and not as it was set. */
+const SAID = ['endingOffered', 'autoplayNext', 'sleepTimer'] as const
 
 /** How long a peer has to answer its handshake before the mirror stops waiting on it and moves on. */
 const HANDSHAKE_MS = 10_000
@@ -486,7 +488,7 @@ export type MediaPlayerHandle =
     /**
      * Whether the far `<MediaPlayer expose>` offers to skip its last ending, as it last said. Set it to false to have
      * that offer taken away, for a page with something of its own in that corner, and to true to have it back; a
-     * mirror's `destroy()` leaves it as it is, and a new player starts out offering.
+     * mirror's `destroy()` leaves it as it is, and the next player in that document starts out offering.
      *
      * Unlike every other write here this one does NOT move the mirror: a read answers what the far player reports,
      * from after its render, with a `chapterschange` event following each change. So a false here means the offer is
@@ -753,6 +755,9 @@ const linkTo = (target: HTMLIFrameElement | Window | Transport, options: MediaPl
  * `<MediaPlayer media={player}>` of this document's own. Reads answer synchronously from a mirror of
  * the far side's last snapshot; writes move that mirror at once and go out to be applied.
  *
+ * A player document that loads anew is followed, and told again what was set here, its autoplay switch and sleep timer as
+ * the viewer left them. Its position, volume and speed are its own, save for a write the document before it never took.
+ *
  * Everything this document mirrors on one `target` shares one connection, so calling it once per
  * player is what you should do.
  *
@@ -799,16 +804,12 @@ export const mediaPlayer = (
   // Writes made before the far side answers move the mirror, and the first update would put them
   // back until the far side echoed them. Kept and re-applied over it instead.
   const pending = new Map<Writable, number | boolean>()
-  // whether the far side has said anything about THIS player yet, which is what `ready` means
-  let answered = false
+  // Everything else that was set, by the name of its property, as the viewer has left it since.
+  const kept = new Map<string, unknown>()
+  // Whether the far side has said anything about THIS player yet, which is what `ready` means: undefined
+  // until it first has, and false while the page that did is replaced by one that has not.
+  let answered: boolean | undefined
   let fullscreen = false
-  const stepState: Record<StepSettingName, StepSettingValue> = {
-    previousEpisode: null,
-    nextEpisode: null,
-    sourceSwitch: null,
-    browseSubtitles: null,
-  }
-  let externalSubtitles: RemoteExternalSubtitleTrack[] = []
   let pauseCount = 0
   const pauseListeners = new Set<() => void>()
   const notePause = () => {
@@ -820,23 +821,34 @@ export const mediaPlayer = (
   const detach = link.attach({
     id: playerId,
     fullscreen: options.fullscreen ? () => fullscreen : undefined,
-    reset: () => { answered = false; settleAll() },
+    reset: () => { if (answered) answered = false; settleAll() },
     update: ({ event, snapshot, detail }) => {
       const first = !answered
+      // another page than the one that answered before, and it knows nothing of what was set
+      const loadedAnew = answered === false
       answered = true
-      const chapters = JSON.stringify(state.chapters)
-      const { autoplayNext, sleepTimer, controlsVisible } = state
+      const before = { ...state }
       Object.assign(state, snapshot)
       // a write the far side has not taken yet is the caller's intent, and outranks what the far
       // side is still reporting, first snapshot or any later one
       for (const [name, value] of pending) (state as Record<Writable, unknown>)[name] = value
+      for (const name of SAID) {
+        if (!kept.has(name) || state[name] === before[name]) continue
+        // it is only told below, so what the last page said stands until this one has its say
+        if (loadedAnew) (state as Record<string, unknown>)[name] = before[name]
+        // the viewer's own change, and not the empty value of a player that has gone
+        else if (state[name] !== EMPTY_SNAPSHOT[name]) kept.set(name, state[name])
+      }
+      // over with the one that ended, or the next one would stop at its own end
+      if (before.ended && !state.ended && kept.get('sleepTimer') === 'episode') kept.set('sleepTimer', null)
+      if (loadedAnew) for (const [name, value] of [...pending, ...kept]) player[name] = value
       // told as an element would tell it on load, so a store attached before this catches up
       const events = first ? syncEventsFor(state) : [event]
       // told for any update that changes them: a catch-up or a switch's `emptied` brings chapters with no word of them
-      if (!events.includes('chapterschange') && JSON.stringify(state.chapters) !== chapters) events.push('chapterschange')
-      if (!events.includes('autoplaynextchange') && state.autoplayNext !== autoplayNext) events.push('autoplaynextchange')
-      if (!events.includes('sleeptimerchange') && state.sleepTimer !== sleepTimer) events.push('sleeptimerchange')
-      if (!events.includes('controlsvisiblechange') && state.controlsVisible !== controlsVisible) events.push('controlsvisiblechange')
+      if (!events.includes('chapterschange') && JSON.stringify(state.chapters) !== JSON.stringify(before.chapters)) events.push('chapterschange')
+      if (!events.includes('autoplaynextchange') && state.autoplayNext !== before.autoplayNext) events.push('autoplaynextchange')
+      if (!events.includes('sleeptimerchange') && state.sleepTimer !== before.sleepTimer) events.push('sleeptimerchange')
+      if (!events.includes('controlsvisiblechange') && state.controlsVisible !== before.controlsVisible) events.push('controlsvisiblechange')
       if (!first && event === 'pause') notePause()
       for (const each of events) dispatch(each, each === event ? detail : undefined)
       if (first) settleReady()
@@ -881,10 +893,11 @@ export const mediaPlayer = (
         pending.set(name, value)
         // cleared only once the far side has TAKEN it: cleared before the call, a snapshot arriving
         // in between (the far side's own `timeupdate`, say) would put the old value back and the
-        // seek bar would jump home under the hand holding it
+        // seek bar would jump home under the hand holding it. A page that has not answered yet may
+        // have no player to take it
         after(async () => {
           await link.set(playerId, name, value)
-          if (pending.get(name) === value) pending.delete(name)
+          if (answered && pending.get(name) === value) pending.delete(name)
         })
       },
       enumerable: true,
@@ -898,41 +911,42 @@ export const mediaPlayer = (
     },
     enumerable: true,
   })
+  const keep = (name: Parameters<Link['set']>[1], value: Parameters<Link['set']>[2]) => {
+    kept.set(name, value)
+    void after(() => link.set(playerId, name, value))
+  }
   Object.defineProperty(player, 'endingOffered', {
     get: () => state.endingOffered,
-    set: (value: boolean) => { void after(() => link.set(playerId, 'endingOffered', value)) },
+    set: (value: boolean) => keep('endingOffered', value),
     enumerable: true,
   })
   Object.defineProperty(player, 'autoplayNext', {
     get: () => state.autoplayNext,
-    set: (value: boolean | null) => { if (typeof value === 'boolean') void after(() => link.set(playerId, 'autoplayNext', value)) },
+    set: (value: boolean | null) => { if (typeof value === 'boolean') keep('autoplayNext', value) },
     enumerable: true,
   })
   Object.defineProperty(player, 'sleepTimer', {
     get: () => state.sleepTimer,
-    set: (value: unknown) => { if (isSleepTimer(value)) void after(() => link.set(playerId, 'sleepTimer', value)) },
+    set: (value: unknown) => { if (isSleepTimer(value)) keep('sleepTimer', value) },
     enumerable: true,
   })
   Object.defineProperty(player, 'controlsVisible', { get: () => state.controlsVisible, enumerable: true })
   for (const [name] of STEP_SETTINGS) {
     Object.defineProperty(player, name, {
-      get: () => stepState[name],
-      set: (value: StepSettingValue) => {
-        if (typeof value !== 'boolean' && typeof value !== 'string' && value !== null) return
-        stepState[name] = value
-        void after(() => link.set(playerId, name, value))
-      },
+      get: () => kept.get(name) ?? null,
+      set: (value: StepSettingValue) => { if (typeof value === 'boolean' || typeof value === 'string' || value === null) keep(name, value) },
       enumerable: true,
     })
   }
+  const noTracks: RemoteExternalSubtitleTrack[] = []
   const updateExternalSubtitles = (tracks: RemoteExternalSubtitleTrack[]) => {
     if (!Array.isArray(tracks)) return
     const copy = tracks.map((track) => ({ ...track }))
-    externalSubtitles = copy
+    kept.set('externalSubtitles', copy)
     void after(() => link.setExternalSubtitles(playerId, copy))
   }
   Object.defineProperty(player, 'externalSubtitles', {
-    get: () => externalSubtitles,
+    get: () => kept.get('externalSubtitles') ?? noTracks,
     set: updateExternalSubtitles,
     enumerable: true,
   })

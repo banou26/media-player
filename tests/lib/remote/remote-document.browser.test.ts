@@ -125,6 +125,8 @@ describe('a player in another document', () => {
     // a play that will never be answered: the document goes away mid-call
     const stranded = player.play()
     stranded.catch(() => {})
+    // and a seek it never takes, asked for as it goes
+    frame.contentWindow!.addEventListener('pagehide', () => { player.currentTime = 1.5 })
     frame.contentWindow!.location.reload()
 
     const settled = await Promise.race([
@@ -136,8 +138,13 @@ describe('a player in another document', () => {
     // and the mirror is on the new document, which reports its own duration again
     await until(() => player.duration > 0, 20_000)
     expect(player.duration).toBeGreaterThan(4)
+
+    // which gets that seek, and is followed from there
+    await until(() => (frame.contentDocument?.querySelector('video')?.currentTime ?? 0) >= 1.5)
+    await player.play()
+    await until(() => player.currentTime > 2)
     player.destroy()
-  })
+  }, 60_000)
 
   it('a frame on a different claimed origin is never heard', async () => {
     if (!await available()) return

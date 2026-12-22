@@ -840,10 +840,12 @@ One package. The standalone app imports `src/lib` by its published name.
   has gone raises no event, so nothing can tell a dead transport from a slow one and the wait has to
   be bounded rather than waited out. Use `signal` for the player's whole lifetime, or
   `Promise.race([player.ready, timeout])` for the wait alone.
-  A player that switches sources, or a player document that reloads, is followed: the mirror reports
-  `emptied` and then the new state, the way an element would. Hand a remote player to a second
-  `<MediaPlayer media={player}>` after `ready`. A document served with no frame around it serves
-  nobody; `exposePlayer(media)` does the same without React.
+  A player that switches sources is followed: the mirror reports `emptied` and then the new state, the way
+  an element would. So is a player document that reloads, which is told again what this page had set on the
+  mirror: the episode, source and subtitle controls, the subtitles and `endingOffered`, and `autoplayNext`
+  and `sleepTimer` as the viewer left them. Its position, volume and speed are its own, save for one set
+  while it was loading. Hand a remote player to a second `<MediaPlayer media={player}>` after `ready`. A
+  document served with no frame around it serves nobody; `exposePlayer(media)` does the same without React.
 
   A `<MediaPlayer expose>` also carries its chapters, as `player.chapters` with a `chapterschange` event after each
   change (a bare element has none), and hands its fullscreen to a mirror made with `fullscreen: true`: the far

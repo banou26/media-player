@@ -1,6 +1,7 @@
 // The whole protocol over a real message channel in one realm: a fake media on one side, the mirror
 // on the other, and every read, write, call and event crossing the port. What this cannot show is
 // another document; remote-document.browser.test.ts is that.
+import type { Transport } from 'osra'
 import type { PlayerMedia } from '../../../src/lib/react/media'
 
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
@@ -1890,5 +1891,101 @@ describe('browse subtitles control and external track selection', () => {
     await barePlayer.ready
     expect(() => barePlayer.blurMenus()).not.toThrow()
     await settled()
+  })
+})
+
+describe('a page that is loaded anew', () => {
+  /** A page that can go without a word, as one that reloads does: what it is asked is never answered. */
+  const pageOn = (port: MessagePort) => {
+    const gone = new AbortController()
+    const { signal } = gone
+    const transport: Transport = {
+      emit: (message, transfer) => { if (!signal.aborted) port.postMessage(message, transfer ?? []) },
+      receive: (listener) => {
+        port.addEventListener('message', ({ data }) => listener(data, {}), { signal })
+        port.start()
+      },
+    }
+    const serve = (id?: string) => {
+      const page = { ...servedPlayer(), media: fakeMedia() }
+      const stop = exposePlayer(page.media, { transport, id, player: page.served })
+      open.push(stop)
+      return { ...page, stop }
+    }
+    return { serve, go: () => gone.abort() }
+  }
+
+  it('is told what was set, as the viewer has left it since, and nothing of what was not', async () => {
+    const { port1, port2 } = new MessageChannel()
+    const old = pageOn(port1)
+    const { served } = old.serve()
+    const player = mediaPlayer(port2)
+    open.push(player.destroy)
+    const tracks: RemoteExternalSubtitleTrack[] = [{ id: 'en', language: 'en', label: 'English', format: 'srt' }]
+    Object.assign(player, {
+      nextEpisode: 'Episode 2', browseSubtitles: null, externalSubtitles: tracks, endingOffered: false, autoplayNext: true, sleepTimer: null,
+    })
+    await player.ready
+    await settled()
+    // shown as asked, then changed by the viewer
+    for (const said of [{ endingOffered: false, autoplayNext: true, sleepTimer: null }, { autoplayNext: false, sleepTimer: 'episode' }]) {
+      Object.assign(served, said).dispatchEvent(new Event('chapterschange'))
+      await settled()
+    }
+
+    const heard: string[] = []
+    for (const name of ['autoplaynextchange', 'sleeptimerchange']) player.addEventListener(name, () => heard.push(name))
+    old.go()
+    const { previous, next, sourceSwitch, browseSubtitles, externalSubtitles, asked, autoplay, sleep } = pageOn(port1).serve()
+    await expect.poll(() => ({ previous, next, sourceSwitch, browseSubtitles, externalSubtitles, asked, autoplay, sleep })).toEqual({
+      previous: [], next: ['Episode 2'], sourceSwitch: [], browseSubtitles: [null], externalSubtitles: [tracks], asked: [false], autoplay: [false], sleep: ['episode'],
+    })
+    // its player has yet to show it, which is not the viewer's doing
+    expect([player.endingOffered, player.autoplayNext, player.sleepTimer]).toEqual([false, false, 'episode'])
+    expect(heard).toEqual([])
+  })
+
+  it('gets the writes no player took, and is followed from there', async () => {
+    const { port1, port2 } = new MessageChannel()
+    const old = pageOn(port1)
+    old.serve()
+    const player = mediaPlayer(port2)
+    const other = mediaPlayer(port2, { id: 'other' })
+    open.push(player.destroy, other.destroy)
+    await player.ready
+
+    old.go()
+    player.currentTime = 30
+    const page = pageOn(port1)
+    page.serve('other')
+    // connected, and this player is not there yet
+    await other.ready
+    player.volume = 0.5
+    await settled()
+    const { media } = page.serve()
+    await expect.poll(() => [media.currentTime, media.volume]).toEqual([30, 0.5])
+    await settled()
+    media.seekTo(40)
+    await expect.poll(() => player.currentTime).toBe(40)
+  })
+
+  it('is told it too after its player was taken down, save a timer for the end of an episode that ended', async () => {
+    const { port1, port2 } = new MessageChannel()
+    const old = pageOn(port1)
+    const { served, media, stop } = old.serve()
+    const player = mediaPlayer(port2)
+    open.push(player.destroy)
+    Object.assign(player, { autoplayNext: true, sleepTimer: 'episode' })
+    await player.ready
+    Object.assign(served, { autoplayNext: true, sleepTimer: 'episode' })
+    media.ended = true
+    media.dispatchEvent(new Event('ended'))
+    stop()
+    await settled()
+    expect([player.autoplayNext, player.sleepTimer]).toEqual([null, undefined])
+
+    old.go()
+    const { autoplay, sleep } = pageOn(port1).serve()
+    await expect.poll(() => [autoplay, sleep]).toEqual([[true], [null]])
   })
 })
