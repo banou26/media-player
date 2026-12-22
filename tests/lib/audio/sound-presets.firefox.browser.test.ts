@@ -8,7 +8,7 @@ const firefox = navigator.userAgent.includes('Firefox')
 
 /**
  * In a context that plays on, Firefox has made some of the sound past `currentTime` already, and a fade that starts there
- * jumps: 8 of 24 changes clicked, at up to -28 dBFS, and with the head start none was over -80 (Firefox 153, 2026-12-22).
+ * jumps: 7 of 24 changes clicked, at up to -28 dBFS, and with the head start none was over -80 (Firefox 153, 2026-12-22).
  * A tone rather than the player, whose element drops out by itself there on a busy machine, at -15 dBFS.
  */
 it('changes the sound without a click while it plays', async ({ skip }) => {
