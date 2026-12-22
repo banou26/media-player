@@ -566,7 +566,7 @@ sets one through [`<MediaPlayer expose>`](#layout).
 />
 ```
 
-`onSettingsChange` reports what the viewer changed in the player's own menus and controls, one name at a time: volume and
+`onSettingsChange` reports what the viewer changed in the player's own menus and controls, and only that: volume and
 mute, the volume normalizer, ambient mode, autoplay, languages, and the size, background and position of plain
 subtitles. `PlayerSettings` is plain data, so save it as it is and pass it back in `settings`. A name that is absent was
 never touched, and there the player's other options (`normalizeVolume` above) are what the app asks for. A name that is
@@ -580,11 +580,11 @@ The volume is set as each media starts, and languages are read then. Everything 
 its own, with the settings from their FKN account. Those win over what the app asks for.
 
 ```tsx
-import { packages } from '@fkn/lib'
+import { mount } from '@fkn/lib/packages'
 import { EmbeddedPlayer } from '@banou/media-player/embed'
 
 <EmbeddedPlayer
-  mount={packages.mount}
+  mount={mount}
   video={file.id}
   read={read}
   size={file.size}
@@ -604,6 +604,7 @@ cross: draw over the player's parent instead.
 - Keep it mounted. Another `video` opens in the same player, which keeps its full screen. Opening the player takes a
   moment, and FKN tells the viewer each time.
 - `fallback` is shown when it does not open within twelve seconds: offline, refused, or an FKN too old for it.
+- The app hears of the viewer's autoplay choice, through `onAutoplayNextChange`, and of no other.
 - `onPlayer` hands over a [media to read and drive](#layout), with `play()`, `currentTime` and the events of an element.
 - A key the player has no use for is dispatched on its frame, so Escape still reaches the page around it, and closes the
   modal dialog it is in. The player's own shortcuts work once its frame has the focus.
