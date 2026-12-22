@@ -1,0 +1,119 @@
+import type { CSSProperties } from 'react'
+import type { Place } from '../settings/store'
+
+import { useState } from 'react'
+import { Info, Minus, Plus, Trash2 } from 'lucide-react'
+
+import { languageTag } from '../lib/language'
+import { followAccount, settings, useSettings, useSettingsPlace } from '../settings'
+import { Button } from './controls'
+import { useApp } from './workspace'
+
+const names = new Intl.DisplayNames('en', { type: 'language' })
+const LANGUAGES = 'ar cs da de el en es fi fr he hi hu id it ja ko ms nb nl pl pt ro ru sv th tr uk vi zh-Hans zh-Hant'.split(' ')
+  .map(tag => ({ tag, name: names.of(tag)! })).sort((a, b) => a.name.localeCompare(b.name))
+
+const Switch = ({ label, on, onChange }: { label: string, on: boolean, onChange: (on: boolean) => void }) => (
+  <label className="setting">{label}
+    <input type="checkbox" role="switch" checked={on} onChange={event => onChange(event.target.checked)} />
+  </label>
+)
+
+/** The player remembers a language as the file named it, which can be a code, a word or a track's title. */
+const Language = ({ label, value, off, onChange }: {
+  label: string, value: string | null | undefined, off?: string, onChange: (value: string | null) => void
+}) => {
+  const tag = languageTag(value ?? undefined)
+  const known = LANGUAGES.find(language => language.tag === tag) ?? LANGUAGES.find(language => tag && language.tag === tag.split('-')[0])
+  return (
+    <label className="setting">{label}
+      <select value={value === null ? 'off' : known ? 'tag:' + known.tag : value ? 'kept' : ''}
+        onChange={({ target }) => target.value !== 'kept' && onChange(target.value === 'off' ? null : target.value.replace('tag:', ''))}>
+        <option value="">As in the file</option>
+        {off && <option value="off">{off}</option>}
+        {value && !known && <option value="kept">{tag ? names.of(tag) : value}</option>}
+        {LANGUAGES.map(({ tag, name }) => <option key={tag} value={'tag:' + tag}>{name}</option>)}
+      </select>
+    </label>
+  )
+}
+
+const Stepper = ({ label, value, step, min, max, onChange }: {
+  label: string, value: number, step: number, min: number, max: number, onChange: (value: number) => void
+}) => {
+  const move = (by: number) => onChange(Math.round(Math.min(max, Math.max(min, value + by)) * 100) / 100)
+  return (
+    <div className="setting" role="group" aria-label={label}>{label}
+      <span className="stepper">
+        <Button icon={Minus} label={label + ' down'} disabled={value <= min} onClick={() => move(-step)} />
+        <output>{Math.round(value * 100)}%</output>
+        <Button icon={Plus} label={label + ' up'} disabled={value >= max} onClick={() => move(step)} />
+      </span>
+    </div>
+  )
+}
+
+const ACCOUNT: Record<Place, { state?: string, action?: 'signIn' | 'unlock', label?: string }> = {
+  device: { action: 'signIn', label: 'Sign in' },
+  locked: { action: 'unlock', label: 'Unlock' },
+  account: { state: 'Synced' },
+  unreachable: { state: 'Offline' },
+}
+
+const Account = () => {
+  const { notify } = useApp()
+  const [busy, setBusy] = useState(false)
+  const { state, action, label } = ACCOUNT[useSettingsPlace()]
+  return (
+    <div className="setting">FKN account
+      {action ? <Button className="secondary" disabled={busy} onClick={() => {
+        setBusy(true)
+        void followAccount().then(account => account[action]())
+          .catch(() => notify('Could not reach FKN. Try again.')).finally(() => setBusy(false))
+      }}>{label}</Button> : <span>{state}</span>}
+    </div>
+  )
+}
+
+export const Preferences = () => {
+  const { library, patch, clearHistory, history, show } = useApp()
+  const chosen = useSettings()
+  const { change } = settings
+  const { subtitleSize = 1, subtitleBackground = 0.75, simpleSubtitles = false, subtitlePosition = null } = chosen
+  return (
+    <>
+      <section>
+        <h3>Playback</h3>
+        <Switch label="Play next automatically" on={chosen.autoplayNext ?? true} onChange={autoplayNext => change({ autoplayNext })} />
+        <Switch label="Remember playback progress" on={library.keepHistory} onChange={keepHistory => patch({ keepHistory })} />
+        <Switch label="Ambient mode" on={chosen.ambientMode ?? true} onChange={ambientMode => change({ ambientMode })} />
+        <Switch label="Normalize volume" on={chosen.normalizeVolume ?? true} onChange={normalizeVolume => change({ normalizeVolume })} />
+        <Language label="Audio language" value={chosen.audioLanguage} onChange={language => change({ audioLanguage: language ?? '' })} />
+      </section>
+      <section>
+        <h3>Subtitles</h3>
+        <div className="subtitle-preview" style={{ '--size': subtitleSize, '--background': subtitleBackground } as CSSProperties}>
+          <span>We still have time.</span>
+        </div>
+        <Language label="Subtitle language" value={chosen.subtitleLanguage} off="Off" onChange={subtitleLanguage => change({ subtitleLanguage })} />
+        <Switch label="Show with audio in the same language" on={chosen.alwaysShowSubtitles ?? true}
+          onChange={alwaysShowSubtitles => change({ alwaysShowSubtitles })} />
+        <Stepper label="Text size" value={subtitleSize} step={0.1} min={0.5} max={2} onChange={subtitleSize => change({ subtitleSize })} />
+        <Stepper label="Background" value={subtitleBackground} step={0.25} min={0} max={1}
+          onChange={subtitleBackground => change({ subtitleBackground })} />
+        <Switch label="Use this look for styled subtitles" on={simpleSubtitles} onChange={simpleSubtitles => change({ simpleSubtitles })} />
+        {subtitlePosition && <div className="setting">Position
+          <Button className="secondary" onClick={() => change({ subtitlePosition: null })}>Reset</Button>
+        </div>}
+      </section>
+      <section>
+        <h3>Sync</h3>
+        <Account />
+      </section>
+      <div className="settings-actions">
+        <Button icon={Trash2} disabled={!Object.keys(history).length} onClick={clearHistory}>Clear history</Button>
+        <Button icon={Info} onClick={() => show({ type: 'privacy' })}>Storage and privacy</Button>
+      </div>
+    </>
+  )
+}

@@ -1,0 +1,221 @@
+import type { Cloud, Place } from '../../src/settings/store'
+
+import { describe, expect, it, vi } from 'vite-plus/test'
+
+import { createSettings } from '../../src/settings/store'
+
+const NOT_FOUND = new Error('not found')
+const CONFLICT = new Error('conflict')
+
+/** One account's storage, shared by every device given it. */
+const createAccount = (values?: Record<string, unknown>) => {
+  let stamp = 0
+  let stored = values && { text: JSON.stringify({ file: 'first', values }), updatedAt: '0' }
+  const account = {
+    state: 'connected' as Awaited<ReturnType<Cloud['availability']>>,
+    unlocked: true,
+    reads: 0,
+    failure: undefined as Error | undefined,
+    /** Runs between a read and what follows it. */
+    afterRead: async () => {},
+    beforeWrite: async () => {},
+    values: () => stored && JSON.parse(stored.text).values,
+    text: () => stored?.text,
+    put: (text: string) => { stored = { text, updatedAt: String(++stamp) } },
+  }
+  const fs = {
+    availability: async () => account.state,
+    encryption: async () => ({ unlocked: account.unlocked, enrolled: true, keyEpoch: 1 }),
+    readFileSealed: async () => {
+      account.reads++
+      if (account.failure) throw account.failure
+      const read = stored
+      await account.afterRead()
+      if (!read) throw NOT_FOUND
+      return { data: new TextEncoder().encode(read.text), sealedAt: null, updatedAt: read.updatedAt }
+    },
+    isNotFound: (cause: unknown) => cause === NOT_FOUND,
+    isConflict: (cause: unknown) => cause === CONFLICT,
+    promises: {
+      writeFile: async (_: unknown, text: unknown, options?: { ifUpdatedAt?: string | null }) => {
+        await account.beforeWrite()
+        if (options && options.ifUpdatedAt !== (stored?.updatedAt ?? null)) throw CONFLICT
+        account.put(String(text))
+        return String(stamp)
+      },
+    },
+  } as unknown as Cloud
+  return Object.assign(account, { fs })
+}
+
+/** A browser's localStorage, which outlives the page. */
+const createBrowser = () => {
+  const items = new Map<string, string>()
+  const storage = { getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => { items.set(key, value) } } as Storage
+  let last: Promise<unknown> = Promise.resolve()
+  const together = (work: () => Promise<Place>) => {
+    const run = last.then(work)
+    last = run.catch(() => {})
+    return run
+  }
+  return { storage, open: () => createSettings(storage, together) }
+}
+
+describe('player settings on one device', () => {
+  it('are there at once in the next visit, and in every open tab', () => {
+    const browser = createBrowser()
+    const first = browser.open()
+    const second = browser.open()
+    first.change({ subtitleSize: 1.5 })
+    second.change({ muted: true })
+    expect(browser.open().get()).toEqual({ subtitleSize: 1.5, muted: true })
+    const told = vi.fn()
+    first.subscribe(told)
+    first.refresh()
+    expect(first.get()).toEqual({ subtitleSize: 1.5, muted: true })
+    expect(told).toHaveBeenCalledTimes(1)
+  })
+
+  it('leave out what a damaged or newer file holds', () => {
+    const { storage, open } = createBrowser()
+    storage.setItem('player-settings', JSON.stringify({ device: {
+      volume: 4, muted: 'yes', subtitleSize: null, subtitlePosition: { x: 2, y: 0 }, subtitleLanguage: null, subtitleBackground: 0, hologram: true,
+    } }))
+    expect(open().get()).toEqual({ subtitleLanguage: null, subtitleBackground: 0 })
+    storage.setItem('player-settings', 'not json')
+    expect(open().get()).toEqual({})
+  })
+
+  it('work without any storage, until the page closes', () => {
+    const settings = createSettings({ getItem: () => { throw new Error('blocked') }, setItem: () => { throw new Error('blocked') } } as unknown as Storage, work => work())
+    settings.change({ volume: 0.5 })
+    settings.change({ muted: true })
+    expect(settings.get()).toEqual({ volume: 0.5, muted: true })
+  })
+})
+
+describe('player settings in an account', () => {
+  it('start from the account at the first sign in, and this device only fills the gaps', async () => {
+    const account = createAccount({ subtitleSize: 2 })
+    const settings = createBrowser().open()
+    settings.change({ subtitleSize: 1, ambientMode: false })
+    await settings.connect(account.fs)
+    expect(settings.place()).toBe('account')
+    expect(settings.get()).toEqual({ subtitleSize: 2, ambientMode: false })
+    expect(account.values()).toEqual({ subtitleSize: 2, ambientMode: false })
+  })
+
+  it('create the file in an account that has none', async () => {
+    const account = createAccount()
+    const settings = createBrowser().open()
+    settings.change({ volume: 0.4 })
+    await settings.connect(account.fs)
+    expect(account.values()).toEqual({ volume: 0.4 })
+  })
+
+  it('keep what two devices changed at the same time, and what a newer player wrote', async () => {
+    const account = createAccount({ hologram: 'on' })
+    const [phone, laptop] = [createBrowser().open(), createBrowser().open()]
+    await Promise.all([phone.connect(account.fs), laptop.connect(account.fs)])
+    phone.change({ subtitleSize: 1.5 })
+    laptop.change({ normalizeVolume: false })
+    await Promise.all([phone.sync(), laptop.sync()])
+    await phone.sync()
+    expect(account.values()).toEqual({ hologram: 'on', subtitleSize: 1.5, normalizeVolume: false })
+    expect(phone.get()).toEqual({ subtitleSize: 1.5, normalizeVolume: false })
+  })
+
+  it('send what was changed offline once the account answers, after a reload too', async () => {
+    const account = createAccount({ subtitleSize: 1 })
+    const browser = createBrowser()
+    await browser.open().connect(account.fs)
+    account.failure = new Error('storage: api unreachable')
+    const offline = browser.open()
+    await offline.connect(account.fs)
+    expect(offline.place()).toBe('unreachable')
+    offline.change({ subtitleSize: 2 })
+    account.put(JSON.stringify({ file: 'first', values: { subtitleSize: 1, muted: true } }))
+    account.failure = undefined
+
+    const later = browser.open()
+    expect(later.get()).toEqual({ subtitleSize: 2 })
+    await later.connect(account.fs)
+    expect(account.values()).toEqual({ subtitleSize: 2, muted: true })
+  })
+
+  it('do not lose a change made while the last one is on its way', async () => {
+    const account = createAccount({})
+    const settings = createBrowser().open()
+    await settings.connect(account.fs)
+    settings.change({ subtitleSize: 1.5 })
+    account.beforeWrite = async () => {
+      account.beforeWrite = async () => {}
+      settings.change({ subtitleSize: 1.6, muted: true })
+    }
+    await settings.sync()
+    expect(settings.get()).toEqual({ subtitleSize: 1.6, muted: true })
+    await settings.flush()
+    expect(account.values()).toEqual({ subtitleSize: 1.6, muted: true })
+  })
+
+  it('give the device its own settings back at a sign out, and the next account none of the first', async () => {
+    const [hers, his] = [createAccount({ subtitleLanguage: 'fr' }), createAccount()]
+    his.put(JSON.stringify({ file: 'second', values: {} }))
+    const settings = createBrowser().open()
+    settings.change({ ambientMode: true })
+    await settings.connect(hers.fs)
+    settings.change({ audioLanguage: 'ja' })
+    await settings.sync()
+
+    await settings.connect(his.fs)
+    expect(settings.get()).toEqual({ ambientMode: true })
+    expect(his.values()).toEqual({ ambientMode: true })
+    his.state = 'disconnected'
+    await settings.accountChanged()
+    expect([settings.place(), settings.get()]).toEqual(['device', { ambientMode: true }])
+  })
+
+  it('never write one account\'s settings into another that was signed in meanwhile', async () => {
+    const [hers, his] = [createAccount({ subtitleLanguage: 'fr' }), createAccount({ subtitleLanguage: 'de' })]
+    his.put(JSON.stringify({ file: 'second', values: { subtitleLanguage: 'de' } }))
+    const settings = createBrowser().open()
+    await settings.connect(hers.fs)
+    settings.change({ audioLanguage: 'ja' })
+    // the same library object answers for whichever account is signed in
+    let current = hers
+    const fs = new Proxy(hers.fs, { get: (_, name) => current.fs[name as keyof Cloud] })
+    hers.afterRead = async () => {
+      current = his
+      void settings.accountChanged()
+    }
+    await settings.connect(fs)
+    await settings.sync()
+    expect(his.values()).toEqual({ subtitleLanguage: 'de' })
+    expect(settings.get()).toEqual({ subtitleLanguage: 'de' })
+  })
+
+  it('read nothing from a locked account, which would raise its unlock card', async () => {
+    const account = createAccount({ muted: true })
+    account.unlocked = false
+    const settings = createBrowser().open()
+    await settings.connect(account.fs)
+    expect([settings.place(), account.reads, settings.get()]).toEqual(['locked', 0, {}])
+    account.unlocked = true
+    await settings.sync()
+    expect([settings.place(), settings.get()]).toEqual(['account', { muted: true }])
+  })
+
+  it('leave a damaged file alone, and write anew one whose key was reset', async () => {
+    const account = createAccount({ muted: true })
+    const settings = createBrowser().open()
+    await settings.connect(account.fs)
+    account.put('{"broken')
+    settings.change({ volume: 0.2 })
+    await settings.sync()
+    expect([settings.place(), account.text()]).toEqual(['unreachable', '{"broken'])
+
+    account.failure = new Error('fkn:e2e-stale-epoch: this file is encrypted under a previous key you reset')
+    await settings.sync()
+    expect([settings.place(), account.values()]).toEqual(['account', { muted: true, volume: 0.2 }])
+  })
+})

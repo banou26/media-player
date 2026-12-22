@@ -4,6 +4,7 @@ import type { Library, History } from './library'
 import opfs from '@fkn/lib/opfs'
 import { createStore, delMany, entries, get, set } from 'idb-keyval'
 
+import { settings } from '../settings'
 import { emptyLibrary, removeMedia } from './library'
 
 const cataloguePath = 'library-v1.json'
@@ -13,6 +14,21 @@ const fallback = createStore('player-library', 'documents')
 const tabs = new BroadcastChannel('player-library')
 
 type Change = { library?: Library, history?: History, access?: [id: string, access: Access] }
+
+/** Before 2026-12-23 the library's file held the player's settings too, the untouched ones at these values. */
+const formerSettings = {
+  autoplayNext: ['autoplayNext', true], ambient: ['ambientMode', true], normalize: ['normalizeVolume', true], volume: ['volume', 1],
+  audioLanguage: ['audioLanguage', undefined], subtitleLanguage: ['subtitleLanguage', undefined],
+  alwaysShowSubtitles: ['alwaysShowSubtitles', undefined],
+} as const
+const splitSettings = (saved: Record<string, unknown>) => {
+  const entries = Object.entries(formerSettings).filter(([name]) => name in saved)
+  return {
+    chosen: Object.fromEntries(entries.filter(([name, [, untouched]]) => saved[name] !== untouched).map(([name, [now]]) => [now, saved[name]])),
+    library: Object.fromEntries(Object.entries(saved).filter(([name]) => !(name in formerSettings))),
+    moved: !!entries.length,
+  }
+}
 
 /** The FKN device filesystem owns the catalogue. IndexedDB can also round-trip Chrome's native handles. */
 export const openLibrary = async () => {
@@ -24,7 +40,8 @@ export const openLibrary = async () => {
       : await get<string>(path, fallback)
     return json ? JSON.parse(String(json)) : undefined
   }
-  const data: Library = { ...emptyLibrary(), ...await read(cataloguePath) }
+  const former = splitSettings(await read(cataloguePath) ?? {})
+  const data: Library = { ...emptyLibrary(), ...former.library }
   const history: History = await read(historyPath) ?? {}
   if (![data.media, data.folders, data.playlists, data.queue, data.favorites].every(Array.isArray)
     || !history || typeof history !== 'object') throw new Error('Invalid library')
@@ -38,6 +55,10 @@ export const openLibrary = async () => {
     opfs.writeFileSync(path, text)
     writing = writing.then(opfs.flush, opfs.flush)
     return writing
+  }
+  if (former.moved) {
+    settings.change(former.chosen)
+    void write(cataloguePath, data).catch(() => {})
   }
   return {
     data, history, access,

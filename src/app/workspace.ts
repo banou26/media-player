@@ -212,7 +212,7 @@ export const useWorkspace = (store: Collection) => {
     accept: () => setHistory({}),
   })
   const clearLibrary = () => show({
-    type: 'confirm', title: 'Clear playlists, file references, settings and history on this device?', action: 'Clear library',
+    type: 'confirm', title: 'Clear playlists, file references and history on this device?', action: 'Clear library',
     accept: () => {
       imports.stop()
       playback.close()
