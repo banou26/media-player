@@ -94,3 +94,51 @@ it('lights the bars from where the picture is once the page turns the video', ()
     host.remove()
   }
 })
+
+it('lights a paused video whose picture comes only after it has loaded, or has reached the place it was sent to', () => {
+  const video = document.createElement('video')
+  for (const [name, value] of [['readyState', 4], ['videoWidth', 320], ['videoHeight', 180]] as const) Object.defineProperty(video, name, { value })
+  let show: VideoFrameRequestCallback | undefined
+  video.requestVideoFrameCallback = (callback) => {
+    show = callback
+    return 1
+  }
+  video.cancelVideoFrameCallback = () => { show = undefined }
+  let frame = document.createElement('canvas')
+  const draw = CanvasRenderingContext2D.prototype.drawImage as (this: CanvasRenderingContext2D, ...args: unknown[]) => void
+  vi.spyOn(CanvasRenderingContext2D.prototype, 'drawImage').mockImplementation(function (this: CanvasRenderingContext2D, ...[image, ...at]: unknown[]) {
+    draw.call(this, image === video ? frame : image, ...at)
+  })
+  const present = (color: string) => {
+    frame = picture(color)
+    const callback = show
+    show = undefined
+    callback?.(performance.now(), {} as VideoFrameCallbackMetadata)
+  }
+  const glow = document.createElement('canvas')
+  glow.style.cssText = 'width:320px;height:180px;--mp-unit:10px'
+  document.body.append(glow)
+  const stop = subscribeAmbientVideo(video, glow, 'glow', 'average', AMBIENT_BARS_FILTER_DEFAULT)
+  try {
+    const lit = () => { const [red, , blue] = pixel(glow); return red! > 150 ? 'red' : blue! > 150 ? 'blue' : 'dark' }
+    // it had loaded before anyone asked for its light
+    expect(lit()).toBe('dark')
+    present('red')
+    expect(lit()).toBe('red')
+    video.dispatchEvent(new Event('seeked'))
+    expect(lit()).toBe('red')
+    present('blue')
+    expect(lit()).toBe('blue')
+    // the next film
+    video.dispatchEvent(new Event('emptied'))
+    expect(lit()).toBe('dark')
+    video.dispatchEvent(new Event('loadeddata'))
+    present('red')
+    expect(lit()).toBe('red')
+  } finally {
+    stop()
+    glow.remove()
+    vi.restoreAllMocks()
+  }
+  expect(show).toBeUndefined()
+})

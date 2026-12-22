@@ -474,10 +474,21 @@ const createVideoSampler = (video: HTMLVideoElement, options: AmbientRendererOpt
     sample(true)
   }
 
+  // The picture of a paused video can come a moment after `loadeddata` or `seeked`. A canvas gets nothing before that, or
+  // the picture from before the seek.
+  const awaitPicture = () => {
+    if (!video.paused || vfcId !== 0 || surface() || typeof video.requestVideoFrameCallback !== 'function') return
+    vfcId = video.requestVideoFrameCallback(() => {
+      vfcId = 0
+      sample(true)
+    })
+  }
+
   const syncPlayback = () => {
     sample(true)
     cancelLoop()
     scheduleNext()
+    awaitPicture()
   }
 
   const resumePlayback = () => {
@@ -491,7 +502,10 @@ const createVideoSampler = (video: HTMLVideoElement, options: AmbientRendererOpt
     if (!hasSample) sample(true)
   }
 
-  const onSeeked = () => sample(true)
+  const onSeeked = () => {
+    sample(true)
+    awaitPicture()
+  }
   const onCanvasFrame = () => {
     if (!surface()) return
     if (video.paused || !hasSample) sample(true)
@@ -569,6 +583,7 @@ const createVideoSampler = (video: HTMLVideoElement, options: AmbientRendererOpt
   video.addEventListener('pause', onPause)
   doc.addEventListener('visibilitychange', syncPlayback)
   scheduleNext()
+  awaitPicture()
 
   return {
     targets,
