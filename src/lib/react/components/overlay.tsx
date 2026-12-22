@@ -157,7 +157,7 @@ export const Overlay = ({ onSubtitleRef, subtitleOverlay }: {
         ? <div css={loadingStyle} />
         : undefined}
       {playbackError
-        ? <div css={errorStyle} dir="auto">{errorMessage(playbackError, labels)}</div>
+        ? <div css={errorStyle} role="alert" dir="auto">{errorMessage(playbackError, labels)}</div>
         : undefined}
       <div className="subtitles" ref={onSubtitleRef} css={style}>{subtitleOverlay}</div>
     </>

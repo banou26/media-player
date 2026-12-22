@@ -248,7 +248,8 @@ const walk = async ({ root, media, fullscreen }: Awaited<ReturnType<typeof mount
     else Reflect.deleteProperty(navigator, 'clipboard')
   }
 
-  const failure = () => root.querySelector('.subtitles')?.previousElementSibling?.textContent
+  // an alert, so that it is heard as well
+  const failure = () => root.querySelector('[role=alert]')?.textContent
   store.set!({ playbackError: {} })
   await settle()
   see('failed', failure())
