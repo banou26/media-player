@@ -6,7 +6,7 @@
 <script>
   // with ?broken the entry loads, and nothing it asks for after that
   let imports = 0
-  const load = (f) => location.search && imports++ ? Promise.reject(new Error('Failed to fetch')) : f()
+  const load = (f) => location.search === '?broken' && imports++ ? Promise.reject(new Error('Failed to fetch')) : f()
   globalThis.__vitest_browser_runner__ ||= { wrapDynamicImport: load }
 </script>
 <script type="module">
