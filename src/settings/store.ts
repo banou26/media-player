@@ -72,13 +72,13 @@ const within = async <T>(answer: Promise<T>) => {
 /** A file whose encryption key the person has since reset never opens again, so it is written anew. */
 const isLost = (cause: unknown) => cause instanceof Error && /^fkn:e2e-(stale-epoch|retired-format)/.test(cause.message)
 
-type Remote = { file?: string, values: Values, updatedAt: string | null, lost?: boolean }
+type Remote = { file?: string, values: Values, rest?: Values, updatedAt: string | null, lost?: boolean }
 const readRemote = async (fs: Cloud): Promise<Remote> => {
   try {
     const { data, updatedAt } = await within(fs.readFileSealed(PATH))
-    const { file, values } = JSON.parse(new TextDecoder().decode(data))
+    const { file, values, ...rest } = JSON.parse(new TextDecoder().decode(data))
     if (typeof file !== 'string' || !isRecord(values) || !updatedAt) throw new Error('Unknown settings file')
-    return { file, values, updatedAt }
+    return { file, values, rest, updatedAt }
   } catch (cause) {
     if (fs.isNotFound(cause)) return { values: {}, updatedAt: null }
     if (isLost(cause)) return { values: {}, updatedAt: null, lost: true }
@@ -143,7 +143,7 @@ export const createSettings = (storage: Storage | undefined, together: (work: ()
       // a switch of account since the read would send this one's settings to the other
       if (account !== accounts) return step(fs)
       if (!remote.file || Object.keys(changesSince(remote.values, values)).length) {
-        const text = JSON.stringify({ file, values })
+        const text = JSON.stringify({ ...remote.rest, file, values })
         const written: Promise<unknown> = remote.lost
           ? fs.promises.writeFile(PATH, text) : fs.promises.writeFile(PATH, text, { ifUpdatedAt: remote.updatedAt })
         try {
