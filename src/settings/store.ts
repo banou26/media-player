@@ -100,6 +100,8 @@ export const createSettings = (storage: Storage | undefined, together: (work: ()
     } catch { /* A private window or a blocked frame keeps the settings until it closes. */ }
     return memory
   }
+  /** The device's own values as this visit found them. The account outranks those, and what is chosen since outranks it. */
+  let found = load().device
   let shown = understood(valuesOf(load()))
   /** Unknown until FKN has answered once. */
   let place: Place | undefined
@@ -135,8 +137,7 @@ export const createSettings = (storage: Storage | undefined, together: (work: ()
       const remote = await readRemote(fs)
       const saved = load()
       const known = saved.account && (remote.lost || saved.account.file === remote.file) ? saved.account : undefined
-      // The account's own values win the first time. This device only fills in what is not there yet.
-      const values = !known ? { ...saved.device, ...remote.values }
+      const values = !known ? { ...saved.device, ...remote.values, ...changesSince(found, saved.device) }
         : remote.lost ? known.values
           : { ...remote.values, ...changesSince(known.base, known.values) }
       const file = remote.file ?? crypto.randomUUID()
@@ -155,6 +156,7 @@ export const createSettings = (storage: Storage | undefined, together: (work: ()
       }
       const now = load()
       const since = changesSince(valuesOf(saved), valuesOf(now))
+      found = now.device
       keep({ device: now.device, account: { file, base: values, values: { ...values, ...since } } })
       if (Object.keys(since).length) send()
       return 'account'
@@ -188,6 +190,12 @@ export const createSettings = (storage: Storage | undefined, together: (work: ()
       const { device, account } = load()
       keep(account ? { device, account: { ...account, values: { ...account.values, ...tagged(change) } } } : { device: { ...device, ...tagged(change) } })
       if (cloud && place !== 'device') send()
+    },
+    /** What an earlier version kept elsewhere, for the names this device has nothing for. */
+    adopt: (former: PlayerSettings) => {
+      const { device, account } = load()
+      found = { ...tagged(former), ...device }
+      keep({ device: found, account })
     },
     /** From here on the account is read and written, first of all now. */
     connect: (fs: Cloud) => {

@@ -671,6 +671,13 @@ it('takes over once the settings an earlier version kept with the library', () =
   await page.reload()
   await page.locator('.player-app').waitFor()
   expect(await kept(page)).toEqual({ ambientMode: true, volume: 0.25, subtitleLanguage: null })
+
+  // A tab still open on that version saves its whole library again, settings and all.
+  await write(former)
+  await page.reload()
+  await page.locator('.player-app').waitFor()
+  await stored(page, 'library').not.toContain('ambient')
+  expect(await kept(page)).toEqual({ ambientMode: true, volume: 0.25, subtitleLanguage: null })
 }))
 
 it('goes back through the player and the pages with the browser, and keeps the page on reload', () => withPage(async page => {
