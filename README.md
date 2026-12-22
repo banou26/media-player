@@ -24,9 +24,11 @@ playlist menu to rename or export a list, and **Add** to import an M3U file. Imp
 already in the library. Open web links directly for range-readable media, native formats or HLS.
 The remote site must allow the browser to read the media.
 
-The app uses `@fkn/lib/opfs` for the catalogue, playlists, settings and optional progress on this
+The app uses `@fkn/lib/opfs` for the catalogue, playlists and optional progress on this
 device, falling back to IndexedDB when OPFS is unavailable. Native file and directory handles
-are stored separately in IndexedDB. Local media stays on disk. Browsers with the File System
+are stored separately in IndexedDB. The player's settings (subtitle look, languages, volume, sound and picture)
+are kept in this browser and, once someone signs in, in one encrypted file of their FKN account, which the website,
+the installed app and [the apps that embed the player](#in-another-fkn-app) share. Local media stays on disk. Browsers with the File System
 Access pickers can renew access after reload. Other browsers provide a snapshot through the file
 or folder input, so choose it again to reconnect. **Settings** has controls for clearing history
 and the library. On browsers that support installed web app file handlers, the installed app
@@ -279,9 +281,9 @@ Pass `{ unit: '--player-unit' }` to use a pixel-valued CSS property instead of r
 
 Play and pause, seek with a preview thumbnail and a keyframe-accurate scrub, chapters on the seekbar,
 an offer to skip an opening or ending, volume on a log curve, mute, playback speed, audio track
-selection, subtitle track selection, picture in picture, fullscreen, and keyboard shortcuts. Nothing
-is persisted: volume and speed start at their defaults every load, and tracks at the
-[preferred languages](#preferred-languages) you pass, or the file's defaults.
+selection, subtitle track selection, picture in picture, fullscreen, and keyboard shortcuts. The component
+persists nothing: it tells the app [what the viewer chose](#settings-the-app-keeps), and starts from what the app
+passes back.
 
 The shortcuts (Space or `k`, `f`, `m`, the arrow keys, and `<` and `>` to pause and step one frame back or forward)
 listen on the whole page, and leave Ctrl, Cmd and Alt combinations to the browser. The frame steps need a media
@@ -553,6 +555,59 @@ row of the settings menu. The player plays nothing next and saves nothing: save 
 and pass it back, as for the volume normalizer. Without the prop there is no switch, unless a page framing the player
 sets one through [`<MediaPlayer expose>`](#layout).
 
+### Settings the app keeps
+
+```tsx
+<MediaPlayer
+  {...source}
+  normalizeVolume={false}
+  settings={saved}
+  onSettingsChange={(change) => save({ ...saved, ...change })}
+/>
+```
+
+`onSettingsChange` reports what the viewer changed in the player's own menus and controls, one name at a time: volume and
+mute, the volume normalizer, ambient mode, autoplay, languages, and the size, background and position of plain
+subtitles. `PlayerSettings` is plain data, so save it as it is and pass it back in `settings`. A name that is absent was
+never touched, and there the player's other options (`normalizeVolume` above) are what the app asks for. A name that is
+present wins over them. The timing of the subtitles is not part of it, since it belongs to one file.
+
+The volume is set as each media starts, and languages are read then. Everything else follows `settings` at once.
+
+### In another FKN app
+
+`@banou/media-player/embed` shows the viewer's own player: the one FKN runs for `npm:@banou/media-player`, in a frame of
+its own, with the settings from their FKN account. Those win over what the app asks for.
+
+```tsx
+import { packages } from '@fkn/lib'
+import { EmbeddedPlayer } from '@banou/media-player/embed'
+
+<EmbeddedPlayer
+  mount={packages.mount}
+  video={file.id}
+  read={read}
+  size={file.size}
+  readsDownload
+  title={file.name}
+  autoplay
+  fallback={<OwnPlayer />}
+/>
+```
+
+It fills its parent and takes the options of `MediaPlayer` that can cross to another page: the source and what is known
+about it, `episodeNavigation`, `sourceSwitch`, `externalSubtitles`, `fullscreen` and the callbacks. `read` runs in the app's
+page, so a source only the app can open stays there. Pass `blob` in its place when the app has the whole file,
+`thumbnails` as pictures (`{ blob, startTime, endTime }`), and `startAt` to resume. `overlay` and `children` cannot
+cross: draw over the player's parent instead.
+
+- Keep it mounted. Another `video` opens in the same player, which keeps its full screen. Opening the player takes a
+  moment, and FKN tells the viewer each time.
+- `fallback` is shown when it does not open within twelve seconds: offline, refused, or an FKN too old for it.
+- `onPlayer` hands over a [media to read and drive](#layout), with `play()`, `currentTime` and the events of an element.
+- A key the player has no use for is dispatched on its frame, so Escape still reaches the page around it.
+- The page's `frame-src` has to allow `https://*.sdbx.app`. The app needs `@fkn/lib` 0.9.100 or later.
+
 ### Preferred languages
 
 Pass the languages to start a file in, and save what the viewer picks:
@@ -711,6 +766,9 @@ One package. The standalone app imports `src/lib` by its published name.
   When a media reports `duration: Infinity` and live `seekable` ranges, the seekbar and keyboard arrow shortcuts map
   within the active live window, and the control bar shows a `Live` / `Go live` control plus behind-live offset that
   seeks to a safe live edge.
+- `src/lib/embed` is [the viewer's own player inside another FKN app](#in-another-fkn-app). `src/embed.ts` is the page FKN
+  opens for it, listed under `fkn.widgets` in `package.json`.
+- `src/settings/` keeps the player's settings in this browser and in the FKN account, for the site and the embed.
 - `src/lib/react/` the player component, its chrome, and the hooks.
 - `src/lib/labels.ts` the chrome's text in English, and `src/lib/locales/` its other languages.
 
