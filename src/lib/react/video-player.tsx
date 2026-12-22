@@ -644,6 +644,7 @@ const PlayerRoot = ({
     chaptersKey,
     autoplayNextProp: options.autoplayNext,
     sleepTimerProp: options.sleepTimer,
+    controlsVisible: !usePlayer((state) => state.hideUI),
     fullscreen: options.fullscreen,
     episodeNavigation: options.episodeNavigation,
     sourceSwitch: options.sourceSwitch,

@@ -197,6 +197,18 @@ describe('the viewer\'s player in an app\'s page', () => {
     await expect.poll(() => chosen.mock.calls).toEqual([['episode']])
   }, 60_000)
 
+  it('tells the app when its controls hide, and when they are back', async () => {
+    const { page, player } = await open({ video: 1, ...await reader('/languages.mkv'), autoplay: true })
+    await expect.poll(() => player().duration, wait).toBeGreaterThan(5)
+    const move = () => page().querySelector('.video')!.dispatchEvent(
+      new PointerEvent('pointermove', { clientX: 90, clientY: 90, bubbles: true, pointerType: 'mouse' }))
+    move()
+    expect(player().controlsVisible).toBe(true)
+    await expect.poll(() => player().controlsVisible, { timeout: 10_000 }).toBe(false)
+    move()
+    await expect.poll(() => player().controlsVisible).toBe(true)
+  }, 60_000)
+
   it('starts where the app asks, and gives it the keys the player does not use', async () => {
     const keys: string[] = []
     const heard = (event: KeyboardEvent) => { keys.push(event.key) }

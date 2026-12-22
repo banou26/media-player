@@ -48,6 +48,8 @@ export type PlayerSnapshot = {
   autoplayNext: boolean | null
   /** The state of a `<MediaPlayer expose>`'s sleep timer, null while it is off, and absent while it offers none or for a bare element. */
   sleepTimer?: SleepTimer | null
+  /** Whether a `<MediaPlayer expose>`'s controls and title are on the screen, true for a bare element. */
+  controlsVisible: boolean
 }
 
 /**
@@ -63,14 +65,16 @@ export const PLAYER_EVENTS = [
 ] as const
 /**
  * The events a `<MediaPlayer expose>` raises beside its media's: its chapters changed, its viewer pressed
- * fullscreen while a mirror made with `fullscreen: true` has it, its autoplay switch or its sleep timer changed, the viewer
- * clicked previous or next episode, clicked switch source, or the player needs external subtitle content for a track id.
+ * fullscreen while a mirror made with `fullscreen: true` has it, its autoplay switch or its sleep timer changed, its
+ * controls came or went, the viewer clicked previous or next episode, clicked switch source, or the player needs external
+ * subtitle content for a track id.
  */
 export const SERVED_EVENTS = [
   'chapterschange',
   'fullscreenrequest',
   'autoplaynextchange',
   'sleeptimerchange',
+  'controlsvisiblechange',
   'previousrequest',
   'nextrequest',
   'sourceswitchrequest',
@@ -166,13 +170,12 @@ const pairs = (ranges: TimeRangesLike | undefined): [number, number][] => {
   return out
 }
 
+type Served = Partial<Pick<PlayerSnapshot, 'chapters' | 'endingOffered' | 'autoplayNext' | 'sleepTimer' | 'controlsVisible'>>
+
 /** A media as a snapshot. A NaN duration, which a bare element answers before it has metadata, is sent as 0. */
 export const snapshotOf = (
   media: PlayerMedia,
-  chapters: MediaChapter[] = [],
-  endingOffered = true,
-  autoplayNext: boolean | null = null,
-  sleepTimer?: SleepTimer | null,
+  { chapters = [], endingOffered = true, autoplayNext = null, sleepTimer, controlsVisible = true }: Served = {},
 ): PlayerSnapshot => ({
   currentTime: finite(media.currentTime),
   duration: finite(media.duration),
@@ -194,6 +197,7 @@ export const snapshotOf = (
   endingOffered,
   autoplayNext,
   sleepTimer,
+  controlsVisible,
 })
 
 // NaN only. A live media reports `duration: Infinity` and means it, so sending 0 for it would mirror
@@ -205,7 +209,7 @@ export const EMPTY_SNAPSHOT: PlayerSnapshot = {
   currentTime: 0, duration: 0, paused: true, ended: false, seeking: false, readyState: 0,
   volume: 1, muted: false, playbackRate: 1, src: '', currentSrc: '',
   buffered: [], seekable: [], error: null, videoWidth: 0, videoHeight: 0, chapters: [], endingOffered: true,
-  autoplayNext: null, sleepTimer: undefined,
+  autoplayNext: null, sleepTimer: undefined, controlsVisible: true,
 }
 
 /** Plain pairs back into the structural `TimeRanges` the player reads. */

@@ -1125,6 +1125,26 @@ describe('a player served with what is around its media', () => {
   })
 })
 
+describe('the controls of a player', () => {
+  it('are told to come and go, and count as shown where nothing says so', async () => {
+    const { served } = servedPlayer()
+    const { port1, port2 } = new MessageChannel()
+    open.push(exposePlayer(fakeMedia(), { transport: port1, player: served }))
+    const player = mediaPlayer(port2)
+    open.push(player.destroy)
+    const heard: boolean[] = []
+    player.addEventListener('controlsvisiblechange', () => heard.push(player.controlsVisible))
+    await player.ready
+    expect(player.controlsVisible).toBe(true)
+
+    for (const controlsVisible of [false, true]) {
+      Object.assign(served, { controlsVisible }).dispatchEvent(new Event('controlsvisiblechange'))
+      await settled()
+    }
+    expect(heard).toEqual([false, true])
+  })
+})
+
 describe('the offer of a player\'s last ending', () => {
   it('a mirror asks the player, and reads only what the player then says', async () => {
     const { served, asked } = servedPlayer()
@@ -1367,7 +1387,7 @@ describe('the autoplay switch a mirror sets', () => {
 
   it('rides the snapshot, and a bare element reads null', async () => {
     expect(snapshotOf(fakeMedia()).autoplayNext).toBe(null)
-    expect(snapshotOf(fakeMedia(), [], true, false).autoplayNext).toBe(false)
+    expect(snapshotOf(fakeMedia(), { autoplayNext: false }).autoplayNext).toBe(false)
     expect(EMPTY_SNAPSHOT.autoplayNext).toBe(null)
 
     const { player, stop } = pair()
