@@ -12,6 +12,8 @@ const AFFORDABLE = 0.6
 const FASTEST = 21
 /** How many pictures the speed of the film is judged by, and how many the card. */
 const STEPS = 12, SAMPLE = 24
+/** Milliseconds after which the card is judged by fewer: until then the film is a slide show on one that is much too slow. */
+const PATIENCE = 2_000
 
 let usable: Promise<boolean> | undefined
 /**
@@ -134,8 +136,12 @@ export const attachAnime4K: VideoLayer = ({ video, canvas }) => {
     })
   }
   const pace = (time: number) => {
-    if (video.paused || took.push(time) < SAMPLE) return
-    const typical = took.sort((a, b) => a - b)[SAMPLE / 2]!
+    if (video.paused) return
+    took.push(time)
+    // one picture alone can take long for any reason, a computer that slept included
+    const enough = took.length >= 3 && took.reduce((sum, one) => sum + one) >= PATIENCE
+    if (took.length < SAMPLE && !enough) return
+    const typical = took.sort((a, b) => a - b)[took.length >> 1]!
     took = []
     if (typical < AFFORDABLE * interval()) return
     if (quality === 'light') return fail(new Error(`${Math.round(typical)} ms a picture is too slow`))
