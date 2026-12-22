@@ -192,6 +192,7 @@ const removeFiles = (page: Page, folder: string, names: string[]) => page.evalua
   for (const name of names) await dir.removeEntry(name)
 }, [folder, names] as const)
 
+const said = (page: Page) => expect.poll(() => page.locator('.notifications').innerText(), { timeout: 20_000 })
 const heading = (page: Page, name: string) => page.locator('h1').getByText(name, { exact: true }).waitFor()
 const titles = (page: Page, root = '.browser') => page.locator(root + ' .title-block strong').allTextContents()
 
@@ -833,6 +834,7 @@ it('offers to remove a loose file and one that is gone from its folder, but no f
     if (await page.getByRole('button', { name: 'Remove selection from library' }).isVisible()) offered.push('selected with ' + name)
   }
   expect(offered).toEqual(['Gone.mp4', 'selected with Gone.mp4', 'normalizer-aac.mp4', 'selected with normalizer-aac.mp4'])
+  expect(await page.locator('.unavailable').allTextContents()).toEqual(['Missing'])
 }))
 
 it('keeps the moments saved in a temporary link for this visit alone', () => withPage(async page => {
@@ -878,6 +880,115 @@ it('carries on with the same show from Continue playing, and offers its next epi
   await wake(page)
   await click(page, 'Show queue')
   expect(await titles(page, '.queue')).toEqual(['Beta 1', 'Beta 2'])
+}))
+
+it('goes on past files that are gone, empty, refused or broken, and stops once nothing in the queue plays', () => withPage(async page => {
+  const film = readFileSync(fixture('test-video.mp4'))
+  await chooseFolder(page, 'Songs', {
+    '1.mp4': film, '2.mp4': film, '3.mp4': '', '4.wma': 'not a song', '5.mkv': 'not a film',
+    '6.mp4': Buffer.from(film).fill(0, 40_000), '7.mkv': '/normalizer-flac.mkv', '8.mp4': film,
+  })
+  await click(page, 'Play 1.mp4')
+  await playing(page)
+  await removeFiles(page, 'Songs', ['2.mp4'])
+  await nearEnd(page)
+  await said(page).toBe('Could not play “6.mp4”.')
+  await expect.poll(() => current(page)).toBe('7')
+  await playing(page)
+  await removeFiles(page, 'Songs', ['7.mkv'])
+  await nearEnd(page)
+  await said(page).toBe('Could not play “7.mkv”.')
+  await expect.poll(() => current(page)).toBe('8')
+  await playing(page)
+
+  await wake(page)
+  await click(page, 'Show queue')
+  await click(page, 'Repeat off')
+  await removeFiles(page, 'Songs', ['1.mp4', '6.mp4', '8.mp4'])
+  await nearEnd(page)
+  await said(page).toBe('Could not play “8.mp4”.')
+  await said(page).toBe('')
+  expect(await page.locator('dialog').count()).toBe(0)
+}), 90_000)
+
+it('waits for a link whose server is away, though the queue came to it by itself', () => withPage(async page => {
+  let away = false
+  await page.route('**/normalizer-flac.mkv', route => away ? route.abort() : route.continue())
+  await page.route('**/links.m3u', route => route.fulfill({
+    status: 200, body: '#EXTM3U\n#EXTINF:5,One\n/test-video.mp4\n#EXTINF:60,Two\n/normalizer-flac.mkv\n#EXTINF:5,Three\n/normalizer-aac.mp4',
+  }))
+  await click(page, 'Open link', '.welcome')
+  await page.fill('#media-url', new URL('/links.m3u', page.url()).href)
+  await click(page, 'Open', 'dialog')
+  await click(page, 'Play One')
+  await playing(page)
+  await nearEnd(page)
+  await expect.poll(() => current(page)).toBe('Two')
+  await playing(page)
+  away = true
+  await nearEnd(page)
+  await page.locator('.stage').getByText('Reading the video file failed').waitFor()
+  // long enough for the next one to have come
+  await page.waitForTimeout(700)
+  expect(await current(page)).toBe('Two')
+}))
+
+it('says what is wrong with a file that was pressed, and asks for its folder only when that is gone', () => withPage(async page => {
+  await chooseFolder(page, 'Songs', { '1.mp4': '/test-video.mp4', '2.mp4': '', '3.mp4': '/test-video.mp4', '4.mp4': '/test-video.mp4' })
+  await click(page, 'Play 2.mp4')
+  await said(page).toBe('Empty file: “2.mp4”')
+  await click(page, 'Play 1.mp4')
+  await playing(page)
+  expect(await page.locator('.notifications').innerText()).toBe('')
+  await removeFiles(page, 'Songs', ['3.mp4'])
+  await wake(page)
+  await click(page, 'Next', '.stage')
+  await said(page).toBe('Empty file: “2.mp4”')
+  await click(page, 'Next', '.stage')
+  await said(page).toBe('Missing file: “3.mp4”')
+  await click(page, 'Next', '.stage')
+  await expect.poll(() => current(page)).toBe('4')
+  expect(await page.locator('dialog').count()).toBe(0)
+
+  await page.evaluate(async () => (await navigator.storage.getDirectory()).removeEntry('Songs', { recursive: true }))
+  await wake(page)
+  await click(page, 'Previous', '.stage')
+  await page.locator('dialog').getByText('Choose “Songs” to play this item.').waitFor()
+}))
+
+it('leaves the queue once the player is closed or something else is chosen', () => withPage(async page => {
+  await chooseFolder(page, 'Songs', { '1.mp4': '/test-video.mp4', '2.mp4': '', '3.mp4': '/test-video.mp4', '4.mp4': '/test-video.mp4' })
+  // slow to answer
+  await page.evaluate(() => {
+    const { getFileHandle } = FileSystemDirectoryHandle.prototype
+    FileSystemDirectoryHandle.prototype.getFileHandle = async function (name, options) {
+      if (name === '2.mp4') await new Promise(answer => Object.assign(window, { answer }))
+      return getFileHandle.call(this, name, options)
+    }
+  })
+  const answer = () => page.evaluate(() => { (window as unknown as { answer: () => void }).answer() })
+  const opening = () => page.locator('.notifications').getByText('Opening 2.mp4').waitFor()
+  await click(page, 'Play 1.mp4')
+  await playing(page)
+  await nearEnd(page)
+  await opening()
+  await wake(page)
+  await click(page, 'Close player')
+  await answer()
+  await page.waitForTimeout(500)
+  expect(await page.locator('.stage, .notifications > div').count()).toBe(0)
+
+  await click(page, 'Play 1.mp4')
+  await playing(page)
+  await nearEnd(page)
+  await opening()
+  await wake(page)
+  await click(page, 'Back to library')
+  await click(page, 'Play 4.mp4')
+  await answer()
+  await expect.poll(() => current(page)).toBe('4')
+  await page.waitForTimeout(500)
+  expect([await current(page), await page.locator('.notifications').innerText()]).toEqual(['4', ''])
 }))
 
 it('names the tab, answers the media keys and comes back at the same volume', () => withPage(async page => {

@@ -62,7 +62,7 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
       if (request && !found) return notify('File missing. Select the folder that contains it.')
       save(folder.id, { entry: root })
       update(lib => mergeMedia(lib, items, folder))
-      if (request && found) void playback.play(found, request.queue, request.resume, false)
+      if (request && found) void playback.play(found, request.queue, request.resume)
       else if (!existing) go({ folder: folder.id, directory: '' })
       else notify('Folder refreshed')
     } catch (cause) {
@@ -177,7 +177,7 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
         const item = result.items[0]
         if (item.name !== replacing.name || item.size !== replacing.size) return notify('Choose “' + replacing.name + '” to reconnect.')
         save(replacing.id, result.access.get(item.id)!)
-        void playback.play(replacing, request.queue, request.resume, false)
+        void playback.play(replacing, request.queue, request.resume)
         return
       }
       result.access.forEach((ref, id) => save(id, ref))

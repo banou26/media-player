@@ -171,7 +171,7 @@ export const Artwork = ({ item, compact = false }: { item: Media, compact?: bool
   const handle = access.get(item.folder ?? item.id)
   const { ref, result } = usePreview(item, handle)
   const progress = history[item.id]
-  const unavailable = item.missing || (!item.url && !handle) || result?.unavailable
+  const unavailable = item.missing ? 'Missing' : ((!item.url && !handle) || result?.unavailable) && 'Reconnect'
   const duration = progress?.duration || result?.duration
   const Icon = item.url ? Link2 : item.audio ? Disc3 : Clapperboard
   const playing = playback.current === item.id
@@ -181,7 +181,7 @@ export const Artwork = ({ item, compact = false }: { item: Media, compact?: bool
       {!compact && !result?.image && !item.audio && !item.url && <span className="format">{extension(item.name)}</span>}
       {!compact && !!duration && Number.isFinite(duration) && <span className="duration">{timeLabel(duration)}</span>}
       {progress?.finished && <span className="finished" title="Watched"><Check size={13} /></span>}
-      {unavailable && <span className="unavailable" title="Reconnect"><Unplug size={16} />{!compact && 'Reconnect'}</span>}
+      {unavailable && <span className="unavailable" title={unavailable}><Unplug size={16} />{!compact && unavailable}</span>}
       {progress?.time > 0 && progress.duration > 0 && !progress.finished &&
         <span className="progress" style={{ width: Math.min(100, progress.time / progress.duration * 100) + '%' }} />}
       <span className="art-play" data-current={playing}><Play size={compact ? 16 : 22} fill="currentColor" /></span>

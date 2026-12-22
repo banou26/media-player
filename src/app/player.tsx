@@ -53,6 +53,15 @@ const PlaybackEvents = ({ playing }: { playing: Playing }) => {
   const latest = useRef(playback)
   latest.current = playback
   const resumed = useRef(false)
+  // A failed read is tried again while what is loaded plays. After that a file is lost, but the server of a link can come back.
+  // A failed element is rebuilt without end, and with damaged sound or pictures it fails again at the same place. Firefox names
+  // the one or the other in turn, so every failure counts (Chromium 151 and Firefox 153, 2026-12-23).
+  const over = usePlayer(({ playbackError, playbackErrors, ready, waiting }) => {
+    if (playbackError) return !ready || (waiting && !playing.item.url)
+    const since = (playbackErrors.at(-1)?.lastAt ?? 0) - 60_000
+    return playbackErrors.reduce((sum, { recovered, at, count }) => recovered && at > since ? sum + count : sum, 0) > 4
+  })
+  useEffect(() => { if (over) playback.giveUp() }, [over])
 
   useEffect(() => {
     const media = player.target?.media as HTMLMediaElement | undefined
@@ -181,8 +190,10 @@ const AudioCover = ({ source, title }: { source: File | string, title: string })
 const NativePlayer = ({ item, source, options, children }: {
   item: Playing['item'], source: File | string, options: Omit<MediaPlayerRemoteOptions, 'media'>, children: ReactNode
 }) => {
+  const { playback } = useApp()
   const [element, setElement] = useState<HTMLMediaElement | null>(null)
   const [failed, setFailed] = useState(false)
+  useEffect(() => { if (failed) playback.giveUp() }, [failed])
   useEffect(() => {
     if (!element) return
     const url = typeof source === 'string' ? source : URL.createObjectURL(source)

@@ -4,12 +4,12 @@ import type { Dispatch, SetStateAction } from 'react'
 import { inputToRemuxerInput, readDroppedSubtitleFiles } from '@banou/media-player'
 import { useEffect, useRef, useState } from 'react'
 
-import type { AccessMap, LocalFile } from './files'
+import type { Access, AccessMap, LocalFile } from './files'
 import type { History, Library, Media, Progress, Repeat } from './library'
 import type { View } from './workspace'
 import { DecoderLoadError, libavPath } from '../asset-urls'
 import { settings } from '../settings'
-import { asFile, requestRead, resolveFile } from './files'
+import { asFile, isThere, requestRead, resolveFile } from './files'
 import { resumable, step } from './library'
 import { isStream } from './playlists'
 
@@ -17,6 +17,8 @@ import { isStream } from './playlists'
 export type Playing = {
   item: Media
   sequence: number
+  /** Whether a person asked for it, and the queue did not come to it by itself. */
+  gesture: boolean
   source?: RemuxerInput & { publicPath: string }
   native?: File | string
   subtitles: ExternalSubtitleTrack[]
@@ -46,14 +48,26 @@ const networkSource = async (url: string, name: string) => {
   if (head.ok && Number.isSafeInteger(length) && length > 2) return inputToRemuxerInput({ url, name, length })
 }
 
+/** Choosing the file or its folder again would not help. */
+class Unplayable extends Error {}
+
+const readFile = async (item: Media, access: Access) => {
+  const local = await resolveFile(item, access).catch(async cause => {
+    if (cause.name === 'NotFoundError' && await isThere(access.entry)) throw new Unplayable('Missing file: “' + item.name + '”')
+    throw cause
+  })
+  if (!local.file.size) throw new Unplayable('Empty file: “' + item.name + '”')
+  return local
+}
+
 const load = async (item: Media, access: AccessMap, gesture: boolean) => {
   const key = item.folder ?? item.id
   const handle = access.get(key)
   // A new entry tells every preview from this folder that it can be read again.
   if (handle && gesture && await requestRead(handle.entry)) access.set(key, { ...handle })
-  const local = handle && await resolveFile(item, handle)
+  const local = handle && await readFile(item, handle)
   const input = item.url ?? local?.file
-  if (!input || (typeof input !== 'string' && !input.size)) throw new Error('File unavailable')
+  if (!input) throw new Error('File unavailable')
   if (item.audio || (item.url && isStream(item.url))) return { native: input, subtitles: [] }
 
   const [source, subtitles] = await Promise.all([
@@ -102,9 +116,13 @@ export const usePlayback = ({ access, library, items, history, setHistory, setQu
   // for this visit, from one item to the next
   const [sleepTimer, setSleepTimer] = useState<SleepTimer | null>(null)
   const ticket = useRef(0)
+  // what could not be played, until a person opens something that can, or something has played to its end
+  const failed = useRef(new Set<string>()).current
   const current = playing?.item.id
-  const next = current && step(library.queue, current, 1, repeat)
-  const previous = current && step(library.queue, current, -1, repeat)
+  const along = (direction: 1 | -1) =>
+    current && step(library.queue.filter(id => id === current || !failed.has(id)), current, direction, repeat)
+  const next = along(1)
+  const previous = along(-1)
   const cancel = () => {
     ++ticket.current
     setPending(undefined)
@@ -118,18 +136,14 @@ export const usePlayback = ({ access, library, items, history, setHistory, setQu
       // it ran out with nothing playing, and now someone opens this
       if (isOver(sleepTimer)) setSleepTimer(null)
     }
-    if (!item.url && !access.has(item.folder ?? item.id)) {
-      setPending(undefined)
-      reconnect({ item, queue, resume })
-      return
-    }
     setPending(item)
     try {
       const content = await load(item, access, gesture)
       if (sequence !== ticket.current) return
       const progress = history[item.id]
       const start = resume && library.keepHistory && resumable(item, progress) ? progress.time : 0
-      setPlaying({ item, sequence, ...content, start })
+      if (gesture) failed.clear()
+      setPlaying({ item, sequence, gesture, ...content, start })
       if (queue) setQueue(queue)
       if ((queue || !playing) && !beside) {
         setExpanded(true)
@@ -137,7 +151,9 @@ export const usePlayback = ({ access, library, items, history, setHistory, setQu
       }
     } catch (cause) {
       if (sequence !== ticket.current) return
-      if (cause instanceof DecoderLoadError) notify(cause.message)
+      failed.add(item.id)
+      if (!gesture) latest.current(item)
+      else if (cause instanceof Unplayable || cause instanceof DecoderLoadError) notify(cause.message)
       else if (item.url) notify('Could not open the link. Check the address and byte-range support.')
       else reconnect({ item, queue, resume })
     } finally {
@@ -170,11 +186,28 @@ export const usePlayback = ({ access, library, items, history, setHistory, setQu
     }
   }
 
-  const ended = () => {
-    if (pending || !current || sleepTimer === 'episode') return
-    if (repeat === 'one') select(current, false)
-    else if (next && settings.get().autoplayNext !== false) select(next, false)
+  const goOn = () => {
+    if (sleepTimer === 'episode') return
+    const id = repeat === 'one' ? current : settings.get().autoplayNext === false ? undefined : along(1)
+    if (id && !failed.has(id)) select(id, false)
   }
+
+  const ended = () => {
+    if (pending) return
+    failed.clear()
+    goOn()
+  }
+
+  const passOver = (item: Media) => {
+    failed.add(item.id)
+    notify('Could not play “' + item.name + '”.')
+    goOn()
+  }
+  const latest = useRef(passOver)
+  latest.current = passOver
+
+  /** What is playing cannot go on. An item that a person asked for stays, with the player's own message. */
+  const giveUp = () => { if (playing && !playing.gesture && !pending) passOver(playing.item) }
 
   const close = () => {
     cancel()
@@ -185,7 +218,7 @@ export const usePlayback = ({ access, library, items, history, setHistory, setQu
 
   return {
     playing, pending, current, previous, next, repeat, setRepeat, sleepTimer, setSleepTimer, expanded, setExpanded, beside, setBeside, showQueue, setShowQueue,
-    play, cancel, select, ended, close, remember, addSubtitles,
+    play, cancel, select, ended, giveUp, close, remember, addSubtitles,
   }
 }
 

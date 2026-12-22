@@ -146,6 +146,10 @@ const fileAt = async (root: FileSystemDirectoryHandle, path: string) => {
   return parent.getFileHandle(name)
 }
 
+/** Whether a folder can still be read. One that was moved cannot, nor one on a drive that is away. */
+export const isThere = async (entry: Entry) =>
+  isFolder(entry) && (entry as Directory).values().next().then(() => true, () => false)
+
 export const resolveFile = async (item: Media, { entry, subtitles = [] }: Access) => {
   if (!isFolder(entry)) return { file: await asFile(entry), subtitles }
   const path = item.directory ?? ''
