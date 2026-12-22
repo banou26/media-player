@@ -262,9 +262,10 @@ describe('a saved moment', () => {
     await openChapters(root)
     button(root, 'Saved moment', 'Rename').click()
     await typing(root)
-    for (const key of ['Enter', 'Escape']) {
-      field(root)!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, isComposing: true }))
-      expect(document.activeElement, key).toBe(field(root))
+    // Safari ends the composition before the key that does it
+    for (const isComposing of [true, false]) for (const key of ['Enter', 'Escape']) {
+      field(root)!.dispatchEvent(new KeyboardEvent('keydown', { key, keyCode: 229, isComposing, bubbles: true, cancelable: true }))
+      expect(document.activeElement, `${key}, composing: ${isComposing}`).toBe(field(root))
     }
     expect(reports).not.toHaveBeenCalled()
   })

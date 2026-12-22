@@ -121,7 +121,8 @@ const MomentRow = ({ moment: { time, title = '' }, onJump, onRename, onRemove }:
   }, [renaming])
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if ((event.key !== 'Enter' && event.key !== 'Escape') || event.nativeEvent.isComposing) return
+    // 229 is a key an input method took, which Safari does not call composing
+    if ((event.key !== 'Enter' && event.key !== 'Escape') || event.keyCode === 229) return
     event.stopPropagation()
     // or the same Enter goes on to press that button
     event.preventDefault()
