@@ -38,7 +38,7 @@ const osra = path => readFileSync('node_modules/osra/build/' + path.split('osra/
 const hostPage = (app, protocol) => `<!doctype html><script type="module">
   import { expose, transfer } from '/osra/index.js'
   const film = await (await fetch('/film.mkv')).arrayBuffer()
-  Object.assign(window, { reads: 0, keys: [] })
+  Object.assign(window, { reads: 0, keys: [], told: [] })
   const frame = Object.assign(document.createElement('iframe'), { width: 960, height: 540, allow: 'autoplay; fullscreen', src: '${app}' })
   const ready = new Promise(resolve => addEventListener('message', ({ source, data }) => {
     if (source === frame.contentWindow && data?.type === 'fkn-packages-ready') resolve()
@@ -49,18 +49,20 @@ const hostPage = (app, protocol) => `<!doctype html><script type="module">
   frame.contentWindow.postMessage({ type: 'fkn-packages-port', from: location.origin, protocol: '${protocol}', uri: 'npm:@banou/media-player', name: '', version: '' }, '*', [port2])
   const player = await expose({
     call: async (video, path, [offset, size]) => {
+      if (path !== 'read') return void window.told.push(path)
       window.reads++
       return transfer(film.slice(offset, offset + size))
     },
     key: ({ key }) => { window.keys.push(key) },
   }, { transport: port1, key: 'fkn-packages-connection' })
-  await player.show(1, [['read', undefined, ['read']], ['size', film.byteLength, []], ['title', 'From the app', []], ['autoplay', true, []]])
+  await player.show(1, [['read', undefined, ['read']], ['size', film.byteLength, []], ['title', 'From the app', []], ['autoplay', true, []],
+    ['onPlaybackError', undefined, ['onPlaybackError']]])
 </script>`
 
 /** A real server, since a browser asks for an audio worklet where Playwright cannot answer. */
 const serve = async (name, answer) => {
-  const server = createServer(({ url }, response) => {
-    const { status = 200, type, body, headers } = answer(decodeURIComponent(new URL(url, 'http://localhost').pathname.slice(1))) ?? { status: 404 }
+  const server = createServer(async ({ url }, response) => {
+    const { status = 200, type, body, headers } = await answer(decodeURIComponent(new URL(url, 'http://localhost').pathname.slice(1))) ?? { status: 404 }
     response.writeHead(status, { ...type && { 'content-type': type }, ...headers }).end(body)
   })
   await new Promise(done => server.listen(0, '127.0.0.1', done))
@@ -70,8 +72,10 @@ const serve = async (name, answer) => {
 /** The widget as FKN runs it: its own origin and policy, no HTML of ours, and a film only the app around it can read. */
 export const playWidget = async (root, { entry, protocol }, contents) => {
   const missing = []
-  const app = await serve('127.0.0.1', path => {
+  let decoder = Promise.withResolvers()
+  const app = await serve('127.0.0.1', async path => {
     if (!path) return { type: 'text/html', headers: { 'content-security-policy': POLICY }, body: `<!doctype html><body><script type="module" src="/${entry}"></script>` }
+    if (/libav(-jspi)?\.wasm$/.test(path) && !await decoder.promise) return
     if (Object.hasOwn(contents.files, path)) return { type: contents.types[path], body: readFileSync(join(root, path)) }
     missing.push(path)
   })
@@ -93,10 +97,12 @@ export const playWidget = async (root, { entry, protocol }, contents) => {
     await page.goto(host.origin)
     await page.waitForFunction(() => document.querySelector('iframe'))
     const frame = await (await page.locator('iframe').elementHandle()).contentFrame()
+    // the decoder is most of the wait, and the viewer sees the player through it
+    await frame.getByText('From the app', { exact: true }).waitFor()
+    decoder.resolve(true)
     await frame.waitForFunction(() => document.querySelector('video')?.currentTime > 0 && document.querySelector('video').videoWidth > 0)
     assert.ok(await page.evaluate(() => window.reads) > 0)
     assert.equal(await frame.locator('.library').count(), 0)
-    await frame.getByText('From the app', { exact: true }).waitFor()
     await page.mouse.move(400, 300)
     await frame.locator('button.settings').click()
     await frame.waitForFunction(() => JSON.parse(localStorage.getItem('player-settings') ?? '{}').account?.values.subtitleSize === 1.5)
@@ -111,6 +117,13 @@ export const playWidget = async (root, { entry, protocol }, contents) => {
     await page.waitForFunction(() => window.keys.length)
     assert.deepEqual(await page.evaluate(() => window.keys), ['Escape'])
     assert.deepEqual([missing, failures], [[], []])
+
+    // without a decoder the app hears of it, rather than leave the viewer a black frame
+    decoder = Promise.withResolvers()
+    decoder.resolve(false)
+    await page.goto(host.origin)
+    await page.waitForFunction(() => window.told.length)
+    assert.deepEqual(await page.evaluate(() => window.told), ['onPlaybackError'])
   } finally {
     await browser.close()
     app.close()
