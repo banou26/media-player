@@ -1,4 +1,4 @@
-import type { MediaChapter, MediaIndex, PictureInPictureMode, ThumbnailImage } from '../engine'
+import type { MediaChapter, MediaIndex, PictureInPictureMode, SubtitleCue, ThumbnailImage } from '../engine'
 import type { SubtitlePosition } from '../utils/external-subtitles'
 import type { DelegatedSelection, PlayerMedia } from './media'
 import type { PlayerSettings } from './settings'
@@ -213,6 +213,11 @@ export type SourceState = {
   selectSubtitleTrack: (id: string | number | undefined, byApp?: boolean) => void | Promise<void>
   /** What the row that turns subtitles off is called, when the source would rather name it itself. */
   subtitleOffLabel?: string
+  /**
+   * The lines of the selected track sorted by start, of one in the file those read so far. Empty when its text is not
+   * known here. A callback, as `requestThumbnail` is, since the list grows with every part of the file that arrives.
+   */
+  subtitleCues: () => readonly SubtitleCue[]
   browseSubtitles: BrowseSubtitles | null
 
   audioTracks: TrackChoice[]
@@ -379,6 +384,7 @@ const initialState: SourceState = {
   subtitleTracks: [],
   selectedSubtitleTrack: undefined,
   selectSubtitleTrack: () => {},
+  subtitleCues: () => [],
   browseSubtitles: null,
   audioTracks: [],
   selectedAudioTrack: undefined,

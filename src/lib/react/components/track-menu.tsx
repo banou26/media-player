@@ -96,6 +96,9 @@ export const popoverStyle = css`
     &:not(.no-hover):hover {
       background-color: rgba(255,255,255,.1);
     }
+    &[aria-current='true']:not(.no-hover) {
+      background-color: rgba(255,255,255,.18);
+    }
     &:focus-visible {
       outline: 2px solid #fff;
       outline-offset: -3px;

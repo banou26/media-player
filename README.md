@@ -307,6 +307,13 @@ They are `{ start, end, title }` in seconds, ordered and non-overlapping, and th
 whole duration. A local file gets them from libav automatically, so this is for a source that knows
 chapters the container does not.
 
+### Late or early subtitles
+
+The settings in the subtitles menu move the timing in steps, or by ear: **Which line do you hear?** lists the lines
+around the playhead, and pressing the one being spoken makes it start now. The timing belongs to
+the track it was set for, and the tracks of the file itself have one between them, since they share its clock.
+`subtitleCues()` on the player's state is the text of the track that is on, for a chrome you draw yourself.
+
 ### Skip Opening and Skip Ending
 
 When a chapter looks like an opening or an ending, a button offers to jump past it, appearing a

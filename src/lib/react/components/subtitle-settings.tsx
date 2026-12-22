@@ -4,6 +4,7 @@ import { css } from '@emotion/react'
 import { usePlayer } from '../player'
 import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
+import { useSubtitleCues } from './cue-sync'
 import { MenuPage, MenuRow, MenuSwitch } from './menu'
 
 const OPACITY_PRESETS = [0, 0.25, 0.5, 0.75, 1] as const
@@ -18,6 +19,11 @@ const style = css`
       gap: 6px;
       padding: 8px 12px;
       cursor: default;
+    }
+
+    /* the narrow menu of a phone breaks a long word, or it pushes the controls beside it out */
+    > div > span:first-of-type {
+      overflow-wrap: anywhere;
     }
 
     .setting-head {
@@ -108,15 +114,14 @@ const style = css`
 `
 
 const formatOffset = (offset: number) => {
-  const fixed = Math.abs(offset).toFixed(1)
-  if (offset > 0) return `+${fixed}s`
-  if (offset < 0) return `-${fixed}s`
-  return '0.0s'
+  const tenths = Math.round(offset * 10) / 10
+  return `${tenths > 0 ? '+' : ''}${tenths.toFixed(1)}s`
 }
 
-export const SubtitleSettingsMenu = ({ onBack }: { onBack: () => void }) => {
+export const SubtitleSettingsMenu = ({ onBack, onCueSync }: { onBack: () => void, onCueSync: () => void }) => {
   const { format } = useLabels()
   const subtitleSettings = usePlayer((state) => state.subtitleSettings)
+  const cues = useSubtitleCues()
   if (!subtitleSettings) return null
 
   const {
@@ -166,6 +171,7 @@ export const SubtitleSettingsMenu = ({ onBack }: { onBack: () => void }) => {
           ))}
         </div>
       </div>
+      {cues.length ? <MenuRow label={format(LABELS.cueSync)} opens onPress={onCueSync} /> : null}
       {simpleModeAvailable ? (
         <MenuSwitch label={format(LABELS.subtitleSimpleMode)} on={simpleMode} onChange={setSimpleMode} />
       ) : null}

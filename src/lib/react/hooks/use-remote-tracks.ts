@@ -223,6 +223,10 @@ export const useRemoteTracks = ({
   }, [setSourceState, !!remote, subtitles, remoteExternal, activeExternalId])
 
   useEffect(() => {
+    if (remote) setSourceState({ subtitleCues: () => externalCues })
+  }, [setSourceState, !!remote, externalCues])
+
+  useEffect(() => {
     if (!audio) return
     setSourceState({
       audioTracks: audio.options.map(({ id, label, disabled }) => ({ id, label, disabled })),

@@ -9,6 +9,7 @@ import { TooltipDisplay } from './tooltip-display'
 import { pressable } from './menu'
 import { TrackMenu, popoverStyle, useMenu } from './track-menu'
 import { SubtitleSettingsMenu } from './subtitle-settings'
+import { CueSyncMenu } from './cue-sync'
 
 const style = css`
 /* Not a containing block, for the reason given on popoverStyle: the menu anchors to the control bar,
@@ -32,12 +33,14 @@ ${popoverStyle}
 /** Whether there is a list to open: a track to choose, or a host that finds more. */
 export const useSubtitlesOffered = () => usePlayer((state) => state.subtitleTracks.length > 0 || !!state.browseSubtitles)
 
-/** The list itself, the same one behind the captions button and behind the settings menu's row. */
-export const SubtitleTracks = ({ menu, onBack, onSettings }: {
-  menu: Pick<ReturnType<typeof useMenu>, 'leave' | 'pending' | 'failed' | 'runSelect'>
-  onBack?: () => void
-  onSettings: () => void
-}) => {
+export type SubtitlePage = 'subtitles' | 'subtitleSettings' | 'cues'
+
+type SubtitleMenu = Pick<ReturnType<typeof useMenu>, 'back' | 'leave' | 'pending' | 'failed' | 'runSelect'> & {
+  page: string
+  go: (page: SubtitlePage) => void
+}
+
+const SubtitleTracks = ({ menu, onBack }: { menu: SubtitleMenu, onBack?: () => void }) => {
   const { format } = useLabels()
   const subtitleTracks = usePlayer((state) => state.subtitleTracks)
   const selectedSubtitleTrack = usePlayer((state) => state.selectedSubtitleTrack)
@@ -45,7 +48,7 @@ export const SubtitleTracks = ({ menu, onBack, onSettings }: {
   const subtitleOffLabel = usePlayer((state) => state.subtitleOffLabel)
   const subtitleSettings = usePlayer((state) => state.subtitleSettings)
   const browseSubtitles = usePlayer((state) => state.browseSubtitles)
-  const { leave, pending, failed, runSelect } = menu
+  const { go, leave, pending, failed, runSelect } = menu
   const busy = pending !== undefined
 
   return (
@@ -63,7 +66,7 @@ export const SubtitleTracks = ({ menu, onBack, onSettings }: {
           type='button'
           className='track-header-action subtitle-options-btn'
           aria-label={format(LABELS.subtitleSettings)}
-          onClick={onSettings}
+          onClick={() => go('subtitleSettings')}
         >
           <SlidersHorizontal />
         </button>
@@ -86,6 +89,15 @@ export const SubtitleTracks = ({ menu, onBack, onSettings }: {
   )
 }
 
+/** The list and the pages behind it, the same for the captions button and for the settings menu's row. */
+export const SubtitlePages = ({ menu, onBack }: { menu: SubtitleMenu, onBack?: () => void }) => {
+  const track = usePlayer((state) => state.selectedSubtitleTrack)
+  const { page, go, back } = menu
+  if (page === 'subtitles') return <SubtitleTracks menu={menu} onBack={onBack} />
+  if (page === 'subtitleSettings') return <SubtitleSettingsMenu onBack={back} onCueSync={() => go('cues')} />
+  return page === 'cues' ? <CueSyncMenu key={track} onBack={back} /> : null
+}
+
 /**
  * Subtitles, one click from the control bar.
  *
@@ -99,8 +111,8 @@ export const SubtitlesAction = () => {
   // Read from the store, never from `pending`: mid-switch the selection has not moved, and flipping
   // the glyph early is the same lie a tick on the pending row would be.
   const on = usePlayer((state) => state.selectedSubtitleTrack !== undefined)
-  const menu = useMenu<'tracks' | 'settings'>('tracks')
-  const { open, toggle, page, go, back, containerRef } = menu
+  const menu = useMenu<SubtitlePage>('subtitles')
+  const { open, toggle, containerRef } = menu
 
   if (!offered) return null
 
@@ -123,8 +135,7 @@ export const SubtitlesAction = () => {
         }
         toolTipText={<span>{format(LABELS.subtitles)}</span>}
       />
-      {open && page === 'tracks' ? <SubtitleTracks menu={menu} onSettings={() => go('settings')} /> : null}
-      {open && page === 'settings' ? <SubtitleSettingsMenu onBack={back} /> : null}
+      {open ? <SubtitlePages menu={menu} /> : null}
     </div>
   )
 }
