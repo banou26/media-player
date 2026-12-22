@@ -19,7 +19,6 @@ const Switch = ({ label, on, onChange }: { label: string, on: boolean, onChange:
   </label>
 )
 
-/** The player remembers a language as the file named it, which can be a code, a word or a track's title. */
 const Language = ({ label, value, off, onChange }: {
   label: string, value: string | null | undefined, off?: string, onChange: (value: string | null) => void
 }) => {
@@ -27,12 +26,11 @@ const Language = ({ label, value, off, onChange }: {
   const known = LANGUAGES.find(language => language.tag === tag) ?? LANGUAGES.find(language => tag && language.tag === tag.split('-')[0])
   return (
     <label className="setting">{label}
-      <select value={value === null ? 'off' : known ? 'tag:' + known.tag : value ? 'kept' : ''}
-        onChange={({ target }) => target.value !== 'kept' && onChange(target.value === 'off' ? null : target.value.replace('tag:', ''))}>
+      <select value={value === null ? 'off' : known?.tag ?? tag ?? ''} onChange={({ target }) => onChange(target.value === 'off' ? null : target.value)}>
         <option value="">As in the file</option>
         {off && <option value="off">{off}</option>}
-        {value && !known && <option value="kept">{tag ? names.of(tag) : value}</option>}
-        {LANGUAGES.map(({ tag, name }) => <option key={tag} value={'tag:' + tag}>{name}</option>)}
+        {tag && !known && <option value={tag}>{names.of(tag)}</option>}
+        {LANGUAGES.map(({ tag, name }) => <option key={tag} value={tag}>{name}</option>)}
       </select>
     </label>
   )
