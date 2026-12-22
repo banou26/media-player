@@ -1,4 +1,4 @@
-import { drawPicture, pictureChange, pictures, shownSize } from './picture'
+import { drawPicture, pictureChange, pictures, scaleIn, shownSize } from './picture'
 import { softwareFrame, softwareSurfaces, videoSize } from './video-surface'
 /**
  * Picture in picture with the subtitles burned in.
@@ -251,19 +251,23 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
    */
   const subtitleBox = (composite: HTMLCanvasElement, { width, height }: { width: number, height: number }): Box => {
     if (!pictures.has(video)) return { x: 0, y: 0, width: composite.width, height: composite.height }
-    const scale = Math.min(composite.width / width, composite.height / height)
+    const scale = scaleIn(composite, { width, height })
     const [left, over] = [composite.width - width * scale, composite.height - height * scale]
     return { x: left / 2, y: mode === 'burn-in' ? over / 2 : over, width: width * scale, height: height * scale }
   }
 
   // Sized off the intrinsic dimensions, never the layout, so only a video of another size, or HDR losing its filter, resizes
   // a canvas that a MediaStream is capturing. A window taken over starts at the size of the video before.
-  // Burned in, a picture that is not straight takes the player's own pixels: the composite is what the page shows, and
-  // subtitles as wide as a picture on its side would be too small to read.
   const compositeSize = () => {
-    const size = mode === 'burn-in' && pictures.has(video)
-      ? { width: Math.round(video.clientWidth * devicePixelRatio), height: Math.round(video.clientHeight * devicePixelRatio) }
-      : shownSize(video)
+    let size = shownSize(video)
+    const picture = pictures.get(video)
+    // Burned in, the composite is what the page shows, and subtitles as wide as a picture on its side would be too
+    // small to read. So it has the player's shape then, with the pixels of the page or, if more, those of the file.
+    if (mode === 'burn-in' && picture) {
+      const box = { width: video.clientWidth, height: video.clientHeight }
+      const scale = Math.max(devicePixelRatio, 1 / scaleIn(box, size, picture.fill))
+      size = { width: Math.round(box.width * scale), height: Math.round(box.height * scale) }
+    }
     // the CPU draws the filter HDR needs in Firefox (`hdr-video.ts`): at 1920 wide, 14 of a film's 24 frames a second
     const limit = video.dataset.hdrFilter ? Math.min(maxWidth, DEFAULT_MAX_WIDTH) : maxWidth
     const width = Math.min(size.width || limit, limit)

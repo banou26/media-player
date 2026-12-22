@@ -20,9 +20,9 @@ export const pictures = new WeakMap<HTMLVideoElement, Picture>()
  */
 export const pictureChange = 'picturechange'
 
-const fitting = (box: Size, size: Size) => Math.min(box.width / size.width, box.height / size.height)
-const scaleIn = (box: Size, size: Size, fill: boolean) =>
-  fill ? Math.max(box.width / size.width, box.height / size.height) : fitting(box, size)
+/** How much larger than its own size a picture is that shows whole in `box`, or with `fill` covers it. */
+export const scaleIn = (box: Size, size: Size, fill = false) =>
+  Math[fill ? 'max' : 'min'](box.width / size.width, box.height / size.height)
 
 /** The size of the picture as it is shown, which is on its side after a quarter turn. */
 export const shownSize = (video: HTMLVideoElement, picture = pictures.get(video)) => {
@@ -33,7 +33,7 @@ export const shownSize = (video: HTMLVideoElement, picture = pictures.get(video)
 /** The CSS transform that shows the picture in the video's box, where `object-fit: contain` fits it as the file has it. */
 export const pictureTransform = (video: HTMLVideoElement, picture: Picture) => {
   const box = { width: video.clientWidth, height: video.clientHeight }
-  const scale = scaleIn(box, shownSize(video, picture), picture.fill) / fitting(box, videoSize(video))
+  const scale = scaleIn(box, shownSize(video, picture), picture.fill) / scaleIn(box, videoSize(video))
   return `rotate(${picture.turn}deg) scale(${picture.mirror ? -scale : scale}, ${scale})`
 }
 

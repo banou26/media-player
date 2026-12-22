@@ -445,8 +445,8 @@ describe('window picture in picture', () => {
 
 describe('a picture the viewer turned', () => {
   /** The player's box is 640 by 360, and its subtitles a white line across the lower part of the picture's 320 by 180. */
-  const open = async (mode: 'window' | 'burn-in') => {
-    const { video, stop } = await cornersVideo(320, 180)
+  const open = async (mode: 'window' | 'burn-in', width = 320, height = 180) => {
+    const { video, stop } = await cornersVideo(width, height)
     const host = document.createElement('div')
     host.style.cssText = 'position:relative;width:640px;height:360px'
     video.style.cssText = 'width:100%;height:100%'
@@ -508,6 +508,16 @@ describe('a picture the viewer turned', () => {
     // as wide as the player, so over the black beside the picture too
     await expect.poll(() => [2, 320, 637].map((x) => photo().at(x, 320)), { timeout: 5_000 }).toEqual(['white', 'white', 'white'])
     expect([296, 344].map((y) => photo().at(20, y))).toEqual(['black', 'black'])
+  })
+
+  it('keeps the pixels of the file when burned in, for a window of the browser\'s that is larger than the player', async () => {
+    const { show, size } = await open('burn-in', 1280, 720)
+    expect(size()).toEqual([1280, 720])
+    // on its side in the player's shape, and no wider than any composite is
+    show({ turn: 90, mirror: false, fill: false })
+    await expect.poll(size, { timeout: 5_000 }).toEqual([1920, 1080])
+    show({ turn: 180, mirror: true, fill: false })
+    await expect.poll(size, { timeout: 5_000 }).toEqual([1280, 720])
   })
 
   it('is the last one asked for, however fast, burned into a paused video', async () => {
