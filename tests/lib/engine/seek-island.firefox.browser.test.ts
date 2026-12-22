@@ -161,6 +161,8 @@ it('plays from a seek back to where the remuxer was positioned once the browser 
   const sourceBuffer = addSourceBuffer.mock.results[0].value as SourceBuffer
   await video.play()
   await expect.poll(() => video.currentTime, { timeout: 8_000 }).toBeGreaterThan(3)
+  // the player may still be adding to it
+  await expect.poll(() => sourceBuffer.updating).toBe(false)
   sourceBuffer.remove(0, 2.5)
   await new Promise((done) => sourceBuffer.addEventListener('updateend', done, { once: true }))
   video.currentTime = 0

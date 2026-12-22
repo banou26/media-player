@@ -142,9 +142,11 @@ export default defineConfig({
    * reacting to real events.
    */
   test: {
-    // Vitest gives a wait 1 s and a test 5 to 15 s, which a busy machine needs more than. What passes waits for neither
+    // Vitest gives a wait 1 s, a test 5 to 15 s and a hook 10 to 30 s, which a busy machine needs more than. What passes
+    // waits for none of them
     expect: { poll: { timeout: 10_000 } },
     testTimeout: 60_000,
+    hookTimeout: 60_000,
     // Vitest's own defaults, and a bound on a run that stops reporting, which no timeout of Vitest's covers
     reporters: [
       'default',
