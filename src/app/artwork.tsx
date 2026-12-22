@@ -55,11 +55,10 @@ const nativePreview = (file: File, audio?: boolean, hdr?: HdrTransfer) => new Pr
     if (!Number.isFinite(duration) || !duration) return finish({})
     if (audio || !video.videoWidth) return finish({ duration })
     video.currentTime = Math.min(duration * 0.18, 90)
-  }
-  video.onseeked = () => {
-    const duration = video.duration
-    try { finish({ image: snapshot(video, video.videoWidth, video.videoHeight, hdr), duration }) }
-    catch { finish({ duration }) }
+    // `seeked` can come before the picture, and a busy Chrome then drew nothing (2 of 48 cards, 2026-12-22)
+    const shown = new Promise(resolve => video.requestVideoFrameCallback(resolve))
+    video.onseeked = () => void shown.then(() => finish({ image: snapshot(video, video.videoWidth, video.videoHeight, hdr), duration }))
+      .catch(() => finish({ duration }))
   }
   video.src = url
 })
