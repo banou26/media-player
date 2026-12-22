@@ -891,15 +891,16 @@ const PlayerRoot = ({
 
   const { bookmarks } = options
   const keepsBookmarks = !!options.onBookmarksChange
+  const isLive = usePlayer((state) => state.isLive)
   useEffect(() => {
     const byTime = (moments: readonly Bookmark[]) => [...moments].sort((a, b) => a.time - b.time)
     setSourceState({
-      bookmarks: bookmarks?.length || keepsBookmarks ? {
+      bookmarks: !isLive && (bookmarks?.length || keepsBookmarks) ? {
         moments: byTime(bookmarks ?? []),
         change: keepsBookmarks ? (moments) => latestOptions.current.onBookmarksChange?.(byTime(moments)) : undefined,
       } : null,
     })
-  }, [setSourceState, bookmarks, keepsBookmarks])
+  }, [setSourceState, bookmarks, keepsBookmarks, isLive])
 
   useEffect(() => {
     setSourceState({

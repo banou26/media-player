@@ -87,9 +87,11 @@ const field = (root: ParentNode) => root.querySelector<HTMLInputElement>('.chapt
 const typing = (root: ParentNode) => expect.poll(() => !!field(root) && document.activeElement === field(root)).toBe(true)
 
 const quality = { selection: { options: [{ id: '1', label: '1080p' }, { id: '2', label: '720p' }], selectedId: '1', select: () => {} } }
-const live = () => Object.assign(createFakeRemoteMedia({ duration: Number.POSITIVE_INFINITY }), {
-  currentTime: 1050, seekable: { length: 1, start: () => 1000, end: () => 1060 }, buffered: { length: 1, start: () => 1000, end: () => 1060 },
-})
+const LIVE = {
+  duration: Number.POSITIVE_INFINITY, currentTime: 1050,
+  seekable: { length: 1, start: () => 1000, end: () => 1060 }, buffered: { length: 1, start: () => 1000, end: () => 1060 },
+}
+const live = () => Object.assign(createFakeRemoteMedia(), LIVE)
 
 describe('the Chapters row', () => {
   it('stands between Quality and Playback speed', async () => {
@@ -166,6 +168,15 @@ describe('the Chapters page', () => {
 })
 
 describe('a saved moment', () => {
+  it('is no longer on offer once the stream turns out to be live, though the page is open', async () => {
+    const { root, media } = await mount({ media: createFakeRemoteMedia({ duration: Number.NaN }), kept: [{ time: 5 }] })
+    await openChapters(root)
+    expect(rows(root)).toEqual(['Saved moment0:05', 'Save this moment'])
+    Object.assign(media, LIVE).dispatchEvent(new Event('durationchange'))
+    await expect.poll(() => state.isLive).toBe(true)
+    await expect.poll(() => rows(root)).toEqual([])
+  })
+
   it('is added at the playhead, once a second, in a list the host gets whole and by time', async () => {
     const { root, media, reports } = await mount({ chapters: CHAPTERS, kept: [{ time: 100, title: 'Late' }, { time: 7 }] })
     await openChapters(root)
