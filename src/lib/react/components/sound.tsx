@@ -5,7 +5,7 @@ import { useMemo } from 'react'
 import { css } from '@emotion/react'
 import { Volume1, Volume2, VolumeX } from 'lucide-react'
 
-import { usePlayer } from '../player'
+import { keepVolume, usePlayer } from '../player'
 import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
 import { TooltipDisplay } from './tooltip-display'
@@ -96,6 +96,7 @@ export const Sound = ({ ref }: SoundProps) => {
   // unmute-above-zero is enough
   const setVolume = (newLinearVolume: number) => {
     player.setVolume(linearToLogVolume(newLinearVolume))
+    keepVolume(player)
   }
 
   return (
@@ -106,7 +107,10 @@ export const Sound = ({ ref }: SoundProps) => {
           <button
             className='sound'
             type='button'
-            onClick={() => player.toggleMuted()}
+            onClick={() => {
+              player.toggleMuted()
+              keepVolume(player)
+            }}
             ref={ref}
             // A static name with the state on `aria-pressed`. Renaming a control when it is activated
             // announces the state twice and breaks the expectation that a control keeps its name.

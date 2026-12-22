@@ -1,4 +1,5 @@
 import type { PlayerMedia } from './media'
+import type { SourceState } from './source-feature'
 
 import {
   definePlayerFeature,
@@ -44,6 +45,15 @@ export const Player = createPlayer({
 export const usePlayer: typeof Player.usePlayer = Player.usePlayer
 
 export type PlayerStore = ReturnType<typeof Player.usePlayer>
+
+/**
+ * Tells the app the volume a control of the player just set. The media's own `volumechange` fires as well for the app,
+ * for an embedder and for a start the browser only allows muted.
+ */
+export const keepVolume = (player: { readonly target: { media?: unknown } | null, keepSettings: SourceState['keepSettings'] }) => {
+  const media = player.target?.media as PlayerMedia | undefined
+  if (media) player.keepSettings({ volume: media.volume, muted: media.muted })
+}
 
 type PlaybackTarget = {
   readonly paused: boolean

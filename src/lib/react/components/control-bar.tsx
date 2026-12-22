@@ -10,7 +10,7 @@ import { Layers, Maximize, Minimize, Pause, Play, RotateCcw, SkipBack, SkipForwa
 import { linearToLogVolume, logToLinearVolume } from '../../utils/volume-utils'
 import { formatMediaTime } from '../../utils/time'
 import { fonts } from '../../utils/fonts'
-import { usePlayer, togglePlayerPlayback } from '../player'
+import { keepVolume, usePlayer, togglePlayerPlayback } from '../player'
 import { usePlayerWindow } from '../player-window'
 import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
@@ -274,6 +274,12 @@ export const ControlBar = (
     const wasMuted = player.muted
     player.setVolume(linearToLogVolume(newLinearVolume))
     if (wasMuted && !player.muted) player.toggleMuted()
+    keepVolume(player)
+  }, [player])
+
+  const toggleMuted = useCallback(() => {
+    player.toggleMuted()
+    keepVolume(player)
   }, [player])
 
   // whether the last press or focus on the page landed in the player: a focused control that goes away (Skip
@@ -297,6 +303,8 @@ export const ControlBar = (
       // Ctrl+F, Alt+Left and the like are the browser's, but Windows reports AltGr, which types < and > on some
       // layouts, as Ctrl and Alt
       if ((ev.ctrlKey || ev.metaKey || ev.altKey) && !ev.getModifierState('AltGraph')) return
+      // Space presses the button that has the focus in an open menu
+      if (ev.key === ' ' && target?.closest('.popover')) return
       const fromPlayer = fromPlayersWindow || root.current?.contains(target ?? null)
         || (target === root.current?.ownerDocument.body && engaged.current)
       const fullscreen = latestHost.current ? latestHost.current.active : player.fullscreen
@@ -309,7 +317,7 @@ export const ControlBar = (
       }
       else if (ev.key === 'k') togglePlayerPlayback(player, requestSeek)
       else if (ev.key === ' ') togglePlayerPlayback(player, requestSeek)
-      else if (ev.key === 'm') player.toggleMuted()
+      else if (ev.key === 'm') toggleMuted()
       else if (ev.key === 'ArrowUp') {
         modifyVolume({ direction: 'up', stepSize: VOLUME_STEP })
       }
@@ -362,7 +370,7 @@ export const ControlBar = (
         target.removeEventListener('focusin', engage, true)
       }
     }
-  }, [player, modifyVolume, requestSeek, stepFrame, shortcuts, root, toggleFullscreen, view, inWindow])
+  }, [player, modifyVolume, toggleMuted, requestSeek, stepFrame, shortcuts, root, toggleFullscreen, view, inWindow])
 
   const handleWheel = useCallback((e: WheelEvent) => {
     e.preventDefault()
