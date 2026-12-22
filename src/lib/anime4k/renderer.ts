@@ -70,18 +70,14 @@ export const createRenderer = async (device: GPUDevice, width: number, height: n
   ])
   return {
     picture,
-    draw: (encoder: GPUCommandEncoder, canvas: GPUTextureView, timestamps?: GPUQuerySet) => {
-      steps.forEach(({ pipeline, group, view }, i) => {
-        const pass = encoder.beginRenderPass({
-          colorAttachments: [{ view: view ?? canvas, loadOp: 'clear', storeOp: 'store' }],
-          ...timestamps && i === 0 ? { timestampWrites: { querySet: timestamps, beginningOfPassWriteIndex: 0 } } : {},
-          ...timestamps && i === steps.length - 1 ? { timestampWrites: { querySet: timestamps, endOfPassWriteIndex: 1 } } : {},
-        })
+    draw: (encoder: GPUCommandEncoder, canvas: GPUTextureView) => {
+      for (const { pipeline, group, view } of steps) {
+        const pass = encoder.beginRenderPass({ colorAttachments: [{ view: view ?? canvas, loadOp: 'clear', storeOp: 'store' }] })
         pass.setPipeline(pipeline)
         pass.setBindGroup(0, group)
         pass.draw(3)
         pass.end()
-      })
+      }
     },
     destroy: () => { for (const texture of textures) texture.destroy() },
   }

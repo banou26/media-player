@@ -81,7 +81,6 @@ export const attachAnime4K: VideoLayer = ({ video, canvas }) => {
   const worthwhile = () => video.videoWidth > 0 && interval() >= FASTEST
     && Math.min(video.clientWidth / video.videoWidth, video.clientHeight / video.videoHeight) * view.devicePixelRatio > WORTHWHILE
   const open = async () => {
-    if (opening) return
     opening = true
     close()
     try {
@@ -135,7 +134,7 @@ export const attachAnime4K: VideoLayer = ({ video, canvas }) => {
     })
   }
   const pace = (time: number) => {
-    if (signal.aborted || video.paused || took.push(time) < SAMPLE) return
+    if (video.paused || took.push(time) < SAMPLE) return
     const typical = took.sort((a, b) => a - b)[SAMPLE / 2]!
     took = []
     if (typical < AFFORDABLE * interval()) return
