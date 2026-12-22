@@ -448,6 +448,16 @@ describe('pipeline rebuilds preserve play/pause state', () => {
     expect(video().paused, 'autoplay overrode pause() called before size arrived').toBe(true)
   }, 60_000)
 
+  it('keeps a speed chosen before size arrives', async () => {
+    const screen = await render(<MediaPlayer {...playerAssets} normalizeVolume={false} />, sized())
+    const video = () => screen.container.querySelector('video')!
+    await expect.poll(() => !!video(), { timeout: 10_000 }).toBe(true)
+    video().playbackRate = 1.5
+    await screen.rerender(<MediaPlayer {...await httpSource(SHORT_FILE)} {...playerAssets} normalizeVolume={false} />)
+    await expect.poll(() => video().readyState, { timeout: 30_000 }).toBeGreaterThanOrEqual(2)
+    expect(video().playbackRate).toBe(1.5)
+  }, 60_000)
+
   it('stays paused when pause() is called during an in-place rebuild while src is cleared', async () => {
     const source = await httpSource(LANG_FILE)
     let holdReads = false
