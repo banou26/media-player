@@ -486,6 +486,30 @@ it('selects existing library items for a playlist and clears all saved reference
   expect(await page.locator('.nav-item').allTextContents()).not.toContain('Local picks')
 }))
 
+it('gives the focus back to what opened a dialog', () => withPage(async page => {
+  const focused = () => expect.poll(() => page.evaluate(() => document.activeElement!.ariaLabel ?? document.activeElement!.textContent))
+  await click(page, 'Settings', 'nav')
+  await click(page, 'Storage and privacy', 'dialog')
+  await page.keyboard.press('Escape')
+  await focused().toBe('Settings')
+  await click(page, 'Add media')
+  await click(page, 'Open link', '.menu')
+  await click(page, 'Close dialog')
+  await focused().toBe('Add media')
+}))
+
+it('closes a dialog for a press outside it, but not for one that began in it', () => withPage(async page => {
+  await click(page, 'Open link', '.welcome')
+  const { x, y } = (await page.locator('#media-url').boundingBox())!
+  await page.mouse.move(x + 100, y + 10)
+  await page.mouse.down()
+  await page.mouse.move(x - 100, y + 10)
+  await page.mouse.up()
+  expect(await page.locator('dialog').count()).toBe(1)
+  await page.mouse.click(x - 100, y + 10)
+  await page.locator('dialog').waitFor({ state: 'detached' })
+}))
+
 it('keeps deep folder names and every playback action in view on a touch screen', () => withPage(async page => {
   await page.setViewportSize({ width: 360, height: 740 })
   await chooseFolder(page, 'Shows', { 'Series A/Season 1/Short.mp4': '/test-video.mp4' })

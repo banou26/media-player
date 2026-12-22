@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Playlist } from './library'
 
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowRight, Check, FilePlus2, FolderOpen, ListMusic, Plus, Trash2, X } from 'lucide-react'
 
 import { Button } from './controls'
@@ -12,7 +12,9 @@ import { useApp } from './workspace'
 const Modal = ({ title, children }: { title: string, children: ReactNode }) => {
   const { show } = useApp()
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  const pressedOutside = useRef(false)
+  // A layout effect, since its cleanup still finds the dialog on the page. Closed any later, it gives no focus back.
+  useLayoutEffect(() => {
     const modal = ref.current!
     modal.showModal()
     modal.querySelector<HTMLInputElement>('input:not([type=checkbox])')?.focus()
@@ -22,7 +24,8 @@ const Modal = ({ title, children }: { title: string, children: ReactNode }) => {
     <dialog ref={ref} className="modal" aria-labelledby="modal-title"
       onCancel={() => show(undefined)}
       onKeyDown={event => event.stopPropagation()}
-      onClick={event => { if (event.target === ref.current) show(undefined) }}>
+      onPointerDown={event => { pressedOutside.current = event.target === ref.current }}
+      onClick={event => { if (pressedOutside.current && event.target === ref.current) show(undefined) }}>
       <div className="modal-content">
         <div className="modal-head">
           <h2 id="modal-title">{title}</h2>
