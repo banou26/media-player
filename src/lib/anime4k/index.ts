@@ -104,11 +104,7 @@ export const attachAnime4K: VideoLayer = ({ video, canvas }) => {
   }
   const present = () => {
     if (signal.aborted || opening) return
-    if (!worthwhile()) return close()
-    if (page.hidden) {
-      canvas.hidden = true
-      return
-    }
+    if (page.hidden || !worthwhile()) return close()
     // on its way somewhere: the last picture stays, as it does in the video itself
     if (video.readyState < 2) return
     if (engine?.width !== video.videoWidth || engine.height !== video.videoHeight) {
@@ -126,7 +122,7 @@ export const attachAnime4K: VideoLayer = ({ video, canvas }) => {
     void used.draw(video).then(() => {
       if (engine !== used) return
       busy = false
-      canvas.hidden = page.hidden
+      canvas.hidden = false
       pace(performance.now() - started)
       if (!waiting) return
       waiting = false

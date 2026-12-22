@@ -140,15 +140,39 @@ it('redraws a paused picture at twice its size, follows a seek, and gives way to
   expect(await kept()).toBeNull()
 }), 90_000)
 
-it('rests while the picture is not shown larger than it is, and starts again when it is', () => withVideo(async page => {
+it('lets go of the card while the picture is not shown larger than it is or the tab is hidden, and starts again after', () => withVideo(async page => {
+  const state = async () => [(await canvas(page))?.hidden, await page.evaluate(() => document.documentElement.dataset.cards)]
+  const turn = (hidden: boolean) => page.evaluate(hidden => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, hidden)
   await settings(page)
   await row(page, 'Anime4K').click()
-  await expect.poll(() => canvas(page), { timeout: 20_000 }).toMatchObject({ hidden: false })
+  await expect.poll(state, { timeout: 20_000 }).toEqual([false, '1'])
   await page.setViewportSize({ width: 360, height: 300 })
-  await expect.poll(() => canvas(page)).toMatchObject({ hidden: true })
+  await expect.poll(state).toEqual([true, '0'])
   await page.setViewportSize({ width: 1280, height: 800 })
-  await expect.poll(() => canvas(page), { timeout: 20_000 }).toMatchObject({ hidden: false })
-}), 90_000)
+  await expect.poll(state, { timeout: 20_000 }).toEqual([false, '1'])
+  await turn(true)
+  await expect.poll(state).toEqual([true, '0'])
+  await turn(false)
+  await expect.poll(state, { timeout: 20_000 }).toEqual([false, '1'])
+}, { prepare: () => {
+  const { requestDevice } = GPUAdapter.prototype, { destroy } = GPUDevice.prototype
+  const count = (by: number) => {
+    const { dataset } = document.documentElement
+    dataset.cards = String(Number(dataset.cards ?? 0) + by)
+  }
+  GPUAdapter.prototype.requestDevice = async function (...args) {
+    const device = await requestDevice.apply(this, args)
+    count(1)
+    return device
+  }
+  GPUDevice.prototype.destroy = function () {
+    count(-1)
+    return destroy.call(this)
+  }
+} }), 90_000)
 
 it('goes on from a paused picture without a blink, and draws one paused before the speed of the film is known', () => withVideo(async page => {
   await settings(page)
