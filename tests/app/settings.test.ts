@@ -154,6 +154,11 @@ describe('player settings in an account', () => {
     await phone.sync()
     expect(account.values()).toEqual({ hologram: 'on', subtitleSize: 1.5, normalizeVolume: false })
     expect(phone.get()).toEqual({ subtitleSize: 1.5, normalizeVolume: false })
+
+    account.put(JSON.stringify({ file: 'first', values: {}, holograms: [1] }))
+    phone.change({ muted: true })
+    await phone.sync()
+    expect(JSON.parse(account.text()!)).toEqual({ file: 'first', values: { muted: true }, holograms: [1] })
   })
 
   it('send what was changed offline once the account answers, after a reload too', async () => {
