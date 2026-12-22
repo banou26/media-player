@@ -139,15 +139,16 @@ describe('the viewer\'s player in an app\'s page', () => {
     const { container } = box()
     const seen: (MediaPlayerHandle | null)[] = []
     const file = await reader('/normalizer-aac.mkv')
-    await render(<EmbeddedPlayer mount={mountPage(PAGE)} video={1} {...file} fallback={<b>Own player</b>} onPlayer={(player) => seen.push(player)} />, { container })
-    await expect.poll(() => seen[0]?.duration ?? 0, wait).toBeGreaterThan(50)
+    await render(<EmbeddedPlayer mount={mountPage(PAGE)} video={1} {...file} autoplay fallback={<b>Own player</b>} onPlayer={(player) => seen.push(player)} />, { container })
+    await expect.poll(() => seen[0]?.currentTime ?? 0, wait).toBeGreaterThan(0)
+    seen[0]!.pause()
     const arrived = new Promise((resolve) => seen[0]!.addEventListener('seeked', resolve, { once: true }))
     seen[0]!.currentTime = 33
     await arrived
     const reload = () => container.querySelector('iframe')!.contentWindow!.location.reload()
     reload()
     await expect.poll(() => seen[2]?.currentTime ?? 0, wait).toBeCloseTo(33, 0)
-    expect(seen[1]).toBeNull()
+    expect([seen[1], seen[2]!.paused]).toEqual([null, true])
     reload()
     await expect.poll(() => container.textContent, wait).toBe('Own player')
     expect(container.querySelector('iframe')).toBeNull()

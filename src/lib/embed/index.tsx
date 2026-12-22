@@ -28,6 +28,9 @@ export type EmbeddedPlayerProps = EmbeddedOptions & {
   onPlayer?: (player: MediaPlayerHandle | null) => void
 }
 
+/** What a player opened anew goes on from, in place of what the app asked for. */
+type Resume = Pick<EmbeddedOptions, 'startAt' | 'autoplay'>
+
 /** Past this the app shows its own player. FKN puts no limit on a mount that waits for the person, who may not see it. */
 const OPEN_MS = 12_000
 const NAMES = [...EMBEDDED_OPTIONS, 'blob', 'thumbnails', 'startAt', 'anime'] as const satisfies readonly (keyof EmbeddedOptions)[]
@@ -78,14 +81,15 @@ export const EmbeddedPlayer = ({ mount, video, fallback = null, onPlayer, ...opt
   latest.current.options = options
   const app = useRef({ mount, onPlayer })
   app.current = { mount, onPlayer }
-  const link = useRef<{ api: Remote<EmbeddedPlayerApi>, number: number, sent: Map<string, string>, startAt?: number }>(undefined)
+  const link = useRef<{ api: Remote<EmbeddedPlayerApi>, number: number, sent: Map<string, string>, resume?: Resume }>(undefined)
 
   const show = () => {
     const open = link.current
     if (!open) return
-    const { options, number } = latest.current
-    if (open.number !== number) Object.assign(open, { number, sent: new Map(), startAt: undefined })
-    const changed = NAMES.map((name) => pack(name, name === 'startAt' ? open.startAt ?? options.startAt : options[name]))
+    const { number } = latest.current
+    if (open.number !== number) Object.assign(open, { number, sent: new Map(), resume: undefined })
+    const options: EmbeddedOptions = { ...latest.current.options, ...open.resume }
+    const changed = NAMES.map((name) => pack(name, options[name]))
       .filter((option) => {
         const key = keyOf(option)
         const known = open.sent.get(option[0]) ?? keyOf([option[0], undefined, []])
@@ -111,7 +115,7 @@ export const EmbeddedPlayer = ({ mount, video, fallback = null, onPlayer, ...opt
       },
       key: (key: EmbeddedKey) => { frame.current?.dispatchEvent(new KeyboardEvent('keydown', { ...key, bubbles: true, cancelable: true })) },
     }
-    const open = async (startAt?: number) => {
+    const open = async (resume?: Resume) => {
       const session = new AbortController()
       const end = () => session.abort()
       signal.addEventListener('abort', end, { once: true })
@@ -121,13 +125,14 @@ export const EmbeddedPlayer = ({ mount, video, fallback = null, onPlayer, ...opt
       }).finally(() => clearTimeout(late))
       if (signal.aborted) return
       const player = mediaPlayer(mounted.port, { signal: session.signal })
-      const opened = { api: mounted.remote as Remote<EmbeddedPlayerApi>, number: latest.current.number, sent: new Map(), startAt }
+      const opened = { api: mounted.remote as Remote<EmbeddedPlayerApi>, number: latest.current.number, sent: new Map(), resume }
       link.current = opened
       setState('open')
       show()
       app.current.onPlayer?.(player)
       await mounted.closed
-      const left = { number: opened.number, time: player.currentTime }
+      const { duration, currentTime: startAt, paused } = player
+      const left = { number: opened.number, resume: duration ? { startAt, autoplay: !paused } : undefined }
       link.current = undefined
       end()
       app.current.onPlayer?.(null)
@@ -138,7 +143,7 @@ export const EmbeddedPlayer = ({ mount, video, fallback = null, onPlayer, ...opt
       const left = await open()
       if (!left || signal.aborted) return
       setState('opening')
-      await open(left.number === latest.current.number ? left.time : undefined)
+      await open(left.number === latest.current.number ? left.resume : undefined)
       if (!signal.aborted) setState('failed')
     }
     void run().catch((cause: unknown) => {
