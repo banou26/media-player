@@ -187,6 +187,28 @@ it('restores the paused picture after WebGL context loss', async () => {
   } finally { renderer.destroy() }
 })
 
+it('asks a decoder that has no picture yet again at once, and one whose read failed with the next tick', async () => {
+  const video = document.createElement('video')
+  const subtitles = document.createElement('div')
+  document.createElement('div').append(video, subtitles)
+  let requests = 0
+  // it has none until the tenth request, and the read fails in the fifth. The end keeps a loop that spins short
+  const readVideo: Remuxer['readVideo'] = async () => ({
+    frames: [], generation: 0, backpressure: false, cancelled: ++requests === 5, finished: requests === 10,
+  })
+  const info = { ...picture(8, '420'), sarNum: 1, sarDen: 1, rotation: 0 as const, duration: 8, codec: 'h264', fps: 24 }
+  const driver = createSoftwareVideo(video, subtitles, info, { readVideo }, () => {}, () => {}, error => { throw error })
+  const settled = () => new Promise(resolve => setTimeout(resolve, 50))
+  try {
+    driver.start(0)
+    await settled()
+    expect(requests).toBe(5)
+    driver.tick()
+    await settled()
+    expect(requests).toBe(10)
+  } finally { driver.destroy() }
+})
+
 it('bounds decoded pictures, drains each blocked reader and ignores a late batch across a seek', async () => {
   const video = document.createElement('video')
   const subtitles = document.createElement('div')
@@ -208,7 +230,7 @@ it('bounds decoded pictures, drains each blocked reader and ignores a late batch
     return batch(1, maxFrames)
   }
   const info = { ...picture(8, '420'), duration: 8, codec: 'h264', fps: 24, rotation: 0 as const }
-  const driver = createSoftwareVideo(video, subtitles, info, { readVideo }, () => { wakeups++ }, error => { throw error })
+  const driver = createSoftwareVideo(video, subtitles, info, { readVideo }, () => { wakeups++ }, () => {}, error => { throw error })
   const canvas = stage.querySelector('canvas')!
   try {
     driver.start(0)

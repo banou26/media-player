@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vite-plus/test'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 
 import { AMBIENT_BARS_FILTER_DEFAULT } from '../../../src/lib/ambient'
 import { playerAssets } from '../../../src/asset-urls'
@@ -11,7 +11,10 @@ import { painted } from '../react/subtitle-surface.fixture'
 const cleanups: (() => void)[] = []
 afterEach(() => { while (cleanups.length) cleanups.pop()?.() })
 
-const open = async (fixture: string, videoDecode?: PlaybackOptions['videoDecode'], slow?: { bufferSize: number, load: () => Promise<void> }, container = 'mkv') => {
+const open = async (
+  fixture: string, videoDecode?: PlaybackOptions['videoDecode'], slow?: { bufferSize: number, load: () => Promise<void> }, container = 'mkv',
+  libavWorkerUrl = playerAssets.libavWorkerUrl,
+) => {
   const bytes = await (await fetch('/' + fixture + '.' + container)).arrayBuffer()
   const stage = document.createElement('div')
   stage.style.cssText = 'position:relative;width:640px;height:480px'
@@ -24,7 +27,8 @@ const open = async (fixture: string, videoDecode?: PlaybackOptions['videoDecode'
   document.body.append(stage)
   cleanups.push(() => stage.remove())
   const controller = await startPlayback({
-    ...playerAssets, videoElement: video, subtitleContainer: subtitles, videoDecode,
+    ...playerAssets, libavWorkerUrl, publicPath: new URL(playerAssets.publicPath, location.href).href,
+    videoElement: video, subtitleContainer: subtitles, videoDecode,
     read: async (offset, size) => {
       await slow?.load()
       return bytes.slice(offset, offset + size)
@@ -41,6 +45,23 @@ const pixel = (source: HTMLCanvasElement | HTMLVideoElement) => {
   const ctx = document.createElement('canvas').getContext('2d')!
   ctx.drawImage(source, 0, 0, 1, 1)
   return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3)
+}
+
+/** A decoder that takes this many ms longer for each packet. It looks at the clock once at first, then before and after each. */
+const slowDecoder = (ms: number) => {
+  const url = URL.createObjectURL(new Blob([`
+    const now = performance.now.bind(performance)
+    let looks = 0
+    addEventListener('message', () => { looks = 0 })
+    performance.now = () => {
+      const end = ++looks > 1 && looks % 2 ? now() + ${ms} : 0
+      while (now() < end);
+      return now()
+    }
+    await import('${new URL(playerAssets.libavWorkerUrl, location.href)}')
+  `], { type: 'text/javascript' }))
+  cleanups.push(() => URL.revokeObjectURL(url))
+  return url
 }
 
 it('plays Hi10P on audio MSE and lands both paused seeks at the new PTS with subtitles', async () => {
@@ -115,6 +136,91 @@ it('shows each part of a broadcast in the shape it has, with the subtitles over 
 it('does not start on the sound of a film whose picture it cannot decode', async () => {
   await expect(open('software-rgb', 'software')).rejects.toThrow('This browser cannot play the codecs in this file: H264')
   expect(document.querySelector('video')!.hasAttribute('src')).toBe(false)
+}, 15000)
+
+describe('on a computer that takes 70 ms for a picture, of which the film has 24 a second', () => {
+  const start = async (fixture: string) => {
+    const { video, canvas, controller } = await open(fixture, 'software', undefined, 'mkv', slowDecoder(70))
+    const picture = () => Number(canvas!.dataset.ptsMs)
+    await expect.poll(picture).toBeGreaterThanOrEqual(0)
+    /** How far the picture on screen is from the sound, in ms. */
+    const off = () => Math.round(Math.abs(video.currentTime * 1000 - picture()))
+    return { video, controller, picture, off }
+  }
+
+  it('keeps the picture with the sound, up to the last one', async () => {
+    const { video, picture, off } = await start('software-silent')
+    // looked at all the time, or a picture that stands still would go unseen
+    const seen: number[] = []
+    const watch = setInterval(() => seen.push(off()), 20)
+    cleanups.push(() => clearInterval(watch))
+    await video.play()
+    await expect.poll(() => video.ended, { timeout: 8000 }).toBe(true)
+    // the keyframes are a second apart
+    expect(Math.max(...seen), seen.join()).toBeLessThan(1300)
+    await expect.poll(picture, { timeout: 4000 }).toBeGreaterThan(3950)
+
+    // while the film is paused there is time for the very picture
+    video.currentTime = 2.7
+    await expect.poll(picture, { timeout: 5000 }).toBeLessThan(3950)
+    expect(picture()).toBeCloseTo(2708, -1)
+  }, 25000)
+
+  it('goes on from the next keyframe after a jump, where the sound is before the decoder', async () => {
+    // keyframes at 0 and 10.01 s
+    const { video, controller, picture, off } = await start('frame-step')
+    video.playbackRate = 2
+    await video.play()
+    await controller.prepareSeek(7)
+    video.currentTime = 7
+    await expect.poll(picture, { timeout: 2000 }).toBe(10010)
+    // a short pause does not hold it up with the 12 s of work for the picture of that time
+    video.pause()
+    await new Promise(resolve => setTimeout(resolve, 500))
+    await video.play()
+    await expect.poll(() => video.currentTime, { timeout: 5000 }).toBeGreaterThan(10.5)
+    expect(picture()).toBeGreaterThan(10010)
+    expect(off()).toBeLessThan(900)
+  }, 25000)
+
+  it('shows the picture of the time it is paused at, also where the decoder has gone on after it', async () => {
+    const { video, controller, picture, off } = await start('frame-step')
+    const pauseAndLook = async () => {
+      video.pause()
+      expect(off()).toBeGreaterThan(500)
+      await expect.poll(off, { timeout: 8000 }).toBeLessThan(50)
+      const at = video.currentTime
+      await video.play()
+      await expect.poll(() => video.currentTime).toBeGreaterThan(at + 0.2)
+    }
+    await video.play()
+    // the picture stands still by then, until the keyframe at 10.01 s
+    await expect.poll(() => video.currentTime, { timeout: 5000 }).toBeGreaterThan(2)
+    await pauseAndLook()
+    // that keyframe's picture is there already
+    await controller.prepareSeek(1)
+    video.currentTime = 1
+    await expect.poll(picture, { timeout: 2000 }).toBe(10010)
+    await pauseAndLook()
+  }, 25000)
+})
+
+it('shows the pictures on the way to the sound after a jump', async () => {
+  // fast enough at 20 ms a picture, but there are 72 between the last keyframe and the jump
+  const { video, canvas } = await open('frame-step', 'software', undefined, 'mkv', slowDecoder(20))
+  const picture = () => Number(canvas!.dataset.ptsMs)
+  const behind = () => video.currentTime * 1000 - picture()
+  await video.play()
+  video.currentTime = 13
+  await expect.poll(picture, { timeout: 5000, interval: 10 }).toBeGreaterThan(12990)
+  expect(behind()).toBeGreaterThan(500)
+  let last = performance.now(), longest = 0
+  video.addEventListener(softwareFrame, () => {
+    longest = Math.max(longest, performance.now() - last)
+    last = performance.now()
+  })
+  await expect.poll(behind, { timeout: 5000, interval: 10 }).toBeLessThan(100)
+  expect(longest).toBeLessThan(300)
 }, 15000)
 
 it('samples the software picture for ambient light and burn-in PiP', async () => {
