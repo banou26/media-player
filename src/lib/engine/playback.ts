@@ -97,7 +97,7 @@ export type PlaybackOptions = {
   onSeek?: (fraction: number) => void
   onSubtitleStreams?: (streams: SubtitleStream[]) => void
   simpleMode?: boolean
-  onSimpleCues?: (cues: SubtitleCue[]) => void
+  onSimpleCues?: (cues: SubtitleCue[], textOnly: boolean) => void
   onAudioStreams?: (streams: AudioStream[], selected: number) => void
   onOutput?: (output: PlaybackOutput) => void
   /** Emit `run.bufferedEnd` and `buffered-end` when an earlier seek-back run coalesces into a retained EOF range. */

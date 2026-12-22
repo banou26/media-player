@@ -80,6 +80,12 @@ describe('a SubRip track', () => {
     expect(screen.container.querySelector('canvas'), 'the surface was removed rather than cleared').not.toBeNull()
   }, 120_000)
 
+  it('is page text when it has letters the fonts of the renderer lack', async () => {
+    const { screen } = await openAtLine(await withLine('가나!!'))
+    await expect.poll(() => screen.container.querySelector('.subtitle-cues')?.textContent, { timeout: 15_000 }).toBe('가나!!')
+    expect(getComputedStyle(screen.container.querySelector('canvas')!).display).toBe('none')
+  }, 120_000)
+
   it('ends a Hebrew line on its left', async () => {
     const { screen } = await openAtLine(await withLine('לל____'))
     const sideOfTheUnderscores = () => {

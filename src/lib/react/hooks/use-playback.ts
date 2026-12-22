@@ -73,7 +73,7 @@ const causeChain = (error: unknown) => {
 export type PlaybackSubtitleControls = {
   offset?: number
   simpleMode?: boolean
-  onSimpleCues?: (cues: SubtitleCue[]) => void
+  onSimpleCues?: (cues: SubtitleCue[], textOnly: boolean) => void
   onSubtitleSelect?: () => void
 }
 
@@ -727,7 +727,7 @@ export const usePlayback = (
           onOutput: (output) => { if (!cancelled) onOutputRef.current?.(output) },
           bufferedEnd: !!onOutputRef.current,
           simpleMode: simpleModeRef.current,
-          onSimpleCues: (cues) => { if (!cancelled) onSimpleCuesRef.current?.(cues) },
+          onSimpleCues: (cues, textOnly) => { if (!cancelled) onSimpleCuesRef.current?.(cues, textOnly) },
           onSubtitleStreams: (subtitles) => {
             if (cancelled) return
             streams.current.subtitles = subtitles

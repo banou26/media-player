@@ -270,6 +270,55 @@ describe('external subtitle tracks', () => {
     await expect.poll(() => compareLines()?.differing ?? 0, { timeout: 30_000 }).toBeGreaterThan(200)
   }, 120_000)
 
+  it('shows letters its fonts lack as page text, unless the file is ASS, which brings its own fonts', async () => {
+    const source = await httpSource(NATIVE_FIXTURE)
+    let choiceOfLook: boolean | undefined
+    const Reader = () => {
+      choiceOfLook = usePlayer((state) => state.subtitleSettings?.simpleModeAvailable)
+      return null
+    }
+    const screen = await render(
+      <MediaPlayer
+        {...source}
+        {...playerAssets}
+        externalSubtitles={[
+          { id: 'ko', language: 'ko', label: 'Korean', format: 'srt', content: BAND_SRT('#ff0000', '안녕하세요') },
+          { id: 'en', language: 'en', label: 'English', format: 'srt', content: BAND_SRT('#ff0000', 'Hello') },
+          { id: 'ass', language: 'ko', label: 'Korean (ASS)', format: 'ass', content: BLUE_ASS.replace('ASS blue cue', '안녕하세요') },
+        ]}
+        preferredSubtitleLanguage='ko'
+      >
+        <Reader />
+      </MediaPlayer>,
+      sized(),
+    )
+    const pageText = () => screen.container.querySelector('.subtitle-cues')?.textContent
+    const drawn = () => {
+      const surface = screen.container.querySelector('canvas')
+      return surface && getComputedStyle(surface).display !== 'none' ? colourOf(screen.container) : null
+    }
+
+    await expect.poll(pageText, { timeout: 30_000 }).toBe('안녕하세요')
+    expect(drawn()).toBeNull()
+    expect(choiceOfLook).toBe(false)
+
+    await openSubtitles(screen.container)
+    selectRow(screen.container, 'English')
+    await expect.poll(drawn, { timeout: 20_000 }).toBe('red')
+    expect(pageText()).toBeUndefined()
+    expect(choiceOfLook).toBe(true)
+
+    await openSubtitles(screen.container)
+    selectRow(screen.container, 'Korean')
+    await expect.poll(pageText).toBe('안녕하세요')
+    expect(drawn()).toBeNull()
+
+    await openSubtitles(screen.container)
+    selectRow(screen.container, 'Korean (ASS)')
+    await expect.poll(drawn, { timeout: 15_000 }).toBe('blue')
+    expect(pageText()).toBeUndefined()
+  }, 120_000)
+
   it('ends a Hebrew line on its left', async () => {
     const source = await httpSource(NATIVE_FIXTURE)
     const content = '1\n00:00:00,000 --> 00:00:10,000\nשלום עולם<font color="#ff0000">!</font>\n'

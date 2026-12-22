@@ -167,6 +167,10 @@ system font fallback, so without it Japanese in a style whose font has no Japane
 lyrics, draws as empty boxes. It is fetched only once the selected track shows CJK text, after `defaultFontUrl`,
 and draws only the glyphs that face lacks.
 
+The two fonts have Latin, Greek, Cyrillic, Hebrew and Japanese letters. An SRT or WebVTT file, or a text track of the
+media, with any other letter (Korean, Chinese, Arabic, Thai, Hindi) is shown as page text, which has the system's fonts.
+An ASS track stays with jassub and the fonts it brings.
+
 `normalizerWorkletUrl` is this package's own `dist/volume-normalizer-worklet.js`, one plain module with no imports
 that copies fine or imports as a url; see [the volume normalizer](#the-volume-normalizer).
 

@@ -563,6 +563,7 @@ const PlayerRoot = ({
   const [backgroundOpacity, setBackgroundOpacity] = useSetting(options, 'subtitleBackground', 0.75, clampSubtitleBackgroundOpacity)
   const [subtitlePosition, setSubtitlePosition] = useSetting(options, 'subtitlePosition', null, (at) => at && clampSubtitlePosition(at))
   const [localSimpleCues, setLocalSimpleCues] = useState<SubtitleCue[]>([])
+  const [textOnlyTrack, setTextOnlyTrack] = useState(false)
   const pendingExternalSelectRef = useRef<{ id: string, byApp?: boolean } | null>(null)
   const lastExternalSelectSeqRef = useRef<number | undefined>(undefined)
   const staleTracksRef = useRef<readonly TrackChoice[] | null>(null)
@@ -687,7 +688,10 @@ const PlayerRoot = ({
     () => ({
       offset: subtitleOffset,
       simpleMode,
-      onSimpleCues: setLocalSimpleCues,
+      onSimpleCues: (cues: SubtitleCue[], textOnly: boolean) => {
+        setLocalSimpleCues(cues)
+        setTextOnlyTrack(textOnly)
+      },
       onSubtitleSelect: () => {
         if (!flushingExternalSelectRef.current) pendingExternalSelectRef.current = null
       },
@@ -944,7 +948,7 @@ const PlayerRoot = ({
         offset: subtitleOffset,
         setOffset: (next) => setSubtitleOffset(clampSubtitleOffset(next)),
         simpleMode,
-        simpleModeAvailable: !remote,
+        simpleModeAvailable: !remote && !textOnlyTrack,
         setSimpleMode,
         fontScale,
         setFontScale,
@@ -954,7 +958,7 @@ const PlayerRoot = ({
         resetPosition: () => setSubtitlePosition(null),
       },
     })
-  }, [setSourceState, !!remote, subtitleOffset, simpleMode, fontScale, backgroundOpacity, subtitlePosition])
+  }, [setSourceState, !!remote, textOnlyTrack, subtitleOffset, simpleMode, fontScale, backgroundOpacity, subtitlePosition])
 
   const subtitleTracksState = usePlayer((state) => state.subtitleTracks)
   const flushPendingExternalSelect = useCallback(() => {
@@ -1023,9 +1027,7 @@ const PlayerRoot = ({
       }
     : undefined
 
-  const overlayCues = remote
-    ? externalCues
-    : (simpleMode ? localSimpleCues : [])
+  const overlayCues = remote ? externalCues : localSimpleCues
   const overlayMedia = remote ? remote.media : video
 
   return (
