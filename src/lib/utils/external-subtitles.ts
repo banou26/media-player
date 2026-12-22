@@ -1,6 +1,8 @@
 import type { ExternalSubtitleFormat } from '../engine'
 import type { ExternalSubtitleTrack } from '../react/video-player'
 
+import { decodeText } from './decode-text'
+
 export const EXT_SUBTITLE_PREFIX = 'ext:'
 
 export type ExternalSubtitleMeta = {
@@ -174,7 +176,7 @@ export const readDroppedSubtitleFiles = async (
   const loaded = await Promise.all(matched.map(async (file): Promise<ExternalSubtitleTrack | null> => {
     const format = detectSubtitleFormat(file.name) ?? 'srt'
     const { label, language } = subtitleLabelFromFilename(file.name)
-    const content = await file.text()
+    const content = decodeText(await file.arrayBuffer(), language)
     if (content.length > MAX_EXTERNAL_SUBTITLE_BYTES) return null
     const seq = ++droppedCounter
     return {

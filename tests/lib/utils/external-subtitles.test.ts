@@ -118,7 +118,7 @@ describe('dropped subtitle file helpers', () => {
       name: 'huge.srt',
       type: 'application/x-subrip',
       size: MAX_EXTERNAL_SUBTITLE_BYTES + 1,
-      text: () => { throw new Error('oversized file should not be read') },
+      arrayBuffer: () => { throw new Error('oversized file should not be read') },
     } as unknown as File
 
     const tracks = await readDroppedSubtitleFiles([mkv, oversized, srt, ass], 'test-drop')
@@ -141,5 +141,11 @@ describe('dropped subtitle file helpers', () => {
     )
     const capped = await readDroppedSubtitleFiles(many, 'cap')
     expect(capped).toHaveLength(MAX_DROPPED_SUBTITLE_FILES)
+  })
+
+  it('reads a file from before UTF-8 in the language of its name', async () => {
+    const hello = Uint8Array.of(0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2)
+    const [track] = await readDroppedSubtitleFiles([new File([hello], 'Film.ru.srt')])
+    expect(track!.content).toBe('Привет')
   })
 })

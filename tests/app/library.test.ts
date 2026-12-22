@@ -8,7 +8,7 @@ import {
   adopt, append, emptyLibrary, mergeMedia, move, ordered, playNext, removeMedia, resumable, selectThrough, shuffled, siblings, step, upNext,
 } from '../../src/app/library'
 import { inAlbumOrder, musicGroups } from '../../src/app/music'
-import { formatPlaylist, parsePlaylist } from '../../src/app/playlists'
+import { formatPlaylist, parsePlaylist, readPlaylist } from '../../src/app/playlists'
 
 const root = { name: 'Series', id: 'root', directories: ['A/', 'B/'] }
 const episode = (directory: string, name: string): Media => ({
@@ -246,6 +246,11 @@ describe('portable playlists', () => {
     expect(body).toContain('./Series/B/Episode 1.mp4')
     expect(parsePlaylist(body, list, [root]).ids).toEqual(list.map(item => item.id))
     expect(parsePlaylist('Episode 1.mp4\r\nA\\Episode 2.mp4', list, [root])).toMatchObject({ missing: 1, ids: [second.id] })
+  })
+
+  it('reads a list saved as UTF-16', async () => {
+    const list = new File([Uint8Array.of(0xff, 0xfe, 0xe9, 0x00, 0x2e, 0x00, 0x6d, 0x00)], 'Été.m3u')
+    expect(await readPlaylist(list)).toEqual({ name: 'Été', text: 'é.m', base: undefined })
   })
 
   it('resolves relative links against the playlist, excludes temporary URLs from export and never queues HLS segments', () => {

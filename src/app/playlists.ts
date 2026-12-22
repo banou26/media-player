@@ -1,5 +1,6 @@
 import type { Folder, Media, Playlist } from './library'
 
+import { decodeText } from '../lib/utils/decode-text'
 import { networkItem } from './files'
 import { fileTitle } from './library'
 
@@ -103,7 +104,7 @@ const readRemote = async (url: string) => {
 export const readPlaylist = async (input: File | string) => {
   if (typeof input !== 'string') {
     if (input.size > MAX_BYTES) throw new Error('Playlist is too large.')
-    return { name: fileTitle(input.name), text: await input.text(), base: undefined }
+    return { name: fileTitle(input.name), text: decodeText(await input.arrayBuffer()), base: undefined }
   }
   return { name: fileTitle(networkItem(input).name), ...await readRemote(input) }
 }
