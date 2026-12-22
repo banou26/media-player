@@ -179,37 +179,27 @@ export const useServedPlayer = ({
     return () => { dropped = true; stop?.() }
   }, [media, !!expose, exposeId, exposeOrigin, exposeChannel, served])
 
-  const latestChapters = useRef(playerChapters)
-  latestChapters.current = playerChapters
-  // after the commit, so a mirror that hears the ending is no longer offered finds the button already gone
+  // After the commit, so a mirror that hears the ending is no longer offered finds the button already gone, and before
+  // any of the events below, since each carries all of them.
   useEffect(() => {
-    served.chapters = latestChapters.current
-    served.endingOffered = endingOffered
-    served.dispatchEvent(new Event('chapterschange'))
-  }, [chaptersKey, endingOffered, served])
+    Object.assign(served, { chapters: playerChapters, endingOffered, autoplayNext: autoplayNext ?? null, sleepTimer, controlsVisible })
+  })
+
+  useEffect(() => { served.dispatchEvent(new Event('chapterschange')) }, [chaptersKey, endingOffered, served])
 
   useEffect(() => {
     if (embedderAutoplayNext === null) setAutoplayNext(autoplayNextProp)
   }, [autoplayNextProp, embedderAutoplayNext])
 
-  useEffect(() => {
-    served.autoplayNext = autoplayNext ?? null
-    served.dispatchEvent(new Event('autoplaynextchange'))
-  }, [autoplayNext, served])
+  useEffect(() => { served.dispatchEvent(new Event('autoplaynextchange')) }, [autoplayNext, served])
 
   useEffect(() => {
     if (embedderSleepTimer === undefined) setSleepTimer(sleepTimerProp)
   }, [sleepTimerProp, embedderSleepTimer])
 
-  useEffect(() => {
-    served.sleepTimer = sleepTimer
-    served.dispatchEvent(new Event('sleeptimerchange'))
-  }, [sleepTimer, served])
+  useEffect(() => { served.dispatchEvent(new Event('sleeptimerchange')) }, [sleepTimer, served])
 
-  useEffect(() => {
-    served.controlsVisible = controlsVisible
-    served.dispatchEvent(new Event('controlsvisiblechange'))
-  }, [controlsVisible, served])
+  useEffect(() => { served.dispatchEvent(new Event('controlsvisiblechange')) }, [controlsVisible, served])
 
   const fullscreen = fullscreenProp ?? (embedderFullscreen === null ? undefined : {
     active: embedderFullscreen,

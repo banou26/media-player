@@ -388,6 +388,19 @@ describe('the sleep timer an embedder sets', () => {
     }
   })
 
+  it('is told along with the first word of what else changed', async () => {
+    const { mirror, update } = await bridge()
+    try {
+      await expect.poll(() => mirror.autoplayNext).toBe(true)
+      const heard: unknown[] = []
+      mirror.addEventListener('autoplaynextchange', () => heard.push([mirror.autoplayNext, mirror.sleepTimer]))
+      await update({ autoplayNext: false, sleepTimer: 'episode' })
+      await expect.poll(() => heard, { timeout: 5_000 }).toEqual([[false, 'episode']])
+    } finally {
+      mirror.destroy()
+    }
+  })
+
   it('tells the embedder of the end it reads on ended, and does not stop the next player under the id', async () => {
     const { mirror, media, root, update } = await bridge()
     try {
