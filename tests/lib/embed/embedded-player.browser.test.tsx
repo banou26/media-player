@@ -125,12 +125,15 @@ describe('the viewer\'s player in an app\'s page', () => {
     try {
       const { page, player } = await open({ video: 1, ...await reader('/normalizer-aac.mkv'), startAt: 21.5 })
       await expect.poll(() => player().currentTime, wait).toBeCloseTo(21.5, 0)
-      page().querySelector<HTMLElement>('button.play')!.focus()
-      await userEvent.keyboard('{Escape}')
-      await expect.poll(() => keys).toEqual(['Escape'])
+      page().querySelector<HTMLElement>('button.settings')!.focus()
       await userEvent.keyboard('m')
       await expect.poll(() => player().muted).toBe(true)
-      expect(keys).toEqual(['Escape'])
+      // the browser's own: they press the button and move the focus
+      await userEvent.keyboard('{Enter}')
+      await expect.poll(() => !!page().querySelector('.popover')).toBe(true)
+      await userEvent.keyboard('{Tab}')
+      await userEvent.keyboard('{Escape}{Escape}')
+      await expect.poll(() => keys).toEqual(['Escape'])
     } finally {
       document.removeEventListener('keydown', heard)
     }
