@@ -167,7 +167,7 @@ export default defineConfig({
         test: {
           name: 'browser',
           include: ['tests/**/*.browser.test.{ts,tsx}'],
-          exclude: ['tests/**/*.autoplay.browser.test.{ts,tsx}', ...noCards],
+          exclude: ['tests/**/*.{autoplay,phone}.browser.test.{ts,tsx}', ...noCards],
           setupFiles: ['tests/park-pointer.ts'],
           browser: browser(),
         },
@@ -182,6 +182,15 @@ export default defineConfig({
         test: {
           name: 'autoplay',
           include: ['tests/**/*.autoplay.browser.test.{ts,tsx}'],
+          browser: browser(),
+        },
+      },
+      // The same goes for a phone: once a test has made the browser one, nothing gives it its mouse back.
+      {
+        extends: true,
+        test: {
+          name: 'phone',
+          include: ['tests/**/*.phone.browser.test.{ts,tsx}'],
           browser: browser(),
         },
       },
@@ -206,7 +215,7 @@ export default defineConfig({
             ],
             ...(firefoxAll
               ? {
-                exclude: ['tests/**/*.autoplay.browser.test.{ts,tsx}', ...chromiumOnlyTests],
+                exclude: ['tests/**/*.{autoplay,phone}.browser.test.{ts,tsx}', ...chromiumOnlyTests],
               }
               : {}),
             browser: browser('firefox'),

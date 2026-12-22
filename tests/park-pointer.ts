@@ -1,4 +1,4 @@
-import { beforeEach } from 'vite-plus/test'
+import { afterEach, beforeEach } from 'vite-plus/test'
 import { cdp } from 'vite-plus/test/browser'
 
 /**
@@ -12,4 +12,10 @@ import { cdp } from 'vite-plus/test/browser'
  */
 beforeEach(async () => {
   await cdp().send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: -1, y: -1 })
+})
+
+// Once a test has emulated a finger, a browser on Linux has no mouse for the files that follow, not even after it was
+// turned off again (Chrome 158, 2026-12-23).
+afterEach(() => {
+  if (!matchMedia('(hover: hover) and (pointer: fine)').matches) throw new Error('This belongs in a *.phone.browser.test file, which has a browser of its own')
 })

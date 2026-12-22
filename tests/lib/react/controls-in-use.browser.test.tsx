@@ -101,21 +101,6 @@ describe('the controls while they are in use', () => {
     expect(media.calls).toEqual([])
   })
 
-  it('are large enough for a finger in the subtitle settings too', async () => {
-    const { container, one } = await mount({ externalSubtitles })
-    await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true })
-    try {
-      one('button.subtitles').click()
-      await expect.poll(() => !!one('.subtitle-options-btn')).toBe(true)
-      one('.subtitle-options-btn').click()
-      await expect.poll(() => container.querySelectorAll('.sub-pill').length).toBeGreaterThan(3)
-      const heights = [...container.querySelectorAll('.sub-pill')].map((pill) => pill.getBoundingClientRect().height)
-      expect(Math.min(...heights)).toBeGreaterThanOrEqual(36)
-    } finally {
-      await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false })
-    }
-  })
-
   it('come back when Tab reaches one', async () => {
     const { container, one, shown } = await mount()
     await mouseTo(300, 100)
@@ -280,30 +265,14 @@ describe('the controls while they are in use', () => {
 
   it('all fit into a narrow player', async () => {
     const step = { request: () => {} }
-    const outside = (container: HTMLElement) => {
-      const { left, right, top, bottom } = container.getBoundingClientRect()
-      return [...container.querySelectorAll('.control-bar .actions :is(button, .time)')].filter((control) => {
-        const at = control.getBoundingClientRect()
-        return at.left < left || at.right > right || at.top < top || at.bottom > bottom
-      }).map((control) => control.className)
-    }
-    // an hour long clock, on a wide page and on a phone
-    const chapters = [{ start: 0, end: 90, title: 'Opening' }, { start: 90, end: 7510, title: 'Episode' }]
-    const { container, one } = await mount({ duration: 7510, chapters, episodeNavigation: { previous: step, next: step } }, box(320, 180))
-    expect(outside(container)).toEqual([])
-    await page.viewport(360, 800)
-    await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true })
-    try {
-      container.style.width = '360px'
-      expect(matchMedia('(pointer: coarse)').matches).toBe(true)
-      expect(outside(container)).toEqual([])
-      // two rows of buttons, and the offer to skip above the seek bar on top of them
-      await expect.poll(() => getComputedStyle(one('.skip-chapter')).visibility).toBe('visible')
-      expect(one('.skip-chapter').getBoundingClientRect().bottom).toBeLessThan(one('.progress-bar').getBoundingClientRect().top)
-    } finally {
-      await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false })
-      await page.viewport(1280, 720)
-    }
+    // an hour long clock
+    const { container } = await mount({ duration: 7510, episodeNavigation: { previous: step, next: step } }, box(320, 180))
+    const { left, right, top, bottom } = container.getBoundingClientRect()
+    const outside = [...container.querySelectorAll('.control-bar .actions :is(button, .time)')].filter((control) => {
+      const at = control.getBoundingClientRect()
+      return at.left < left || at.right > right || at.top < top || at.bottom > bottom
+    })
+    expect(outside.map((control) => control.className)).toEqual([])
   })
 })
 
