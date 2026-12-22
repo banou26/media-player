@@ -57,7 +57,7 @@ export const openLibrary = async () => {
     return writing
   }
   if (former.moved) {
-    settings.change(former.chosen)
+    settings.adopt(former.chosen)
     void write(cataloguePath, data).catch(() => {})
   }
   return {

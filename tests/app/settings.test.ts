@@ -128,12 +128,25 @@ describe('player settings on one device', () => {
 describe('player settings in an account', () => {
   it('start from the account at the first sign in, and this device only fills the gaps', async () => {
     const account = createAccount({ subtitleSize: 2 })
-    const settings = createBrowser().open()
-    settings.change({ subtitleSize: 1, ambientMode: false })
+    const browser = createBrowser()
+    browser.open().change({ subtitleSize: 1, ambientMode: false })
+    const settings = browser.open()
     await settings.connect(account.fs)
     expect(settings.place()).toBe('account')
     expect(settings.get()).toEqual({ subtitleSize: 2, ambientMode: false })
     expect(account.values()).toEqual({ subtitleSize: 2, ambientMode: false })
+  })
+
+  it('keep what was chosen while the account had not answered yet', async () => {
+    const account = createAccount({ subtitleSize: 2, muted: true })
+    const settings = createBrowser().open()
+    account.afterRead = async () => {
+      account.afterRead = async () => {}
+      settings.change({ subtitleSize: 1 })
+    }
+    await settings.connect(account.fs)
+    expect(settings.get()).toEqual({ subtitleSize: 1, muted: true })
+    expect(account.values()).toEqual({ subtitleSize: 1, muted: true })
   })
 
   it('create the file in an account that has none', async () => {
