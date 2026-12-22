@@ -245,6 +245,8 @@ const SEEK_RUNWAY = 3
 const START_WAIT_MS = 10_000
 // how long a read that failed is left before it is tried again
 const RETRY_AFTER_MS = 1_000
+// the same for one that fails while the file is opened, which is tried again this often
+const OPEN_RETRIES_MS = [250, 1_000, 2_000]
 // the fastest a drag may move the consumer's download window
 const SEEK_REPORT_MS = 200
 // quiet time that ends a drag: pointermoves arrive every few ms, so this cannot cut one in half
@@ -319,19 +321,26 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
   // when a read failed since the last seek. libav loses what that read was for and never comes to the end of the file,
   // until a seek clears it
   let failedAt: number | undefined
+  // libav takes a file for unreadable at the first read that fails while it is opened
+  let opening = true
   const timedRead: Read = async (offset, size) => {
-    const from = performance.now()
     const generation = seekGeneration
-    let data: ArrayBuffer
-    try {
-      data = await read(offset, size)
-    } catch (error) {
-      if (generation === seekGeneration) failedAt = performance.now()
-      throw error
+    for (let attempt = 0; ; attempt++) {
+      const from = performance.now()
+      try {
+        const data = await read(offset, size)
+        recentReads.push({ bytes: data.byteLength, ms: performance.now() - from })
+        if (recentReads.length > 3) recentReads.shift()
+        return data
+      } catch (error) {
+        const wait = opening && latestStart.get(videoElement) === start ? OPEN_RETRIES_MS[attempt] : undefined
+        if (wait === undefined) {
+          if (generation === seekGeneration) failedAt = performance.now()
+          throw error
+        }
+        await new Promise((resolve) => setTimeout(resolve, wait))
+      }
     }
-    recentReads.push({ bytes: data.byteLength, ms: performance.now() - from })
-    if (recentReads.length > 3) recentReads.shift()
-    return data
   }
   const make = (streamIndex: number | undefined) => openWorker(makeRemuxer, {
     publicPath,
@@ -388,6 +397,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       }
       metadata = await fallback(chosen)
     }
+    opening = false
     const details = detailsOf(metadata, software)
     const silent = software && !metadata.hasAudio
     const audioCodec = silent ? 'mp4a.40.2' : metadata.info.output.audioMimeType

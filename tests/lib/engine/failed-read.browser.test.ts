@@ -78,3 +78,16 @@ it('reaches the end of a film after one read failed on the way', async () => {
   expect(video.duration).toBeCloseTo(5, 0)
   expect(failed()).toBe(1)
 })
+
+it('opens a film though reads of its beginning fail', async () => {
+  let asked = 0
+  const { failed, loaded } = await open('/step-tone.mkv', 16 << 10, () => ++asked < 3)
+  await expect.poll(loaded).toBeGreaterThan(2)
+  expect(failed()).toBe(2)
+})
+
+it('says so when a film cannot be read at all', async () => {
+  let asked = 0
+  await expect(open('/step-tone.mkv', 16 << 10, () => ++asked > 0)).rejects.toThrow()
+  expect(asked).toBeLessThan(10)
+})
