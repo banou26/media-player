@@ -109,6 +109,15 @@ describe('library', () => {
     expect(asked).toBe(1)
   })
 
+  it('takes names for the same however their accents are stored', async () => {
+    const [one, two] = ['NFC', 'NFD'].map(form => 'Amélie'.normalize(form))
+    const films = [episode('A/', one + ' 1.mkv'), episode('A/', two + ' 2.mkv')]
+    expect(parsePlaylist(two + ' 1.mkv\n' + one + ' 2.mkv', films, [root]).ids).toEqual(films.map(item => item.id))
+    expect(upNext(films, { [films[0].id]: { played: 1, duration: 60, time: 60, finished: true } })).toEqual([films[1]])
+    const { items } = await importFiles([...films.map(film => film.name), two + ' 1.srt', one + ' 2.srt'].map(file))
+    expect(items.map(item => item.subtitles)).toEqual([[two + ' 1.srt'], [one + ' 2.srt']])
+  })
+
   it('keeps missing slots through refresh, restores them in place and forgets references on removal', () => {
     const ids = [first.id, second.id, third.id]
     const library = mergeMedia({
@@ -216,12 +225,14 @@ describe('music', () => {
       track('5', 'Mixes/', { album: 'Summer', artist: 'One', albumArtist: 'Various' }),
       track('6', 'More/', { album: 'Summer', artist: 'Two', albumArtist: 'Various' }),
       track('7', 'Loose/', {}),
+      track('8', 'Paris/', { album: 'Été'.normalize('NFC'), artist: 'One' }),
+      track('9', 'Paris/', { album: 'Été'.normalize('NFD'), artist: 'Two' }),
     ])
     const groups = musicGroups([...tags.keys()], tags, 'album')
     expect(groups.map(({ name, credit, tracks }) => [name, credit, tracks.length])).toEqual([
-      ['Greatest Hits', 'Nadia', 3], ['Greatest Hits', 'Oslo Trio', 1], ['Summer', 'Various', 2], ['Unknown album', undefined, 1],
+      ['Été', 'One', 2], ['Greatest Hits', 'Nadia', 3], ['Greatest Hits', 'Oslo Trio', 1], ['Summer', 'Various', 2], ['Unknown album', undefined, 1],
     ])
-    expect(inAlbumOrder(groups[0].tracks, tags).map(item => item.name)).toEqual(['3', '2', '1'])
+    expect(inAlbumOrder(groups[1].tracks, tags).map(item => item.name)).toEqual(['3', '2', '1'])
     expect(musicGroups([...tags.keys()], tags, 'artist').map(({ name }) => name)).toContain('Nadia')
   })
 })

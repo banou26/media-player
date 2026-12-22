@@ -117,7 +117,7 @@ export const upNext = (media: Media[], history: History) => {
     if (!latest || item.audio) return []
     const episodes = siblings(places.get(place(item))!, item)
     const next = episodes[episodes.indexOf(item) + 1]
-    if (!next || !sameSeries(item.name, next.name)) return []
+    if (!next || !sameSeries(item.name.normalize(), next.name.normalize())) return []
     return history[next.id]?.finished || resumable(next, history[next.id]) ? [] : [next]
   })
 }

@@ -30,7 +30,7 @@ const language = /[._ -](?:[a-z]{2,3}(?:[-_][a-z]{2,4})?|english|japanese)$/i
  */
 const pairSubtitles = <Track>(media: string[], tracks: [path: string, track: Track][]) => {
   const pairs = new Map<string, Track[]>()
-  const stems = new Map(media.map(name => [fileTitle(name).toLowerCase(), name]))
+  const stems = new Map(media.map(name => [fileTitle(name).normalize().toLowerCase(), name]))
   const videos = media.filter(name => !isAudio(name))
   const match = (text: string): string | undefined => {
     const stem = text.toLowerCase()
@@ -38,7 +38,7 @@ const pairSubtitles = <Track>(media: string[], tracks: [path: string, track: Tra
     return stems.get(stem) ?? (shorter === stem ? undefined : match(shorter))
   }
   for (const [path, track] of tracks) {
-    const [name, parent] = path.split('/').reverse()
+    const [name, parent] = path.normalize().split('/').reverse()
     const target = match(fileTitle(name))
       ?? (parent ? match(parent) ?? (videos.length === 1 ? videos[0] : undefined) : undefined)
     if (target) pairs.set(target, [...pairs.get(target) ?? [], track])

@@ -1268,6 +1268,55 @@ it('finds music by artist from any page', () => withPage(async page => {
   expect(await titles(page)).toEqual(['Harbor'])
 }))
 
+it('takes names for the same however their accents are stored', () => withPage(async page => {
+  const [one, two] = ['NFC', 'NFD'].map(form => 'Amélie'.normalize(form))
+  await chooseFolder(page, two, { [two + '.mp4']: '/test-video.mp4', 'Other.mp4': '/test-video.mp4' })
+  await heading(page, two)
+  for (const typed of [two, one]) {
+    await page.fill('#library-search', typed + '.mp4')
+    await expect.poll(() => titles(page)).toEqual([two])
+  }
+  await click(page, 'New playlist', 'nav')
+  await page.locator('#playlist-name').fill('Best of ' + two)
+  await page.locator('summary').click()
+  await page.getByLabel('Find media').fill(one + '.mp4')
+  await page.getByRole('checkbox').check()
+  await click(page, 'Create playlist', 'dialog')
+  await click(page, 'Create playlist', 'nav')
+  await page.locator('#playlist-name').fill('Best of ' + one)
+  await page.getByText('This name is taken.').waitFor()
+  await click(page, 'Cancel', 'dialog')
+  await page.locator('input[type=file]').setInputFiles({ name: 'Best of ' + one + '.m3u', mimeType: 'audio/x-mpegurl', buffer: Buffer.from(one + '.mp4') })
+  await heading(page, 'Best of ' + one + ' (2)')
+  expect(await titles(page)).toEqual([two])
+}))
+
+it('reconnects a folder and a file whose accents have come to be stored another way', () => withPage(async page => {
+  const [one, two] = ['NFC', 'NFD'].map(form => 'Amélie'.normalize(form))
+  await chooseFolder(page, two, { 'Before.mp4': '/test-video.mp4' })
+  await heading(page, two)
+  await writeFolder(page, one, { 'After.mp4': '/test-video.mp4' })
+  await page.evaluate(async name => {
+    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle(name)
+    Object.assign(window, { showDirectoryPicker: () => Promise.resolve(root) })
+  }, one)
+  await click(page, 'Folder options')
+  await click(page, 'Reconnect folder')
+  await page.getByRole('button', { name: 'Play After.mp4' }).waitFor()
+
+  await page.addInitScript(() => Object.defineProperty(window, 'showOpenFilePicker', { value: undefined }))
+  const film = (name: string) => ({ name: name + '.mp4', mimeType: 'video/mp4', buffer: readFileSync(fixture('test-video.mp4')) })
+  await page.locator('input[type=file]').setInputFiles(film(two))
+  await playing(page)
+  await saved(page, two + '.mp4')
+  await page.reload()
+  await click(page, 'Videos', 'nav')
+  await click(page, 'Play ' + two + '.mp4')
+  const [picker] = await Promise.all([page.waitForEvent('filechooser'), click(page, 'Choose file', 'dialog')])
+  await picker.setFiles(film(one))
+  await playing(page)
+}))
+
 it('fetches the decoder while a file is still being chosen', () => withPage(async page => {
   await page.addInitScript(() => Object.defineProperty(window, 'showOpenFilePicker', { value: undefined }))
   await page.reload()

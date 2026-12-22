@@ -79,7 +79,7 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
     warmDecoder()
     try {
       const root = await showDirectoryPicker({ id: 'player-folders', mode: 'read' })
-      if (existing && root.name !== existing.name) return notify('Choose “' + existing.name + '” to reconnect.')
+      if (existing && root.name.normalize() !== existing.name.normalize()) return notify('Choose “' + existing.name + '” to reconnect.')
       await openFolder(root, existing, request)
     } catch (cause) {
       if (!cancelled(cause)) notify('Folder unavailable. Try opening files instead.')
@@ -117,7 +117,7 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
       update(lib => {
         const next = mergeMedia(lib, [...local.items, ...added])
         let unique = name
-        for (let n = 2; lib.playlists.some(p => p.name === unique); n++) unique = name + ' (' + n + ')'
+        for (let n = 2; lib.playlists.some(p => p.name.normalize() === unique.normalize()); n++) unique = name + ' (' + n + ')'
         return { ...next, playlists: [...lib.playlists, { id: listId, name: unique, ids }] }
       })
       playback.setExpanded(false)
@@ -175,7 +175,7 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
       if (request) {
         const replacing = request.item
         const item = result.items[0]
-        if (item.name !== replacing.name || item.size !== replacing.size) return notify('Choose “' + replacing.name + '” to reconnect.')
+        if (item.name.normalize() !== replacing.name.normalize() || item.size !== replacing.size) return notify('Choose “' + replacing.name + '” to reconnect.')
         save(replacing.id, result.access.get(item.id)!)
         void playback.play(replacing, request.queue, request.resume)
         return

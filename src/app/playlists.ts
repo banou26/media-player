@@ -38,7 +38,7 @@ export const downloadPlaylist = (playlist: Playlist, media: Media[], folders: Fo
 
 /** A path, then what is left of it as its folders are dropped one by one from the front. */
 function* endings(path: string) {
-  let ending = path.replaceAll('\\', '/')
+  let ending = path.normalize().replaceAll('\\', '/')
   yield ending
   while (ending.includes('/')) yield ending = ending.slice(ending.indexOf('/') + 1)
 }

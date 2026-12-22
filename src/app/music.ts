@@ -77,7 +77,7 @@ export const musicGroups = (items: Media[], tags: Map<Media, Song>, category: Ca
   // Without an album artist, whoever opens the album in its folder stands for it, so a compilation stays whole.
   const creditOf = ({ folder, directory }: Media, { album, albumArtist, artist }: Song) => {
     if (albumArtist) return albumArtist
-    const place = [folder, directory, album].join('/')
+    const place = [folder, directory, album].join('/').normalize()
     if (!leads.has(place)) leads.set(place, artist)
     return leads.get(place)
   }
@@ -85,7 +85,7 @@ export const musicGroups = (items: Media[], tags: Map<Media, Song>, category: Ca
     const song = tags.get(item) ?? {}
     const name = song[category] || undefined
     const credit = name && category === 'album' ? creditOf(item, song) : undefined
-    const key = [name, credit].join('\n')
+    const key = [name, credit].join('\n').normalize()
     const group = groups.get(key) ?? { key, name: name ?? 'Unknown ' + category, credit, tracks: [] }
     group.tracks.push(item)
     groups.set(key, group)

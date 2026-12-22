@@ -44,7 +44,7 @@ const LibraryChoices = ({ selected, onSelect, exclude = [] }: {
   const roots = new Map(library.folders.map(dir => [dir.id, dir.name]))
   const path = (item: typeof library.media[number]) => item.folder ? roots.get(item.folder) + '/' + item.directory : ''
   const options = library.media.filter(item => !item.missing && !skip.has(item.id)
-    && (path(item) + item.name).toLowerCase().includes(query.trim().toLowerCase()))
+    && (path(item) + item.name).normalize().toLowerCase().includes(query.trim().normalize().toLowerCase()))
     .sort((a, b) => natural(path(a) + a.name, path(b) + b.name))
   return (
     <div className="library-choices">
@@ -93,7 +93,7 @@ const PlaylistForm = ({ list, ids }: { list?: Playlist, ids: string[] }) => {
   const { library, changeList, add, show, create, items } = useApp()
   const [text, setText] = useState(list?.name ?? '')
   const name = text.trim()
-  const taken = library.playlists.some(p => p.id !== list?.id && p.name.toLowerCase() === name.toLowerCase())
+  const taken = library.playlists.some(p => p.id !== list?.id && p.name.normalize().toLowerCase() === name.normalize().toLowerCase())
   const existing = !list && !!ids.length && !!library.playlists.length
   const [selected, setSelected] = useState(ids)
   const temporary = selected.some(id => items.get(id)?.temporary)
