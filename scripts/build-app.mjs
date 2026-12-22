@@ -51,6 +51,8 @@ for (const icon of manifest.icons) {
 }
 writeFileSync('app/player.webmanifest', JSON.stringify(manifest, null, 2) + '\n')
 copyFileSync('node_modules/@fontsource-variable/montserrat/LICENSE', 'app/montserrat-license.txt')
+mkdirSync('app/anime4k')
+copyFileSync('vendor/anime4k/LICENSE', 'app/anime4k/LICENSE')
 mkdirSync('app/flyhigh')
 for (const file of ['README.md', 'NOTICE', 'LICENSE', 'WEIGHTS_LICENSE.md']) {
   copyFileSync('vendor/flyhigh/' + file, 'app/flyhigh/' + file)

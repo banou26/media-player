@@ -29,6 +29,10 @@ export type PlayerSettings = {
   /** Where the text was dragged to, null for the bottom. */
   subtitlePosition?: SubtitlePosition | null
   simpleSubtitles?: boolean
+  /** The `preference` of the layer drawn over the picture, null for none. */
+  videoLayer?: string | null
+  /** The profile of `@banou/media-player/cadence`, as it reports it. */
+  cadence?: Record<string, unknown>
 }
 
 /**

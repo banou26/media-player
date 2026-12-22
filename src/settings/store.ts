@@ -48,6 +48,8 @@ const CHECKS: { [Name in keyof Required<PlayerSettings>]: (value: unknown) => bo
   subtitleBackground: isShare,
   subtitlePosition: value => value === null || isRecord(value) && isShare(value.x) && isShare(value.y),
   simpleSubtitles: isBoolean,
+  videoLayer: value => value === null || isText(value),
+  cadence: isRecord,
 }
 
 /** What this version understands. The rest stays in the file, for the newer player that wrote it. */
