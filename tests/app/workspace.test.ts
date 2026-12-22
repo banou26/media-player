@@ -666,6 +666,18 @@ it('shows and keeps the settings of the FKN account, once it has answered', () =
     .toEqual({ file: 'theirs', values: { subtitleSize: 1.5, normalizeVolume: false } })
 }))
 
+it('keeps its controls on screen when FKN docks its bar above the page', () => withPage(async page => {
+  await page.locator('input[type=file]').setInputFiles([fixture('test-video.mkv')])
+  await playing(page)
+  // what `@fkn/lib` does to the page for that
+  await page.evaluate(() => {
+    const { style } = document.documentElement
+    style.setProperty('margin-top', '40px', 'important')
+    style.setProperty('--fkn-inset-top', '40px')
+  })
+  expect(await page.evaluate(() => document.querySelector('.control-bar')!.getBoundingClientRect().bottom - innerHeight)).toBe(0)
+}))
+
 it('takes over once the settings an earlier version kept with the library', () => withPage(async page => {
   const former = { media: [], folders: [], playlists: [], queue: [], favorites: [], grid: false, keepHistory: true, sort: 'added',
     autoplayNext: true, ambient: false, normalize: true, volume: 0.25, subtitleLanguage: null }
