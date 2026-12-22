@@ -9,7 +9,7 @@ import { render } from 'vitest-browser-react'
 
 import MediaPlayer from '../../../src/lib/react/video-player'
 import { playerAssets } from '../../../src/asset-urls'
-import { dragTo, mouseTo, press, tap, touch } from './cdp-input'
+import { click, dragTo, mouseTo, press, tap, touch } from './cdp-input'
 import { createFakeRemoteMedia } from './remote-media.fixture'
 
 // real fingers, mice and keys, at coordinates of this viewport
@@ -303,6 +303,19 @@ describe('the sliders', () => {
     speed.focus()
     await userEvent.keyboard('{ArrowRight}')
     await expect.poll(() => media.playbackRate).toBe(1.05)
+  })
+
+  it('leave a film where it is that can only be at its beginning, and would start over', async () => {
+    const { media, one } = await mount({ chapters: [{ start: 0, end: 60, title: 'One' }, { start: 60, end: 1200, title: 'Two' }] })
+    Object.assign(media, { seekable: { length: 1, start: () => 0, end: () => 0 } })
+    media.advanceTo(20)
+    await userEvent.keyboard('{ArrowRight}')
+    await click(...centre(one('.progress-bar .padding')))
+    await userEvent.click(one('button.settings'))
+    await userEvent.click([...document.querySelectorAll('.popover > div')].find((row) => row.textContent!.startsWith('Chapters'))!)
+    await userEvent.click([...document.querySelectorAll('.popover > div')].find((row) => row.textContent!.startsWith('Two'))!)
+    await wait(300)
+    expect(media.currentTime).toBe(20)
   })
 
   it('leave the arrow keys to the shortcuts after a press of the mouse', async () => {

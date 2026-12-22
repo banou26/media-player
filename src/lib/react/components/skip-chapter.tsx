@@ -3,7 +3,7 @@ import { css } from '@emotion/react'
 
 import { fonts } from '../../utils/fonts'
 import { classifyChapters } from '../../utils/chapters'
-import { usePlayer } from '../player'
+import { jumpTo, usePlayer } from '../player'
 import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
 
@@ -109,7 +109,6 @@ export const SkipChapter = ({ endingOffered }: { endingOffered: boolean }) => {
   const chapters = usePlayer((state) => state.chapters)
   const duration = usePlayer((state) => state.duration)
   const currentTime = usePlayer((state) => state.currentTime)
-  const requestSeek = usePlayer((state) => state.requestSeek)
   /*
    * The seekbar's readout rises into this corner when the pointer nears the end of the bar, and this
    * layer is drawn over the control bar, so the offer steps aside while it is up rather than cover
@@ -178,8 +177,7 @@ export const SkipChapter = ({ endingOffered }: { endingOffered: boolean }) => {
     setShow(false)
     // the chrome's own seek, which puts the data in place first: landing on unbuffered ground is
     // what wedges firefox's decoder, and the end of an opening is ground nothing has read yet
-    if (requestSeek) requestSeek(skippable.end)
-    else player.seek(skippable.end)
+    jumpTo(player, skippable.end)
   }
 
   return (

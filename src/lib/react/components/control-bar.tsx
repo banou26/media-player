@@ -9,7 +9,7 @@ import { Layers, Maximize, Minimize, Pause, Play, RotateCcw, SkipBack, SkipForwa
 
 import { formatMediaTime } from '../../utils/time'
 import { fonts } from '../../utils/fonts'
-import { usePlayer, togglePlayerPlayback } from '../player'
+import { jumpTo, usePlayer, togglePlayerPlayback } from '../player'
 import { usePlayerWindow } from '../player-window'
 import { keyOf, SHORTCUTS, stepVolume } from '../shortcuts'
 import { useLabels } from '../labels'
@@ -248,9 +248,6 @@ export const ControlBar = (
   const view = usePlayerWindow()
   const passThrough = usePlayer((state) => state.passThroughPictureInPicture)
   const subtitleTracks = usePlayer((state) => state.subtitleTracks)
-  // Keyboard seeks go through the same door as the seek bar: data first, then the playhead. See
-  // `requestSeek` on the source state for why an element that seeks into a hole is the problem.
-  const requestSeek = usePlayer((state) => state.requestSeek)
   const [volumeElement, setVolumeElement] = useState<HTMLButtonElement | null>(null)
   const passThroughButton = useRef<HTMLButtonElement>(null)
   const refocus = useRef<ReturnType<typeof setInterval>>(undefined)
@@ -275,11 +272,9 @@ export const ControlBar = (
     const media = player.target?.media as PlayerMedia | undefined
     const resolved = media ? resolveMediaSeekWindow(media) : { isLive, window: liveWindow }
     if (!resolved.isLive || !resolved.window || resolved.window.end <= resolved.window.start) return
-    const target = safeLiveEdge(resolved.window)
-    if (requestSeek) requestSeek(target)
-    else void player.seek(target)
+    jumpTo(player, safeLiveEdge(resolved.window))
     if (media ? media.paused : player.paused) void player.play().catch(() => {})
-  }, [player, requestSeek, isLive, liveWindow])
+  }, [player, isLive, liveWindow])
 
   // whether the last press or focus on the page landed in the player: a focused control that goes away (Skip
   // Opening, once pressed) leaves the focus on the body, and the shortcuts stay with the player through that
@@ -401,7 +396,7 @@ export const ControlBar = (
               <button
                 className='play'
                 type='button'
-                onClick={() => togglePlayerPlayback(player, requestSeek)}
+                onClick={() => togglePlayerPlayback(player)}
                 // This one genuinely changes what it does, so the name changes with it rather than
                 // carrying a pressed state. Replay is a third action, not an on or off.
                 aria-label={format(ended ? LABELS.replay : paused ? LABELS.play : LABELS.pause)}

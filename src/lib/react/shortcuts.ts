@@ -5,7 +5,7 @@ import type { PlayerStore } from './player'
 import { LABELS } from '../labels'
 import { clampToWindow, resolveMediaSeekWindow } from '../utils/seek-window'
 import { linearToLogVolume, logToLinearVolume } from '../utils/volume-utils'
-import { keepVolume, togglePlayerPlayback } from './player'
+import { jumpTo, keepVolume, togglePlayerPlayback } from './player'
 
 /** The key as the shortcuts name it, also with Caps Lock on or on a keyboard without Latin letters. */
 export const keyOf = ({ key, code, shiftKey }: KeyboardEvent) =>
@@ -62,7 +62,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
     label: LABELS.playOrPause,
     keys: ['k', ' '],
     available: (player) => !!mediaOf(player),
-    run: ({ player }) => togglePlayerPlayback(player, player.state.requestSeek),
+    run: ({ player }) => togglePlayerPlayback(player),
   },
   {
     label: LABELS.mute,
@@ -82,14 +82,11 @@ export const SHORTCUTS: readonly Shortcut[] = [
     repeats: true,
     available: (player) => !!seekWindow(player),
     run: ({ player }, key) => {
-      const { requestSeek, seekingTo } = player.state
       // Where the playhead is going. A seek waiting for its data is only in `seekingTo`, and the store hears of a seek
       // set in this task on the element's queued `seeking`, while the element already reads its target (Chrome 156
       // and Firefox 153, 2026-11-21). Off `state`: the store has a getter only for the fields it was created with.
-      const from = seekingTo ?? mediaOf(player)!.currentTime
-      const time = clampToWindow(seekWindow(player)!, from + (key === 'ArrowRight' ? SEEK_STEP : -SEEK_STEP))
-      if (requestSeek) requestSeek(time)
-      else void player.seek(time)
+      const from = player.state.seekingTo ?? mediaOf(player)!.currentTime
+      jumpTo(player, clampToWindow(seekWindow(player)!, from + (key === 'ArrowRight' ? SEEK_STEP : -SEEK_STEP)))
     },
   },
   {

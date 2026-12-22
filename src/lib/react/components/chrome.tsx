@@ -456,7 +456,7 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
     if (lastPointerType.current === 'mouse') {
       if (event.detail > 1) return
       pausedBeforeClick.current = player.paused
-      togglePlayerPlayback(player, player.requestSeek)
+      togglePlayerPlayback(player)
       return
     }
     if (hideUI) reveal()

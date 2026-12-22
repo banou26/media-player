@@ -49,6 +49,9 @@ export const normalizeSeekRanges = (
   return merged
 }
 
+/** Whether a media says of itself that its beginning is all it can be sought to. */
+export const staysAtStart = (seekable: TimeRangesLike | undefined) => seekable?.length === 1 && seekable.end(0) === 0
+
 /** Resolves the active seek window from raw media duration and seekable ranges. */
 export const seekWindowFromRanges = (
   duration: number,
@@ -56,7 +59,8 @@ export const seekWindowFromRanges = (
 ): { isLive: boolean, window: SeekWindow | null, ranges: [number, number][] } => {
   const isLive = duration === Number.POSITIVE_INFINITY
   if (!isLive) {
-    const safeDuration = Number.isFinite(duration) && duration > 0 ? duration : 0
+    const fixed = !!seekable && isTimeRanges(seekable) && staysAtStart(seekable)
+    const safeDuration = Number.isFinite(duration) && duration > 0 && !fixed ? duration : 0
     return safeDuration > 0
       ? { isLive: false, window: { start: 0, end: safeDuration }, ranges: [[0, safeDuration]] }
       : { isLive: false, window: null, ranges: [] }

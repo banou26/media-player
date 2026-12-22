@@ -44,6 +44,10 @@ describe('seek-window utilities', () => {
     })
   })
 
+  it('has none for a media that can only be at its beginning', () => {
+    expect(seekWindowFromRanges(213, rangesOf([[0, 0]])).window).toBeNull()
+  })
+
   it('normalizes overlapping, unsorted, negative-start, empty, and disjoint ranges', () => {
     expect(normalizeSeekRanges(rangesOf([
       [-10, 20],

@@ -11,7 +11,7 @@ import {
 } from '@videojs/core/dom'
 import { createPlayer } from '@videojs/react'
 
-import { expiredLiveResumeTime, resolveMediaSeekWindow } from '../utils/seek-window'
+import { expiredLiveResumeTime, resolveMediaSeekWindow, staysAtStart } from '../utils/seek-window'
 import { isSilent } from '../utils/volume-utils'
 import { fullscreenFeature } from './fullscreen-feature'
 import { sourceFeature } from './source-feature'
@@ -79,16 +79,26 @@ export const playheadOf = (
 type PlaybackTarget = {
   readonly paused: boolean
   readonly target: { media?: unknown } | null
+  readonly state: Pick<SourceState, 'requestSeek'>
   play: () => Promise<void>
   pause: () => void
   seek: (time: number) => Promise<number>
 }
 
+/**
+ * Every jump of the player's own controls. Where the player reads the file, the data is put in place first, unless `now`.
+ * A media that can only be at its beginning stays where it is: Chromium 158 would start the film over, as it does for one
+ * from a server without ranges.
+ */
+export const jumpTo = (player: PlaybackTarget, time: number, now?: boolean) => {
+  if (staysAtStart((player.target?.media as PlayerMedia | undefined)?.seekable)) return
+  const { requestSeek } = player.state
+  if (requestSeek) requestSeek(time, now)
+  else void player.seek(time)
+}
+
 /** Toggles playback, advancing a paused live playhead into the active window if its old frame expired. */
-export const togglePlayerPlayback = (
-  player: PlaybackTarget,
-  requestSeek?: (time: number, now?: boolean) => void,
-) => {
+export const togglePlayerPlayback = (player: PlaybackTarget) => {
   const media = player.target?.media as PlayerMedia | undefined
   const isPaused = media ? media.paused : player.paused
   if (!isPaused) {
@@ -98,10 +108,7 @@ export const togglePlayerPlayback = (
   if (media && media.duration === Number.POSITIVE_INFINITY) {
     const { window } = resolveMediaSeekWindow(media)
     const resumeAt = expiredLiveResumeTime(window, media.currentTime, media.buffered)
-    if (resumeAt !== undefined) {
-      if (requestSeek) requestSeek(resumeAt)
-      else void player.seek(resumeAt)
-    }
+    if (resumeAt !== undefined) jumpTo(player, resumeAt)
   }
   void player.play().catch(() => {})
 }

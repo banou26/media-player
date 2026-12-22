@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { css } from '@emotion/react'
 import { BookmarkIcon, BookmarkPlus, Pencil, Trash2 } from 'lucide-react'
 
-import { playheadOf, usePlayer } from '../player'
+import { jumpTo, playheadOf, usePlayer } from '../player'
 import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
 import { formatTime } from '../../utils/time'
@@ -179,7 +179,6 @@ export const ChaptersMenu = ({ onBack }: { onBack: () => void }) => {
   const chapters = usePlayer((state) => state.chapters)
   const bookmarks = usePlayer((state) => state.bookmarks)
   const duration = usePlayer((state) => state.duration)
-  const requestSeek = usePlayer((state) => state.requestSeek)
   // a media cuts the time it is sent to short, by less than this, and would be back in the chapter before
   const time = usePlayer((state) => state.seekingTo ?? state.currentTime) + 0.001
   const { moments = [], change } = bookmarks ?? {}
@@ -196,7 +195,6 @@ export const ChaptersMenu = ({ onBack }: { onBack: () => void }) => {
   }
 
   const removedAt = useRef(-Infinity)
-  const jump = (to: number) => requestSeek ? requestSeek(to) : void player.seek(to)
   const save = () => {
     const now = playheadOf(player)
     if (latest.current.some((moment) => Math.floor(moment.time) === Math.floor(now))) return
@@ -212,7 +210,7 @@ export const ChaptersMenu = ({ onBack }: { onBack: () => void }) => {
           label={<span dir='auto'>{title.trim() || format(LABELS.chapter, { number: index + 1 })}</span>}
           value={formatTime(start)}
           current={start <= time && time < end}
-          onPress={() => jump(start)}
+          onPress={() => jumpTo(player, start)}
         />
       ),
     })),
@@ -222,7 +220,7 @@ export const ChaptersMenu = ({ onBack }: { onBack: () => void }) => {
         <MomentRow
           key={`moment ${moment.time} ${index}`}
           moment={moment}
-          onJump={moment.time <= duration ? () => jump(moment.time) : undefined}
+          onJump={moment.time <= duration ? () => jumpTo(player, moment.time) : undefined}
           onRename={change && ((title) => {
             report(latest.current.map((other) => other === moment ? { ...other, title: title || undefined } : other))
           })}

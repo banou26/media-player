@@ -5,7 +5,7 @@ import type { PlayerMedia } from '../media'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { css } from '@emotion/react'
 
-import { usePlayer } from '../player'
+import { jumpTo, usePlayer } from '../player'
 import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
 import { useDragValue } from '../hooks/use-drag-value'
@@ -316,7 +316,6 @@ export const ProgressBar = () => {
   const player = usePlayer()
   const { format } = useLabels()
   const currentTime = usePlayer((state) => state.currentTime)
-  const requestSeek = usePlayer((state) => state.requestSeek)
   const duration = usePlayer((state) => state.duration)
   const isLive = usePlayer((state) => state.isLive)
   const liveSeekable = usePlayer((state) => state.liveSeekable)
@@ -371,8 +370,7 @@ export const ProgressBar = () => {
       if (!window || window.end <= window.start) return
       const raw = timeAtFraction(window, fraction)
       const timestamp = Math.min(clampToWindow(window, raw), safeLiveEdge(window))
-      if (requestSeek) requestSeek(timestamp, now)
-      else void player.seek(timestamp)
+      jumpTo(player, timestamp, now)
       return
     }
     let timestamp = timeMeantAt(fraction)
@@ -384,8 +382,7 @@ export const ProgressBar = () => {
       }
       timestamp = Math.min(timestamp, Math.max(0, duration - 0.1))
     }
-    if (requestSeek) requestSeek(timestamp, now)
-    else void player.seek(timestamp)
+    jumpTo(player, timestamp, now)
   }
 
   const progressBarRef = useRef<HTMLDivElement>(null)
@@ -589,7 +586,7 @@ export const ProgressBar = () => {
     if (seekFraction === undefined) return
     if (!dragging || !isScrub.current) return
     seekToFraction(seekFraction, true)
-  }, [player, requestSeek, dragging, seekFraction, duration, isLive])
+  }, [player, dragging, seekFraction, duration, isLive])
 
   /*
    * Where the bar is drawn, which is not always where the element is.
