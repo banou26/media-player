@@ -1,3 +1,4 @@
+import type { SubtitleCue } from '../../../src/lib/engine'
 import type { ExternalSubtitleTrack } from '../../../src/lib/react/video-player'
 import type { SourceState } from '../../../src/lib/react/source-feature'
 
@@ -253,6 +254,20 @@ describe('the rows while the media plays', () => {
     expect(marked(root)).toEqual(['Be careful.'])
   })
 
+  it.each<[string, (row: HTMLElement) => unknown]>([
+    ['the pointer', (row) => mouseTo(...middle(row))],
+    ['the wheel', (row) => row.dispatchEvent(new WheelEvent('wheel', { bubbles: true }))],
+    ['the focus', (row) => row.focus()],
+  ])('do not change just after %s moved on them', async (_, move) => {
+    const { root, media } = await mount([track(srt(SCRIPT))], 18)
+    await openLines(root)
+    const before = texts(root)
+    await move(rows(root)[4]!)
+    await play(root, media, 27, 'Be careful.')
+    expect(texts(root)).toEqual(before)
+    await expect.poll(() => texts(root)[0], { timeout: 5_000 }).not.toBe(before[0])
+  })
+
   it('do not change between a finger coming down on one and its lift, which presses that one', async () => {
     const { root, media } = await mount([track(srt(SCRIPT))], 18)
     await openLines(root)
@@ -402,6 +417,21 @@ describe('the row that opens them', () => {
     await has(root, 'button.subtitles')
     await openSettings(root)
     expect(settingsRows(root)).not.toContain('Which line do you hear?')
+  })
+
+  // as with a file's own, whose lines become known as it is read, however little else happens in a paused player
+  it('appears in the open settings with the first line', async () => {
+    const media = createFakeRemoteMedia()
+    const selection = { options: [{ id: 'en', label: 'English' }], selectedId: 'en', select: () => {} }
+    const { container: root } = await render(<MediaPlayer media={media} subtitles={{ selection }}><Store /></MediaPlayer>, sized())
+    await has(root, 'button.subtitles')
+    const known: SubtitleCue[] = []
+    player.setSourceState({ subtitleCues: () => known })
+    await openSettings(root)
+    expect(settingsRows(root)).not.toContain('Which line do you hear?')
+    known.push({ start: 1, end: 3, text: 'Now.' })
+    Object.assign(media, { buffered: { length: 1, start: () => 0, end: () => 30 } }).dispatchEvent(new Event('progress'))
+    await expect.poll(() => settingsRows(root)).toContain('Which line do you hear?')
   })
 
   it('goes with the file, and its page does not open again on the next one', async () => {
