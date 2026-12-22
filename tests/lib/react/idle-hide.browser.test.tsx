@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 
 import MediaPlayer from '../../../src/lib/react/video-player'
 import { createFakeRemoteMedia } from './remote-media.fixture'
 import { playerAssets } from '../../../src/asset-urls'
-import { mouseTo, press, tap } from './cdp-input'
+import { click, mouseTo, press, tap } from './cdp-input'
 
 /**
  * The chrome hides three seconds after the mouse last moved, wherever it rests, the control bar
@@ -67,6 +68,31 @@ describe('the chrome going idle', () => {
     await new Promise((resolve) => setTimeout(resolve, PAST_THE_DELAY))
     expect(chromeOf(container).className, 'the bar kept the chrome up under a resting mouse').toContain('hide')
     expect(getComputedStyle(controlBarOf(container)).opacity, 'the bar is still painted').toBe('0')
+  }, 20_000)
+
+  // pressed there, the mouse leaves the focus in the menu, where a key's would keep it up
+  it('hides with a menu the mouse has used, once it rests on the picture', async () => {
+    const { container } = sized()
+    const media = createFakeRemoteMedia()
+    const screen = await render(<MediaPlayer media={media} />, { container })
+    await expect.poll(() => !!screen.container.querySelector('button.settings'), { timeout: 5000 }).toBe(true)
+
+    const pressOn = async (find: () => Element | null | undefined) => {
+      await expect.poll(find).toBeTruthy()
+      const { left, top, width, height } = find()!.getBoundingClientRect()
+      await click(left + width / 2, top + height / 2)
+    }
+    await pressOn(() => screen.container.querySelector('button.settings'))
+    await pressOn(() => [...screen.container.querySelectorAll('.popover > div')].find((row) => row.textContent?.startsWith('Playback speed')))
+    await pressOn(() => screen.container.querySelector('.playback-slider'))
+    await expect.poll(() => media.playbackRate).not.toBe(1)
+
+    await mouseTo(200, 100)
+    // one for the player, not for the menu
+    await userEvent.keyboard('k')
+    expect(media.calls).toEqual(['play'])
+    await new Promise((resolve) => setTimeout(resolve, PAST_THE_DELAY))
+    expect(chromeOf(container).className, 'the menu stayed over the picture').toContain('hide')
   }, 20_000)
 
   it('stays up while the mouse is resting on an open menu', async () => {

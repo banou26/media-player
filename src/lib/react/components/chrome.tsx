@@ -253,6 +253,8 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
   const pointer = useRef({ x: -1, y: -1 })
   // a mouse button held down with the mouse still is a drag on the seekbar or the volume, not yet over
   const pressed = useRef(false)
+  // whether a key put the focus where it is, and not a press
+  const keyed = useRef(false)
   const root = useRef<HTMLDivElement | null>(null)
   const [tooltipLayer, setTooltipLayer] = useState<HTMLDivElement | null>(null)
   const dragDepth = useRef(0)
@@ -341,9 +343,9 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
   /** The single door to hiding, so no path can bypass the empty-player case. */
   const hide = () => {
     if (!hasMedia) return
-    // a menu in use, by a finger or by the keyboard, wherever the mouse is meanwhile
-    const inUse = lastPointerType.current === 'mouse' ? '.popover:focus, .popover :focus-visible' : '.popover'
-    if (root.current?.querySelector(inUse)) {
+    const menu = root.current?.querySelector('.popover')
+    // in use by a finger, or by the keyboard wherever the mouse is meanwhile
+    if (menu && (lastPointerType.current !== 'mouse' || (keyed.current && menu.matches(':focus-within')))) {
       autoHide.current = setTimeout(hide, AUTO_HIDE_DELAY)
       return
     }
@@ -420,6 +422,7 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
 
   // a key opens a menu while the controls are hidden too
   const onFocus = (event: React.FocusEvent<HTMLDivElement>) => {
+    keyed.current = !pressed.current
     if (event.target.closest('.popover')) reveal()
   }
 
