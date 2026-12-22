@@ -333,11 +333,25 @@ it('keeps the chosen mute, volume and speed through video, music and video again
   await click(page, 'Next')
   await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 0)
   expect(await sound()).toEqual(chosen)
+  await page.evaluate(() => { document.querySelector('audio')!.playbackRate = 1.25 })
   await wake(page)
   await click(page, 'Next')
   await playing(page)
-  expect(await sound()).toEqual(chosen)
+  expect(await sound()).toEqual({ ...chosen, rate: 1.25 })
 }))
+
+it('keeps a speed chosen while the file is still opening', () => withPage(async page => {
+  await page.locator('input[type=file]').setInputFiles(fixture('test-video.mp4'))
+  await page.locator('.stage video').waitFor({ state: 'attached' })
+  const speed = () => page.evaluate(() => {
+    const { src, playbackRate } = document.querySelector('video')!
+    return { opened: !!src, playbackRate }
+  })
+  expect(await speed()).toEqual({ opened: false, playbackRate: 1 })
+  await page.evaluate(() => { document.querySelector('video')!.playbackRate = 1.5 })
+  await playing(page)
+  expect(await speed()).toEqual({ opened: true, playbackRate: 1.5 })
+}, '?readDelay=300'))
 
 it('accepts a batch of handles in one installed-app launch without a second picker', () => withPage(async page => {
   const manifest = await (await page.request.get(new URL('/player.webmanifest', page.url()).href)).json()
