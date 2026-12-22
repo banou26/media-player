@@ -16,8 +16,10 @@ const cacheDir = mkdtempSync(join(tmpdir(), 'anime4k-layer-'))
 let server: ViteDevServer
 let browser: Browser
 
-// MEDIA_PLAYER_GPU=metal, or another backend of ANGLE, runs the same checks on this computer's own graphics card.
+// MEDIA_PLAYER_GPU=metal, or another backend of ANGLE, runs these on this computer's own graphics card. Without it the
+// processor plays one, which takes a minute here and is too slow for GitHub's runner.
 const gpu = process.env.MEDIA_PLAYER_GPU
+const onCard = it.skipIf(!gpu && !!process.env.CI)
 
 beforeAll(async () => {
   server = await createServer({ root, configFile: join(root, 'vite.config.ts'), cacheDir, server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'silent' })
@@ -99,7 +101,7 @@ const difference = (page: Page, one: Buffer, other: Buffer) => page.evaluate(asy
 // where the test picture has both edges and something that moves, clear of the menu and the controls
 const look = (page: Page) => page.screenshot({ clip: { x: 150, y: 400, width: 600, height: 290 } })
 
-it('redraws a paused picture at twice its size, follows a seek, and gives way to Cadence and back', () => withVideo(async page => {
+onCard('redraws a paused picture at twice its size, follows a seek, and gives way to Cadence and back', () => withVideo(async page => {
   const seek = async (time: number) => {
     await page.evaluate(time => { document.querySelector('video')!.currentTime = time }, time)
     await page.waitForFunction(() => !document.querySelector('video')!.seeking)
@@ -107,21 +109,28 @@ it('redraws a paused picture at twice its size, follows a seek, and gives way to
   expect(await canvas(page)).toBeNull()
   await settings(page)
   await seek(1)
-  const plain = await look(page)
-  await seek(3)
-  const later = await look(page)
-  const apart = await difference(page, plain, later)
-  expect(apart).toBeGreaterThan(1)
-  await seek(1)
   await row(page, 'Anime4K').click()
   await expect.poll(() => canvas(page), { timeout: 20_000 }).toEqual({ hidden: false, width: 640, height: 480 })
-  const close = async (to: Buffer) => {
-    const off = await difference(page, await look(page), to)
-    return off > 0.05 && off < apart / 2
+  // Beside the video itself at the same moment: after a seek to between two pictures, Chrome shows either.
+  const offUnder = async () => {
+    const drawn = await look(page)
+    const show = (opacity: string) => page.evaluate(opacity => {
+      document.querySelector<HTMLElement>('canvas[data-video-layer]')!.style.opacity = opacity
+    }, opacity)
+    await show('0')
+    const off = await difference(page, drawn, await look(page))
+    await show('')
+    return off
   }
-  await expect.poll(() => close(plain), { timeout: 10_000 }).toBe(true)
+  const follows = () => expect.poll(async () => {
+    const off = await offUnder()
+    return off > 0.05 && off < 5
+  }, { timeout: 10_000 }).toBe(true)
+  await follows()
+  const first = await look(page)
   await seek(3)
-  await expect.poll(() => close(later), { timeout: 10_000 }).toBe(true)
+  await follows()
+  expect(await difference(page, first, await look(page))).toBeGreaterThan(10)
   if (process.env.MEDIA_PLAYER_SHOTS) {
     await page.screenshot({ path: '.vitest-attachments/shots/anime4k-on.png' })
     await page.evaluate(() => { document.querySelector<HTMLElement>('canvas[data-video-layer]')!.style.opacity = '0' })
@@ -140,7 +149,7 @@ it('redraws a paused picture at twice its size, follows a seek, and gives way to
   expect(await kept()).toBeNull()
 }), 90_000)
 
-it('lets go of the card while the picture is not shown larger than it is or the tab is hidden, and starts again after', () => withVideo(async page => {
+onCard('lets go of the card while the picture is not shown larger than it is or the tab is hidden, and starts again after', () => withVideo(async page => {
   const state = async () => [(await canvas(page))?.hidden, await page.evaluate(() => document.documentElement.dataset.cards)]
   const turn = (hidden: boolean) => page.evaluate(hidden => {
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden })
@@ -174,7 +183,7 @@ it('lets go of the card while the picture is not shown larger than it is or the 
   }
 } }), 90_000)
 
-it('goes on from a paused picture without a blink, and draws one paused before the speed of the film is known', () => withVideo(async page => {
+onCard('goes on from a paused picture without a blink, and draws one paused before the speed of the film is known', () => withVideo(async page => {
   await settings(page)
   await row(page, 'Anime4K').click()
   await expect.poll(() => canvas(page), { timeout: 20_000 }).toMatchObject({ hidden: false })
@@ -202,7 +211,7 @@ it('goes on from a paused picture without a blink, and draws one paused before t
   await expect.poll(() => canvas(page), { timeout: 20_000 }).toMatchObject({ hidden: false })
 }), 90_000)
 
-it('waits for a film that has no picture to give yet, and lets go of one that is taken away', () => withVideo(async page => {
+onCard('waits for a film that has no picture to give yet, and lets go of one that is taken away', () => withVideo(async page => {
   await settings(page)
   await row(page, 'Anime4K').waitFor()
   await page.evaluate(() => {
@@ -245,7 +254,7 @@ it('waits for a film that has no picture to give yet, and lets go of one that is
   })).toBe(true)
 }), 90_000)
 
-it('puts nothing on the card for a switch that is off again by then', () => withVideo(async page => {
+onCard('puts nothing on the card for a switch that is off again by then', () => withVideo(async page => {
   const made = () => page.evaluate(() => ({ ...document.body.dataset }))
   await settings(page)
   await row(page, 'Anime4K').waitFor()
@@ -273,7 +282,7 @@ it('puts nothing on the card for a switch that is off again by then', () => with
   await expect.poll(made).toEqual({ device: 'gone' })
 }), 90_000)
 
-it('leaves a film of 60 pictures a second alone, which it would make less smooth, on a busy computer too', async () => {
+onCard('leaves a film of 60 pictures a second alone, which it would make less smooth, on a busy computer too', async () => {
   // Such a film whatever this computer makes of it, of which every third picture never reaches the screen. The browser
   // says so in the time of the next one, not in its count.
   const busy = () => {
@@ -317,7 +326,7 @@ it('leaves a film of 60 pictures a second alone, which it would make less smooth
   })
 }, 120_000)
 
-it('steps down, then stops, on a card that cannot keep up, and the video plays on', () => withVideo(async page => {
+onCard('steps down, then stops, on a card that cannot keep up, and the video plays on', () => withVideo(async page => {
   const warnings: string[] = []
   page.on('console', message => { if (message.type() === 'warning') warnings.push(message.text()) })
   await settings(page)
