@@ -342,7 +342,7 @@ export const ProgressBar = () => {
   }
 
   // one past the end of this file has no place on its bar
-  const moments = isLive ? [] : bookmarks?.moments.filter(({ time }) => time <= duration) ?? []
+  const moments = bookmarks?.moments.filter(({ time }) => time <= duration) ?? []
 
   /** The time the pointer means at `fraction`: that of a saved moment close by, unless it is dragging the playhead. */
   const timeMeantAt = (fraction: number) => {

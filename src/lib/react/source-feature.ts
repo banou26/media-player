@@ -202,7 +202,7 @@ export type SourceState = {
    * is whatever the caller knows.
    */
   chapters: MediaChapter[]
-  /** null when the host neither passes any nor keeps those the viewer saves. */
+  /** null when the host neither passes any nor keeps those the viewer saves, and in a live stream. */
   bookmarks: BookmarksControl | null
   /** Container video frame rate in frames per second when known to the local pipeline. */
   frameRate?: number
