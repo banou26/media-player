@@ -53,7 +53,7 @@ const style = css`
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      margin-right: 6px;
+      margin: 0 6px 0 8px;
     }
 
     .bg-row {

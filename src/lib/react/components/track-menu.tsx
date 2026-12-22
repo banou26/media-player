@@ -34,7 +34,15 @@ export const popoverStyle = css`
 
   overflow-y: auto;
   outline: none;
-  width: 180px;
+  overscroll-behavior: contain;
+  /* the title stays at the top, so what the keyboard goes to has to stop below it */
+  scroll-padding-top: 42px;
+  @media (pointer: coarse) {
+    scroll-padding-top: 48px;
+  }
+  /* The usual width, or what the longest words of a translation need beyond it. */
+  width: min-content;
+  min-width: min(180px, 100% - 24px);
   /* \`100%\` is the control bar, which is the width of the PLAYER. The old \`100vw\` was the viewport,
      which equals the player only when the player is the whole document, and it is the wrong kind of
      guard besides: a max-width shrinks the box, it never moves it back inside. */
@@ -49,7 +57,7 @@ export const popoverStyle = css`
   max-height: min(360px, calc(var(--mp-height, 100cqh) - 100% - 16px));
   @media (min-width: 768px) {
     right: calc(16px + env(safe-area-inset-right, 0px));
-    width: 250px;
+    min-width: min(250px, 100% - 32px);
     max-width: calc(100% - 32px);
   }
   @media (min-width: 2560px) {
@@ -105,12 +113,18 @@ export const popoverStyle = css`
       outline-offset: -3px;
     }
 
+    svg {
+      flex-shrink: 0;
+    }
+
     > div {
       display: flex;
       align-items: center;
       justify-content: center;
 
       .secondary {
+        margin-left: 8px;
+        text-align: right;
         color: #eee;
         ${fonts.bSmall.regular}
         /* ends where a switch does */
@@ -225,10 +239,8 @@ export const popoverStyle = css`
 
 .popover.track-list {
   width: 260px;
-  scroll-padding-top: 38px;
   scroll-padding-bottom: 38px;
   @media (pointer: coarse) {
-    scroll-padding-top: 48px;
     scroll-padding-bottom: 48px;
   }
   @media (min-width: 768px) {

@@ -1,7 +1,7 @@
 import type { DelegatedTracks } from '../../../src/lib/react/media'
 
-import { userEvent } from 'vitest/browser'
-import { afterEach, describe, expect, it } from 'vite-plus/test'
+import { page, server, userEvent } from 'vitest/browser'
+import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
 import { render } from 'vitest-browser-react'
 
 import MediaPlayer from '../../../src/lib/react/video-player'
@@ -10,17 +10,17 @@ import { createFakeRemoteMedia } from './remote-media.fixture'
 const added: Element[] = []
 afterEach(() => { for (const element of added.splice(0)) element.remove() })
 
-const tracks = (select: (id: string | null) => void = () => {}): DelegatedTracks => ({
-  selection: { options: [{ id: 'en', label: 'English' }, { id: 'fr', label: 'French' }], selectedId: 'en', select },
+const tracks = (select: (id: string | null) => void = () => {}, english = 'English'): DelegatedTracks => ({
+  selection: { options: [{ id: 'en', label: english }, { id: 'fr', label: 'French' }], selectedId: 'en', select },
 })
 
-const mount = async (select?: (id: string | null) => void) => {
+const mount = async (select?: (id: string | null) => void, { width = 960, height = 540, quality }: { width?: number, height?: number, quality?: string } = {}) => {
   const container = document.createElement('div')
-  container.style.cssText = 'width: 960px; height: 540px;'
+  container.style.cssText = `width: ${width}px; height: ${height}px;`
   document.body.append(container)
   added.push(container)
   const media = createFakeRemoteMedia()
-  const { container: root } = await render(<MediaPlayer media={media} quality={tracks(select)} subtitles={tracks()} />, { container })
+  const { container: root } = await render(<MediaPlayer media={media} quality={tracks(select, quality)} subtitles={tracks()} />, { container })
   await expect.poll(() => !!root.querySelector('button.subtitles'), { timeout: 5_000 }).toBe(true)
   const { calls } = media
   return { root, toggles: () => calls.filter((call) => call === 'play' || call === 'pause') }
@@ -125,5 +125,82 @@ describe('the menus of the control bar', () => {
     menu.insertAdjacentHTML('beforeend', '<div style="height: 240px"></div>')
     expect(menu.clientHeight).toBeGreaterThan(380)
     expect(menu.scrollHeight).toBe(menu.clientHeight)
+  })
+})
+
+describe('a menu on a phone', () => {
+  const PHONE = { width: 390, height: 220 }
+  beforeEach(() => page.viewport(390, 844))
+  afterEach(() => page.viewport(1280, 720))
+
+  const openSubtitleSettings = async (root: Element) => {
+    ;(root.querySelector('button.subtitles') as HTMLElement).click()
+    await expect.poll(() => !!root.querySelector('.subtitle-options-btn')).toBe(true)
+    ;(root.querySelector('.subtitle-options-btn') as HTMLElement).click()
+    await expect.poll(() => !!root.querySelector('.subtitle-settings')).toBe(true)
+    return root.querySelector<HTMLElement>('.subtitle-settings')!
+  }
+
+  it('is 180 px wide, or as wide as a word that does not fit in that needs', async () => {
+    const { root } = await mount(undefined, PHONE)
+    ;(root.querySelector('button.settings') as HTMLElement).click()
+    await expect.poll(() => root.querySelector('.popover')?.getBoundingClientRect().width).toBe(180)
+
+    const { root: long } = await mount(undefined, { ...PHONE, quality: 'Hochgeschwindigkeitsaufnahme' })
+    ;(long.querySelector('button.settings') as HTMLElement).click()
+    await expect.poll(() => long.querySelector('.popover')?.getBoundingClientRect().width).toBeGreaterThan(200)
+    const menu = long.querySelector('.popover')!
+    expect(menu.scrollWidth).toBe(menu.clientWidth)
+  })
+
+  it('keeps a value of several lines apart from its label and against the right, before a whole chevron', async () => {
+    const { root } = await mount(undefined, { ...PHONE, quality: 'Highest Available in Dolby Vision' })
+    ;(root.querySelector('button.settings') as HTMLElement).click()
+    await expect.poll(() => !!row(root, 'Quality')).toBe(true)
+    const [label, value] = [...row(root, 'Quality')!.children]
+    const linesOf = (element: Element) => {
+      const range = document.createRange()
+      range.selectNodeContents(element)
+      return [...range.getClientRects()]
+    }
+    const lines = linesOf(value!.querySelector('.secondary')!)
+    expect(lines.length).toBeGreaterThan(1)
+    for (const line of lines) {
+      expect(line.right).toBeCloseTo(lines[0]!.right, 0)
+      expect(line.left - linesOf(label!)[0]!.right).toBeGreaterThanOrEqual(8)
+    }
+    expect(value!.querySelector('svg')!.getBoundingClientRect().width).toBe(24)
+  })
+
+  it('shows what the keyboard goes back to below its title, which stays at the top', async () => {
+    const { root } = await mount(undefined, PHONE)
+    const menu = await openSubtitleSettings(root)
+    const title = menu.querySelector<HTMLElement>('.back')!
+    ;[...menu.querySelectorAll<HTMLElement>('button')].at(-1)!.focus()
+    const covered: (string | null)[] = []
+    for (let step = 0; step < 20 && document.activeElement !== title; step++) {
+      if (document.activeElement!.getBoundingClientRect().top < title.getBoundingClientRect().bottom) covered.push(document.activeElement!.textContent)
+      await userEvent.tab({ shift: true })
+    }
+    expect(document.activeElement).toBe(title)
+    expect(covered).toEqual([])
+  })
+
+  // Playwright's wheel in Firefox does not go through what obeys `overscroll-behavior`, on any page
+  it.skipIf(server.browser === 'firefox')('leaves the page behind it where it is when it is scrolled on past its end', async () => {
+    const { root } = await mount(undefined, PHONE)
+    const behind = document.createElement('div')
+    behind.style.height = '3000px'
+    // fixed, or a wheel over it would first bring it back into view
+    behind.innerHTML = '<p style="position: fixed; top: 400px">The page</p>'
+    document.body.append(behind)
+    added.push(behind)
+    const menu = await openSubtitleSettings(root)
+    menu.scrollTop = menu.scrollHeight
+    expect(menu.scrollTop).toBeGreaterThan(0)
+    await userEvent.wheel(menu, { delta: { y: 1000 } })
+    // the control: a wheel over the page moves it, and by no more than its own turn
+    await userEvent.wheel(behind.firstElementChild!, { delta: { y: 100 } })
+    await expect.poll(() => window.scrollY).toBe(100)
   })
 })

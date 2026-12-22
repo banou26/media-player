@@ -1,5 +1,5 @@
 import type { DelegatedTracks } from '../../../src/lib/react/media'
-import type { PlaybackErrorEntry, SourceState } from '../../../src/lib/react/source-feature'
+import type { PlaybackErrorEntry, SourceState, SubtitleSettingsControl } from '../../../src/lib/react/source-feature'
 
 import { describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
@@ -462,7 +462,16 @@ describe('a player given a language', () => {
   }, 30_000)
 })
 
-/** Each element of the chrome that leaves the player's box or scrolls its own text sideways. */
+/** Whether a menu row's label comes within 4 px of the value, the switch or the button after it. */
+const touches = (row: Element) => {
+  if (!row.firstElementChild) return false
+  const label = document.createRange()
+  label.selectNodeContents(row.firstElementChild)
+  const next = row.querySelector('.secondary, .switch, .scale-row button')
+  return !!next && next.getBoundingClientRect().left - label.getBoundingClientRect().right < 4
+}
+
+/** Each element of the chrome that leaves the player's box, scrolls its own text sideways or runs into its neighbour. */
 const overflowing = (root: HTMLElement) => {
   const box = root.getBoundingClientRect()
   const outside = (element: Element) => {
@@ -479,6 +488,7 @@ const overflowing = (root: HTMLElement) => {
     // a menu scrolls what does not fit in it
     ...[...root.querySelectorAll('.control-bar button:not(.popover *), .popover, .skip-chapter, [role="tooltip"]')].filter(outside).map((element) => `outside the player: ${named(element)}`),
     ...[...root.querySelectorAll('.popover > div')].filter(scrolls).map((element) => `scrolls: ${named(element)}`),
+    ...[...root.querySelectorAll('.popover > div:not(.back, .setting-section, .moment)')].filter(touches).map((element) => `touches its value: ${named(element)}`),
   ]
 }
 
@@ -553,34 +563,60 @@ describe('a right to left language in a left to right player', () => {
   })
 })
 
+/** The pages of the settings menu, by the label of the row that opens each. A page added here is looked at in every language. */
+const PAGES = [
+  LABELS.audio, LABELS.subtitles, LABELS.quality, LABELS.chapters, LABELS.playbackSpeed, LABELS.sleepTimer, LABELS.picture, LABELS.sound,
+  LABELS.soundOutput, LABELS.keyboardShortcuts,
+]
+
+const nothing = () => {}
+/** The subtitle settings with every row and button they can have. */
+const SUBTITLE_SETTINGS: SubtitleSettingsControl = {
+  offset: -0.5, setOffset: nothing, simpleMode: true, simpleModeAvailable: true, setSimpleMode: nothing, fontScale: 1.5, setFontScale: nothing,
+  backgroundOpacity: 0.75, setBackgroundOpacity: nothing, position: { x: 50, y: 50 }, resetPosition: nothing,
+}
+
+// fetched only when asked for, since a test above looks for a catalogue fetched by a player that needs none
+const CATALOGUES = import.meta.glob<Record<string, string>>('../../../src/lib/locales/*.json', { import: 'default' })
+
 describe('at a phone\'s width', () => {
   it.each(['en', ...LANGUAGES])('%s keeps the bar, its menus, its tooltips, the errors and the skip offer inside the player', async (language) => {
     await page.viewport(390, 844)
     try {
       const { root, media } = await mount({ language, width: 390, height: 220, episodeNavigation: true, sourceSwitch: true })
       if (language !== 'en') await translated(root)
+      const words = await CATALOGUES[`../../../src/lib/locales/${language}.json`]?.()
       const found: string[] = []
       const look = (state: string) => found.push(...overflowing(root).map((problem) => `${state}: ${problem}`))
       look('at rest')
       for (const id of ['play', 'sound', 'source-switch', 'subtitles', 'settings', 'full-screen']) await tooltip(root, id, () => look(`${id} tooltip`))
-      store.set!({ volumeNormalizer: { enabled: true, available: false, setEnabled: () => {} } })
-      media.playbackRate = 1.25
-      media.dispatchEvent(new Event('ratechange'))
+      store.set!({
+        volumeNormalizer: { enabled: true, available: false, setEnabled: nothing },
+        autoplayNext: { enabled: true, setEnabled: nothing },
+        ambientMode: { enabled: true, setEnabled: nothing },
+        subtitleSettings: SUBTITLE_SETTINGS,
+        sleepTimer: { value: 'episode', setValue: nothing },
+        picture: { turn: 270, mirror: true, fill: false, rotate: nothing, toggleMirror: nothing, setFill: nothing, reset: nothing },
+        soundPresets: { chosen: 'clearerVoices', choose: nothing },
+        soundOutput: { chosen: null, outputs: [], find: async () => {}, choose: async () => {} },
+      })
       button(root, 'settings').click()
       await settle()
       look('settings menu')
-      setting(root, 'Chapters').click()
+      const opens = (label: string) =>
+        [...root.querySelectorAll<HTMLElement>('.popover.menu > div')].find((row) => row.firstElementChild!.textContent === (words?.[label] ?? label))!
+      for (const label of PAGES) {
+        opens(label).click()
+        await settle()
+        look(`${label} page`)
+        root.querySelector<HTMLElement>('.popover .back')!.click()
+        await settle()
+      }
+      opens(LABELS.chapters).click()
       await settle()
-      look('chapters menu')
       root.querySelector<HTMLElement>('.moment button')!.click()
       await settle()
       look('renaming a moment')
-      button(root, 'settings').click()
-      button(root, 'settings').click()
-      await settle()
-      setting(root, 'Playback speed').click()
-      await settle()
-      look('speed menu')
       button(root, 'settings').click()
       button(root, 'subtitles').click()
       await settle()
