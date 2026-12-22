@@ -786,8 +786,10 @@ const PlayerRoot = ({
   } = usePictureInPicture(video, subtitleLayer, remote ? undefined : stage)
   const inPictureInPictureWindow = !!pictureInPictureWindow
   const playerWindow = pictureInPictureWindow ?? stage.ownerDocument.defaultView
-  // `ambientVideo` is null in that window, whose own `HTMLVideoElement` the player's video is not an instance of
-  const picture = usePicture(video ?? ambientVideo, mediaIdentity, playerWindow)
+  // `ambientVideo` is null in that window, whose own `HTMLVideoElement` the player's video is not an instance of, and
+  // may be a frame's, which the player's styles do not reach
+  const ownVideo = video ?? (ambientVideo?.ownerDocument === stage.ownerDocument ? ambientVideo : null)
+  const picture = usePicture(ownVideo, mediaIdentity, playerWindow)
   // not in its own window, whose page, where the browser would ask, may be hidden
   const soundOutput = useSoundOutput(media, !inPictureInPictureWindow && (!routed || canSwitchRouted()))
 

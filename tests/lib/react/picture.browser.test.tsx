@@ -226,8 +226,11 @@ describe('the picture of a media the page owns', () => {
     }
   }, 30_000)
 
-  it('is not offered where the player has no picture to turn: another document\'s media, and sound', async () => {
-    for (const media of [createFakeRemoteMedia(), document.createElement('audio')]) {
+  it('is not offered where the player has no picture to turn: another document\'s media, a frame\'s video, and sound', async () => {
+    const frame = document.body.appendChild(document.createElement('iframe'))
+    added.push(frame)
+    const framed = frame.contentDocument!.body.appendChild(frame.contentDocument!.createElement('video'))
+    for (const media of [createFakeRemoteMedia(), framed, document.createElement('audio')]) {
       const { container: root, unmount } = await render(<MediaPlayer media={media} />, box())
       root.querySelector<HTMLElement>('button.settings')!.click()
       await expect.poll(() => row(root, 'Playback speed')).toBeTruthy()
