@@ -16,17 +16,16 @@ const cacheDir = mkdtempSync(join(tmpdir(), 'anime4k-layer-'))
 let server: ViteDevServer
 let browser: Browser
 
-// The layer itself wants a graphics card: MEDIA_PLAYER_GPU=metal, or another backend of ANGLE, uses this computer's. The
-// processor takes minutes over a film, so without it only what needs no card is checked, and the pictures next door.
+// MEDIA_PLAYER_GPU=metal, or another backend of ANGLE, runs the same checks on this computer's own graphics card.
 const gpu = process.env.MEDIA_PLAYER_GPU
-const onCard = it.skipIf(!gpu)
 
 beforeAll(async () => {
   server = await createServer({ root, configFile: join(root, 'vite.config.ts'), cacheDir, server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'silent' })
   await server.listen()
   browser = await chromium.launch({
     executablePath: findChrome(), headless: true, chromiumSandbox: true,
-    args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required', ...gpu ? ['--enable-unsafe-webgpu', '--use-angle=' + gpu] : []],
+    args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required', '--enable-unsafe-webgpu',
+      ...gpu ? ['--use-angle=' + gpu] : ['--use-webgpu-adapter=swiftshader', '--use-angle=swiftshader']],
   })
 }, 60_000)
 
@@ -36,10 +35,30 @@ afterAll(async () => {
   rmSync(cacheDir, { recursive: true, force: true })
 })
 
-/** The app with a 320 by 240 video open. */
-const withVideo = async (check: (page: Page) => Promise<void>, { file = 'test-video.mkv', viewport = { width: 1280, height: 800 } } = {}) => {
-  const context = await browser.newContext({ viewport })
+/** Chromium's software card draws, but takes no video frames. Hand it their pixels, and let it pass for a real one. */
+const standIn = () => {
+  Object.defineProperty(GPUAdapterInfo.prototype, 'isFallbackAdapter', { get: () => false })
+  GPUQueue.prototype.copyExternalImageToTexture = function ({ source }, destination, size) {
+    const [width, height] = size as [number, number]
+    const context = new OffscreenCanvas(width, height).getContext('2d')!
+    context.drawImage(source as HTMLVideoElement, 0, 0)
+    const { data } = context.getImageData(0, 0, width, height)
+    const half = (value: number) => {
+      if (!value) return 0
+      const exponent = Math.floor(Math.log2(value))
+      return (exponent + 15) << 10 | Math.round((value / 2 ** exponent - 1) * 1024)
+    }
+    const steps = Uint16Array.from({ length: 256 }, (_, value) => half(value / 255))
+    this.writeTexture(destination, Uint16Array.from(data, value => steps[value]!), { bytesPerRow: width * 8 }, [width, height])
+  }
+}
+
+/** The app with a 320 by 240 video open. `prepare` runs in the page before anything of the app's. */
+const withVideo = async (check: (page: Page) => Promise<void>, { card = true, file = 'test-video.mkv', prepare = () => {} } = {}) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
   await context.route('https://fkn.app/**', route => route.fulfill({ contentType: 'text/html', body: '' }))
+  if (card && !gpu) await context.addInitScript(standIn)
+  await context.addInitScript(prepare)
   const page = await context.newPage()
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
@@ -55,11 +74,13 @@ const withVideo = async (check: (page: Page) => Promise<void>, { file = 'test-vi
     await context.close()
   }
 }
-const settings = async (page: Page) => {
+// again when the controls have hidden themselves before the click, as they do on a computer with much else to do
+const settings = (page: Page) => expect.poll(async () => {
   await page.mouse.move(300, 300)
   await page.mouse.move(320, 310)
-  await page.locator('.control-bar button.settings').click()
-}
+  await page.locator('.control-bar button.settings').click({ timeout: 1_000 }).catch(() => {})
+  return page.locator('.popover').isVisible()
+}, { timeout: 20_000 }).toBe(true)
 const row = (page: Page, name: string) => page.locator('.popover').getByRole('switch', { name })
 const canvas = (page: Page) => page.evaluate(() => {
   const layer = document.querySelector<HTMLCanvasElement>('canvas[data-video-layer]')
@@ -78,7 +99,7 @@ const difference = (page: Page, one: Buffer, other: Buffer) => page.evaluate(asy
 // where the test picture has both edges and something that moves, clear of the menu and the controls
 const look = (page: Page) => page.screenshot({ clip: { x: 150, y: 400, width: 600, height: 290 } })
 
-onCard('redraws a paused picture at twice its size, follows a seek, and gives way to Cadence and back', () => withVideo(async page => {
+it('redraws a paused picture at twice its size, follows a seek, and gives way to Cadence and back', () => withVideo(async page => {
   const seek = async (time: number) => {
     await page.evaluate(time => { document.querySelector('video')!.currentTime = time }, time)
     await page.waitForFunction(() => !document.querySelector('video')!.seeking)
@@ -86,28 +107,21 @@ onCard('redraws a paused picture at twice its size, follows a seek, and gives wa
   expect(await canvas(page)).toBeNull()
   await settings(page)
   await seek(1)
+  const plain = await look(page)
+  await seek(3)
+  const later = await look(page)
+  const apart = await difference(page, plain, later)
+  expect(apart).toBeGreaterThan(1)
+  await seek(1)
   await row(page, 'Anime4K').click()
   await expect.poll(() => canvas(page), { timeout: 20_000 }).toEqual({ hidden: false, width: 640, height: 480 })
-  // Beside the video itself at the same moment: after a seek to between two pictures, Chrome shows either.
-  const offUnder = async () => {
-    const drawn = await look(page)
-    const show = (opacity: string) => page.evaluate(opacity => {
-      document.querySelector<HTMLElement>('canvas[data-video-layer]')!.style.opacity = opacity
-    }, opacity)
-    await show('0')
-    const off = await difference(page, drawn, await look(page))
-    await show('')
-    return off
+  const close = async (to: Buffer) => {
+    const off = await difference(page, await look(page), to)
+    return off > 0.05 && off < apart / 2
   }
-  const follows = () => expect.poll(async () => {
-    const off = await offUnder()
-    return off > 0.05 && off < 5
-  }, { timeout: 10_000 }).toBe(true)
-  await follows()
-  const first = await look(page)
+  await expect.poll(() => close(plain), { timeout: 10_000 }).toBe(true)
   await seek(3)
-  await follows()
-  expect(await difference(page, first, await look(page))).toBeGreaterThan(10)
+  await expect.poll(() => close(later), { timeout: 10_000 }).toBe(true)
   if (process.env.MEDIA_PLAYER_SHOTS) {
     await page.screenshot({ path: '.vitest-attachments/shots/anime4k-on.png' })
     await page.evaluate(() => { document.querySelector<HTMLElement>('canvas[data-video-layer]')!.style.opacity = '0' })
@@ -126,7 +140,7 @@ onCard('redraws a paused picture at twice its size, follows a seek, and gives wa
   expect(await kept()).toBeNull()
 }), 90_000)
 
-onCard('rests while the picture is not shown larger than it is, and starts again when it is', () => withVideo(async page => {
+it('rests while the picture is not shown larger than it is, and starts again when it is', () => withVideo(async page => {
   await settings(page)
   await row(page, 'Anime4K').click()
   await expect.poll(() => canvas(page), { timeout: 20_000 }).toMatchObject({ hidden: false })
@@ -136,7 +150,7 @@ onCard('rests while the picture is not shown larger than it is, and starts again
   await expect.poll(() => canvas(page), { timeout: 20_000 }).toMatchObject({ hidden: false })
 }), 90_000)
 
-onCard('leaves a film of 60 pictures a second alone, which it would make less smooth', async () => {
+it('leaves a film of 60 pictures a second alone, which it would make less smooth', async () => {
   const shownAfter = async (page: Page, pictures: number) => {
     await settings(page)
     await row(page, 'Anime4K').click()
@@ -156,7 +170,7 @@ onCard('leaves a film of 60 pictures a second alone, which it would make less sm
   })
 }, 90_000)
 
-onCard('steps down, then stops, on a card that cannot keep up, and the video plays on', () => withVideo(async page => {
+it('steps down, then stops, on a card that cannot keep up, and the video plays on', () => withVideo(async page => {
   const warnings: string[] = []
   page.on('console', message => { if (message.type() === 'warning') warnings.push(message.text()) })
   await settings(page)
@@ -180,19 +194,31 @@ onCard('steps down, then stops, on a card that cannot keep up, and the video pla
   await expect.poll(at).not.toBe(before)
 }), 120_000)
 
-it('is not offered without a graphics card, nor for a picture the player decodes itself', async () => {
-  const names = (page: Page) => page.locator('.popover').getByRole('switch').evaluateAll(rows => rows.map(row => row.textContent))
-  if (!gpu) await withVideo(async page => {
+it('is not offered where it cannot work', async () => {
+  // switched on by the viewer before, so that it would run at once if it could
+  const chosen = () => {
+    localStorage.setItem('player-settings', JSON.stringify({ device: { videoLayer: 'media-player.anime4k' } }))
+    new MutationObserver(() => {
+      if (document.querySelector('canvas[data-video-layer]')) document.documentElement.dataset.layer = ''
+    }).observe(document, { subtree: true, childList: true })
+  }
+  const refused = async (page: Page) => {
     await settings(page)
     // control: the menu is there, and the browser has answered
-    await page.evaluate(() => navigator.gpu.requestAdapter())
-    expect(await names(page)).toContain('Normalize volume')
-    expect(await names(page)).not.toContain('Anime4K')
-  })
+    await page.evaluate(async () => (await navigator.gpu.requestAdapter())!.requestDevice())
+    const names = (await page.locator('.popover').getByRole('switch').allTextContents()).join()
+    expect(names).toContain('Normalize volume')
+    expect(names).not.toContain('Anime4K')
+    // not for a moment
+    expect(await page.locator('[data-layer]').count()).toBe(0)
+  }
+  // without a graphics card
+  if (!gpu) await withVideo(refused, { card: false, prepare: chosen })
+  // a picture the player decodes itself
+  await withVideo(refused, { file: 'software-mpeg4.mkv', prepare: chosen })
+  // HDR, whose values only the browser knows how to show
   await withVideo(async page => {
-    await settings(page)
-    await page.evaluate(() => navigator.gpu.requestAdapter())
-    expect(await names(page)).toContain('Normalize volume')
-    expect(await names(page)).not.toContain('Anime4K')
-  }, { file: 'software-mpeg4.mkv' })
-}, 90_000)
+    expect(await page.locator('canvas[data-software-video]').count()).toBe(0)
+    await refused(page)
+  }, { file: 'hdr-pq.mkv', prepare: chosen })
+}, 120_000)

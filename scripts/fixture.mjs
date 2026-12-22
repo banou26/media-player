@@ -73,6 +73,18 @@ export const ensureFixture = async () => {
   return FIXTURE_PATH
 }
 
+/** The first fixture marked as HDR (PQ), in a codec browsers decode by themselves. */
+export const ensureHdrFixture = async () => {
+  const path = PUBLIC_DIR + 'hdr-pq.mkv'
+  if (await exists(path)) return path
+  await run('ffmpeg', [
+    '-y', '-loglevel', 'error', '-i', await ensureFixture(), '-map', '0:v', '-map', '0:a', '-c', 'copy',
+    '-bsf:v', 'h264_metadata=colour_primaries=9:transfer_characteristics=16:matrix_coefficients=9',
+    path,
+  ])
+  return path
+}
+
 export const SCALE_FIXTURE = 'subtitle-scale.mkv'
 export const SCALE_FIXTURE_PATH = PUBLIC_DIR + SCALE_FIXTURE
 
@@ -1063,7 +1075,7 @@ const softwareFixtures = [
 ]
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  for (const make of [...softwareFixtures, ensureNormalizerFixtures, ensureLoudFixture, ensureCueFixture, ensureStepFixture, ensureLongGopFixture, ensureShortAudioFixture, ensureShortVideoFixture, ensureShorterAudioFixture, ensureShortGopFixture, ensureEac3Fixture, ensureFixture, ensureNativeFixture, ensureScaleFixture, ensureSeekFixture, ensureSubRipFixture, ensureMatrixFixture, ensureMatrixDefaultFixture, ensureHeaderFixture, ensureCjkFixture, ensureStallFixture, ensureThumbnailFixture, ensureChapterFixture, ensureAnimeFixture, ensureFrameStepFixture, ensureFrameStep60Fixture, ensurePictureTimeFixture, ensurePictureWideFixture, ensurePictureTallFixture, ensureLanguagesFixture, ensureLanguagesUndFixture]) {
+  for (const make of [...softwareFixtures, ensureNormalizerFixtures, ensureLoudFixture, ensureCueFixture, ensureStepFixture, ensureLongGopFixture, ensureShortAudioFixture, ensureShortVideoFixture, ensureShorterAudioFixture, ensureShortGopFixture, ensureEac3Fixture, ensureFixture, ensureHdrFixture, ensureNativeFixture, ensureScaleFixture, ensureSeekFixture, ensureSubRipFixture, ensureMatrixFixture, ensureMatrixDefaultFixture, ensureHeaderFixture, ensureCjkFixture, ensureStallFixture, ensureThumbnailFixture, ensureChapterFixture, ensureAnimeFixture, ensureFrameStepFixture, ensureFrameStep60Fixture, ensurePictureTimeFixture, ensurePictureWideFixture, ensurePictureTallFixture, ensureLanguagesFixture, ensureLanguagesUndFixture]) {
     const path = await make()
     const { size } = await stat(path)
     console.log(`fixture ready: ${path} (${size} bytes)`)
