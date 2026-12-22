@@ -11,7 +11,7 @@ const ROOT = join(import.meta.dirname, '..')
 // asks for a file that is not there gets index.html, whose script Vite then transforms with everything it imports. A
 // package only that graph imports was found there mid-run on a cold cache (react-dom/client, on GitHub's runner), and
 // Vite re-optimized and reloaded every test page: a file whose page reloaded never finished and the job sat silent.
-it('the scan a browser test run starts from has every package the app page imports', async () => {
+it('the scan a browser test run starts from has every package the pages of the app and the widget import', async () => {
   const cacheDir = mkdtempSync(join(tmpdir(), 'media-player-deps-'))
   const server = await createServer({
     root: ROOT,
@@ -38,6 +38,7 @@ it('the scan a browser test run starts from has every package the app page impor
       await Promise.all([...imported].map((module) => transform(module.url)))
     }
     await transform('/src/main.tsx')
+    await transform('/src/embed.ts')
     expect(transformed.size, 'the walk stopped at the page script, so it proves nothing').toBeGreaterThan(10)
     expect(known().filter((id) => !scanned.has(id))).toEqual([])
   } finally {
