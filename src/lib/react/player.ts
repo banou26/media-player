@@ -12,6 +12,7 @@ import {
 import { createPlayer } from '@videojs/react'
 
 import { expiredLiveResumeTime, resolveMediaSeekWindow } from '../utils/seek-window'
+import { isSilent } from '../utils/volume-utils'
 import { fullscreenFeature } from './fullscreen-feature'
 import { sourceFeature } from './source-feature'
 
@@ -58,6 +59,8 @@ export const keepVolume = (
 ) => {
   const media = player.target?.media as PlayerMedia | undefined
   const { volume, muted } = media ?? {}
+  // the store's unmute brings the sound back from exactly 0 only
+  if (media && isSilent(volume ?? 1)) media.volume = 0
   act()
   const change: PlayerSettings = {}
   if (media?.volume !== volume) change.volume = media?.volume

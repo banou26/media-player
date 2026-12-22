@@ -11,7 +11,7 @@ import { LABELS } from '../../labels'
 import { TooltipDisplay } from './tooltip-display'
 import { fonts } from '../../utils/fonts'
 import VolumeSlider from './volume-slider'
-import { linearToLogVolume, logToLinearVolume } from '../../utils/volume-utils'
+import { isSilent, linearToLogVolume, logToLinearVolume } from '../../utils/volume-utils'
 
 const style = css`
   position: relative;
@@ -90,7 +90,7 @@ export const Sound = ({ ref }: SoundProps) => {
   const volume = usePlayer((state) => state.volume)
   const muted = usePlayer((state) => state.muted)
   const volumeAvailability = usePlayer((state) => state.volumeAvailability)
-  const silent = muted || volume === 0
+  const silent = muted || isSilent(volume)
 
   // the store holds gain, the slider holds linear position, so every read and write converts
   const linearVolume = useMemo(() => logToLinearVolume(volume), [volume])

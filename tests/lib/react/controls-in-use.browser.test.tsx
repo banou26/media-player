@@ -272,19 +272,24 @@ describe('the sliders', () => {
     expect(media.muted).toBe(true)
   })
 
-  it('read as muted at 0%, from where the mute button and its key bring the sound back', async () => {
+  it.each<[string, (media: ReturnType<typeof sounding>) => unknown]>([
+    ['the keys set', (media) => {
+      media.volume = 0.2 ** 2
+      return userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}')
+    }],
+    ['an app kept from an older version', (media) => { media.volume = 1e-8 }],
+  ])('read as muted at the zero %s, from where the mute button and its key bring the sound back', async (_, silence) => {
     const { container, media, one } = await mount()
     const button = one('button.sound')
     for (const unmute of [() => userEvent.click(button), () => userEvent.keyboard('m')]) {
-      media.volume = 0.2 ** 2
-      await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}')
+      await silence(media)
       await expect.poll(() => read(slider(container, 'Volume'))[3]).toBe('0%')
       expect(button.getAttribute('aria-pressed')).toBe('true')
       await mouseTo(...centre(button))
       await expect.poll(() => container.querySelector('.mp-tooltip')?.textContent).toBe('Unmute (m)')
       await unmute()
       await expect.poll(() => button.getAttribute('aria-pressed')).toBe('false')
-      expect([media.volume > 0, media.muted]).toEqual([true, false])
+      expect([media.volume! > 0, media.muted]).toEqual([true, false])
     }
   })
 
