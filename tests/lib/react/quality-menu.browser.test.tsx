@@ -47,7 +47,7 @@ describe('the quality row of the settings menu', () => {
     const screen = await render(<MediaPlayer media={createFakeRemoteMedia()} quality={quality(() => {})} />, sized())
 
     await openSettings(screen.container)
-    expect(settingsRows(screen.container)).toEqual(['QualityHighest Available', 'Playback speed(Default)'])
+    expect(settingsRows(screen.container)).toEqual(['QualityHighest Available', 'Playback speed(Default)', 'Keyboard shortcuts'])
 
     await openQuality(screen.container)
     expect(trackRows(screen.container)).toEqual(['Quality', 'Highest Available✓', 'Moderate', 'Data Saver'])
@@ -101,10 +101,10 @@ describe('the quality row of the settings menu', () => {
       sized(),
     )
     await openSettings(one.container)
-    expect(settingsRows(one.container)).toEqual(['Playback speed(Default)'])
+    expect(settingsRows(one.container)).toEqual(['Playback speed(Default)', 'Keyboard shortcuts'])
 
     const none = await render(<MediaPlayer media={createFakeRemoteMedia()} />, sized())
     await openSettings(none.container)
-    expect(settingsRows(none.container)).toEqual(['Playback speed(Default)'])
+    expect(settingsRows(none.container)).toEqual(['Playback speed(Default)', 'Keyboard shortcuts'])
   })
 })

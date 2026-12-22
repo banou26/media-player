@@ -451,6 +451,18 @@ it('keeps deep folder names and every playback action in view on a touch screen'
   expect(rows).toBe(1)
 }, '', true))
 
+it('names the player\'s keys on a touch screen only once one is pressed', () => withPage(async page => {
+  await page.locator('input[type=file]').setInputFiles(fixture('test-video.mp4'))
+  await playing(page)
+  expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true)
+  await wake(page)
+  await page.locator('.control-bar button.settings').click()
+  await page.locator('.popover').getByText('Playback speed').waitFor()
+  expect(await page.locator('.popover').getByText('Keyboard shortcuts').isVisible()).toBe(false)
+  await page.keyboard.press('?')
+  await page.locator('.popover').getByText('Play or pause').waitFor()
+}, '', true))
+
 it('stops a slow thumbnail worker from requesting new file bytes after navigation starts', () => withPage(async page => {
   const resume = Promise.withResolvers<void>()
   await page.route('**/libav-worker.js', async route => {

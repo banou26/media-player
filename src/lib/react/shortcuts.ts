@@ -1,0 +1,107 @@
+import type { Label } from '../labels'
+import type { PlayerMedia } from './media'
+import type { PlayerStore } from './player'
+
+import { LABELS } from '../labels'
+import { clampToWindow, resolveMediaSeekWindow } from '../utils/seek-window'
+import { linearToLogVolume, logToLinearVolume } from '../utils/volume-utils'
+import { keepVolume, togglePlayerPlayback } from './player'
+
+const VOLUME_STEP = 0.05
+const SEEK_STEP = 5
+
+/** What a shortcut acts on. */
+type Controls = {
+  player: PlayerStore
+  toggleFullscreen: () => void
+  toggleShortcutList: () => void
+}
+
+type Shortcut = {
+  /** Its name in the list, which leaves out one without. */
+  label?: Exclude<Label, `${string}{${string}`>
+  /** Each as `KeyboardEvent.key` has it. */
+  keys: readonly string[]
+  /** Whether it goes on while the key is held. */
+  repeats?: boolean
+  /** Whether it would do something now. If not, the list leaves it out and the key is the page's. */
+  available: (player: PlayerStore) => boolean
+  run: (controls: Controls, key: string) => void
+}
+
+// Stepped in linear space and converted back, and the mute flag is restored afterwards because
+// setVolume clears it for any value above zero.
+export const stepVolume = (player: PlayerStore, direction: 1 | -1) => {
+  const linearVolume = logToLinearVolume(player.volume) + direction * VOLUME_STEP
+  const wasMuted = player.muted
+  keepVolume(player, () => {
+    player.setVolume(linearToLogVolume(Math.max(0, Math.min(1, linearVolume))))
+    if (wasMuted && !player.muted) player.toggleMuted()
+  })
+}
+
+const mediaOf = (player: PlayerStore) => player.target?.media as PlayerMedia | undefined
+
+// None while a new media or a rebuild has emptied the element: it reads 0, and Chrome 156 lands a seek from there after
+// the rebuild has resumed (2026-11-21)
+const seekWindow = (player: PlayerStore) => {
+  const media = mediaOf(player)
+  return media?.readyState ? resolveMediaSeekWindow(media).window : null
+}
+
+/** Every key of the player, for the handler in the control bar and for the list in the settings menu. */
+export const SHORTCUTS: readonly Shortcut[] = [
+  {
+    label: LABELS.playOrPause,
+    keys: ['k', ' '],
+    available: (player) => !!mediaOf(player),
+    run: ({ player }) => togglePlayerPlayback(player, player.state.requestSeek),
+  },
+  {
+    label: LABELS.mute,
+    keys: ['m'],
+    available: (player) => player.volumeAvailability !== 'unavailable',
+    run: ({ player }) => keepVolume(player, player.toggleMuted),
+  },
+  {
+    label: LABELS.fullScreen,
+    keys: ['f'],
+    available: (player) => !player.inPictureInPictureWindow,
+    run: ({ toggleFullscreen }) => toggleFullscreen(),
+  },
+  {
+    label: LABELS.skip,
+    keys: ['ArrowLeft', 'ArrowRight'],
+    repeats: true,
+    available: (player) => !!seekWindow(player),
+    run: ({ player }, key) => {
+      const { requestSeek, seekingTo } = player.state
+      // Where the playhead is going. A seek waiting for its data is only in `seekingTo`, and the store hears of a seek
+      // set in this task on the element's queued `seeking`, while the element already reads its target (Chrome 156
+      // and Firefox 153, 2026-11-21). Off `state`: the store has a getter only for the fields it was created with.
+      const from = seekingTo ?? mediaOf(player)!.currentTime
+      const time = clampToWindow(seekWindow(player)!, from + (key === 'ArrowRight' ? SEEK_STEP : -SEEK_STEP))
+      if (requestSeek) requestSeek(time)
+      else void player.seek(time)
+    },
+  },
+  {
+    label: LABELS.volume,
+    keys: ['ArrowUp', 'ArrowDown'],
+    repeats: true,
+    available: (player) => player.volumeAvailability === 'available',
+    run: ({ player }, key) => stepVolume(player, key === 'ArrowUp' ? 1 : -1),
+  },
+  {
+    label: LABELS.oneFrame,
+    keys: ['<', '>'],
+    repeats: true,
+    available: (player) => !!player.state.stepFrame,
+    run: ({ player }, key) => player.state.stepFrame!(key === '>' ? 1 : -1),
+  },
+  {
+    keys: ['?'],
+    available: () => true,
+    run: ({ toggleShortcutList }) => toggleShortcutList(),
+  },
+]

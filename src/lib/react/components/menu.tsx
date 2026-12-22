@@ -21,16 +21,17 @@ export const pressable = (press: (() => void) | undefined) => press ? {
 } : {}
 
 /** A row that does one thing, or opens a page of its own with `opens`. */
-export const MenuRow = ({ label, value, opens, current, onPress }: {
+export const MenuRow = ({ label, value, opens, current, className, onPress }: {
   label: ReactNode
   /** What the page behind it is set to now, or what else there is to say about the row. */
   value?: ReactNode
   opens?: boolean
   /** Marks the row the playhead is at. */
   current?: boolean
+  className?: string
   onPress: () => void
 }) => (
-  <div role='button' aria-current={current || undefined} {...pressable(onPress)}>
+  <div role='button' className={className} aria-current={current || undefined} {...pressable(onPress)}>
     <div>{label}</div>
     <div>
       {value ? <span className='secondary'>{value}</span> : null}
@@ -71,7 +72,7 @@ export const MenuPage = ({ title, className, onBack, children, ...props }: {
   onBack: () => void
   ref?: Ref<HTMLDivElement>
 } & Omit<HTMLAttributes<HTMLDivElement>, 'title'>) => (
-  <div {...props} className={className ? `popover ${className}` : 'popover'}>
+  <div tabIndex={-1} {...props} className={className ? `popover ${className}` : 'popover'}>
     <div className='back' role='button' {...pressable(onBack)}>
       <ChevronLeft />
       <span>{title}</span>

@@ -33,6 +33,7 @@ export const popoverStyle = css`
   bottom: calc(100% + 8px);
 
   overflow-y: auto;
+  outline: none;
   width: 180px;
   /* \`100%\` is the control bar, which is the width of the PLAYER. The old \`100vw\` was the viewport,
      which equals the player only when the player is the whole document, and it is the wrong kind of
@@ -410,6 +411,7 @@ export const TrackMenu = (
  * the popover state from the selection state would wire them in a circle.
  */
 export const useMenu = <Page extends string>(first: Page) => {
+  const player = usePlayer()
   const menuBlurSeq = usePlayer((state) => state.menuBlurSeq)
   const containerRef = useRef<HTMLDivElement>(null)
   const view = usePlayerWindow()
@@ -421,14 +423,16 @@ export const useMenu = <Page extends string>(first: Page) => {
   const [pending, setPending] = useState<string | number | null | undefined>(undefined)
   const [failed, setFailed] = useState(false)
   const lastBlurSeq = useRef(menuBlurSeq)
-  // whether the page on screen was reached with the keyboard, which then has to find its focus there
-  const keyboard = useRef(false)
+  // what the keyboard, when it led to the page on screen, has to find its focus on there
+  const focus = useRef<string>(undefined)
+  // what had the focus when a key opened the menu
+  const before = useRef<HTMLElement>(undefined)
   /** The field a name is being typed in. */
   const typing = () => containerRef.current?.querySelector<HTMLInputElement>('input[type=text]:focus')
   const show = (next: Page[]) => {
     // the name is saved as its field loses the focus, which the field would not hear of while the page goes
     typing()?.blur()
-    keyboard.current = !!containerRef.current?.querySelector(':focus-visible')
+    focus.current = containerRef.current?.querySelector(':focus-visible') ? '.popover :is([tabindex="0"], button:enabled)' : undefined
     setTrail(next)
   }
 
@@ -438,20 +442,37 @@ export const useMenu = <Page extends string>(first: Page) => {
     show([first])
   }
 
-  /** Closes it, with the focus back on the button that opened it. */
+  /** Closes it, with the focus back where a key found it, or else on the button that opens it. */
   const leave = () => {
     close()
-    containerRef.current?.querySelector('button')?.focus()
+    ;(before.current?.isConnected ? before.current : containerRef.current?.querySelector('button'))?.focus()
   }
 
   const toggle = () => {
+    before.current = undefined
     setOpen((wasOpen) => !wasOpen)
     setFailed(false)
     show([first])
   }
 
+  /** Opens straight on `page` for a key pressed on `focused`, or closes again from there. */
+  const togglePage = (page: Page, focused: HTMLElement | undefined) => {
+    if (open && trail.at(-1) === page) return leave()
+    if (!open) {
+      before.current = focused
+      // the other menus, which a press on this one's button would have closed
+      player.blurMenus()
+      lastBlurSeq.current = player.menuBlurSeq
+    }
+    setOpen(true)
+    setFailed(false)
+    setTrail([page])
+    // none of its rows, which Space would press rather than play
+    focus.current = '.popover'
+  }
+
   const go = (page: Page) => show([...trail, page])
-  const back = () => show(trail.slice(0, -1))
+  const back = () => show(trail.length > 1 ? trail.slice(0, -1) : [first])
 
   useEffect(() => {
     if (lastBlurSeq.current === menuBlurSeq) return
@@ -460,9 +481,7 @@ export const useMenu = <Page extends string>(first: Page) => {
   }, [menuBlurSeq, open])
 
   useEffect(() => {
-    if (open && keyboard.current) {
-      containerRef.current?.querySelector<HTMLElement>('.popover :is([tabindex="0"], button:enabled)')?.focus()
-    }
+    if (open && focus.current) containerRef.current?.querySelector<HTMLElement>(focus.current)?.focus()
   }, [open, trail])
 
   useEffect(() => {
@@ -530,5 +549,5 @@ export const useMenu = <Page extends string>(first: Page) => {
     )
   }
 
-  return { open, toggle, leave, page: trail.at(-1)!, go, back, containerRef, pending, failed, runSelect }
+  return { open, toggle, togglePage, leave, page: trail.at(-1)!, go, back, containerRef, pending, failed, runSelect }
 }

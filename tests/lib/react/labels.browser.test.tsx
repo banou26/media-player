@@ -302,7 +302,7 @@ const ENGLISH: [string, string][] = [
   ['subtitles menu failed', 'Could not switch. Try again.'],
   ['subtitle settings menu', 'Subtitle settings | Timing offset0.0s-0.5s-0.1s+0.1s+0.5s | Which line do you hear? | Text size-100%+ | Background75%0%25%50%75%100%'],
   ['lines menu', 'Which line do you hear? | Good evening0:01'],
-  ['settings menu', 'Audio | Subtitles | QualityAuto | Chapters | Playback speed(Default)'],
+  ['settings menu', 'Audio | Subtitles | QualityAuto | Chapters | Playback speed(Default) | Keyboard shortcuts'],
   ['audio menu', 'Audio | Japanese✓ | English'],
   ['quality menu', 'Quality | Auto✓ | 1080p | 720p'],
   ['chapters menu', 'Chapters | Prologue0:00 | Opening0:10 | Episode0:30 | Saved moment0:40 | Ending1:10 | Chapter 51:30 | Save this moment'],
@@ -310,8 +310,8 @@ const ENGLISH: [string, string][] = [
   ['speed menu', 'Playback speed'],
   ['speed presets', '0.5x | 1x | 1.5x | 2x | 2.5x | 3x | 3.5x | 4x'],
   ['speed readout', '1.00x'],
-  ['settings menu at 1.25', 'Audio | Subtitles | QualityAuto | Chapters | Playback speed1.25 | Normalize volume'],
-  ['settings menu refused', 'Audio | Subtitles | QualityAuto | Chapters | Playback speed1.25 | Normalize volumeUnavailable'],
+  ['settings menu at 1.25', 'Audio | Subtitles | QualityAuto | Chapters | Playback speed1.25 | Normalize volume | Keyboard shortcuts'],
+  ['settings menu refused', 'Audio | Subtitles | QualityAuto | Chapters | Playback speed1.25 | Normalize volumeUnavailable | Keyboard shortcuts'],
   ['opening offer', 'Skip Opening'],
   ['ending offer', 'Skip Ending'],
   ['play name', 'Replay'],
@@ -392,7 +392,7 @@ describe('a player given a language', () => {
     expect(seen.map(([where]) => where)).toEqual(ENGLISH.map(([where]) => where))
     expect(unchanged(seen)).toEqual(['play name', 'playing play tooltip', 'audio menu'])
     const shown = Object.fromEntries(seen)
-    expect(shown['settings menu']).toBe('Audio | Sous-titres | QualitéAuto | Chapitres | Vitesse de lecture(Normale)')
+    expect(shown['settings menu']).toBe('Audio | Sous-titres | QualitéAuto | Chapitres | Vitesse de lecture(Normale) | Raccourcis clavier')
     expect(shown['speed presets']).toBe('0,5x | 1x | 1,5x | 2x | 2,5x | 3x | 3,5x | 4x')
     expect(shown['speed readout']).toBe('1,00x')
     expect(shown['volume-slider tooltip']).toBe(new Intl.NumberFormat('fr', { style: 'percent' }).format(1))
@@ -405,12 +405,12 @@ describe('a player given a language', () => {
     await translated(player.root)
     const seen = await walk(player)
     expect(unchanged(seen)).toEqual(['play name', 'playing play tooltip', 'audio menu'])
-    expect(Object.fromEntries(seen)['settings menu']).toBe('Audio | Untertitel | QualitätAuto | Kapitel | Geschwindigkeit(Normal)')
+    expect(Object.fromEntries(seen)['settings menu']).toBe('Audio | Untertitel | QualitätAuto | Kapitel | Geschwindigkeit(Normal) | Tastenkürzel')
   }, 60_000)
 
   it.each([
-    ['ar', 'الصوت | الترجمة | الجودةAuto | الفصول | سرعة التشغيل(عادية)'],
-    ['he', 'שמע | כתוביות | איכותAuto | תתי-פרקים | מהירות הפעלה(רגילה)'],
+    ['ar', 'الصوت | الترجمة | الجودةAuto | الفصول | سرعة التشغيل(عادية) | اختصارات لوحة المفاتيح'],
+    ['he', 'שמע | כתוביות | איכותAuto | תתי-פרקים | מהירות הפעלה(רגילה) | קיצורי מקלדת'],
   ])('shows every label in %s', async (language, settings) => {
     const player = await mount({ language })
     await translated(player.root)

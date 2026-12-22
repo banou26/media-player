@@ -1,3 +1,4 @@
+import type { CreatePlayerResult } from '@videojs/react'
 import type { PlayerMedia } from './media'
 import type { PlayerSettings } from './settings'
 import type { SourceState } from './source-feature'
@@ -45,7 +46,7 @@ export const Player = createPlayer({
  */
 export const usePlayer: typeof Player.usePlayer = Player.usePlayer
 
-export type PlayerStore = ReturnType<typeof Player.usePlayer>
+export type PlayerStore = typeof Player extends CreatePlayerResult<infer Store> ? Store : never
 
 /**
  * Runs what a control of the player does to the sound, and tells the app what that changed. The media's own

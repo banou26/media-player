@@ -7,16 +7,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { css } from '@emotion/react'
 import { Layers, Maximize, Minimize, Pause, Play, RotateCcw, SkipBack, SkipForward } from 'lucide-react'
 
-import { linearToLogVolume, logToLinearVolume } from '../../utils/volume-utils'
 import { formatMediaTime } from '../../utils/time'
 import { fonts } from '../../utils/fonts'
-import { keepVolume, usePlayer, togglePlayerPlayback } from '../player'
+import { usePlayer, togglePlayerPlayback } from '../player'
 import { usePlayerWindow } from '../player-window'
+import { SHORTCUTS, stepVolume } from '../shortcuts'
 import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
 import {
   atLiveEdge,
-  clampToWindow,
   formatLiveOffset,
   resolveMediaSeekWindow,
   safeLiveEdge,
@@ -32,8 +31,6 @@ import SubtitlesAction from './subtitles'
 import colors from '../../utils/colors'
 import Sound from './sound'
 
-const VOLUME_STEP = 0.05
-const SEEK_STEP = 5
 // Whether the click let through took focus into the host's frame is asked, not heard: nested in
 // another page (stub's embed), this window never had focus, and the click fired neither a blur nor a
 // focusin here (Chrome 153, 2026-09-26). So while armed, and for a second after, it is polled.
@@ -234,7 +231,6 @@ export const ControlBar = (
   // Keyboard seeks go through the same door as the seek bar: data first, then the playhead. See
   // `requestSeek` on the source state for why an element that seeks into a hole is the problem.
   const requestSeek = usePlayer((state) => state.requestSeek)
-  const stepFrame = usePlayer((state) => state.stepFrame)
   const [volumeElement, setVolumeElement] = useState<HTMLButtonElement | null>(null)
   const passThroughButton = useRef<HTMLButtonElement>(null)
   const refocus = useRef<ReturnType<typeof setInterval>>(undefined)
@@ -265,19 +261,6 @@ export const ControlBar = (
     if (media ? media.paused : player.paused) void player.play().catch(() => {})
   }, [player, requestSeek, isLive, liveWindow])
 
-  // Stepped in linear space and converted back, and the mute flag is restored afterwards because
-  // setVolume clears it for any value above zero.
-  const modifyVolume = useCallback(({ direction, stepSize }: { direction: 'up' | 'down', stepSize: number }) => {
-    const linearVolume = logToLinearVolume(player.volume)
-    const step = (direction === 'up' ? stepSize : -stepSize)
-    const newLinearVolume = Math.max(0, Math.min(1, linearVolume + step))
-    const wasMuted = player.muted
-    keepVolume(player, () => {
-      player.setVolume(linearToLogVolume(newLinearVolume))
-      if (wasMuted && !player.muted) player.toggleMuted()
-    })
-  }, [player])
-
   // whether the last press or focus on the page landed in the player: a focused control that goes away (Skip
   // Opening, once pressed) leaves the focus on the body, and the shortcuts stay with the player through that
   const engaged = useRef(false)
@@ -287,8 +270,10 @@ export const ControlBar = (
     else void player.toggleFullscreen().catch(() => {})
   }, [player])
 
+  // the settings menu's, given the element to hand the focus back to
+  const toggleShortcutList = useRef<(focused?: HTMLElement) => void>(() => {})
+
   useEffect(() => {
-    const seek = (time: number) => requestSeek ? requestSeek(time) : player.seek(time)
     // the path, not ev.target, which a shadow root around the player retargets to its host
     const targetOf = (ev: Event) => ev.composedPath()[0] as HTMLElement | undefined
     const engage = (ev: Event) => { engaged.current = !!root.current?.contains(targetOf(ev) ?? null) }
@@ -300,54 +285,18 @@ export const ControlBar = (
       // layouts, as Ctrl and Alt
       if ((ev.ctrlKey || ev.metaKey || ev.altKey) && !ev.getModifierState('AltGraph')) return
       // Space presses the button that has the focus in an open menu
-      if (ev.key === ' ' && target?.closest('.popover')) return
+      if (ev.key === ' ' && target?.closest('.popover :is([tabindex="0"], button)')) return
       const fromPlayer = fromPlayersWindow || root.current?.contains(target ?? null)
         || (target === root.current?.ownerDocument.body && engaged.current)
       const fullscreen = latestHost.current ? latestHost.current.active : player.fullscreen
       if (shortcuts === 'player' && !fullscreen && !fromPlayer) return
 
-      let shouldPreventDefault = true
-      // space would otherwise reach the browser's own shortcut
-      if (ev.key === 'f') {
-        if (!inWindow) toggleFullscreen()
+      const shortcut = SHORTCUTS.find(({ keys }) => keys.includes(ev.key))
+      if (!shortcut?.available(player)) return
+      if (shortcut.repeats || !ev.repeat) {
+        shortcut.run({ player, toggleFullscreen, toggleShortcutList: () => toggleShortcutList.current(target) }, ev.key)
       }
-      else if (ev.key === 'k') togglePlayerPlayback(player, requestSeek)
-      else if (ev.key === ' ') togglePlayerPlayback(player, requestSeek)
-      else if (ev.key === 'm') keepVolume(player, player.toggleMuted)
-      else if (ev.key === 'ArrowUp') {
-        modifyVolume({ direction: 'up', stepSize: VOLUME_STEP })
-      }
-      else if (ev.key === 'ArrowDown') {
-        modifyVolume({ direction: 'down', stepSize: VOLUME_STEP })
-      }
-      else if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
-        const media = player.target?.media as PlayerMedia | undefined
-        const forward = ev.key === 'ArrowRight'
-        if (!media?.readyState) return
-        const resolved = resolveMediaSeekWindow(media)
-        if (resolved.isLive) {
-          if (!resolved.window || resolved.window.end <= resolved.window.start) return
-          const from = player.state.seekingTo ?? media.currentTime
-          void seek(clampToWindow(resolved.window, from + (forward ? SEEK_STEP : -SEEK_STEP)))
-          return
-        }
-        // Nothing to seek from while a new media or a rebuild has emptied the element: it reads 0, and Chrome 156 lands
-        // the seek after the rebuild has resumed (2026-11-21)
-        if (forward && !player.duration) return
-        // Where the playhead is going. A seek waiting for its data is only in `seekingTo`, and the store hears of a seek
-        // set in this task on the element's queued `seeking`, while the element already reads its target (Chrome 156
-        // and Firefox 153, 2026-11-21). Off `state`: the store has a getter only for the fields it was created with.
-        const from = player.state.seekingTo ?? media.currentTime
-        void seek(forward ? Math.min(from + SEEK_STEP, player.duration) : Math.max(from - SEEK_STEP, 0))
-      }
-      else if ((ev.key === '<' || ev.key === '>') && stepFrame) stepFrame(ev.key === '>' ? 1 : -1)
-      else {
-        shouldPreventDefault = false
-      }
-
-      if (shouldPreventDefault) {
-        ev.preventDefault()
-      }
+      ev.preventDefault()
     }
     // The page's window keeps its listeners while the player is elsewhere, so the 'window' shortcuts still work from
     // the page. A picture in picture window holds nothing but the player, so every key there is the player's.
@@ -366,16 +315,12 @@ export const ControlBar = (
         target.removeEventListener('focusin', engage, true)
       }
     }
-  }, [player, modifyVolume, requestSeek, stepFrame, shortcuts, root, toggleFullscreen, view, inWindow])
+  }, [player, shortcuts, root, toggleFullscreen, view, inWindow])
 
   const handleWheel = useCallback((e: WheelEvent) => {
     e.preventDefault()
-    if (e.deltaY < 0) { // scroll up
-      modifyVolume({ direction: 'up', stepSize: VOLUME_STEP })
-    } else { // scroll down
-      modifyVolume({ direction: 'down', stepSize: VOLUME_STEP })
-    }
-  }, [modifyVolume])
+    stepVolume(player, e.deltaY < 0 ? 1 : -1)
+  }, [player])
 
   useEffect(() => {
     if (!volumeElement) return
@@ -556,7 +501,7 @@ export const ControlBar = (
             })()
             : null}
           <SubtitlesAction />
-          <SettingsAction />
+          <SettingsAction toggleShortcutList={toggleShortcutList} />
           {passThrough
             ? (
               <TooltipDisplay

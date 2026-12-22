@@ -1,4 +1,5 @@
 /// <reference types="@emotion/react/types/css-prop" />
+import type { RefObject } from 'react'
 import type { SubtitlePage } from './subtitles'
 
 import { useContext } from 'react'
@@ -13,6 +14,7 @@ import { TooltipDisplay } from './tooltip-display'
 import PlaybackSlider from './playback-slider'
 import { ChaptersMenu } from './chapters'
 import { MenuPage, MenuRow, MenuSwitch, pressable } from './menu'
+import { ShortcutList } from './shortcut-list'
 import { TrackMenu, popoverStyle, useMenu } from './track-menu'
 import { SubtitlePages, useSubtitlesOffered } from './subtitles'
 
@@ -82,6 +84,11 @@ ${popoverStyle}
   opacity: 0.5;
 }
 
+/* a finger first means no keyboard, most likely. Where there is one, its ? key still opens the list */
+@media (pointer: coarse) {
+  .popover > .keyboard-shortcuts { display: none; }
+}
+
 .playback-rate {
   .slider {
     width: 100%;
@@ -125,9 +132,12 @@ ${popoverStyle}
 
 const SPEEDS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4]
 
-type Page = 'settings' | 'speed' | 'audio' | SubtitlePage | 'quality' | 'chapters' | 'layer'
+type Page = 'settings' | 'speed' | 'audio' | SubtitlePage | 'quality' | 'chapters' | 'layer' | 'shortcuts'
 
-export const SettingsAction = () => {
+export const SettingsAction = ({ toggleShortcutList }: {
+  /** Set to what the control bar calls for the `?` key. */
+  toggleShortcutList: RefObject<(focused: HTMLElement | undefined) => void>
+}) => {
   const player = usePlayer()
   const { format, number } = useLabels()
   const playbackRate = usePlayer((state) => state.playbackRate)
@@ -145,7 +155,8 @@ export const SettingsAction = () => {
   const ambientMode = usePlayer((state) => state.ambientMode)
 
   const menu = useMenu<Page>('settings')
-  const { open, toggle, page, go, back, containerRef, pending, failed, runSelect } = menu
+  const { open, toggle, togglePage, page, go, back, containerRef, pending, failed, runSelect } = menu
+  toggleShortcutList.current = (focused) => togglePage('shortcuts', focused)
 
   const setPlaybackRate = (rate: number) => {
     player.setPlaybackRate(rate)
@@ -251,6 +262,7 @@ export const SettingsAction = () => {
           {ambientMode
             ? <MenuSwitch label={format(LABELS.ambientMode)} on={ambientMode.enabled} onChange={ambientMode.setEnabled} />
             : null}
+          <MenuRow className='keyboard-shortcuts' label={format(LABELS.keyboardShortcuts)} opens onPress={() => go('shortcuts')} />
         </div>
       ) : null}
       {open && page === 'layer' && layer ? (
@@ -301,6 +313,7 @@ export const SettingsAction = () => {
         />
       ) : null}
       {open && page === 'chapters' ? <ChaptersMenu onBack={back} /> : null}
+      {open && page === 'shortcuts' ? <ShortcutList onBack={back} /> : null}
     </div>
   )
 }
