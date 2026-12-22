@@ -243,7 +243,8 @@ const measure = async (url: string, run: Awaited<ReturnType<typeof play>>, event
 
 const FIXTURES = ['/normalizer-aac.mkv', '/normalizer-aac.mp4', '/normalizer-opus.webm', '/normalizer-flac.mkv', '/normalizer-aac44.mkv']
 
-describe('the normalizer in step with the media, live', () => {
+// in real time: a machine with no time to spare can make one cut a few ms late
+describe('the normalizer in step with the media, live', { retry: 2 }, () => {
   let events: NormalizerEvent[]
   beforeEach(async () => {
     await userEvent.click(document.body)

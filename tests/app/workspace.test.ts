@@ -50,7 +50,6 @@ const withPage = async (check: (page: Page) => Promise<void>, suffix = '', hasTo
   const page = await context.newPage()
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
-  page.setDefaultTimeout(8000)
   try {
     await page.goto(server.resolvedUrls!.local[0] + suffix)
     await page.locator('.player-app').waitFor()
@@ -78,7 +77,7 @@ const pickFolder = async (page: Page, button: string, container: string) => {
 const stored = (page: Page, name: 'library' | 'history') => expect.poll(() => page.evaluate(async name => {
   const dir = await navigator.storage.getDirectory()
   try { return await (await (await dir.getFileHandle(name + '-v1.json')).getFile()).text() } catch { return '' }
-}, name), { timeout: 8000 })
+}, name))
 const saved = (page: Page, text: string) => stored(page, 'library').toContain(text)
 
 /** The player settings this browser remembers. */
@@ -124,7 +123,7 @@ it('restores a playlist, its order and the playback position after reconnecting 
   await wake(page)
   await click(page, 'Show queue')
   expect(await page.locator('.queued strong').allTextContents()).toEqual(['Episode 10', 'Episode 2'])
-}), 45_000)
+}))
 
 it('keeps one video alive while browsing, even beside the queue, then advances between same-size files', () => withPage(async page => {
   await page.locator('input[type=file]').setInputFiles([fixture('test-video.mp4'), join(folder, 'Season 1', 'Episode 10.mp4')])
@@ -147,7 +146,7 @@ it('keeps one video alive while browsing, even beside the queue, then advances b
   await wake(page)
   await click(page, 'Previous', '.stage')
   await page.locator('.queued[data-current=true] strong').getByText('test-video').waitFor()
-}), 35_000)
+}))
 
 type Contents = Record<string, string | Buffer>
 
@@ -221,7 +220,7 @@ it('browses a real directory handle after reload and refreshes it without writin
     const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('Videos on disk')
     return (await (await dir.getFileHandle('Short.mp4')).getFile()).size
   })).toBeGreaterThan(1000)
-}), 35_000)
+}))
 
 it('drops media with its subtitles, edits the queue independently, and keeps keyboard input in search', () => withPage(async page => {
   await page.evaluate(async contents => {
@@ -254,7 +253,7 @@ it('drops media with its subtitles, edits the queue independently, and keeps key
   await click(page, 'Close queue')
   await page.locator('.browser .media-item').first().dragTo(page.locator('.browser .media-item').last())
   expect(await page.locator('.browser .media-link strong').allTextContents()).toEqual(['Day', 'Night'])
-}), 35_000)
+}))
 
 it('imports an M3U without loading its entries, then plays a range link and exports only reusable URLs', () => withPage(async page => {
   const requests: string[] = []
@@ -283,7 +282,7 @@ it('imports an M3U without loading its entries, then plays a range link and expo
   await page.reload()
   await click(page, 'channel', 'nav')
   expect(await page.locator('.browser .media-link strong').allTextContents()).toEqual(['Session'])
-}), 35_000)
+}))
 
 it('fits phone widths and provides a touch route for creating, renaming and removing an empty playlist', () => withPage(async page => {
   await page.setViewportSize({ width: 360, height: 690 })
@@ -515,7 +514,7 @@ it('does not start the next video once the time to sleep has come in between, an
   await setSleepTimer(page, '15 minutes')
   await later(page, 'ended')
   await nearEnd(page)
-  await expect.poll(() => current(page), { timeout: 8000 }).toBe('Two')
+  await expect.poll(() => current(page)).toBe('Two')
   const media = () => page.evaluate(() => {
     const { paused, currentTime, readyState } = document.querySelector<HTMLMediaElement>('.stage video, .stage audio')!
     return { ready: readyState > 2, paused, started: currentTime > 0 }
@@ -534,7 +533,7 @@ it('does not start the next video once the time to sleep has come in between, an
   await wake(page)
   await click(page, 'Play', '.stage')
   await expect.poll(media).toEqual({ ready: true, paused: false, started: true })
-}), 45_000)
+}))
 
 it('pauses in the middle of a video when it is time to sleep, once, and has forgotten a time that came with nothing open', () => withPage(async page => {
   await page.locator('input[type=file]').setInputFiles([fixture('normalizer-aac.mp4'), fixture('test-video.mp4')])
@@ -559,7 +558,7 @@ it('pauses in the middle of a video when it is time to sleep, once, and has forg
   await click(page, 'Videos', 'nav')
   await click(page, 'Play normalizer-aac.mp4')
   await playing(page)
-}), 45_000)
+}))
 
 it('stops at the end of an episode once, whether the next one or the same would follow', () => withPage(async page => {
   await page.locator('input[type=file]').setInputFiles([fixture('test-video.mp4'), join(folder, 'Season 1', 'Episode 10.mp4'), fixture('normalizer-aac.mp4')])
@@ -598,7 +597,7 @@ it('stops at the end of an episode once, whether the next one or the same would 
   await page.waitForFunction(() => !document.querySelector('video[data-original]'))
   await playing(page)
   expect(await current(page)).toBe('normalizer-aac')
-}), 45_000)
+}))
 
 it('stops a slow thumbnail worker from requesting new file bytes after navigation starts', () => withPage(async page => {
   const resume = Promise.withResolvers<void>()
@@ -644,7 +643,7 @@ it('stops a slow thumbnail worker from requesting new file bytes after navigatio
   } finally {
     resume.resolve()
   }
-}), 20_000)
+}))
 
 it('reads the full size when a media host hides Content-Range from the app', () => withPage(async page => {
   const video = readFileSync(fixture('test-video.mp4'))
@@ -913,10 +912,10 @@ it('shows and keeps the settings of the FKN account, asked for by the settings a
   expect(await panel.getByRole('group', { name: 'Text size' }).locator('output').textContent()).toBe('150%')
   await panel.getByRole('switch', { name: 'Normalize volume' }).uncheck()
   const account = page.frames().find(frame => frame.url() === 'https://fkn.app/api')!
-  await expect.poll(() => account.evaluate(() => JSON.parse(Reflect.get(window, 'file'))), { timeout: 8000 })
+  await expect.poll(() => account.evaluate(() => JSON.parse(Reflect.get(window, 'file'))))
     .toEqual({ file: 'theirs', values: { subtitleSize: 1.5, normalizeVolume: false } })
   await page.reload()
-  await expect.poll(() => asked, { timeout: 8000 }).toBe(2)
+  await expect.poll(() => asked).toBe(2)
 }))
 
 it('keeps its controls on screen when FKN docks its bar above the page', () => withPage(async page => {
@@ -1114,5 +1113,5 @@ it('lets go of a player closed in the middle of a read once the next item plays'
   await expect.poll(async () => {
     await client.send('HeapProfiler.collectGarbage')
     return page.evaluate(() => (window as unknown as { first: WeakRef<Element> }).first.deref() === undefined)
-  }, { timeout: 8000 }).toBe(true)
+  }).toBe(true)
 }))

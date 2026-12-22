@@ -71,6 +71,11 @@ const mount = async (source?: Source) => {
 
 const seeked = (video: HTMLVideoElement) => new Promise((done) => video.addEventListener('seeked', done, { once: true }))
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
+/** Plays until pictures move, which the step reads its place from. On a loaded machine that alone took over 0.8 s. */
+const playing = async (video: HTMLVideoElement) => {
+  await video.play()
+  for (let i = 0; i < 3; i++) await new Promise((done) => video.requestVideoFrameCallback(done))
+}
 
 /**
  * Paused on the frame painting `n`, found through the element and not the keys: the remuxed picture runs two frames
@@ -211,7 +216,7 @@ describe('frame step on < and >', () => {
     const { video } = await mount()
     await land(video, 60)
     for (let round = 0; round < 5; round++) {
-      await video.play()
+      await playing(video)
       await wait(700 + round * 37)
       await userEvent.keyboard('k')
       await expect.poll(() => video.paused, { timeout: 2000 }).toBe(true)
@@ -228,7 +233,7 @@ describe('frame step on < and >', () => {
     const { video } = await mount()
     await land(video, 60)
     for (let round = 0; round < 5; round++) {
-      await video.play()
+      await playing(video)
       await wait(700 + round * 37)
       await userEvent.keyboard('k')
       await expect.poll(() => video.paused, { timeout: 2000 }).toBe(true)

@@ -86,7 +86,7 @@ const setup = (supported = true) => {
   })
   const begin = async () => {
     await send(9)
-    await vi.waitFor(() => expect(presenter.ready).toHaveBeenCalledOnce())
+    await expect.poll(() => presenter.ready).toHaveBeenCalledOnce()
   }
   return {
     video, canvas, onStatus, layer, device, stream, create, lost, send, draw, begin, fetchAsset,
@@ -192,10 +192,10 @@ it('does not configure a canvas after switching away during warmup', async () =>
   const delayed = Promise.withResolvers<void>()
   device.queue.onSubmittedWorkDone.mockReturnValue(delayed.promise)
   await send(9)
-  await vi.waitFor(() => expect(stream.warmUp).toHaveBeenCalledOnce())
+  await expect.poll(() => stream.warmUp).toHaveBeenCalledOnce()
   layer.destroy()
   delayed.resolve()
-  await vi.waitFor(() => expect(stream.free).toHaveBeenCalledOnce())
+  await expect.poll(() => stream.free).toHaveBeenCalledOnce()
   expect(presenter.ready).not.toHaveBeenCalled()
   expect(active()).toBe(false)
   expect(canvas.hidden).toBe(true)
@@ -216,7 +216,7 @@ it('rebuilds after a resize and ignores a rejected readback from the old size', 
     expect(stream.free).not.toHaveBeenCalled()
     delayed.reject(new Error('surface gone'))
     await send(9)
-    await vi.waitFor(() => expect(presenter.ready).toHaveBeenCalledTimes(2))
+    await expect.poll(() => presenter.ready).toHaveBeenCalledTimes(2)
     expect(stream.free).toHaveBeenCalledOnce()
     expect(onStatus).not.toHaveBeenCalledWith('unavailable')
     expect(canvas).toMatchObject({ width: 1280, height: 720, hidden: true })
@@ -234,7 +234,7 @@ it('keeps the original video on a failed model request and can retry with a new 
   const first = setup()
   first.fetchAsset.mockResolvedValueOnce(new Response(null, { status: 404 }))
   await first.send(9)
-  await vi.waitFor(() => expect(first.onStatus).toHaveBeenLastCalledWith('unavailable'))
+  await expect.poll(() => first.onStatus).toHaveBeenLastCalledWith('unavailable')
   expect(first.create).not.toHaveBeenCalled()
   expect(first.active()).toBe(false)
   expect(first.canvas.hidden).toBe(true)
@@ -262,7 +262,7 @@ it('suspends for a separate picture-in-picture mirror and resumes from fresh nat
     doc.pictureInPictureElement = null
     doc.dispatchEvent(new Event('leavepictureinpicture'))
     await send(9)
-    await vi.waitFor(() => expect(presenter.ready).toHaveBeenCalledTimes(2))
+    await expect.poll(() => presenter.ready).toHaveBeenCalledTimes(2)
     expect(canvas.hidden).toBe(true)
     await send(32)
     expect(canvas.hidden).toBe(false)
@@ -276,10 +276,10 @@ it('prepares available shaders asynchronously and cancels before allocating the 
   Object.assign(device, { createShaderModule: () => 'module', createComputePipelineAsync: compile })
   try {
     await send(9)
-    await vi.waitFor(() => expect(compile).toHaveBeenCalledWith({ layout: 'auto', compute: { module: 'module', entryPoint: 'main' } }))
+    await expect.poll(() => compile).toHaveBeenCalledWith({ layout: 'auto', compute: { module: 'module', entryPoint: 'main' } })
     layer.destroy()
     delayed.resolve()
-    await vi.waitFor(() => expect(device.destroy).toHaveBeenCalledOnce())
+    await expect.poll(() => device.destroy).toHaveBeenCalledOnce()
     expect(stream.warmUp).not.toHaveBeenCalled()
   } finally {
     delayed.resolve()

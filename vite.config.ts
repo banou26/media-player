@@ -140,6 +140,9 @@ export default defineConfig({
    * reacting to real events.
    */
   test: {
+    // Vitest gives a wait 1 s and a test 5 to 15 s, which a busy machine needs more than. What passes waits for neither
+    expect: { poll: { timeout: 10_000 } },
+    testTimeout: 60_000,
     // Vitest's own defaults, and a bound on a run that stops reporting, which no timeout of Vitest's covers
     reporters: [
       'default',
@@ -153,8 +156,6 @@ export default defineConfig({
           name: 'unit',
           include: ['tests/**/*.test.{ts,tsx}'],
           exclude: ['tests/**/*.browser.test.{ts,tsx}', ...noCards],
-          // the audio tests run real analysis: 0.7 to 1.1 s here, 6.3 to 6.4 s on GitHub's runner (2026-10-26)
-          testTimeout: 30_000,
         },
       },
       {
