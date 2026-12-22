@@ -1,0 +1,24 @@
+import type { SoundOutput } from '../../audio/sound-output'
+import type { PlayerMedia } from '../media'
+import type { SoundOutputControl } from '../source-feature'
+
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+
+import {
+  canSwitchOutput, chooseSoundOutput, chosenSoundOutput, findSoundOutputs, followSoundOutput, subscribeSoundOutput,
+} from '../../audio/sound-output'
+
+/** Plays `media` on the output the viewer chose for the page, and lets them choose another while it is `offered`. */
+export const useSoundOutput = (media: PlayerMedia | null, offered: boolean): SoundOutputControl | null => {
+  const chosen = useSyncExternalStore(subscribeSoundOutput, chosenSoundOutput)
+  const [found, setFound] = useState<SoundOutput[]>()
+  const element = media instanceof HTMLMediaElement && canSwitchOutput() ? media : null
+  useEffect(() => element ? followSoundOutput(element) : undefined, [element])
+  const shown = !!element && offered
+  return useMemo(() => shown ? {
+    chosen,
+    outputs: chosen && !found?.some(({ id }) => id === chosen.id) ? [...found ?? [], chosen] : found,
+    find: async () => setFound(await findSoundOutputs().catch(() => [])),
+    choose: chooseSoundOutput,
+  } : null, [shown, chosen, found])
+}

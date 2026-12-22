@@ -20,6 +20,8 @@ const chromiumOnlyTests = [
   // Exercises W3C document.pictureInPictureElement / PictureInPictureWindow; Gecko uses burn-in PiP instead
   'tests/lib/react/picture-in-picture-window.browser.test.tsx',
   'tests/lib/react/skip-chapter-seek-preview.browser.test.tsx',
+  // plays each browser itself, on top of an AudioContext that can change output
+  'tests/lib/react/sound-output.browser.test.tsx',
   'tests/lib/react/subtitle-matrix.browser.test.tsx',
 ]
 

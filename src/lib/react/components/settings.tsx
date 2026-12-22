@@ -18,6 +18,7 @@ import { PicturePage } from './picture'
 import { ShortcutList } from './shortcut-list'
 import { SleepTimerLeft, SleepTimerPage } from './sleep-timer'
 import { SoundPresetsMenu } from './sound-presets'
+import { SoundOutputMenu } from './sound-output'
 import { TrackMenu, popoverStyle, useMenu } from './track-menu'
 import { SubtitlePages, useSubtitlesOffered } from './subtitles'
 
@@ -97,6 +98,22 @@ ${popoverStyle}
   .popover > .keyboard-shortcuts { display: none; }
 }
 
+/* a device can have a name of any length */
+.sound-output {
+  gap: 8px;
+  > div:first-of-type, svg {
+    flex-shrink: 0;
+  }
+  > div:last-of-type {
+    min-width: 0;
+  }
+  .secondary {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
 .playback-rate {
   .slider {
     width: 100%;
@@ -140,8 +157,8 @@ ${popoverStyle}
 
 const SPEEDS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4]
 
-type Page = 'settings' | 'speed' | 'audio' | SubtitlePage | 'quality' | 'chapters' | 'sleep' | 'layer' | 'sound' | 'picture'
-  | 'shortcuts'
+type Page = 'settings' | 'speed' | 'audio' | SubtitlePage | 'quality' | 'chapters' | 'sleep' | 'layer' | 'sound' | 'output'
+  | 'picture' | 'shortcuts'
 
 export const SettingsAction = ({ toggleShortcutList }: {
   /** Set to what the control bar calls for the `?` key. */
@@ -161,12 +178,13 @@ export const SettingsAction = ({ toggleShortcutList }: {
   const layer = useContext(LayerContext)
   const volumeNormalizer = usePlayer((state) => state.volumeNormalizer)
   const soundPresets = usePlayer((state) => state.soundPresets)
+  const soundOutput = usePlayer((state) => state.soundOutput)
   const autoplayNext = usePlayer((state) => state.autoplayNext)
   const sleepTimer = usePlayer((state) => state.sleepTimer)
   const ambientMode = usePlayer((state) => state.ambientMode)
   const picture = usePlayer((state) => state.picture)
 
-  const menu = useMenu<Page>('settings')
+  const menu = useMenu<Page>('settings', 'output')
   const { open, toggle, togglePage, page, go, back, containerRef, pending, failed, runSelect } = menu
   toggleShortcutList.current = (focused) => togglePage('shortcuts', focused)
 
@@ -288,6 +306,18 @@ export const SettingsAction = ({ toggleShortcutList }: {
               onPress={() => go('sound')}
             />
           ) : null}
+          {soundOutput ? (
+            <MenuRow
+              label={format(LABELS.soundOutput)}
+              value={soundOutput.chosen?.label}
+              className='sound-output'
+              opens
+              onPress={() => {
+                go('output')
+                void soundOutput.find()
+              }}
+            />
+          ) : null}
           {ambientMode
             ? <MenuSwitch label={format(LABELS.ambientMode)} on={ambientMode.enabled} onChange={ambientMode.setEnabled} />
             : null}
@@ -346,6 +376,9 @@ export const SettingsAction = ({ toggleShortcutList }: {
       {open && page === 'sleep' && sleepTimer ? <SleepTimerPage timer={sleepTimer} onBack={back} /> : null}
       {open && page === 'shortcuts' ? <ShortcutList onBack={back} /> : null}
       {open && page === 'sound' ? <SoundPresetsMenu onBack={back} /> : null}
+      {open && page === 'output'
+        ? <SoundOutputMenu onBack={back} pending={pending} failed={failed} runSelect={runSelect} />
+        : null}
     </div>
   )
 }

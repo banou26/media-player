@@ -27,11 +27,17 @@ export const createVolumeNormalizerNode = async (
   })
 }
 
+// Chromium alone has these
+type SinkContext = AudioContext & { setSinkId?: (id: string) => Promise<void> }
+type SinkOptions = AudioContextOptions & { sinkId?: string }
+
 /** What an element is routed with, each of which can be changed later. */
 type SoundRoute = {
   /** The normalizer, on unless this is false. */
   enabled?: boolean
   preset?: SoundPreset | null
+  /** The id of the output it plays on, the system's default without one. */
+  output?: string
 }
 
 export type VolumeNormalizer = {
@@ -41,6 +47,8 @@ export type VolumeNormalizer = {
   /** Engage or bypass. A routed element stays routed: it cannot be handed back. */
   setEnabled: (enabled: boolean) => void
   setPreset: (preset: SoundPreset | null) => void
+  /** Plays on the output `id`, the system's default for an empty one. */
+  setOutput: (id: string) => Promise<void>
   /**
    * For an element going away. One still in the document has its context suspended, and attaching it again resumes
    * it. One out of the document is gone for good, so its context is closed.
@@ -80,7 +88,7 @@ const running = (context: AudioContext) => new Promise<void>((resolve, reject) =
 export const attachVolumeNormalizer = (
   element: HTMLMediaElement,
   workletUrl: string,
-  { enabled = true, preset = null }: SoundRoute = {},
+  { enabled = true, preset = null, output }: SoundRoute = {},
 ): VolumeNormalizer => {
   const existing = attached.get(element)
   if (existing) {
@@ -88,7 +96,8 @@ export const attachVolumeNormalizer = (
     return existing
   }
 
-  const context = new AudioContext()
+  // routing drops the output the element itself was set to
+  const context: SinkContext = new AudioContext(output ? { sinkId: output } as SinkOptions : undefined)
   let node: AudioWorkletNode | undefined
   let choosePreset: ReturnType<typeof createSoundPresets> | undefined
   let released = false
@@ -160,6 +169,14 @@ export const attachVolumeNormalizer = (
       preset = value
       choosePreset?.(preset)
     },
+    setOutput: async (id: string) => {
+      // Chromium aborts the element's own switch when it is routed in the middle of it
+      if (!node) await element.setSinkId(id).catch((error) => { if (!node) throw error })
+      if (context.state === 'closed') return
+      await context.setSinkId?.(id)
+      // Chromium suspends a context whose output is gone, and leaves it so once it has another
+      if (!held && !released) resume()
+    },
     release: () => {
       released = true
       listen(false)
@@ -180,3 +197,7 @@ export const attachVolumeNormalizer = (
   attached.set(element, handle)
   return handle
 }
+
+/** Plays `element` on the output `id`, the system's default for an empty one, whichever way its sound goes now. */
+export const setSoundOutput = (element: HTMLMediaElement, id: string) =>
+  attached.get(element)?.setOutput(id) ?? element.setSinkId(id)

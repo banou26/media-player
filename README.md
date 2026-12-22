@@ -590,6 +590,21 @@ needs the same `normalizerWorkletUrl` and no other option, and works with the no
 of the sound down, after the normalizer, and like it routes the `<video>` through Web Audio the first time, so the page is
 not there in WebKit. The choice is [a setting the app keeps](#settings-the-app-keeps), `soundPreset`.
 
+### Sound output
+
+The settings menu's "Sound output" page lists the viewer's other speakers and headphones by name, wherever the browser
+can move the sound that plays now: not on phones and tablets, and not in Firefox once the normalizer or a preset has
+routed the `<video>`. Browsers name no device before the viewer allows the microphone, so pressing the row may ask for
+it, and the player lets go of it once it has the names. Firefox shows a list of its own instead. The choice is for every
+player of the page, lasts until the page closes and is never stored or reported. When the device goes away, the sound
+comes back on the system's default.
+
+A page that shows the player in an iframe has to allow both from the start:
+
+```html
+<iframe src="https://example.com/player" allow="autoplay; fullscreen; microphone; speaker-selection"></iframe>
+```
+
 ### Autoplay next episode
 
 An app that plays the next episode itself passes `autoplayNext` to show an "Autoplay next episode" switch as the first
