@@ -93,6 +93,21 @@ describe('browseSubtitles and externalSubtitleSelection', () => {
     expect(document.activeElement).toBe(screen.container.querySelector('button.subtitles'))
   })
 
+  it('is reached through the settings menu as well, which has the focus back once it has asked', async () => {
+    const onBrowse = vi.fn()
+    const { container } = await render(<MediaPlayer media={createFakeRemoteMedia()} browseSubtitles={{ request: onBrowse }} />, sized())
+    await expect.poll(() => container.querySelector('button.settings') !== null, { timeout: 5_000 }).toBe(true)
+    ;(container.querySelector('button.settings') as HTMLButtonElement).click()
+    const row = () => [...container.querySelectorAll<HTMLElement>('.popover.menu > div')].find((element) => element.textContent === 'Subtitles')
+    await expect.poll(() => !!row()).toBe(true)
+    row()!.click()
+    await expect.poll(() => container.querySelector('.browse-subtitles') !== null).toBe(true)
+    ;(container.querySelector('.browse-subtitles') as HTMLElement).click()
+    expect(onBrowse).toHaveBeenCalledTimes(1)
+    await expect.poll(() => container.querySelector('.popover')).toBeNull()
+    expect(document.activeElement).toBe(container.querySelector('button.settings'))
+  })
+
   it('bridges browseSubtitles and externalSubtitleSelection over expose without overriding viewer choices', async () => {
     const { port1, port2 } = new MessageChannel()
     const propBrowse = vi.fn()

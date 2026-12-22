@@ -1,5 +1,4 @@
 /// <reference types="@emotion/react/types/css-prop" />
-import { useRef } from 'react'
 import { css } from '@emotion/react'
 import { Captions, CaptionsOff, Search, SlidersHorizontal } from 'lucide-react'
 
@@ -30,14 +29,15 @@ position: static;
 ${popoverStyle}
 `
 
-/**
- * Subtitles, one click from the control bar.
- *
- * It used to be a row inside the settings menu, which put the most-reached control in the player two
- * clicks deep behind a gear, next to playback speed. Audio stays in there: switching it is rare, and
- * on a source that owns its own player it is slow enough to be a considered act.
- */
-export const SubtitlesAction = () => {
+/** Whether there is a list to open: a track to choose, or a host that finds more. */
+export const useSubtitlesOffered = () => usePlayer((state) => state.subtitleTracks.length > 0 || !!state.browseSubtitles)
+
+/** The list itself, the same one behind the captions button and behind the settings menu's row. */
+export const SubtitleTracks = ({ menu, onBack, onSettings }: {
+  menu: Pick<ReturnType<typeof useMenu>, 'leave' | 'pending' | 'failed' | 'runSelect'>
+  onBack?: () => void
+  onSettings: () => void
+}) => {
   const { format } = useLabels()
   const subtitleTracks = usePlayer((state) => state.subtitleTracks)
   const selectedSubtitleTrack = usePlayer((state) => state.selectedSubtitleTrack)
@@ -45,17 +45,64 @@ export const SubtitlesAction = () => {
   const subtitleOffLabel = usePlayer((state) => state.subtitleOffLabel)
   const subtitleSettings = usePlayer((state) => state.subtitleSettings)
   const browseSubtitles = usePlayer((state) => state.browseSubtitles)
+  const { leave, pending, failed, runSelect } = menu
+  const busy = pending !== undefined
 
-  const buttonRef = useRef<HTMLButtonElement>(null)
-  const { open, toggle, close, page, go, back, containerRef, pending, failed, runSelect } = useMenu<'tracks' | 'settings'>('tracks')
+  return (
+    <TrackMenu
+      title={format(LABELS.subtitles)}
+      tracks={subtitleTracks}
+      selected={selectedSubtitleTrack}
+      onSelect={(id) => runSelect(id ?? null, () => selectSubtitleTrack(id))}
+      onBack={onBack}
+      offLabel={subtitleTracks.length ? (subtitleOffLabel ?? format(LABELS.subtitlesOff)) : undefined}
+      pending={pending}
+      failed={failed}
+      headerAction={subtitleTracks.length && subtitleSettings ? (
+        <button
+          type='button'
+          className='track-header-action subtitle-options-btn'
+          aria-label={format(LABELS.subtitleSettings)}
+          onClick={onSettings}
+        >
+          <SlidersHorizontal />
+        </button>
+      ) : undefined}
+      footerAction={browseSubtitles ? (
+        <div
+          role='button'
+          aria-disabled={busy || undefined}
+          className={['track-footer-action', 'browse-subtitles', busy ? 'unavailable' : null].filter(Boolean).join(' ')}
+          {...pressable(busy ? undefined : () => {
+            leave()
+            browseSubtitles.request()
+          })}
+        >
+          <Search aria-hidden='true' />
+          <span className='track-label'>{browseSubtitles.title?.trim() || format(LABELS.browseSubtitles)}</span>
+        </div>
+      ) : undefined}
+    />
+  )
+}
 
-  // After every hook, never before. Offer the menu when tracks exist or when the host lets viewers browse for more.
-  if (subtitleTracks.length === 0 && !browseSubtitles) return null
-
+/**
+ * Subtitles, one click from the control bar.
+ *
+ * The settings menu has them too, but this is the most-reached control in the player, and behind the gear it is two
+ * clicks deep. Audio stays in there: switching it is rare, and on a source that owns its own player it is slow enough to
+ * be a considered act.
+ */
+export const SubtitlesAction = () => {
+  const { format } = useLabels()
+  const offered = useSubtitlesOffered()
   // Read from the store, never from `pending`: mid-switch the selection has not moved, and flipping
   // the glyph early is the same lie a tick on the pending row would be.
-  const on = selectedSubtitleTrack !== undefined
-  const busy = pending !== undefined
+  const on = usePlayer((state) => state.selectedSubtitleTrack !== undefined)
+  const menu = useMenu<'tracks' | 'settings'>('tracks')
+  const { open, toggle, page, go, back, containerRef } = menu
+
+  if (!offered) return null
 
   return (
     <div css={style} ref={containerRef}>
@@ -64,7 +111,6 @@ export const SubtitlesAction = () => {
         disabled={open}
         text={
           <button
-            ref={buttonRef}
             className='subtitles'
             type='button'
             onClick={toggle}
@@ -77,49 +123,8 @@ export const SubtitlesAction = () => {
         }
         toolTipText={<span>{format(LABELS.subtitles)}</span>}
       />
-      {
-        open && page === 'tracks' && (
-          <TrackMenu
-            title={format(LABELS.subtitles)}
-            tracks={subtitleTracks}
-            selected={selectedSubtitleTrack}
-            onSelect={(id) => runSelect(id ?? null, () => selectSubtitleTrack(id))}
-            offLabel={subtitleTracks.length ? (subtitleOffLabel ?? format(LABELS.subtitlesOff)) : undefined}
-            pending={pending}
-            failed={failed}
-            headerAction={subtitleTracks.length && subtitleSettings ? (
-              <button
-                type='button'
-                className='track-header-action subtitle-options-btn'
-                aria-label={format(LABELS.subtitleSettings)}
-                onClick={() => go('settings')}
-              >
-                <SlidersHorizontal />
-              </button>
-            ) : undefined}
-            footerAction={browseSubtitles ? (
-              <div
-                role='button'
-                aria-disabled={busy || undefined}
-                className={['track-footer-action', 'browse-subtitles', busy ? 'unavailable' : null].filter(Boolean).join(' ')}
-                {...pressable(busy ? undefined : () => {
-                  close()
-                  buttonRef.current?.focus()
-                  browseSubtitles.request()
-                })}
-              >
-                <Search aria-hidden='true' />
-                <span className='track-label'>{browseSubtitles.title?.trim() || format(LABELS.browseSubtitles)}</span>
-              </div>
-            ) : undefined}
-          />
-        )
-      }
-      {
-        open && page === 'settings' && (
-          <SubtitleSettingsMenu onBack={back} />
-        )
-      }
+      {open && page === 'tracks' ? <SubtitleTracks menu={menu} onSettings={() => go('settings')} /> : null}
+      {open && page === 'settings' ? <SubtitleSettingsMenu onBack={back} /> : null}
     </div>
   )
 }

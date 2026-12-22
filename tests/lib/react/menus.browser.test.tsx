@@ -41,7 +41,8 @@ describe('the menus of the control bar', () => {
     const { root, toggles } = await mount((id) => { picked.push(id) })
     await tabTo(() => root.querySelector('button.settings'))
     await userEvent.keyboard('{Enter}')
-    await expect.poll(focused).toBe('QualityEnglish')
+    await expect.poll(focused).toBe('Subtitles')
+    await tabTo(() => row(root, 'Quality'))
 
     await userEvent.keyboard(' ')
     await expect.poll(focused).toBe('Quality')
