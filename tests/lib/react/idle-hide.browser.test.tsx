@@ -4,7 +4,7 @@ import { render } from 'vitest-browser-react'
 import MediaPlayer from '../../../src/lib/react/video-player'
 import { createFakeRemoteMedia } from './remote-media.fixture'
 import { playerAssets } from '../../../src/asset-urls'
-import { mouseTo, press } from './cdp-input'
+import { mouseTo, press, tap } from './cdp-input'
 
 /**
  * The chrome hides three seconds after the mouse last moved, wherever it rests, the control bar
@@ -83,6 +83,27 @@ describe('the chrome going idle', () => {
 
     await new Promise((resolve) => setTimeout(resolve, PAST_THE_DELAY))
     expect(chromeOf(container).className, 'the menu vanished from under the pointer').not.toContain('hide')
+  }, 20_000)
+
+  it('stays up while a finger has a menu open, and hides under a tap on the picture', async () => {
+    const { container } = sized()
+    const screen = await render(<MediaPlayer media={createFakeRemoteMedia()} />, { container })
+    await expect.poll(() => !!screen.container.querySelector('button.settings'), { timeout: 5000 }).toBe(true)
+    // hides it, then shows it for the length of the delay
+    await tap(300, 100)
+    await expect.poll(() => chromeOf(container).className).toContain('hide')
+    await tap(300, 100)
+    await expect.poll(() => chromeOf(container).className).not.toContain('hide')
+    const { left, top, width, height } = screen.container.querySelector('button.settings')!.getBoundingClientRect()
+    await tap(left + width / 2, top + height / 2)
+    await expect.poll(() => !!screen.container.querySelector('.popover.menu')).toBe(true)
+
+    await new Promise((resolve) => setTimeout(resolve, PAST_THE_DELAY))
+    expect(chromeOf(container).className, 'the menu vanished while it was open').not.toContain('hide')
+
+    await tap(300, 100)
+    await expect.poll(() => screen.container.querySelector('.popover')).toBeNull()
+    await expect.poll(() => chromeOf(container).className).toContain('hide')
   }, 20_000)
 
   it('stays up while the mouse holds the seekbar still, and hides once it lets go', async () => {
