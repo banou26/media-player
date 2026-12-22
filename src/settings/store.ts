@@ -130,11 +130,14 @@ export const createSettings = (storage: Storage | undefined, together: (work: ()
       return 'device'
     }
     if (available !== 'connected') return 'unreachable'
-    if (!(await within(fs.encryption())).unlocked) return 'locked'
+    const isOpen = async () => (await within(fs.encryption())).unlocked
+    if (!await isOpen()) return 'locked'
 
     for (let attempt = 1; ; attempt++) {
       const account = accounts
       const remote = await readRemote(fs)
+      // that read made FKN drop the old key, and a write without one raises its unlock card
+      if (remote.lost && !await isOpen()) return 'locked'
       const saved = load()
       const known = saved.account && (remote.lost || saved.account.file === remote.file) ? saved.account : undefined
       const values = !known ? { ...saved.device, ...remote.values, ...changesSince(found, saved.device) }

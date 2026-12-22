@@ -16,6 +16,8 @@ const createAccount = (values?: Record<string, unknown>) => {
     unlocked: true,
     reads: 0,
     failure: undefined as Error | undefined,
+    /** Times FKN put its unlock card up, as it does for a read or a write without the key. */
+    cards: 0,
     /** Runs between a read and what follows it. */
     afterRead: async () => {},
     beforeWrite: async () => {},
@@ -28,6 +30,7 @@ const createAccount = (values?: Record<string, unknown>) => {
     encryption: async () => ({ unlocked: account.unlocked, enrolled: true, keyEpoch: 1 }),
     readFileSealed: async () => {
       account.reads++
+      if (!account.unlocked) account.cards++
       if (account.failure) throw account.failure
       const read = stored
       await account.afterRead()
@@ -39,6 +42,7 @@ const createAccount = (values?: Record<string, unknown>) => {
     promises: {
       writeFile: async (_: unknown, text: unknown, options?: { ifUpdatedAt?: string | null }) => {
         await account.beforeWrite()
+        if (!account.unlocked) account.cards++
         if (options && options.ifUpdatedAt !== (stored?.updatedAt ?? null)) throw CONFLICT
         account.put(String(text))
         return String(stamp)
@@ -289,6 +293,22 @@ describe('player settings in an account', () => {
     // FKN calls a first sign in a switch as well, from nobody
     await settings.accountChanged({ switched: true })
     expect(account.values()).toEqual({ subtitleSize: 2 })
+  })
+
+  it('ask for no key the person has not offered, for a file whose key was reset elsewhere', async () => {
+    const account = createAccount({ muted: true })
+    const settings = createBrowser().open()
+    await settings.connect(account.fs)
+    account.failure = new Error('fkn:e2e-stale-epoch: this file is encrypted under a previous key you reset')
+    // FKN drops the old key as it finds out, which is during the read
+    const { readFileSealed } = account.fs
+    account.fs.readFileSealed = path => {
+      const read = readFileSealed(path)
+      account.unlocked = false
+      return read
+    }
+    await settings.sync()
+    expect([settings.place(), account.cards]).toEqual(['locked', 0])
   })
 
   it('read nothing from a locked account, which would raise its unlock card', async () => {
