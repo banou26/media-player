@@ -16,7 +16,8 @@ import { playerAssets } from '../../../src/asset-urls'
  * playhead alone. Whether firefox then wedges is not something a test can assert, and this file does
  * not pretend to.
  */
-const FIXTURE = '/test-video.mkv'
+// 60 s with a keyframe every 10 s, while the decoder hands over a second at a time
+const FIXTURE = '/picture-time.mkv'
 
 const sized = () => {
   const video = document.createElement('video')
@@ -119,8 +120,8 @@ describe('preparing a seek', () => {
       await expect.poll(() => video.buffered.length > 0, { timeout: 30_000 }).toBe(true)
       const startedAt = video.currentTime
 
-      // unbuffered when the test starts, and early enough that a real runway fits in a ~5s fixture
-      const target = Math.min(1.2, Math.max(0, controller.duration - 0.5))
+      // 8 s past its keyframe
+      const target = 48
       expect(covers(video, target), 'the target must start unbuffered or this proves nothing').toBe(false)
 
       await controller.prepareSeek(target)
@@ -136,12 +137,8 @@ describe('preparing a seek', () => {
        * element plays through in well under a second. It then runs dry there, and that underrun
        * drains firefox's decoder exactly as a seek into a hole would. Reproduced in production with
        * every seek reporting itself prepared and runways of 0.5s to 1.9s.
-       *
-       * The reach is capped by the fixture, which is about 5s long, so this asks for whatever is
-       * left rather than a fixed three seconds.
        */
-      const wanted = Math.min(2.5, controller.duration - target - 0.2)
-      expect(runwayFrom(video, target), 'a prepared seek must leave something to play').toBeGreaterThan(wanted)
+      expect(runwayFrom(video, target), 'a prepared seek must leave something to play').toBeGreaterThan(2.5)
     } finally {
       controller.destroy()
       container.remove()
@@ -352,7 +349,7 @@ describe('preparing a seek', () => {
       capturedSource = this
       return origAddSourceBuffer.call(this, type)
     }
-    const opened = await openSource(FIXTURE, {
+    const opened = await openSource('/test-video.mkv', {
       onOutput: (output) => {
         if (output.type === 'end') endReached = true
         if (countRuns && output.type === 'run') runs.push(output.from)

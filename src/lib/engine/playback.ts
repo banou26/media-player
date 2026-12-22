@@ -241,8 +241,8 @@ const BOUNDARY_SLACK = 1
  * does. Measured in production, six seeks that all reported themselves prepared still wedged.
  */
 const SEEK_RUNWAY = 3
-// reads allowed to build that runway, so a source that answers with nothing cannot spin here
-const SEEK_RUNWAY_READS = 12
+// the longest a start waits for that much film. One that loads slower than it plays stops later whatever it starts with
+const START_WAIT_MS = 10_000
 // the fastest a drag may move the consumer's download window
 const SEEK_REPORT_MS = 200
 // quiet time that ends a drag: pointermoves arrive every few ms, so this cannot cut one in half
@@ -310,6 +310,16 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
   latestStart.set(videoElement, start)
   const mode = options.videoDecode ?? 'auto'
   let software = mode === 'software'
+  const openedAt = performance.now()
+  // the last few reads, which tell how fast the film loads
+  const recentReads: { bytes: number, ms: number }[] = []
+  const timedRead: Read = async (offset, size) => {
+    const from = performance.now()
+    const data = await read(offset, size)
+    recentReads.push({ bytes: data.byteLength, ms: performance.now() - from })
+    if (recentReads.length > 3) recentReads.shift()
+    return data
+  }
   const make = (streamIndex: number | undefined) => openWorker(makeRemuxer, {
     publicPath,
     workerUrl: libavWorkerUrl,
@@ -318,7 +328,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     bufferSize,
     length,
     audioStreamIndex: streamIndex,
-    read,
+    read: timedRead,
   })
   let remuxer = await make(audioStreamIndex)
 
@@ -775,7 +785,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         if (data.byteLength) {
           pending = { data, pts, duration }
           await newRun()
-          await flushPending()
+          if (!gathering()) await flushPending()
         }
       } catch (error) {
         if (generation === seekGeneration) positioned = false
@@ -785,6 +795,32 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       }
     }
 
+    /**
+     * How much film a start waits for, in seconds: what plays while the next second of it loads, at the pace of the last
+     * reads. The decoder hands the start over a second at a time, and a film that began on its first second stopped after
+     * it: up to three times in 12 s, for 2 to 10 s in all, over a line up to twice as fast as the film (2026-12-22).
+     */
+    const startRunway = () => {
+      const bytes = recentReads.reduce((sum, read) => sum + read.bytes, 0)
+      const ms = recentReads.reduce((sum, read) => sum + read.ms, 0)
+      const { duration } = metadata.info.input
+      if (!bytes || !(duration > 0)) return 0
+      const slowest = Math.max(...recentReads.map((read) => read.ms))
+      return (slowest + length / duration * ms / bytes) / 1000
+    }
+    let starting = true
+    // whether the film is about to play by itself with too little of it read. A paused one shows its picture at once
+    const gathering = () =>
+      starting && !!pending && !finished && !pictures && (videoElement.autoplay || !videoElement.paused)
+      && performance.now() - openedAt < START_WAIT_MS
+      && pending.pts + pending.duration - bufferAnchor() < startRunway()
+    const joined = (first: Fragment, next: Fragment): Fragment => {
+      const data = new Uint8Array(first.data.byteLength + next.data.byteLength)
+      data.set(new Uint8Array(first.data))
+      data.set(new Uint8Array(next.data), first.data.byteLength)
+      return { data: data.buffer, pts: first.pts, duration: next.pts + next.duration - first.pts }
+    }
+
     const flushPending = async () => {
       const segment = pending
       if (!segment) return
@@ -792,6 +828,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       const append = async () => {
         const before = getTimeRanges(sourceBuffer)
         await appendBuffer(segment.data)
+        starting = false
         trackAppendedEnd()
         quotaAnchor = undefined
         if (pending === segment) {
@@ -823,7 +860,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       }
     }
 
-    const pump = async () => {
+    /** Reads or appends one piece, and returns the time it ends at if another can follow at once. */
+    const pumpOnce = async (): Promise<number | undefined> => {
       // a settling drag is about to reposition the remuxer, so reading forward from where it
       // happens to sit is throwing a read away
       if (reading || seeking || dragTimer !== undefined || destroyed) return
@@ -853,7 +891,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       const stale = () => destroyed || generation !== readGeneration || seekAtStart !== seekGeneration
       reading = true
       try {
-        if (!pending) {
+        if (!pending || gathering()) {
           if (silent && pictures) {
             // read() on a silent file only delivers subtitles. A full video
             // packet queue must never prevent the synthetic clock advancing.
@@ -887,24 +925,34 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
             if (fragments?.length) subtitles.pushFragments(fragments)
             if (data.byteLength) onOutput?.({ type: 'fragment', data })
             if (done) onOutput?.({ type: 'end' })
-            if (!data.byteLength) {
+            if (data.byteLength) pending = pending ? joined(pending, { data, pts, duration }) : { data, pts, duration }
+            else if (!pending) {
               if (done) trackAppendedEnd()
               return
             }
-            pending = { data, pts, duration }
           }
           pendingAttempts = 0
         }
+        const end = pending.pts + pending.duration
+        if (gathering()) return end
         await flushPending()
         if (!stale() && outstandingError) {
           outstandingError = false
           onRecovered?.()
         }
+        return stale() || pending ? undefined : end
       } catch (error) {
         reportError(error, stale())
       } finally {
         if (generation === readGeneration) reading = false
       }
+    }
+
+    /** Reads on until the playhead has its runway. The timer that calls this then adds a piece at a time. */
+    const pump = async () => {
+      let end: number | undefined
+      do end = await pumpOnce()
+      while (end !== undefined && end < bufferAnchor() + SEEK_RUNWAY)
     }
 
     /**
@@ -1030,16 +1078,9 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
            * wedged in production with every seek reporting itself as prepared. Preparing a point was
            * never the requirement; preparing a runway is.
            *
-           * Bounded twice over: by the runway being reached, and by a read that returns nothing new.
-           * The caller's deadline bounds the wall clock on top of that.
+           * The caller's deadline bounds the wall clock.
            */
-          for (let attempt = 0; attempt < SEEK_RUNWAY_READS; attempt++) {
-            if (destroyed || generation !== seekGeneration || finished || stoppedAtBufferedEnd) break
-            if (runwayFrom(time) >= SEEK_RUNWAY) break
-            const before = runwayFrom(time)
-            await pump()
-            if (runwayFrom(time) <= before) break
-          }
+          if (!destroyed && generation === seekGeneration && !hasRunway(time)) await pump()
         } finally {
           preparing--
           if (prepareTarget === time) prepareTarget = undefined
