@@ -128,7 +128,7 @@ export const popoverStyle = css`
       justify-content: center;
 
       .secondary {
-        margin-left: 8px;
+        margin-left: 6px;
         text-align: right;
         color: #eee;
         ${fonts.bSmall.regular}

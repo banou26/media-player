@@ -142,6 +142,11 @@ describe('the menus of the control bar', () => {
 
 describe('a menu on a phone', () => {
   const PHONE = { width: 390, height: 220 }
+  const linesOf = (element: Element) => {
+    const range = document.createRange()
+    range.selectNodeContents(element)
+    return [...range.getClientRects()]
+  }
   beforeEach(() => page.viewport(390, 844))
   afterEach(() => page.viewport(1280, 720))
 
@@ -170,18 +175,26 @@ describe('a menu on a phone', () => {
     ;(root.querySelector('button.settings') as HTMLElement).click()
     await expect.poll(() => !!row(root, 'Quality')).toBe(true)
     const [label, value] = [...row(root, 'Quality')!.children]
-    const linesOf = (element: Element) => {
-      const range = document.createRange()
-      range.selectNodeContents(element)
-      return [...range.getClientRects()]
-    }
     const lines = linesOf(value!.querySelector('.secondary')!)
     expect(lines.length).toBeGreaterThan(1)
     for (const line of lines) {
       expect(line.right).toBeCloseTo(lines[0]!.right, 0)
-      expect(line.left - linesOf(label!)[0]!.right).toBeGreaterThanOrEqual(8)
+      expect(line.left - linesOf(label!)[0]!.right).toBeGreaterThanOrEqual(6)
     }
     expect(value!.querySelector('svg')!.getBoundingClientRect().width).toBe(24)
+  })
+
+  it('leaves a name and its value on one line as long as 6 px fit between them, as in English', async () => {
+    const { root } = await mount(undefined, PHONE)
+    ;(root.querySelector('button.settings') as HTMLElement).click()
+    await expect.poll(() => !!row(root, 'Playback speed')).toBe(true)
+    const speed = row(root, 'Playback speed')!
+    const menu = speed.parentElement!
+    menu.style.minWidth = '300px'
+    const line = speed.offsetHeight
+    const room = linesOf(speed.querySelector('.secondary')!)[0]!.left - linesOf(speed.firstElementChild!)[0]!.right
+    menu.style.minWidth = `${Math.ceil(300 - room + 6)}px`
+    expect(speed.offsetHeight).toBe(line)
   })
 
   it('shows what the keyboard goes back to below its title, which stays at the top', async () => {
