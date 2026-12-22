@@ -6,6 +6,11 @@ import { latePictures, softwareFrame, softwareSurfaces } from './video-surface'
 // Five waiting pictures plus the picture retained for context restoration.
 // A read reserves its slots until it settles, including across async seeks.
 const CAPACITY = 5
+/**
+ * Where the sound of a paused film counts as, in ms: before every picture, so the decoder leaves none out. It still ends
+ * its reads early, and a film that goes on does not wait for the picture it was paused at.
+ */
+const PAUSED_MS = -1e9
 
 export const createSoftwareVideo = (
   video: HTMLVideoElement,
@@ -13,6 +18,8 @@ export const createSoftwareVideo = (
   info: VideoInfo,
   remuxer: Pick<Remuxer, 'readVideo'>,
   wakeAudio: () => void,
+  /** Puts the decoder back to the playhead. */
+  rewind: () => void,
   fail: (error: unknown) => void,
 ) => {
   const canvas = video.ownerDocument.createElement('canvas')
@@ -62,6 +69,10 @@ export const createSoftwareVideo = (
   let drawnAt = 0
   // a decoder that is only slow still draws one now and then
   latePictures.set(video, () => !queue.length && !ended && performance.now() - drawnAt > 250)
+  /** The picture the decoder last went on from, in ms. Those before it were left out. */
+  let resumedMs = 0
+  /** Where the playhead moves to once that part is prepared, in seconds. */
+  let preparing: number | undefined
 
   const present = () => {
     const now = video.currentTime * 1000
@@ -89,17 +100,24 @@ export const createSoftwareVideo = (
     if (destroyed || busy || generation === undefined || ended || needAudio) return
     if (queue.length >= CAPACITY) return
     const token = epoch
+    let cancelled = false
     busy = true
     try {
-      const result = await remuxer.readVideo({ maxFrames: CAPACITY - queue.length })
+      const result = await remuxer.readVideo({
+        maxFrames: CAPACITY - queue.length,
+        // the sound does not wait for a slow decoder, but in a paused film it stands still and no picture is late
+        fromMs: video.paused && !video.ended ? PAUSED_MS : (preparing ?? video.currentTime) * 1000,
+      })
       if (epoch !== token || result.generation !== generation) return
       for (const frame of result.frames) {
         if (frame.generation !== generation) continue
         queue.push(frame)
+        if (frame.afterGap) resumedMs = frame.ptsMs
         horizon = (frame.ptsMs + frame.durationMs) / 1000
       }
       ended = result.finished
       if (ended) end = horizon
+      cancelled = result.cancelled
       needAudio = result.backpressure
       const retry = audioBlocked && (result.frames.length > 0 || ended)
       if (retry) audioBlocked = false
@@ -108,7 +126,11 @@ export const createSoftwareVideo = (
     } catch (error) {
       if (epoch === token) { ended = true; fail(error) }
     } finally {
-      if (epoch === token) busy = false
+      if (epoch === token) {
+        busy = false
+        // A decoder that is behind cannot wait for the screen's next frame. The retry of a failed read does, or it would spin.
+        if (!cancelled) tick()
+      }
     }
   }
 
@@ -131,11 +153,14 @@ export const createSoftwareVideo = (
     void asked?.then((held) => held?.addEventListener('release', () => { if (lock === asked) lock = undefined }))
   }
 
-  let preparing = false
   const tick = () => {
     if (destroyed || generation === undefined) return
     keepScreenOn()
-    if (!preparing && !video.seeking) present()
+    if (preparing === undefined && !video.seeking) {
+      present()
+      // the sound of a paused film does not get to the picture the decoder went on from
+      if (video.paused && !video.ended && video.currentTime * 1000 < resumedMs) return rewind()
+    }
     if (queue.length <= 2) void fill()
     // The stage can move to a Document PiP window while the opener is hidden.
     const next = video.ownerDocument.defaultView
@@ -162,6 +187,7 @@ export const createSoftwareVideo = (
     busy = ended = needAudio = audioBlocked = false
     first = true
     horizon = 0
+    resumedMs = 0
     end = undefined
     renderer.clear()
     stopTicking()
@@ -178,8 +204,8 @@ export const createSoftwareVideo = (
     get next() { return queue.length ? queue[0].ptsMs / 1000 : ended ? Infinity : undefined },
     /** Where the film's last picture ends, once it was decoded. */
     get end() { return end },
-    move() { preparing = false },
-    start(id: number, blocked = false, prepared = false) {
+    move() { preparing = undefined },
+    start(id: number, blocked = false, prepared?: number) {
       preparing = prepared
       generation = id
       audioBlocked = blocked
