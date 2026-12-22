@@ -504,8 +504,8 @@ export const useMenu = <Page extends string>(first: Page, asks?: Page) => {
     if (open) close()
   }, [menuBlurSeq, open])
 
-  // its button has gone, as with the tracks of a file, and must not come back with the menu open
-  useEffect(() => { if (open && !containerRef.current) close() })
+  // its page or its button has gone with the media, and must not come back open with the next one
+  useEffect(() => { if (open && !containerRef.current?.querySelector('.popover')) close() })
 
   // The second half of the double click that opened a page finds that page under the pointer, and is not meant for it.
   useEffect(() => {

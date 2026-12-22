@@ -241,6 +241,21 @@ describe('the picture of a media the page owns', () => {
 })
 
 describe('the Picture page', () => {
+  it('goes for good with a media that goes away, and its menu with it', async () => {
+    const { video, stop } = await cornersVideo(160, 90)
+    const Host = ({ media }: { media: HTMLVideoElement | null }) => (
+      <MediaPlayer media={media}><div ref={(slot) => { slot?.replaceChildren(video) }} /></MediaPlayer>
+    )
+    const { container: root, rerender } = await render(<Host media={video} />, box())
+    await openPicture(root)
+    await rerender(<Host media={null} />)
+    // so the next press on the button opens it, and is not spent on a menu nobody sees
+    await expect.poll(() => root.querySelector('button.settings')!.getAttribute('aria-expanded')).toBe('false')
+    await rerender(<Host media={video} />)
+    expect(rows(root)).toEqual([])
+    stop()
+  })
+
   it('is worked from the keyboard, stays open and leaves playback alone', async () => {
     const { root } = await player(await source('/picture-wide.mkv'))
     const video = root.querySelector('video')!
