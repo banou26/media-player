@@ -169,6 +169,20 @@ describe('the chrome going idle', () => {
     expect(chromeOf(container).className, 'the chrome never goes idle any more').toContain('hide')
   }, 20_000)
 
+  // as the next film of a queue does
+  it('hides over a film that starts by itself, and stays up over one that waits to be played', async () => {
+    const { container } = sized()
+    const media = createFakeRemoteMedia()
+    const screen = await render(<MediaPlayer media={media} />, { container })
+    await expect.poll(() => !!screen.container.querySelector('button.full-screen'), { timeout: 5000 }).toBe(true)
+    await new Promise((resolve) => setTimeout(resolve, PAST_THE_DELAY))
+    expect(chromeOf(container).className).not.toContain('hide')
+
+    await media.play()
+    await new Promise((resolve) => setTimeout(resolve, PAST_THE_DELAY))
+    expect(chromeOf(container).className, 'the controls stayed over the picture').toContain('hide')
+  }, 20_000)
+
   /**
    * With nothing loaded the chrome must stay up, whatever the pointer does.
    *

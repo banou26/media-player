@@ -400,11 +400,18 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
     hide()
   }
 
-  const reveal = () => {
-    setHideUI(false)
+  const hideLater = () => {
     clearTimeout(autoHide.current)
     autoHide.current = setTimeout(hideUnlessTheMouseIsOnAControl, AUTO_HIDE_DELAY)
   }
+  const reveal = () => {
+    setHideUI(false)
+    hideLater()
+  }
+
+  // a film that starts by itself, or by a key, may never see the mouse move
+  const watching = usePlayer((state) => state.hasMedia && !state.paused)
+  useEffect(() => { if (watching) hideLater() }, [watching])
 
   // Hides after the delay whether or not playback is running. A finger produces no move, so this is
   // the mouse path only and touch reveals on tap instead.
