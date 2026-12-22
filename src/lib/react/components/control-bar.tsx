@@ -11,7 +11,7 @@ import { formatMediaTime } from '../../utils/time'
 import { fonts } from '../../utils/fonts'
 import { usePlayer, togglePlayerPlayback } from '../player'
 import { usePlayerWindow } from '../player-window'
-import { SHORTCUTS, stepVolume } from '../shortcuts'
+import { keyOf, SHORTCUTS, stepVolume } from '../shortcuts'
 import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
 import {
@@ -36,12 +36,6 @@ import Sound from './sound'
 // focusin here (Chrome 153, 2026-09-26). So while armed, and for a second after, it is polled.
 const REFOCUS_POLL = 50
 const REFOCUS_AFTER = 1_000
-
-/** The key as the shortcuts name it, also with Caps Lock on or on a keyboard without Latin letters. */
-const keyOf = ({ key, code, shiftKey }: KeyboardEvent) =>
-  key.length > 1 || shiftKey ? key
-    : key > '~' && code.startsWith('Key') ? code.slice(3).toLowerCase()
-      : key.toLowerCase()
 
 const style = css`
   position: absolute;

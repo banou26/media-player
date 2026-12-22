@@ -488,16 +488,136 @@ it('selects existing library items for a playlist and clears all saved reference
   expect(await page.locator('.nav-item').allTextContents()).not.toContain('Local picks')
 }))
 
-it('gives the focus back to what opened a dialog', () => withPage(async page => {
-  const focused = () => expect.poll(() => page.evaluate(() => document.activeElement!.ariaLabel ?? document.activeElement!.textContent))
+/** What has the focus, by its name. */
+const focused = (page: Page) => expect.poll(() => page.evaluate(() => {
+  const { ariaLabel, textContent, nodeName } = document.activeElement!
+  return nodeName === 'BODY' ? '' : ariaLabel ?? textContent
+}))
+const press = (page: Page, name: string, root = 'body') =>
+  page.locator(root).getByRole('button', { name, exact: true }).first().press('Enter')
+
+it('gives the focus back to what opened a dialog, and to its title at the next step', () => withPage(async page => {
   await click(page, 'Settings', 'nav')
   await click(page, 'Storage and privacy', 'dialog')
+  await focused(page).toBe('Storage and privacy')
   await page.keyboard.press('Escape')
-  await focused().toBe('Settings')
+  await focused(page).toBe('Settings')
   await click(page, 'Add media')
   await click(page, 'Open link', '.menu')
   await click(page, 'Close dialog')
-  await focused().toBe('Add media')
+  await focused(page).toBe('Add media')
+}))
+
+const films = (count: number) =>
+  Object.fromEntries(Array.from({ length: count }, (_, index) => ['Film ' + (index + 1) + '.mp4', '/normalizer-aac.mp4']))
+
+it('has the keyboard back at its film, on the same button of the next one, and beside an entry that is gone', () => withPage(async page => {
+  await chooseFolder(page, 'Shows', films(3))
+  await press(page, 'Play Film 2.mp4')
+  await playing(page)
+  await page.keyboard.press('Escape')
+  await focused(page).toBe('Play Film 2.mp4')
+  await press(page, 'Close player')
+  await focused(page).toBe('Play Film 2.mp4')
+
+  await press(page, 'Play Film 1.mp4')
+  await playing(page)
+  await press(page, 'Next', '.stage')
+  await expect.poll(() => current(page)).toBe('Film 2')
+  await focused(page).toBe('Next')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => current(page)).toBe('Film 3')
+  await focused(page).toMatch(/^(Play|Pause)$/)
+
+  await press(page, 'Show queue', '.stage')
+  await focused(page).toBe('Play Film 3.mp4')
+  await page.keyboard.press('Escape')
+  await focused(page).toBe('Show queue')
+  await page.keyboard.press('Enter')
+  await press(page, 'Queue actions for Film 1.mp4')
+  await press(page, 'Remove from queue', '.menu:popover-open')
+  await focused(page).toBe('Play Film 2.mp4')
+  await page.keyboard.press('Escape')
+  await focused(page).toBe('Show queue')
+  await press(page, 'Close player')
+
+  await press(page, 'List view')
+  await press(page, 'Favorite Film 1.mp4')
+  await press(page, 'Favorite Film 3.mp4')
+  await press(page, 'Favorites', 'nav')
+  await press(page, 'Unfavorite Film 1.mp4')
+  await focused(page).toBe('Play Film 3.mp4')
+  await page.locator('#library-search').fill('film')
+  await press(page, 'Clear search')
+  await focused(page).toBe('Search library')
+}))
+
+it('opens the navigation of a narrow page under the keyboard, and closes it once that moves on', () => withPage(async page => {
+  await page.setViewportSize({ width: 640, height: 400 })
+  await chooseFolder(page, 'Shows', { 'One/A.mp4': '/test-video.mp4', 'Two/B.mp4': '/test-video.mp4' })
+  await press(page, 'One')
+  await heading(page, 'One')
+  await focused(page).toBe('One')
+  const open = page.locator('.sidebar[data-open=true]')
+  await press(page, 'Show navigation')
+  await focused(page).toBe('Shows')
+  await page.keyboard.press('Escape')
+  await focused(page).toBe('Show navigation')
+  await page.keyboard.press('Enter')
+  await page.locator('.nav-bottom').getByRole('button', { name: 'Library shortcuts' }).focus()
+  await page.keyboard.press('Tab')
+  await open.waitFor({ state: 'detached' })
+  await focused(page).toBe('Show navigation')
+
+  const expanded = expect.poll(() => page.getByRole('button', { name: 'Add media' }).getAttribute('aria-expanded'))
+  await press(page, 'Add media')
+  await focused(page).toBe('Open files')
+  await expanded.toBe('true')
+  await page.locator('.menu:popover-open').getByRole('button').last().focus()
+  await page.keyboard.press('Tab')
+  await expanded.toBe('false')
+  expect(await page.locator('.menu:popover-open').count()).toBe(0)
+}))
+
+it('says of each film what its card shows, and how many a search has found', () => withPage(async page => {
+  await chooseFolder(page, 'Shows', { 'A/Film.mp4': '/test-video.mp4', 'B/Film.mp4': '/test-video.mp4', 'Gone.mp4': '/test-video.mp4', 'Seen.mp4': '/test-video.mp4' })
+  await click(page, 'Actions for Seen.mp4')
+  await click(page, 'Mark as watched')
+  await removeFiles(page, 'Shows', ['Gone.mp4'])
+  await click(page, 'Refresh folder')
+  await page.locator('#library-search').fill('mp4')
+  await expect.poll(() => page.locator('.browser [role=status]').textContent()).toBe('4 results')
+  const cdp = await page.context().newCDPSession(page)
+  const about = async (name: string) => {
+    const { root } = await cdp.send('DOM.getDocument')
+    const { nodes } = await cdp.send('Accessibility.queryAXTree', { nodeId: root.nodeId, role: 'button', accessibleName: name })
+    return nodes.map(({ description }) => String(description?.value)).sort()
+  }
+  await expect.poll(() => about('Play Film.mp4')).toEqual([expect.stringMatching(/^Shows \/ A · MP4 .*00:05/), expect.stringMatching(/^Shows \/ B · MP4 .*00:05/)])
+  expect(await about('Play Seen.mp4')).toEqual([expect.stringContaining('Watched')])
+  expect(await about('Play Gone.mp4')).toEqual([expect.stringContaining('Missing')])
+  await click(page, 'Play Seen.mp4')
+  await playing(page)
+  await page.keyboard.press('Escape')
+  expect(await page.locator('.browser [aria-current=true]').getAttribute('aria-label')).toBe('Play Seen.mp4')
+}))
+
+it('announces that a song cannot be played', () => withPage(async page => {
+  await page.locator('input[type=file]').setInputFiles({ name: 'Broken.mp3', mimeType: '', buffer: Buffer.from('nothing at all') })
+  await expect.poll(() => page.locator('.stage [role=alert]').allTextContents()).toEqual(['Could not play this source. Try another file or link.'])
+}))
+
+it('has room for larger text in the queue, which Q opens with Caps Lock on too', () => withPage(async page => {
+  await page.addStyleTag({ content: 'html { font-size: 20px !important }' })
+  await chooseFolder(page, 'Shows', films(6))
+  await click(page, 'Add all to queue')
+  await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Q', code: 'KeyQ' })))
+  const outside = await page.locator('.queued').evaluateAll(rows => rows.filter(row => {
+    const { top, bottom } = row.getBoundingClientRect()
+    const art = row.querySelector('.art')!.getBoundingClientRect()
+    return art.top < top || art.bottom > bottom
+  }).length)
+  expect([await page.locator('.queued').count(), outside]).toEqual([6, 0])
 }))
 
 it('closes a dialog for a press outside it, but not for one that began in it', () => withPage(async page => {
@@ -539,6 +659,58 @@ it('keeps deep folder names and every playback action in view on a touch screen'
   }
   expect(titleFits).toBe(true)
   expect(rows).toBe(1)
+}, '', true))
+
+it('closes the queue and the navigation over a phone\'s page with Back, and nothing else', () => withPage(async page => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await chooseFolder(page, 'Shows', films(2))
+  await click(page, 'Play Film 1.mp4')
+  await playing(page)
+  await wake(page)
+  await click(page, 'Show queue')
+  const shown = () => page.evaluate(() => [
+    !!document.querySelector('.queue'), !!document.querySelector('.sidebar[data-open=true]'), document.querySelector<HTMLElement>('.player-app')!.dataset.expanded,
+  ])
+  expect(await shown()).toEqual([true, false, 'true'])
+  await page.goBack()
+  await expect.poll(shown).toEqual([false, false, 'true'])
+  await page.goBack()
+  await expect.poll(shown).toEqual([false, false, 'false'])
+  await click(page, 'Show navigation')
+  await page.goBack()
+  await expect.poll(shown).toEqual([false, false, 'false'])
+  await heading(page, 'Shows')
+  await page.goBack()
+  await heading(page, 'Home')
+}, '', true))
+
+it('keeps clear of the notch of a phone on its side, and has text that no phone zooms in on', () => withPage(async page => {
+  await page.setViewportSize({ width: 844, height: 390 })
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { left: 47, right: 47 } })
+  await chooseFolder(page, 'Shows', films(2))
+  await click(page, 'List view')
+  const hidden = (root: string) => page.locator(root).getByRole('button').evaluateAll(buttons => buttons.filter(button => {
+    const { left, right, width } = button.getBoundingClientRect()
+    return width && (left < 47 || right > innerWidth - 47)
+  }).map(button => button.getAttribute('aria-label') ?? button.textContent))
+  expect(await hidden('.library')).toEqual([])
+  await click(page, 'Show navigation')
+  expect(await hidden('.sidebar')).toEqual([])
+  await click(page, 'Close sidebar')
+  await click(page, 'Play Film 1.mp4')
+  await playing(page)
+  await page.keyboard.press('Escape')
+  expect(await hidden('.stage')).toEqual([])
+  await click(page, 'Show queue', '.toolbar')
+  expect(await hidden('.queue')).toEqual([])
+  await click(page, 'Close queue')
+
+  const size = (selector: string) => page.locator(selector).first().evaluate(field => parseFloat(getComputedStyle(field).fontSize))
+  expect(await size('#library-search')).toBeGreaterThanOrEqual(16)
+  await click(page, 'Add media')
+  await click(page, 'Open link', '.menu')
+  expect(await size('#media-url')).toBeGreaterThanOrEqual(16)
 }, '', true))
 
 it('names the player\'s keys on a touch screen only once one is pressed', () => withPage(async page => {

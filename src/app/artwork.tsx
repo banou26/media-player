@@ -166,7 +166,7 @@ const usePreview = (item: Media, access?: Access) => {
   return { ref, result }
 }
 
-export const Artwork = ({ item, compact = false }: { item: Media, compact?: boolean }) => {
+export const Artwork = ({ item, compact = false, id }: { item: Media, compact?: boolean, id?: string }) => {
   const { access, history, playback } = useApp()
   const handle = access.get(item.folder ?? item.id)
   const { ref, result } = usePreview(item, handle)
@@ -176,7 +176,7 @@ export const Artwork = ({ item, compact = false }: { item: Media, compact?: bool
   const Icon = item.url ? Link2 : item.audio ? Disc3 : Clapperboard
   const playing = playback.current === item.id
   return (
-    <span className={'art' + (item.audio ? ' record' : '')} ref={ref}>
+    <span className={'art' + (item.audio ? ' record' : '')} ref={ref} id={id}>
       {result?.image ? <img src={result.image} alt="" /> : <Icon size={compact ? 20 : 36} strokeWidth={1.3} />}
       {!compact && !result?.image && !item.audio && !item.url && <span className="format">{extension(item.name)}</span>}
       {!compact && !!duration && Number.isFinite(duration) && <span className="duration">{timeLabel(duration)}</span>}

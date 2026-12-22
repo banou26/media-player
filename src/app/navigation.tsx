@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import type { Page, Sort } from './library'
 
+import { useLayoutEffect, useRef } from 'react'
 import {
   ArrowDownAZ, ArrowDownZA, ArrowUpDown, Check, ChevronLeft, ChevronRight, CirclePlus, Clock3, Clapperboard,
   FileInput, FilePlus2, Folder, FolderPlus, Heart, History, House, Keyboard, LayoutGrid, Link2, List, ListMusic,
@@ -8,6 +9,7 @@ import {
 } from 'lucide-react'
 
 import { allowMedia, Button, draggedIds, focusFirst, Menu } from './controls'
+import { refocus } from './focus'
 import logo from './player.svg'
 import { useApp } from './workspace'
 
@@ -47,10 +49,22 @@ const NavItem = ({ page, label, icon: Icon, active }: {
 
 export const Sidebar = () => {
   const { page, library, folder, playlist, show, imports, sidebar, setSidebar, go } = useApp()
+  const nav = useRef<HTMLElement>(null)
+  const opener = useRef<Element>(null)
+  useLayoutEffect(() => {
+    const { activeElement } = document
+    if (sidebar) {
+      opener.current = activeElement
+      refocus(nav.current!.querySelector('[aria-current]') ?? nav.current!.querySelector('button'))
+    } else if (nav.current!.contains(activeElement)) refocus(opener.current)
+  }, [sidebar])
   return (
     <>
       {sidebar && <button type="button" className="drawer-shade" aria-label="Close navigation" onClick={() => setSidebar(false)} />}
-      <nav className="sidebar" aria-label="Library" data-open={sidebar}>
+      <nav className="sidebar" aria-label="Library" data-open={sidebar} ref={nav} onBlur={({ currentTarget, relatedTarget }) => {
+        // Tab went on to what it covers
+        if (relatedTarget && !currentTarget.contains(relatedTarget) && !relatedTarget.matches('.drawer-shade')) setSidebar(false)
+      }}>
         <div className="brand">
           <button type="button" onClick={() => go('home')}><img src={logo} alt="" />FKN <span>Player</span></button>
           <Button className="mobile" icon={X} label="Close sidebar" onClick={() => setSidebar(false)} />
@@ -58,7 +72,7 @@ export const Sidebar = () => {
         <div className="nav-scroll">
           {(Object.keys(pages) as (keyof typeof pages)[]).map(key =>
             <NavItem key={key} page={key} {...pages[key]} active={key === page} />)}
-          <div className="nav-heading">Folders
+          <div className="nav-heading"><span role="heading" aria-level={2}>Folders</span>
             {!!library.folders.length && <Button icon={Plus} label="Add folder" onClick={() => void imports.chooseFolder()} />}
           </div>
           {library.folders.map(root =>
@@ -67,7 +81,7 @@ export const Sidebar = () => {
           {!library.folders.length && <button type="button" className="nav-item muted" onClick={() => void imports.chooseFolder()}>
             <FolderPlus size={19} />Add folder
           </button>}
-          <div className="nav-heading">Playlists
+          <div className="nav-heading"><span role="heading" aria-level={2}>Playlists</span>
             {!!library.playlists.length && <Button icon={Plus} label="Create playlist" onClick={() => show({ type: 'create' })} />}
           </div>
           {library.playlists.map(list =>
@@ -88,14 +102,14 @@ export const Sidebar = () => {
 
 export const Breadcrumbs = () => {
   const { page, playlist, folder, directory, go, search } = useApp()
-  if (search) return <h1>Search</h1>
-  if (typeof page === 'string') return <h1>{pages[page].label}</h1>
-  if (!folder) return <h1 dir="auto">{playlist?.name ?? 'Library'}</h1>
+  if (search) return <h1 tabIndex={-1}>Search</h1>
+  if (typeof page === 'string') return <h1 tabIndex={-1}>{pages[page].label}</h1>
+  if (!folder) return <h1 tabIndex={-1} dir="auto">{playlist?.name ?? 'Library'}</h1>
   const parts = directory.split('/').filter(Boolean)
   return (
     <div className="breadcrumbs">
       {[folder.name, ...parts].map((name, index) =>
-        index === parts.length ? <h1 key={index} dir="auto">{name}</h1> : (
+        index === parts.length ? <h1 key={index} tabIndex={-1} dir="auto">{name}</h1> : (
           <div key={index}>
             <button type="button" title={name} onClick={() => go({ folder: folder.id, directory: parts.slice(0, index).join('/') + (index ? '/' : '') })}>
               {name}
@@ -124,7 +138,10 @@ export const Toolbar = () => {
             if (event.key === 'ArrowDown') { event.preventDefault(); focusFirst() }
             if (event.key === 'Escape') { find(''); event.currentTarget.blur() }
           }} />
-        {search ? <Button icon={X} label="Clear search" onClick={() => find('')} /> : <kbd>/</kbd>}
+        {search ? <Button icon={X} label="Clear search" onClick={() => {
+          find('')
+          document.getElementById('library-search')!.focus()
+        }} /> : <kbd>/</kbd>}
       </div>
       <div className="toolbar-actions">
         <Menu icon={Plus} label="Add media" title={<span>Add</span>} className="add">

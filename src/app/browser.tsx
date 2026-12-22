@@ -1,7 +1,7 @@
 import type { Media, Playlist } from './library'
 import type { Category } from './music'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDown, ArrowUp, Check, ChevronRight, CircleCheck, Download, FilePlus2, Folder, FolderOpen, FolderPlus, GripVertical,
   Heart, Link2, ListEnd, ListMusic, ListPlus, ListStart, ListVideo, Pencil, Play, RefreshCw, RotateCcw,
@@ -10,6 +10,7 @@ import {
 
 import { Artwork } from './artwork'
 import { allowMedia, Button, draggedIds, mediaType, Menu, moveFocus } from './controls'
+import { refocus } from './focus'
 import {
   extension, fileTitle, ordered, removable, resumable, searchable, selectThrough, shuffled, siblings, timeLabel, toggle, upNext,
 } from './library'
@@ -70,6 +71,8 @@ const MediaItem = ({ item, index, shown, queue, list, note }: {
   const { library, history, playback, items, add, reorder, selection, setSelection, favorite, songs } = useApp()
   const grid = library.grid && !playback.beside
   const { name, id } = item
+  const about = useId()
+  const current = playback.current === id
   const selected = selection.includes(id)
   const progress = history[id]
   const folder = library.folders.find(dir => dir.id === item.folder)
@@ -84,7 +87,7 @@ const MediaItem = ({ item, index, shown, queue, list, note }: {
   const select = (event: React.MouseEvent) => setSelection(event.shiftKey
     ? selectThrough(shown.map(other => other.id), selection, id) : toggle(selection, id))
   return (
-    <div className="media-item" data-selected={selected} data-current={playback.current === id} draggable
+    <div className="media-item" role="listitem" data-id={id} data-selected={selected} data-current={current} draggable
       onDragStart={event => {
         event.dataTransfer.setData(mediaType, (selected ? selection : [id]).join('\n'))
         event.dataTransfer.effectAllowed = 'copyMove'
@@ -97,18 +100,18 @@ const MediaItem = ({ item, index, shown, queue, list, note }: {
       })}>
       {!grid && list && <GripVertical size={16} className="grip" />}
       <button type="button" className="media-link" title={name}
-        aria-label={'Play ' + name}
+        aria-label={'Play ' + name} aria-describedby={['detail', 'time', 'art'].map(part => about + part).join(' ')} aria-current={current || undefined}
         onClick={event => {
           if (event.shiftKey || event.ctrlKey || event.metaKey || selection.length) select(event)
-          else if (playback.current === item.id) playback.setExpanded(true)
+          else if (current) playback.setExpanded(true)
           else void playback.play(item, queue())
         }}>
-        <Artwork item={item} compact={!grid} />
+        <Artwork item={item} compact={!grid} id={about + 'art'} />
         <span className="title-block">
           <strong dir="auto">{tags?.title ?? fileTitle(name)}</strong>
-          {detail && <small dir="auto">{detail}</small>}
+          {detail && <small dir="auto" id={about + 'detail'}>{detail}</small>}
         </span>
-        {!grid && !!progress?.duration && <span className="time">{timeLabel(progress.duration)}</span>}
+        {!grid && !!progress?.duration && <span className="time" id={about + 'time'}>{timeLabel(progress.duration)}</span>}
       </button>
       <div className="item-actions">
         <Button icon={Heart} label={(liked ? 'Unfavorite ' : 'Favorite ') + name} className="like"
@@ -130,7 +133,7 @@ const Shelf = ({ media, list, mixed = false, note }: {
   const queue = (item: Media) => (mixed ? siblings(library.media, item) : media).map(other => other.id)
   return (
     <>
-      <div className={library.grid && !playback.beside ? 'tiles' : 'rows'} data-selecting={selection.length > 0}>
+      <div className={library.grid && !playback.beside ? 'tiles' : 'rows'} role="list" data-selecting={selection.length > 0}>
         {media.slice(0, count).map((item, index) =>
           <MediaItem key={item.id} item={item} shown={media} queue={() => queue(item)} list={list} index={index} note={note?.(item)} />)}
       </div>
@@ -305,11 +308,25 @@ const MusicBrowser = ({ media }: { media: Media[] }) => {
 }
 
 export const Browser = () => {
-  const { page, top, library, folder, directory, history, items, playlist, selection, search, go, songs } = useApp()
+  const { page, top, library, folder, directory, history, items, playlist, selection, search, go, songs, playback } = useApp()
   const viewport = useRef<HTMLDivElement>(null)
   const { sort } = library
   useEffect(() => { viewport.current?.scrollTo(0, 0) }, [search])
   useEffect(() => { viewport.current?.scrollTo(0, top) }, [page])
+  const { current, expanded, beside } = playback
+  const covered = expanded && !beside
+  const played = useRef(current)
+  if (current) played.current = current
+  // after a film the keyboard is at its card again, and on another page at the top
+  useLayoutEffect(() => {
+    if (covered || !played.current || document.activeElement !== document.body) return
+    refocus(viewport.current!.querySelector(`[data-id="${CSS.escape(played.current)}"] .media-link`) ?? viewport.current!.querySelector('h1'))
+  }, [covered, !current])
+  const visited = useRef(page)
+  useLayoutEffect(() => {
+    if (visited.current !== page && document.activeElement === document.body) refocus(viewport.current!.querySelector('h1'))
+    visited.current = page
+  }, [page])
   const query = searchable(search.trim())
   const home = page === 'home' && !query
   const all = library.media
@@ -345,6 +362,7 @@ export const Browser = () => {
         <Breadcrumbs />
         {!empty && !!media.length && <ViewOptions sortable={!home && (!!query || (!playlist && page !== 'recent'))} />}
       </div>
+      <div className="heard" role="status">{query && media.length + (media.length === 1 ? ' result' : ' results')}</div>
       {empty ? <Welcome /> : home ? <HomeShelves all={media} /> : music ? <MusicBrowser media={media} /> : (
         <>
           {(!query || media.length > 0) && <CollectionActions media={media} />}

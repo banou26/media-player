@@ -1,0 +1,49 @@
+import { useEffect } from 'react'
+
+/**
+ * Moves the focus to where a person who works with keys goes on. It stays where it is for everyone else: a browser that
+ * would show no ring there takes them for someone with a mouse, whose Space is not meant to press anything.
+ */
+export const refocus = (element?: Element | null) => {
+  const before = document.activeElement
+  if (!(element instanceof HTMLElement) || element === before) return
+  element.focus({ preventScroll: true })
+  if (element.matches(':focus-visible')) return element.scrollIntoView({ block: 'nearest' })
+  element.blur()
+  if (before instanceof HTMLElement) before.focus({ preventScroll: true })
+}
+
+const isThere = (element: Element) => element.isConnected && element.checkVisibility()
+
+/**
+ * What a key has pressed can be gone afterwards, as an entry taken out of a list is, or a button of the player whose film
+ * gave way to the next one. Then the same button of what came instead has the focus, or else what is next to its place.
+ */
+export const useSteadyFocus = () => {
+  useEffect(() => {
+    let last: { region: Element, stops: Element[], index: number, label: string } | undefined
+    const note = ({ target }: FocusEvent) => {
+      last = undefined
+      if (!(target instanceof Element) || !target.matches(':focus-visible')) return
+      const region = target.closest('.browser, .queue, .stage')
+      if (!region) return
+      const stops = [...region.querySelectorAll('button:enabled, [tabindex="0"]')].filter(isThere)
+      last = { region, stops, index: stops.indexOf(target), label: target.ariaLabel ?? '' }
+    }
+    const look = () => {
+      if (!last || document.activeElement !== document.body || !isThere(last.region)) return
+      const { region, stops, index, label } = last
+      // left with the mouse, and still there
+      if (isThere(stops[index])) return
+      refocus(region.querySelector(`[aria-label="${CSS.escape(label)}"]`)
+        ?? stops.slice(index).find(isThere) ?? stops.slice(0, index).findLast(isThere) ?? region.querySelector('button.play'))
+    }
+    const observer = new MutationObserver(look)
+    observer.observe(document.querySelector('.player-app')!, { childList: true, subtree: true })
+    document.addEventListener('focusin', note)
+    return () => {
+      observer.disconnect()
+      document.removeEventListener('focusin', note)
+    }
+  }, [])
+}

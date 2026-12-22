@@ -7,6 +7,12 @@ import { clampToWindow, resolveMediaSeekWindow } from '../utils/seek-window'
 import { linearToLogVolume, logToLinearVolume } from '../utils/volume-utils'
 import { keepVolume, togglePlayerPlayback } from './player'
 
+/** The key as the shortcuts name it, also with Caps Lock on or on a keyboard without Latin letters. */
+export const keyOf = ({ key, code, shiftKey }: KeyboardEvent) =>
+  key.length > 1 || shiftKey ? key
+    : key > '~' && code.startsWith('Key') ? code.slice(3).toLowerCase()
+      : key.toLowerCase()
+
 const VOLUME_STEP = 0.05
 const SEEK_STEP = 5
 

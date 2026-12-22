@@ -8,12 +8,14 @@ import { warmDecoder } from '../asset-urls'
 import { Browser } from '../app/browser'
 import { Button } from '../app/controls'
 import { Dialogs } from '../app/dialogs'
+import { useSteadyFocus } from '../app/focus'
 import { emptyLibrary } from '../app/library'
 import { Sidebar, Toolbar } from '../app/navigation'
 import { PlayerView, useTheater } from '../app/player'
 import { Queue } from '../app/queue'
 import { openLibrary } from '../app/storage'
 import { useApp, useWorkspace, Workspace } from '../app/workspace'
+import { keyOf } from '../lib/react/shortcuts'
 import { followAccount, settings } from '../settings'
 import '../app/style.css'
 
@@ -59,7 +61,7 @@ const usePageEvents = () => {
         event.preventDefault()
         document.getElementById('library-search')?.focus()
       }
-      if (event.key === 'q' && !event.repeat) playback.setShowQueue(!playback.showQueue)
+      if (keyOf(event) === 'q' && !event.repeat) playback.setShowQueue(!playback.showQueue)
     }
 
     const paste = (event: ClipboardEvent) => {
@@ -113,6 +115,7 @@ const Desk = () => {
   const { playing, expanded, showQueue, pending, beside } = playback
   const theater = useTheater()
   const dragging = usePageEvents()
+  useSteadyFocus()
   const { scanning } = imports
 
   return (

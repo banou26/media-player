@@ -20,6 +20,9 @@ const Modal = ({ title, children }: { title: string, children: ReactNode }) => {
     modal.querySelector<HTMLInputElement>('input:not([type=checkbox])')?.focus()
     return () => modal.close()
   }, [])
+  const heading = useRef<HTMLHeadingElement>(null)
+  // one step led to another, and what was pressed for it is gone
+  useLayoutEffect(() => { if (document.activeElement === document.body) heading.current!.focus() }, [title])
   return (
     <dialog ref={ref} className="modal" aria-labelledby="modal-title"
       onCancel={() => show(undefined)}
@@ -28,7 +31,7 @@ const Modal = ({ title, children }: { title: string, children: ReactNode }) => {
       onClick={event => { if (pressedOutside.current && event.target === ref.current) show(undefined) }}>
       <div className="modal-content">
         <div className="modal-head">
-          <h2 id="modal-title">{title}</h2>
+          <h2 id="modal-title" ref={heading} tabIndex={-1}>{title}</h2>
           <Button icon={X} label="Close dialog" onClick={() => show(undefined)} />
         </div>
         {children}

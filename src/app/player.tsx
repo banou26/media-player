@@ -228,7 +228,7 @@ const NativePlayer = ({ item, source, options, children }: {
   return (
     <MediaPlayer {...options} media={element}>
       {item.audio ? <audio ref={setElement} /> : <video ref={setElement} playsInline />}
-      {failed ? <div className="audio-cover">Could not play this source. Try another file or link.</div>
+      {failed ? <div className="audio-cover" role="alert">Could not play this source. Try another file or link.</div>
         : item.audio && <AudioCover source={source} title={item.name} />}
       {children}
     </MediaPlayer>

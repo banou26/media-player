@@ -48,6 +48,8 @@ const useNavigation = () => {
   const [selection, setSelection] = useState<string[]>([])
   const [sidebar, setSidebar] = useState(false)
   const here = useRef(place)
+  /** Closes what covers the page, and says whether anything did. */
+  const uncover = useRef((): boolean => false)
   const settle = (next: Place) => {
     here.current = next
     setPlace(next)
@@ -80,7 +82,9 @@ const useNavigation = () => {
     const arrive = ({ state }: PopStateEvent) => {
       const from = here.current
       const next: Place | undefined = state?.player
-      if (!next) return
+      if (!next || next.index === from.index) return
+      // on a phone Back closes what lies over the page, and leaves the page
+      if (next.index < from.index && uncover.current()) return window.history.go(from.index - next.index)
       settle(next)
       if (!same(next.page, from.page)) return reset()
       // Closing the player leaves a second entry for the same page. Pass over it.
@@ -106,7 +110,7 @@ const useNavigation = () => {
   return {
     page: place.page, top: place.top ?? 0, view: place.view, setView,
     canBack: place.back, canForward: place.index < last, travel: (step: 1 | -1) => window.history.go(step),
-    search, find, selection, setSelection, sidebar, setSidebar, go,
+    search, find, selection, setSelection, sidebar, setSidebar, go, uncover,
     /** After removing what a page showed. Earlier entries may name it too, and those open Home. */
     clearTrail: () => {
       reset()
@@ -163,6 +167,13 @@ export const useWorkspace = (store: Collection) => {
     reconnect: request => show({ type: 'reconnect', request }),
   })
   const { current } = playback
+  navigation.uncover.current = () => {
+    const queue = document.querySelector('.queue')
+    if (queue && getComputedStyle(queue).position === 'absolute') playback.setShowQueue(false)
+    else if (navigation.sidebar) navigation.setSidebar(false)
+    else return false
+    return true
+  }
   const changeList = (id: string, fn: (list: Playlist) => Playlist) => {
     update(lib => ({ ...lib, playlists: lib.playlists.map(list => list.id === id ? fn(list) : list) }))
   }

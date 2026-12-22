@@ -6,14 +6,15 @@ import {
 
 import { Artwork } from './artwork'
 import { allowMedia, Button, draggedIds, mediaType, Menu } from './controls'
+import { refocus } from './focus'
 import { fileTitle, shuffled } from './library'
 import { useApp } from './workspace'
-
-const rowHeight = 60
 
 /** Keep a few rows on each side for keyboard focus and drag targets, even on very long channel lists. */
 const useQueueWindow = (length: number, active: number, current?: string) => {
   const ref = useRef<HTMLDivElement>(null)
+  // 6rem, which is more than 60 px where the browser's text is set larger
+  const [rowHeight] = useState(() => 6 * parseFloat(getComputedStyle(document.documentElement).fontSize))
   const [range, setRange] = useState({ start: 0, end: 24 })
   // once per item, since an edit of the queue changes the place of the active one too
   useLayoutEffect(() => {
@@ -41,18 +42,25 @@ const useQueueWindow = (length: number, active: number, current?: string) => {
     }
   }, [current, length])
   const start = Math.min(range.start, Math.max(0, length - (range.end - range.start)))
-  return { ref, start, end: Math.min(range.end, length) }
+  return { ref, rowHeight, start, end: Math.min(range.end, length) }
 }
 
 export const Queue = () => {
   const { library: { queue }, items, setQueue, playback, imports, show, add, reorder, notify } = useApp()
   const { current, repeat, setRepeat, select, setShowQueue } = playback
-  const { ref, start, end } = useQueueWindow(queue.length, current ? queue.indexOf(current) : -1, current)
+  const { ref, rowHeight, start, end } = useQueueWindow(queue.length, current ? queue.indexOf(current) : -1, current)
   const toggleRepeat = () => setRepeat(repeat === 'off' ? 'all' : repeat === 'all' ? 'one' : 'off')
   const remove = (id: string) => setQueue(queue.filter(key => key !== id))
+  const panel = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const { activeElement: opener } = document
+    const { current: queue } = panel
+    refocus(queue!.querySelector('[aria-current=true]') ?? queue!.querySelector('[aria-label="Close queue"]'))
+    return () => { if (queue!.contains(document.activeElement)) refocus(opener) }
+  }, [])
 
   return (
-    <aside aria-label="Play queue" className="queue" onDragOver={allowMedia}
+    <aside aria-label="Play queue" className="queue" ref={panel} onDragOver={allowMedia}
       onDrop={event => {
         const ids = draggedIds(event.dataTransfer, items)
         if (ids.length) {

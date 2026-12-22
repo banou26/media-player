@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 
-import { useId, useRef } from 'react'
+import { useId, useRef, useState } from 'react'
 import { MoreHorizontal } from 'lucide-react'
 
 /** Icon-only actions keep an accessible name and a pointer tooltip. */
@@ -21,9 +21,10 @@ export const Menu = ({ label, icon = MoreHorizontal, title, children, className 
 }) => {
   const id = useId()
   const popup = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false)
   return (
     <>
-      <Button icon={icon} label={label} className={className} aria-controls={id}
+      <Button icon={icon} label={label} className={className} aria-controls={id} aria-expanded={open}
         onClick={event => {
           const panel = popup.current!
           if (panel.matches(':popover-open')) return panel.hidePopover()
@@ -38,7 +39,12 @@ export const Menu = ({ label, icon = MoreHorizontal, title, children, className 
         }}>
         {title}
       </Button>
-      <div className="menu" popover="auto" ref={popup} id={id} aria-label={label}
+      <div className="menu" popover="auto" ref={popup} id={id} role="group" aria-label={label}
+        onToggle={event => setOpen(event.newState === 'open')}
+        onBlur={({ currentTarget, relatedTarget }) => {
+          // Tab went on behind it. The button that opened it closes it by itself.
+          if (relatedTarget && !currentTarget.contains(relatedTarget) && relatedTarget.getAttribute('aria-controls') !== id) currentTarget.hidePopover()
+        }}
         onClick={event => {
           if ((event.target as HTMLElement).closest('button')) popup.current?.hidePopover()
         }}

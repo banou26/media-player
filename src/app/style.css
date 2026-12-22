@@ -99,6 +99,7 @@
   display: grid;
   grid-template-columns: clamp(21rem, 17.5vw, 28rem) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
   container-name: library;
   container-type: inline-size;
 }
@@ -415,6 +416,7 @@ button.more { margin: 2.6rem auto; }
   border: 1px solid #3e3e3e;
   width: 100%;
 }
+.modal input::placeholder { color: #999; }
 .modal input[type=checkbox] { appearance: auto; width: 1.7rem; height: 1.7rem; cursor: pointer; accent-color: #e80032; }
 .modal .check { display: flex; align-items: center; gap: 1rem; margin-top: .5rem; }
 .modal form small { color: #ff8197; }
@@ -483,7 +485,7 @@ button.more { margin: 2.6rem auto; }
 }
 .notifications > div { max-width: 100%; }
 .notifications button { pointer-events: auto; vertical-align: middle; margin: -1rem -.8rem -1rem .6rem; }
-.limited { cursor: pointer; position: fixed; z-index: 15; bottom: 1rem; left: 1rem; border: none; }
+.limited { cursor: pointer; position: fixed; z-index: 15; bottom: 1rem; left: max(1rem, env(safe-area-inset-left)); border: none; }
 .dropping { position: absolute; inset: 1rem; border: .2rem dashed var(--accent); background: #0c0c0cdb; border-radius: 1rem; gap: 1.5rem; pointer-events: none; z-index: 15; }
 
 .queue {
@@ -493,7 +495,7 @@ button.more { margin: 2.6rem auto; }
   min-height: 0;
   background: #171717;
   border-left: 1px solid var(--line);
-  padding: 1.4rem 1.3rem max(1.6rem, env(safe-area-inset-bottom));
+  padding: 1.4rem max(1.3rem, env(safe-area-inset-right)) max(1.6rem, env(safe-area-inset-bottom)) 1.3rem;
   overflow: auto;
   z-index: 4;
 }
@@ -528,7 +530,7 @@ button.more { margin: 2.6rem auto; }
   position: absolute;
   width: min(33rem, 37%);
   bottom: 2.2rem;
-  right: 2.2rem;
+  right: max(2.2rem, env(safe-area-inset-right));
   border: 1px solid #ffffff38;
   border-radius: 1.1rem;
   box-shadow: 0 .7rem 3rem #000a;
@@ -559,6 +561,9 @@ button.more { margin: 2.6rem auto; }
 .mini { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; }
 .mini .mini-expand { flex: 1; display: flex; justify-content: flex-end; align-items: flex-start; padding: 1.2rem; }
 .mini-expand svg { filter: drop-shadow(0 0 3px #000); }
+.player-app :is(.mini-expand, .music-categories button):focus-visible { outline-offset: -2px; }
+.player-app :is(h1, h2):focus-visible { outline: none; }
+.heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .mini-row {
   display: flex;
   align-items: center;
@@ -579,13 +584,16 @@ button.more { margin: 2.6rem auto; }
 .audio-cover svg { width: 40%; height: 40%; color: #ffa3b6; }
 [data-expanded=false] .audio-cover strong { display: none; }
 .player-app button.mobile { display: none; }
+/* what stands to the right of it keeps clear of the notch */
+.player-app:is([data-queue=true], [data-beside=true]) .library { padding-right: 0; }
 
 @container library (width < 860px) {
   .library > main { grid-column: 1 / -1; }
   .sidebar {
     position: absolute;
     inset: 0 auto 0 0;
-    width: min(29rem, 85%);
+    width: calc(min(29rem, 85%) + env(safe-area-inset-left));
+    padding-left: env(safe-area-inset-left);
     z-index: 9;
     display: none;
   }
@@ -603,8 +611,6 @@ button.more { margin: 2.6rem auto; }
   .toolbar .add span, .toolbar .search kbd, .toolbar .queue-toggle span { display: none; }
   .toolbar .add { padding: .8rem; }
   .toolbar .search { padding-left: 1rem; gap: .6rem; }
-  .toolbar .search input { font-size: 1.6rem; }
-  .toolbar .search input::placeholder { font-size: 1.3rem; }
   .browser { padding: 2rem 1.7rem; }
   .page-title { margin-bottom: 2rem; }
   .welcome p { font-size: 1.35rem; }
@@ -612,7 +618,6 @@ button.more { margin: 2.6rem auto; }
   .welcome .button-row { gap: .8rem; margin-top: 2.4rem; }
   .welcome .button-row button { font-size: 1.3rem; padding: 1rem 1.3rem; }
   .welcome > img { width: 23rem; }
-  .modal input { font-size: 1.6rem; }
 }
 @container media (width < 510px) {
   .page-title:has(.breadcrumbs) { align-items: flex-end; }
@@ -644,6 +649,7 @@ button.more { margin: 2.6rem auto; }
   .welcome .button-row button { width: 100%; }
 }
 @media (max-width: 880px) {
+  .player-app { --left: max(1.2rem, env(safe-area-inset-left)); --right: max(1.2rem, env(safe-area-inset-right)); }
   .player-app[data-queue=true] { grid-template-columns: minmax(0, 1fr) 0; }
   .player-app .queue { position: absolute; grid-area: auto; inset: 0 0 0 auto; width: min(36rem, 100%); z-index: 8; box-shadow: -1rem 0 4rem #0008; }
   .queue-title { min-height: 4.4rem; }
@@ -651,8 +657,8 @@ button.more { margin: 2.6rem auto; }
     position: absolute;
     grid-area: auto;
     bottom: max(1.2rem, env(safe-area-inset-bottom));
-    left: 1.2rem;
-    width: calc(100% - 2.4rem);
+    left: var(--left);
+    width: calc(100% - var(--left) - var(--right));
     height: 7rem;
     border-radius: 1rem;
     overflow: hidden;
@@ -661,7 +667,7 @@ button.more { margin: 2.6rem auto; }
   }
   .player-app[data-expanded=false] .stage .media-player-frame { width: 10rem; overflow: visible; }
   .player-app[data-expanded=false] .stage .media-player-frame > .media-player-stage > div { overflow: visible; }
-  .mini { width: calc(100vw - 2.6rem); flex-direction: row; }
+  .mini { width: calc(100vw - var(--left) - var(--right) - .2rem); flex-direction: row; }
   .mini-row { flex: 1; min-width: 0; padding: .4rem; background: #202020; }
   .mini .mini-expand { flex: 0 0 10rem; padding: .5rem; }
   .mini .mini-expand svg { width: 1.4rem; }
@@ -689,6 +695,12 @@ button.more { margin: 2.6rem auto; }
   .player-app button.action { min-height: 4.4rem; }
   .player-app button.icon-only { min-width: 4.2rem; }
   .player-app button.select-item { opacity: 1; background: #0007; min-height: 3rem; min-width: 3rem; }
+  /* iOS zooms the page in on a field with smaller text */
+  .player-app :is(.modal, .search) :is(input, select) { font-size: 1.6rem; }
+  .player-app .search input::placeholder { font-size: 1.3rem; }
+}
+@media (forced-colors: active) {
+  .player-app :is(button[aria-pressed=true], .nav-item[aria-current]) { forced-color-adjust: none; color: HighlightText; background: Highlight; }
 }
 @media (prefers-reduced-motion: reduce) {
   .player-app *, .player-app ::before, .player-app ::after { transition: none !important; animation: none !important; }
