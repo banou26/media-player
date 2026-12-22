@@ -434,6 +434,8 @@ it('leaves a long queue where it is when an entry is removed, and shows the entr
   await chooseFolder(page, 'Season', Object.fromEntries(Array.from({ length: 60 }, (_, index) => ['Episode ' + (index + 1) + '.mp4', '/test-video.mp4'])))
   await click(page, 'Play Episode 30.mp4')
   await playing(page)
+  // it lasts five seconds, and the queue follows what plays
+  await page.evaluate(() => document.querySelector('video')!.pause())
   await wake(page)
   await click(page, 'Show queue')
   const panel = page.locator('.queue-scroll')
