@@ -61,6 +61,19 @@ describe('library', () => {
     })
   })
 
+  it('passes over a directory that cannot be read, but not the chosen one, and still stops when told to', async () => {
+    const directory = (name: string, values: () => unknown[]) => ({ kind: 'directory', name, values }) as unknown as FileSystemDirectoryHandle
+    const closed = (name: string) => directory(name, () => { throw new DOMException('Not yours', 'NotAllowedError') })
+    const film = { kind: 'file', name: 'Film.mkv' }
+    const controller = new AbortController()
+    const scan = (...children: unknown[]) => scanFolder(directory('Drive', () => children), 'root', controller.signal, () => {})
+    const { folder, items } = await scan(closed('lost+found'), closed('Subs'), directory('A', () => [closed('B'), film]), film)
+    expect(items.map(item => item.id)).toEqual(['root/Film.mkv', 'root/A/Film.mkv'])
+    expect(folder.directories).toEqual(['A/'])
+    await expect(scanFolder(closed('Drive'), 'root', controller.signal, () => {})).rejects.toMatchObject({ name: 'NotAllowedError' })
+    await expect(scan(directory('A', () => { controller.abort(); return [film] }))).rejects.toMatchObject({ name: 'AbortError' })
+  })
+
   it('pairs explicit subtitles on a single open and never queues them as videos', async () => {
     const result = await importFiles([file('cap.es.srt'), file('one.mkv'), file('notes.txt')])
     expect(result.items.map(item => item.name)).toEqual(['one.mkv'])

@@ -46,14 +46,25 @@ const pairSubtitles = <Track>(media: string[], tracks: [path: string, track: Tra
   return pairs
 }
 
+/** What a directory shows. Below the chosen folder, one that cannot be read, such as a drive's lost+found, counts as empty. */
+async function* children(dir: FileSystemDirectoryHandle, signal: AbortSignal, chosen = false) {
+  try {
+    for await (const child of (dir as Directory).values()) {
+      signal.throwIfAborted()
+      if (!child.name.startsWith('.')) yield child
+    }
+  } catch (cause) {
+    signal.throwIfAborted()
+    if (chosen) throw cause
+  }
+}
+
 const subtitleFolder = /^(?:subs?|subtitles?)$/i
 
 /** Subs/English.srt, or Subs/Episode 1/English.srt. Paths are relative to the folder that holds Subs. */
 const nestedSubtitles = async (dir: FileSystemDirectoryHandle, path: string, signal: AbortSignal): Promise<string[]> => {
   const paths: string[] = []
-  for await (const child of (dir as Directory).values()) {
-    signal.throwIfAborted()
-    if (child.name.startsWith('.')) continue
+  for await (const child of children(dir, signal)) {
     if (child.kind === 'directory') paths.push(...await nestedSubtitles(child, path + child.name + '/', signal))
     else if (isSubtitle(child)) paths.push(path + child.name)
   }
@@ -72,10 +83,8 @@ export const scanFolder = async (
     signal.throwIfAborted()
     const media: string[] = []
     const subtitles: string[] = []
-    for await (const child of (dir as Directory).values()) {
-      signal.throwIfAborted()
+    for await (const child of children(dir, signal, dir === root)) {
       const { name } = child
-      if (name.startsWith('.')) continue
       if (child.kind === 'directory') {
         remaining.push([child, path + name + '/'])
         if (subtitleFolder.test(name)) subtitles.push(...await nestedSubtitles(child, name + '/', signal))
