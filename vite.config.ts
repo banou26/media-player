@@ -50,6 +50,8 @@ const browser = (engine: 'chromium' | 'firefox' = 'chromium') => ({
   // offering hardware decode after 3 GPU crashes PER PROCESS, which is why a reused browser
   // appeared to "warm up" and pass from the fourth run on. No user hits this: a real browser
   // is sandboxed. A test rig that is not will invent bugs that do not exist.
+  // `channel` counts where no Chrome is installed: the whole browser, since the headless shell of macOS leaves an open
+  // picture in picture window in the shape of the film before (Chromium 151, 2026-12-23).
   // `--mute-audio` is output only: currentTime, buffered and the decode path are identical
   // muted, so it cannot change a result. Without it a suite that plays real media takes
   // over the speakers of whatever machine runs it.
@@ -58,7 +60,7 @@ const browser = (engine: 'chromium' | 'firefox' = 'chromium') => ({
       launchOptions: { executablePath: process.env.MEDIA_PLAYER_FIREFOX, firefoxUserPrefs: { 'media.volume_scale': '0.0' } },
     })
     : playwright({
-      launchOptions: { executablePath: findChrome(), chromiumSandbox: true, args: ['--mute-audio'] },
+      launchOptions: { executablePath: findChrome(), channel: 'chromium', chromiumSandbox: true, args: ['--mute-audio'] },
     }),
   /**
    * The viewport is set explicitly because the default is 414x896, a phone.
