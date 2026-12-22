@@ -186,8 +186,8 @@ const alike = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((
 
 /**
  * Refreshes retain playlist slots for missing files, including files on a temporarily disconnected drive.
- * Entries that did not change keep their identity, which previews and saves are keyed on, so a refresh
- * that finds nothing new returns the same library.
+ * Entries that did not change keep their identity, so a refresh that finds nothing new returns the same
+ * library, which is then not saved again.
  */
 export const mergeMedia = (library: Library, incoming: Media[], folder?: Folder): Library => {
   const found = new Map(incoming.map(item => [item.id, item]))
