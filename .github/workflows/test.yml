@@ -50,6 +50,8 @@ jobs:
 
       - run: npm run types
 
+      - run: npm run lint
+
       - run: npm test
         env:
           MEDIA_PLAYER_CARDS: none
