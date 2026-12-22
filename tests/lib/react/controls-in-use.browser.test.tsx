@@ -1,7 +1,5 @@
-import type { MediaChapter } from '../../../src/lib/engine'
+import type { MediaPlayerRemoteOptions } from '../../../src/lib'
 import type { DelegatedTracks } from '../../../src/lib/react/media'
-import type { EpisodeNavigation } from '../../../src/lib/react/video-player'
-import type { ReactNode } from 'react'
 
 import createCache from '@emotion/cache'
 import { CacheProvider } from '@emotion/react'
@@ -46,10 +44,7 @@ const sounding = (duration?: number) => {
   return media
 }
 const mount = async (
-  { duration, ...props }: {
-    duration?: number, chapters?: MediaChapter[], quality?: DelegatedTracks, episodeNavigation?: EpisodeNavigation, overlay?: ReactNode,
-    autoplayNext?: boolean
-  } = {},
+  { duration, ...props }: { duration?: number } & Omit<MediaPlayerRemoteOptions, 'media'> = {},
   container = box(),
 ) => {
   const media = sounding(duration)
@@ -74,8 +69,52 @@ describe('the controls while they are in use', () => {
     }
     expect(shown()).toBe(true)
     await touch('touchEnd')
+    await wait(2_000)
+    expect(shown(), 'gone as soon as the finger was').toBe(true)
     await expect.poll(shown, { timeout: 10_000 }).toBe(false)
   }, 60_000)
+
+  it('stay for a while after every tap on a button, also on the same one', async () => {
+    const { one, shown } = await mount()
+    for (let tapped = 0; tapped < 3; tapped++) {
+      await tap(...centre(one('button.sound')))
+      await wait(2_300)
+      expect(shown(), `after ${tapped + 1} taps`).toBe(true)
+    }
+    await expect.poll(shown, { timeout: 10_000 }).toBe(false)
+  }, 60_000)
+
+  const externalSubtitles = [
+    { id: 'one', language: 'en', label: 'One', format: 'srt' as const, content: '1\n00:00:01,000 --> 00:01:00,000\nA line to tap\n' },
+  ]
+  it('go and come back with a tap on the lines of a subtitle, as with one beside them', async () => {
+    const { container, media, one, shown } = await mount({ externalSubtitles })
+    await userEvent.click(one('button.subtitles'))
+    await userEvent.click([...container.querySelectorAll('.track-list > div')].find((row) => row.textContent!.startsWith('One'))!)
+    media.advanceTo(5)
+    await expect.poll(() => !!one('.subtitle-cue-line')).toBe(true)
+    const before = shown()
+    await tap(...centre(one('.subtitle-cue-line')))
+    await expect.poll(shown).toBe(!before)
+    await tap(...centre(one('.subtitle-cue-line')))
+    await expect.poll(shown).toBe(before)
+    expect(media.calls).toEqual([])
+  })
+
+  it('are large enough for a finger in the subtitle settings too', async () => {
+    const { container, one } = await mount({ externalSubtitles })
+    await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true })
+    try {
+      one('button.subtitles').click()
+      await expect.poll(() => !!one('.subtitle-options-btn')).toBe(true)
+      one('.subtitle-options-btn').click()
+      await expect.poll(() => container.querySelectorAll('.sub-pill').length).toBeGreaterThan(3)
+      const heights = [...container.querySelectorAll('.sub-pill')].map((pill) => pill.getBoundingClientRect().height)
+      expect(Math.min(...heights)).toBeGreaterThanOrEqual(36)
+    } finally {
+      await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false })
+    }
+  })
 
   it('come back when Tab reaches one', async () => {
     const { container, one, shown } = await mount()
@@ -249,7 +288,8 @@ describe('the controls while they are in use', () => {
       }).map((control) => control.className)
     }
     // an hour long clock, on a wide page and on a phone
-    const { container } = await mount({ duration: 7510, episodeNavigation: { previous: step, next: step } }, box(320, 180))
+    const chapters = [{ start: 0, end: 90, title: 'Opening' }, { start: 90, end: 7510, title: 'Episode' }]
+    const { container, one } = await mount({ duration: 7510, chapters, episodeNavigation: { previous: step, next: step } }, box(320, 180))
     expect(outside(container)).toEqual([])
     await page.viewport(360, 800)
     await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true })
@@ -257,6 +297,9 @@ describe('the controls while they are in use', () => {
       container.style.width = '360px'
       expect(matchMedia('(pointer: coarse)').matches).toBe(true)
       expect(outside(container)).toEqual([])
+      // two rows of buttons, and the offer to skip above the seek bar on top of them
+      await expect.poll(() => getComputedStyle(one('.skip-chapter')).visibility).toBe('visible')
+      expect(one('.skip-chapter').getBoundingClientRect().bottom).toBeLessThan(one('.progress-bar').getBoundingClientRect().top)
     } finally {
       await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false })
       await page.viewport(1280, 720)

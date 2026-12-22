@@ -84,7 +84,13 @@ const style = css`
     button {
       /* a finger needs a target, and the control row below is already 44px */
       min-height: 44px;
-      bottom: calc(9 * var(--mp-unit));
+      bottom: calc(9 * var(--mp-unit) + env(safe-area-inset-bottom, 0px));
+    }
+  }
+  /* the second row of the control bar, on the same terms as there */
+  @media (pointer: coarse) and (max-width: 430px) {
+    .control-bar:has(.next, .previous) ~ & button {
+      bottom: calc(9 * var(--mp-unit) + 44px + env(safe-area-inset-bottom, 0px));
     }
   }
 `

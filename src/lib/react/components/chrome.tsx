@@ -442,8 +442,10 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
     if (keyed.current ? target !== currentTarget && !target.closest('.video') : target.closest('.popover')) reveal()
   }
 
-  const onPointerUp = () => {
+  const onPointerUp = ({ pointerType, target }: React.PointerEvent<HTMLDivElement>) => {
     pressed.current = false
+    // only now is a finger done with a control, and the next one may be pressed as well
+    if (pointerType !== 'mouse' && !(target as Element).closest('.video, .subtitle-cues')) reveal()
   }
 
   // undefined once a press is elsewhere, since the second half of a double click on a menu can land on the picture
@@ -462,6 +464,11 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
       clearTimeout(autoHide.current)
       hide()
     }
+  }
+
+  // a line of the subtitles keeps its presses to itself, for the drag that moves it
+  const onClickCapture = (event: React.MouseEvent) => {
+    if (lastPointerType.current !== 'mouse' && (event.target as Element).closest('.subtitle-cues')) onVideoClick(event)
   }
 
   // The first click toggled playback, so it is put back rather than toggled again: a remote media
@@ -492,9 +499,10 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
       css={style}
       ref={setRoot}
       onPointerMove={onPointerMove}
-      onPointerDown={onPointerDown}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
+      onPointerDownCapture={onPointerDown}
+      onPointerUpCapture={onPointerUp}
+      onPointerCancelCapture={onPointerUp}
+      onClickCapture={onClickCapture}
       onFocus={onFocus}
       onMouseOut={onMouseOut}
       className={hideUI ? 'hide' : ''}
