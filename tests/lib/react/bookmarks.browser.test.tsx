@@ -3,7 +3,7 @@ import type { Bookmark, SourceState } from '../../../src/lib/react/source-featur
 import type { FakeRemoteMedia } from './remote-media.fixture'
 
 import { useState } from 'react'
-import { cdp, userEvent } from 'vite-plus/test/browser'
+import { userEvent } from 'vite-plus/test/browser'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { render } from 'vitest-browser-react'
 
@@ -351,23 +351,6 @@ describe('from the keyboard', () => {
     // the control: the same key outside the field does
     await userEvent.keyboard('f')
     expect(request).toHaveBeenCalledTimes(1)
-  })
-})
-
-describe('under a finger', () => {
-  it('has a rename and a remove button of 44 pixels a side', async () => {
-    await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true })
-    try {
-      expect(matchMedia('(pointer: coarse)').matches, 'the rig has no finger').toBe(true)
-      const { root } = await mount({ kept: [{ time: 7 }] })
-      await openChapters(root)
-      for (const which of ['Rename', 'Remove'] as const) {
-        const { width, height } = button(root, 'Saved moment', which).getBoundingClientRect()
-        expect(Math.min(width, height), which).toBeGreaterThanOrEqual(44)
-      }
-    } finally {
-      await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false })
-    }
   })
 })
 

@@ -463,6 +463,19 @@ it('names the player\'s keys on a touch screen only once one is pressed', () => 
   await page.locator('.popover').getByText('Play or pause').waitFor()
 }, '', true))
 
+it('gives a saved moment buttons that a finger can hit', () => withPage(async page => {
+  await page.locator('input[type=file]').setInputFiles(fixture('test-video.mp4'))
+  await playing(page)
+  await wake(page)
+  await page.locator('.control-bar button.settings').click()
+  await page.locator('.popover > div').getByText('Chapters').click()
+  await page.locator('.popover').getByText('Save this moment').click()
+  for (const name of ['Rename', 'Remove']) {
+    const { width, height } = (await page.locator('.popover').getByRole('button', { name, exact: true }).boundingBox())!
+    expect(Math.min(width, height), name).toBeGreaterThanOrEqual(44)
+  }
+}, '', true))
+
 const setSleepTimer = async (page: Page, choice: string) => {
   await wake(page)
   await page.locator('.control-bar button.settings').click()
