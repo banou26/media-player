@@ -163,9 +163,8 @@ const isManagedMediaSource = (source: MediaSource): source is ManagedMediaSource
 const PRE_EVICT = -20
 const POST_EVICT = 60
 const BUFFER_TARGET = 30
-// the tighter window used after the browser refuses an append
-const PRE_EVICT_TIGHT = -5
-const POST_EVICT_TIGHT = 20
+// what stays on either side of the playhead after the browser refuses an append
+const EVICT_TIGHT = 5
 const MAX_APPEND_ATTEMPTS = 5
 const SOURCE_OPEN_TIMEOUT = 15_000
 // MSE fires SourceBuffer `error` ahead of the media thread's element `error` event.
@@ -575,7 +574,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     // libav aborts the running task when a new one starts, so both flags need a generation token
     let readGeneration = 0
     let seekGeneration = 0
-    let pending: { data: ArrayBuffer, pts: number, duration: number } | null = null
+    type Fragment = { data: ArrayBuffer, pts: number, duration: number }
+    let pending: Fragment | null = null
     let pendingAttempts = 0
     let lastAppendedEnd = 0
     let pendingBufferedEnd: BufferedRange | undefined
@@ -606,59 +606,50 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       return start
     }
 
-    const bufferedSpan = (ranges: { start: number, end: number }[]) =>
-      ranges.reduce((sum, { start, end }) => sum + Math.max(0, end - start), 0)
+    const bufferedSpan = () => getTimeRanges(sourceBuffer).reduce((sum, { start, end }) => sum + end - start, 0)
 
-    const evict = async (tight = false): Promise<'none' | 'back' | 'far'> => {
+    /**
+     * Removes what is behind the playhead and far ahead of it, and says whether anything went.
+     *
+     * `refused` is a piece the browser had no room for. Then only what lies beyond that piece goes, since the reader gets to
+     * it again. At the end of the run being played that is nothing: cutting such a run 20 s ahead of the playhead loaded
+     * the same ten seconds of a 40 Mb/s film again and again in Chrome and Firefox, 3.7 times the film in all (measured
+     * 2026-12-22). But after a short step back the piece belongs before the run, and Firefox drops none of it by itself.
+     */
+    const evict = async (refused?: Fragment): Promise<boolean> => {
       /*
-       * Hold off while a prior eviction, a remuxer seek, or a seek prepare is in flight.
-       *
-       * Eviction is anchored on the playhead, and `prepareSeek` deliberately appends far from it, so
-       * running now deletes exactly what was just fetched. The 100ms interval below also stacked
-       * duplicate removes onto the SourceBuffer queue whenever a remove or append took over 100ms.
-       *
-       * `tight` still runs, because that one is the answer to a quota refusal and has to be able to
-       * free space no matter what else is happening.
+       * Hold off while a seek is prepared. Eviction is anchored on the playhead, and `prepareSeek` deliberately appends far
+       * from it, so running now deletes exactly what was just fetched. Unless an append was refused, also hold off while a
+       * prior eviction or a remuxer seek is in flight: the 100ms interval below stacked duplicate removes onto the
+       * SourceBuffer queue whenever a remove or append took over 100ms.
        */
-      if (!tight && (evicting > 0 || preparing > 0 || seeking || videoElement.seeking || dragTimer !== undefined)) return 'none'
+      const held = () => preparing > 0 || (!refused && (seeking || videoElement.seeking || dragTimer !== undefined))
+      if (held() || (!refused && evicting > 0)) return false
+      const before = bufferedSpan()
       evicting++
-      let removedBack = false
-      let removedFar = false
+      const remove = (start: number, end: number) => {
+        positioned = false
+        if (pendingBufferedEnd && start < pendingBufferedEnd.to && end > pendingBufferedEnd.from - 0.1) pendingBufferedEnd = undefined
+        return unbufferRange(start, end)
+      }
       try {
         const ct = videoElement.currentTime
-        const pre = tight ? PRE_EVICT_TIGHT : PRE_EVICT
-        const post = tight ? POST_EVICT_TIGHT : POST_EVICT
-        const ranges = getTimeRanges(sourceBuffer)
-        const remove = (start: number, end: number) => {
-          positioned = false
-          return unbufferRange(start, end)
-        }
+        const pre = refused ? -EVICT_TIGHT : PRE_EVICT
         const keyframe = activeKeyframe(ct)
-        // Never remove past the active GOP's keyframe: on a 10 s GOP, tight back-eviction (-5 s) lands
+        // Never remove past the active GOP's keyframe: on a 10 s GOP, 5 s behind the playhead lands
         // inside the playing GOP and MSE deletes the whole group underneath the playhead.
         const backEnd = keyframe === undefined ? ct + pre : Math.min(ct + pre, keyframe - 0.1)
         // From 0, never from the reported start: once a group is removed, Firefox 151 reports the start
         // 1 ms after the keyframe it still holds, so a remove from there keeps that frame for good
         // (measured 2026-10-11).
-        if (ranges.length && ranges[0].start < backEnd) {
-          if (pendingBufferedEnd && backEnd > pendingBufferedEnd.from - 0.1) pendingBufferedEnd = undefined
-          const beforeBack = bufferedSpan(ranges)
-          await remove(0, backEnd)
-          if (!destroyed) removedBack = bufferedSpan(getTimeRanges(sourceBuffer)) < beforeBack - 0.05
+        if ((getTimeRanges(sourceBuffer)[0]?.start ?? Infinity) < backEnd) await remove(0, backEnd)
+        if (!destroyed && !held()) {
+          const time = videoElement.currentTime
+          const farStart = refused ? Math.max(time + EVICT_TIGHT, refused.pts + refused.duration) : time + POST_EVICT
+          const farEnd = getTimeRanges(sourceBuffer).at(-1)?.end ?? 0
+          if (farEnd > farStart) await remove(farStart, farEnd)
         }
-        if (destroyed || (!tight && (preparing > 0 || seeking || videoElement.seeking || dragTimer !== undefined))) {
-          return removedBack ? 'back' : 'none'
-        }
-        const afterCt = videoElement.currentTime
-        const afterBackRanges = getTimeRanges(sourceBuffer)
-        const farEnd = afterBackRanges.at(-1)?.end ?? 0
-        if (farEnd > afterCt + post) {
-          if (pendingBufferedEnd && afterCt + post < pendingBufferedEnd.to) pendingBufferedEnd = undefined
-          const beforeFar = bufferedSpan(afterBackRanges)
-          await remove(afterCt + post, farEnd)
-          if (!destroyed) removedFar = bufferedSpan(getTimeRanges(sourceBuffer)) < beforeFar - 0.05
-        }
-        return removedFar ? 'far' : removedBack ? 'back' : 'none'
+        return !destroyed && bufferedSpan() < before - 0.05
       } finally {
         evicting--
       }
@@ -775,8 +766,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         if (silent) return
         if (done) finished = true
         if (fragments?.length) subtitles.pushFragments(fragments)
-        const before = getTimeRanges(sourceBuffer)
-        const bufferedTail = !done ? retainedBufferedEnd(before, pts) : undefined
+        const bufferedTail = !done ? retainedBufferedEnd(getTimeRanges(sourceBuffer), pts) : undefined
         pendingBufferedEnd = bufferedTail
         onOutput?.(bufferedTail
           ? { type: 'run', pts: metadata.timestampOffset, from: pts, bufferedEnd: bufferedTail }
@@ -784,9 +774,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         if (data.byteLength) onOutput?.({ type: 'fragment', data })
         if (done) onOutput?.({ type: 'end' })
         if (data.byteLength) {
-          await appendBuffer(data)
-          trackAppendedEnd()
-          if (!done) maybeEmitBufferedEnd(before, pts, pts + duration, generation)
+          pending = { data, pts, duration }
+          await flushPending()
         }
       } catch (error) {
         if (generation === seekGeneration) positioned = false
@@ -799,62 +788,37 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     const flushPending = async () => {
       const segment = pending
       if (!segment) return
-      const accept = () => {
+      const generation = seekGeneration
+      const append = async () => {
+        const before = getTimeRanges(sourceBuffer)
+        await appendBuffer(segment.data)
         trackAppendedEnd()
         quotaAnchor = undefined
         if (pending === segment) {
           pending = null
           pendingAttempts = 0
         }
+        maybeEmitBufferedEnd(before, segment.pts, segment.pts + segment.duration, generation)
       }
-      const seekAtAppend = seekGeneration
-      let before = getTimeRanges(sourceBuffer)
+      // Chrome and Firefox refuse appends past about 150 MB of video that is still to be played
+      const refused = (error: unknown) => (error as DOMException)?.name === 'QuotaExceededError'
       try {
-        await appendBuffer(segment.data)
-        accept()
-        maybeEmitBufferedEnd(before, segment.pts, segment.pts + segment.duration, seekAtAppend)
+        await append().catch(async (error) => {
+          const freed = refused(error) && pending === segment && await evict(segment).catch(() => false)
+          if (!freed || pending !== segment) throw error
+          await append()
+        })
       } catch (error) {
         if (pending !== segment) return
-        // Chrome refuses appends past a per-element video budget of roughly 150MB
-        if ((error as DOMException)?.name === 'QuotaExceededError') {
-          const evicted = await evict(true).catch(() => 'none' as const)
-          if (pending !== segment) return
-          if (evicted === 'far') {
-            quotaAnchor = undefined
-            // Reads only move forward, so restart at the far edge of what was kept rather than at
-            // the playhead, which would walk straight back into the same refusal.
-            finished = false
-            await seekTo(pictures ? videoElement.currentTime : playheadRange()?.end ?? videoElement.currentTime)
-            return
-          }
-          if (evicted === 'back') {
-            // Only data behind the playhead was freed, so `segment` is still the next contiguous
-            // fragment; retry it in place without seeking back over the active GOP.
-            try {
-              before = getTimeRanges(sourceBuffer)
-              await appendBuffer(segment.data)
-              accept()
-              maybeEmitBufferedEnd(before, segment.pts, segment.pts + segment.duration, seekAtAppend)
-              return
-            } catch (retryError) {
-              if (pending !== segment) return
-              if ((retryError as DOMException)?.name !== 'QuotaExceededError') {
-                pendingAttempts += 1
-                if (pendingAttempts < MAX_APPEND_ATTEMPTS) return
-                pending = null
-                throw retryError
-              }
-            }
-          }
-          if (playheadRange()) {
-            const ct = videoElement.currentTime
-            quotaAnchor = { time: ct, keyframe: activeKeyframe(ct), at: Date.now() }
-            return
-          }
+        if (refused(error) && playheadRange()) {
+          const ct = videoElement.currentTime
+          quotaAnchor = { time: ct, keyframe: activeKeyframe(ct), at: Date.now() }
+          return
         }
         pendingAttempts += 1
         if (pendingAttempts < MAX_APPEND_ATTEMPTS) return
         pending = null
+        positioned = false
         throw error
       }
     }
