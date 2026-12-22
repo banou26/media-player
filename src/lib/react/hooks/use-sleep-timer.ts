@@ -18,21 +18,26 @@ export const useSleepTimer = (media: PlayerMedia | null, sleepTimer: SleepTimer 
 
   useEffect(() => {
     if (!media || typeof sleepTimer !== 'number') return
-    const check = () => {
+    let ended = false
+    const check = (event?: Event) => {
       const late = Date.now() - sleepTimer
+      // by someone who is still up
+      const replayed = ended && event?.type === 'play'
+      ended = !!media.ended
       // Ended, the next episode may be on its way, and its player has to find that the time has passed.
-      if (late < 0 || (media.ended && late < NEXT_EPISODE_MS)) return
+      if (late < 0 || (ended && late < NEXT_EPISODE_MS)) return
       stop()
-      media.pause()
+      if (!replayed) media.pause()
       latest.current.onOver()
     }
+    const listening = new AbortController()
     const stop = () => {
       clearInterval(timer)
-      media.removeEventListener('timeupdate', check)
+      listening.abort()
     }
     // A hidden tab slows its timers down, and a computer that slept wakes up with them late.
     const timer = setInterval(check, 1_000)
-    media.addEventListener('timeupdate', check)
+    for (const event of ['timeupdate', 'play', 'emptied']) media.addEventListener(event, check, { signal: listening.signal })
     check()
     return stop
   }, [media, sleepTimer])

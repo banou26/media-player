@@ -177,6 +177,12 @@ describe('a time to sleep', () => {
     media.advanceTo(100.25)
     expect(paused(media)).toBe(1)
     expect(reported.slice(1)).toEqual([null])
+
+    // and one that only starts then
+    await choose(root, '15 minutes')
+    vi.setSystemTime(Date.now() + 8 * 60 * MINUTE)
+    play(media)
+    expect([paused(media), media.paused]).toEqual([2, true])
   })
 
   it('is over as well when the viewer had paused by then', async () => {
@@ -218,6 +224,31 @@ describe('a time to sleep', () => {
     await update({ episode: 1, media: next })
     await expect.poll(() => reported.slice(1)).toEqual([null])
     expect([paused(media), paused(next), next.paused]).toEqual([0, 1, true])
+  })
+
+  it('leaves a viewer alone who plays the ended one again in that minute, not what is loaded in its place', async () => {
+    const { root, media } = await mount()
+    const endBefore = async () => {
+      play(media)
+      await choose(root, '15 minutes')
+      vi.advanceTimersByTime(15 * MINUTE - 1_000)
+      finish(media)
+      vi.advanceTimersByTime(30_000)
+    }
+    await endBefore()
+    play(media)
+    vi.advanceTimersByTime(5_000)
+    media.advanceTo(5)
+    expect([paused(media), media.paused]).toEqual([0, false])
+    expect(reported.slice(1)).toEqual([null])
+
+    await endBefore()
+    media.ended = false
+    media.dispatchEvent(new Event('emptied'))
+    play(media)
+    vi.advanceTimersByTime(5_000)
+    expect(paused(media)).toBe(1)
+    expect(reported.slice(3)).toEqual([null])
   })
 
   it('is over a minute later when nothing followed', async () => {
