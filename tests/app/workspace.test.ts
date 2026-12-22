@@ -529,6 +529,10 @@ it('has the keyboard back at its film, on the same button of the next one, and b
   await expect.poll(() => current(page)).toBe('Film 3')
   await focused(page).toMatch(/^(Play|Pause)$/)
 
+  await press(page, 'Browse library', '.stage')
+  await focused(page).toBe('Play Film 3.mp4')
+  await page.keyboard.press('Escape')
+  await focused(page).toBe('Browse library')
   await press(page, 'Show queue', '.stage')
   await focused(page).toBe('Play Film 3.mp4')
   await page.keyboard.press('Escape')

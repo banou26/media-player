@@ -317,11 +317,17 @@ export const Browser = () => {
   const covered = expanded && !beside
   const played = useRef(current)
   if (current) played.current = current
-  // after a film the keyboard is at its card again, and on another page at the top
+  /** At the card of the film, or on another page at the top. */
+  const arrive = () => refocus(
+    viewport.current!.querySelector(`[data-id="${CSS.escape(played.current!)}"] .media-link`) ?? viewport.current!.querySelector('h1'),
+  )
+  useLayoutEffect(() => { if (!covered && played.current && document.activeElement === document.body) arrive() }, [covered, !current])
   useLayoutEffect(() => {
-    if (covered || !played.current || document.activeElement !== document.body) return
-    refocus(viewport.current!.querySelector(`[data-id="${CSS.escape(played.current)}"] .media-link`) ?? viewport.current!.querySelector('h1'))
-  }, [covered, !current])
+    if (!beside) return
+    const { activeElement: opener } = document
+    arrive()
+    return () => refocus(opener)
+  }, [beside])
   const visited = useRef(page)
   useLayoutEffect(() => {
     if (visited.current !== page && document.activeElement === document.body) refocus(viewport.current!.querySelector('h1'))
