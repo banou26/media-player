@@ -1,5 +1,7 @@
 import type { PlayerSettings } from '@banou/media-player'
 
+import { languageTag } from '../lib/language'
+
 /** The FKN account storage, as `@fkn/lib/cloud/fs` gives it. */
 export type Cloud = Pick<typeof import('@fkn/lib/cloud/fs'),
   'availability' | 'encryption' | 'readFileSealed' | 'isNotFound' | 'isConflict'> & {
@@ -45,6 +47,12 @@ const CHECKS: { [Name in keyof Required<PlayerSettings>]: (value: unknown) => bo
 /** What this version understands. The rest stays in the file, for the newer player that wrote it. */
 const understood = (values: Values): PlayerSettings =>
   Object.fromEntries(Object.entries(values).filter(([name, value]) => CHECKS[name as keyof PlayerSettings]?.(value)))
+
+/** Languages as tags. A track that names none is reported by its title, which can be a file's name, so that stays out. */
+const tagged = ({ ...change }: PlayerSettings) => {
+  for (const name of ['audioLanguage', 'subtitleLanguage'] as const) if (change[name]) change[name] = languageTag(change[name]) ?? ''
+  return change
+}
 
 const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right)
 const changesSince = (base: Values, values: Values) =>
@@ -178,7 +186,7 @@ export const createSettings = (storage: Storage | undefined, together: (work: ()
     refresh: show,
     change: (change: PlayerSettings) => {
       const { device, account } = load()
-      keep(account ? { device, account: { ...account, values: { ...account.values, ...change } } } : { device: { ...device, ...change } })
+      keep(account ? { device, account: { ...account, values: { ...account.values, ...tagged(change) } } } : { device: { ...device, ...tagged(change) } })
       if (cloud && place !== 'device') send()
     },
     /** From here on the account is read and written, first of all now. */

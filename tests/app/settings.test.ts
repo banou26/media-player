@@ -86,6 +86,17 @@ describe('player settings on one device', () => {
     expect(open().get()).toEqual({})
   })
 
+  it('know a language, and never the title or the file a track was named by', () => {
+    const settings = createBrowser().open()
+    settings.change({ audioLanguage: 'jpn', subtitleLanguage: 'French (Canada)' })
+    expect(settings.get()).toEqual({ audioLanguage: 'ja', subtitleLanguage: 'fr-CA' })
+    // subtitles stay on: the next file starts on its own first ones
+    settings.change({ subtitleLanguage: 'Our.Holiday.2019.1080p' })
+    expect(settings.get()).toEqual({ audioLanguage: 'ja', subtitleLanguage: '' })
+    settings.change({ subtitleLanguage: null })
+    expect(settings.get()).toEqual({ audioLanguage: 'ja', subtitleLanguage: null })
+  })
+
   it('work without any storage, until the page closes', () => {
     const settings = createSettings({ getItem: () => { throw new Error('blocked') }, setItem: () => { throw new Error('blocked') } } as unknown as Storage, work => work())
     settings.change({ volume: 0.5 })
