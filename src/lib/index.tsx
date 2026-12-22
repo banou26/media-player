@@ -40,8 +40,10 @@ export type { PlayerStore } from './react/player'
 export { sourceFeature } from './react/source-feature'
 export type {
   AmbientModeControl, AutoplayNextControl, BookmarksControl, DownloadedRange, PassThroughControl, PictureControl,
-  PlaybackErrorEntry, SleepTimerControl, SourceState, SubtitleSettingsControl, ViewportBox, VolumeNormalizerControl,
+  PlaybackErrorEntry, SleepTimerControl, SoundPresetsControl, SourceState, SubtitleSettingsControl, ViewportBox,
+  VolumeNormalizerControl,
 } from './react/source-feature'
+export type { SoundPreset } from './audio/sound-presets'
 
 export { useSeekThumbnails } from './react/hooks/use-thumbnails'
 export { usePictureInPicture } from './react/hooks/use-picture-in-picture'

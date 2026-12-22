@@ -17,6 +17,7 @@ import { MenuPage, MenuRow, MenuSwitch, pressable } from './menu'
 import { PicturePage } from './picture'
 import { ShortcutList } from './shortcut-list'
 import { SleepTimerLeft, SleepTimerPage } from './sleep-timer'
+import { SoundPresetsMenu } from './sound-presets'
 import { TrackMenu, popoverStyle, useMenu } from './track-menu'
 import { SubtitlePages, useSubtitlesOffered } from './subtitles'
 
@@ -134,7 +135,8 @@ ${popoverStyle}
 
 const SPEEDS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4]
 
-type Page = 'settings' | 'speed' | 'audio' | SubtitlePage | 'quality' | 'chapters' | 'sleep' | 'layer' | 'picture' | 'shortcuts'
+type Page = 'settings' | 'speed' | 'audio' | SubtitlePage | 'quality' | 'chapters' | 'sleep' | 'layer' | 'sound' | 'picture'
+  | 'shortcuts'
 
 export const SettingsAction = ({ toggleShortcutList }: {
   /** Set to what the control bar calls for the `?` key. */
@@ -153,6 +155,7 @@ export const SettingsAction = ({ toggleShortcutList }: {
   const isLive = usePlayer((state) => state.isLive)
   const layer = useContext(LayerContext)
   const volumeNormalizer = usePlayer((state) => state.volumeNormalizer)
+  const soundPresets = usePlayer((state) => state.soundPresets)
   const autoplayNext = usePlayer((state) => state.autoplayNext)
   const sleepTimer = usePlayer((state) => state.sleepTimer)
   const ambientMode = usePlayer((state) => state.ambientMode)
@@ -272,6 +275,14 @@ export const SettingsAction = ({ toggleShortcutList }: {
               onChange={volumeNormalizer.setEnabled}
             />
           ) : null}
+          {soundPresets ? (
+            <MenuRow
+              label={format(LABELS.sound)}
+              value={soundPresets.chosen && format(LABELS[soundPresets.chosen])}
+              opens
+              onPress={() => go('sound')}
+            />
+          ) : null}
           {ambientMode
             ? <MenuSwitch label={format(LABELS.ambientMode)} on={ambientMode.enabled} onChange={ambientMode.setEnabled} />
             : null}
@@ -329,6 +340,7 @@ export const SettingsAction = ({ toggleShortcutList }: {
       {open && page === 'chapters' ? <ChaptersMenu onBack={back} /> : null}
       {open && page === 'sleep' && sleepTimer ? <SleepTimerPage timer={sleepTimer} onBack={back} /> : null}
       {open && page === 'shortcuts' ? <ShortcutList onBack={back} /> : null}
+      {open && page === 'sound' ? <SoundPresetsMenu onBack={back} /> : null}
     </div>
   )
 }

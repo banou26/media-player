@@ -583,6 +583,13 @@ on the page's next click, tap or key press, and the video plays as it always did
 The refusal comes when routing would, once the switch is on and the AudioContext runs: until then the switch reads as
 available, and from then on it reads Unavailable, with the element never routed and playing as it always did.
 
+### Sound presets
+
+The settings menu's "Sound" page has clearer voices, less bass and softer highs, each heard as soon as it is chosen. It
+needs the same `normalizerWorkletUrl` and no other option, and works with the normalizer off. A preset only turns a part
+of the sound down, after the normalizer, and like it routes the `<video>` through Web Audio the first time, so the page is
+not there in WebKit. The choice is [a setting the app keeps](#settings-the-app-keeps), `soundPreset`.
+
 ### Autoplay next episode
 
 An app that plays the next episode itself passes `autoplayNext` to show an "Autoplay next episode" switch as the first
@@ -618,11 +625,11 @@ when `ended` finds that value. It is reported null once the ended media plays ag
 ```
 
 `onSettingsChange` reports what the viewer changed in the player's own menus and controls, and only that: volume and
-mute, the volume normalizer, ambient mode, autoplay, languages, and the size, background and position of plain
-subtitles. `PlayerSettings` is plain data, so save it as it is and pass it back in `settings`. A name that is absent was
-never touched, and there the player's other options (`normalizeVolume` above) are what the app asks for. A name that is
-present wins over them. The timing of the subtitles is not part of it, since it belongs to one file, nor is a track the
-app selects itself through `externalSubtitleSelection`, which is no choice of the viewer's.
+mute, the volume normalizer, the sound preset, ambient mode, autoplay, languages, and the size, background and position
+of plain subtitles. `PlayerSettings` is plain data, so save it as it is and pass it back in `settings`. A name that is
+absent was never touched, and there the player's other options (`normalizeVolume` above) are what the app asks for. A
+name that is present wins over them. The timing of the subtitles is not part of it, since it belongs to one file, nor is
+a track the app selects itself through `externalSubtitleSelection`, which is no choice of the viewer's.
 
 The volume is set as each media starts, and languages are read then. Everything else follows `settings` at once.
 

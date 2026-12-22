@@ -1,5 +1,6 @@
 import type { PlayerSettings } from '@banou/media-player'
 
+import { SOUND_PRESETS } from '../lib/audio/sound-presets'
 import { languageTag } from '../lib/language'
 
 /** The FKN account storage, as `@fkn/lib/cloud/fs` gives it. */
@@ -37,6 +38,7 @@ const CHECKS: { [Name in keyof Required<PlayerSettings>]: (value: unknown) => bo
   volume: isShare,
   muted: isBoolean,
   normalizeVolume: isBoolean,
+  soundPreset: value => value === null || SOUND_PRESETS.some(preset => preset === value),
   ambientMode: isBoolean,
   autoplayNext: isBoolean,
   audioLanguage: isText,
