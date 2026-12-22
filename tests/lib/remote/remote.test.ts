@@ -2029,6 +2029,27 @@ describe('a page that is loaded anew', () => {
     await expect.poll(() => asked).toEqual([true])
   })
 
+  it('is followed for good by a mirror made while it was away', async () => {
+    const { port1, port2 } = new MessageChannel()
+    const old = pageOn(port1)
+    old.serve()
+    const first = mediaPlayer(port2)
+    open.push(first.destroy)
+    await first.ready
+    old.go()
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    open.push(() => vi.useRealTimers())
+    const player = mediaPlayer(port2)
+    open.push(player.destroy)
+    const { media } = pageOn(port1).serve()
+    await player.play()
+    // it gives up on the page that has gone
+    await vi.advanceTimersByTimeAsync(10_000)
+    media.seekTo(40)
+    await expect.poll(() => player.currentTime).toBe(40)
+  })
+
   it('is believed about the switch and the timer once it has been told of them, and not before', async () => {
     const { port1, port2 } = new MessageChannel()
     const old = pageOn(port1)

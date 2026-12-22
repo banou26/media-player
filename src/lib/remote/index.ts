@@ -682,12 +682,13 @@ const linkTo = (target: HTMLIFrameElement | Window | Transport, options: MediaPl
     port1.onmessage = ({ data }: MessageEvent<PlayerUpdate>) => { if (!controller.signal.aborted) subscriber.update(data) }
     // A peer that connects and then stops answering must not wedge the loop: osra leaves this
     // pending for ever if the far document was navigated away mid-handshake, and the next peer would
-    // never be reached. A refusal lands here too, and takes the port with it.
+    // never be reached. A refusal lands here too, and takes the port with it, but not the port that
+    // the next peer was given meanwhile.
     const fullscreen = subscriber.fullscreen
     await withDeadline(() => fullscreen
       ? service!.subscribe(subscriber.id, port2, { fullscreen: fullscreen() })
       : service!.subscribe(subscriber.id, port2)).catch(error => {
-      unhook(subscriber)
+      if (subscriber.port === port1) unhook(subscriber)
       throw error
     })
   }
