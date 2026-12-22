@@ -496,9 +496,10 @@ export const sourceFeature = definePlayerFeature({
   attach({ target, signal, set, get }) {
     const media = target.media as PlayerMedia | undefined
     const syncLive = () => {
-      const nextLive = media?.duration === Number.POSITIVE_INFINITY
-      const nextRanges = nextLive ? normalizeSeekRanges(media.seekable) : []
       const current = get()
+      // a file has an end, also while its length is not known yet
+      const nextLive = media?.duration === Number.POSITIVE_INFINITY && !current.size
+      const nextRanges = nextLive ? normalizeSeekRanges(media.seekable) : []
       if (current.isLive === nextLive && rangesEqual(current.liveSeekable, nextRanges)) return
       set({ isLive: nextLive, liveSeekable: nextRanges })
     }

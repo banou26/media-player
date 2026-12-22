@@ -243,6 +243,8 @@ const BOUNDARY_SLACK = 1
 const SEEK_RUNWAY = 3
 // the longest a start waits for that much film. One that loads slower than it plays stops later whatever it starts with
 const START_WAIT_MS = 10_000
+// how long a read that failed is left before it is tried again
+const RETRY_AFTER_MS = 1_000
 // the fastest a drag may move the consumer's download window
 const SEEK_REPORT_MS = 200
 // quiet time that ends a drag: pointermoves arrive every few ms, so this cannot cut one in half
@@ -313,9 +315,20 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
   const openedAt = performance.now()
   // the last few reads, which tell how fast the film loads
   const recentReads: { bytes: number, ms: number }[] = []
+  let seekGeneration = 0
+  // when a read failed since the last seek. libav loses what that read was for and never comes to the end of the file,
+  // until a seek clears it
+  let failedAt: number | undefined
   const timedRead: Read = async (offset, size) => {
     const from = performance.now()
-    const data = await read(offset, size)
+    const generation = seekGeneration
+    let data: ArrayBuffer
+    try {
+      data = await read(offset, size)
+    } catch (error) {
+      if (generation === seekGeneration) failedAt = performance.now()
+      throw error
+    }
     recentReads.push({ bytes: data.byteLength, ms: performance.now() - from })
     if (recentReads.length > 3) recentReads.shift()
     return data
@@ -427,6 +440,12 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
      * during init append cannot pass unobserved and leave the interval stopped for good.
      */
     let elementFailed = false
+    const recovered = () => {
+      if (!outstandingError) return
+      outstandingError = false
+      onRecovered?.()
+    }
+
     const onElementError = () => {
       if (elementFailed || destroyed) return
       elementFailed = true
@@ -441,7 +460,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     const pictures = software ? createSoftwareVideo(
       videoElement, subtitleContainer, metadata.videoInfo, remuxer,
       () => { void pump().catch(error => reportError(error, destroyed)) },
-      error => reportError(error, destroyed),
+      error => { if (!readFailed()) reportError(error, destroyed) },
     ) : undefined
     teardown.push(pictures ? pictures.destroy : showHdrAsSdr(videoElement, metadata.videoInfo))
     onAudioStreams?.(audioStreams, selectedAudio)
@@ -537,7 +556,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       throw labelledError('The MediaSource closed before a SourceBuffer could be created')
     }
 
-    const { appendBuffer, unbufferRange, endOfStream, newRun } = updateSourceBuffer(sourceBuffer, mediaSource)
+    const { appendBuffer, unbufferRange, endOfStream, setDuration, newRun } = updateSourceBuffer(sourceBuffer, mediaSource)
     if (!elementFailed && !videoElement.error && !destroyed) {
       try {
         await appendBuffer(silent ? silentInit() : metadata.data)
@@ -580,7 +599,6 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     let endAppended = false
     // libav aborts the running task when a new one starts, so both flags need a generation token
     let readGeneration = 0
-    let seekGeneration = 0
     type Fragment = { data: ArrayBuffer, pts: number, duration: number }
     let pending: Fragment | null = null
     let pendingAttempts = 0
@@ -596,27 +614,19 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     let activePrepare: { time: number, generation: number, promise: Promise<void> } | undefined
     // Where the playhead sat when a quota refusal could not free anything inside the kept window, so
     // pump() waits for playback to move, cross a keyframe, or stall for 1 s instead of spinning while paused.
-    let quotaAnchor: { time: number, keyframe: number | undefined, at: number } | undefined
+    let quotaAnchor: { time: number, keyframe: number, at: number } | undefined
 
-    const MAX_ACTIVE_GOP_S = 30
-
-    const activeKeyframe = (time: number): number | undefined => {
-      const indexes = metadata.indexes
-      // A single cue at 0 (unindexed container) is not a keyframe map; a gap past MAX_ACTIVE_GOP_S
-      // means cues ended early and must not disable back-eviction for the rest of the file.
-      if (!indexes || indexes.length < 2) return undefined
-      let start: number | undefined
-      for (const { timestamp } of indexes) {
-        if (timestamp <= time && (start === undefined || timestamp > start)) start = timestamp
-      }
-      if (start === undefined || time - start > MAX_ACTIVE_GOP_S) return undefined
-      return start
-    }
+    /** The last keyframe known at or before `time`. A film without an index names none, so its start stands for them all. */
+    const activeKeyframe = (time: number) =>
+      (metadata.indexes ?? []).reduce((last, { timestamp }) => timestamp <= time ? Math.max(last, timestamp) : last, 0)
 
     const bufferedSpan = () => getTimeRanges(sourceBuffer).reduce((sum, { start, end }) => sum + end - start, 0)
 
     /**
-     * Removes what is behind the playhead and far ahead of it, and says whether anything went.
+     * Removes what is behind the playhead and far ahead of it, and says whether anything went. Never a part of the run
+     * being played: the reader is past it already, and does not come back for it. Behind the playhead that run begins at a
+     * keyframe, and a film may have one in minutes, or none that is known. Then all of it stays until the browser makes room
+     * by itself.
      *
      * `refused` is a piece the browser had no room for. Then only what lies beyond that piece goes, since the reader gets to
      * it again. At the end of the run being played that is nothing: cutting such a run 20 s ahead of the playhead loaded
@@ -642,17 +652,16 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       try {
         const ct = videoElement.currentTime
         const pre = refused ? -EVICT_TIGHT : PRE_EVICT
-        const keyframe = activeKeyframe(ct)
-        // Never remove past the active GOP's keyframe: on a 10 s GOP, 5 s behind the playhead lands
-        // inside the playing GOP and MSE deletes the whole group underneath the playhead.
-        const backEnd = keyframe === undefined ? ct + pre : Math.min(ct + pre, keyframe - 0.1)
+        const backEnd = Math.min(ct + pre, activeKeyframe(ct) - 0.1)
         // From 0, never from the reported start: once a group is removed, Firefox 151 reports the start
         // 1 ms after the keyframe it still holds, so a remove from there keeps that frame for good
         // (measured 2026-10-11).
         if ((getTimeRanges(sourceBuffer)[0]?.start ?? Infinity) < backEnd) await remove(0, backEnd)
         if (!destroyed && !held()) {
           const time = videoElement.currentTime
-          const farStart = refused ? Math.max(time + EVICT_TIGHT, refused.pts + refused.duration) : time + POST_EVICT
+          const farStart = refused
+            ? Math.max(time + EVICT_TIGHT, refused.pts + refused.duration)
+            : Math.max(time + POST_EVICT, playheadRange()?.end ?? 0)
           const farEnd = getTimeRanges(sourceBuffer).at(-1)?.end ?? 0
           if (farEnd > farStart) await remove(farStart, farEnd)
         }
@@ -749,12 +758,24 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       onOutput?.({ type: 'buffered-end', from: target.from, to: target.to })
     }
 
+    /**
+     * Whether a read failed since the last seek. Then nothing it led to is used, and a pump after `RETRY_AFTER_MS` reads it
+     * again, which is a seek: only when that fails too is the viewer told.
+     */
+    const readFailed = () => {
+      if (failedAt === undefined) return false
+      positioned = false
+      reanchorOnPump = true
+      return true
+    }
+
     let preparedVideoTime: number | undefined
     let silentReadDone = false
     const seekTo = async (time: number) => {
       pictures?.invalidate()
       silentReadDone = false
       reanchorOnPump = false
+      failedAt = undefined
       pendingBufferedEnd = undefined
       stoppedAtBufferedEnd = false
       seeking = true
@@ -771,6 +792,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         // context that had already been torn down.
         const { data, pts, duration, subtitles: fragments, finished: done, generation: id, backpressure } = await remuxer.seek(time)
         if (destroyed || generation !== seekGeneration) return
+        // what libav says of a read that gave up, when it says anything
+        if (readFailed()) throw new Error('Cancelled')
         pictures?.start(id, backpressure, preparedVideoTime === time)
         if (silent) return
         if (done) finished = true
@@ -787,8 +810,12 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
           await newRun()
           if (!gathering()) await flushPending()
         }
+        if (generation === seekGeneration) recovered()
       } catch (error) {
-        if (generation === seekGeneration) positioned = false
+        if (generation === seekGeneration) {
+          positioned = false
+          readFailed()
+        }
         reportError(error, destroyed || generation !== seekGeneration)
       } finally {
         if (generation === seekGeneration) seeking = false
@@ -814,11 +841,24 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       starting && !!pending && !finished && !pictures && (videoElement.autoplay || !videoElement.paused)
       && performance.now() - openedAt < START_WAIT_MS
       && pending.pts + pending.duration - bufferAnchor() < startRunway()
+    const gathered = async () => {
+      while (!destroyed && gathering()) await new Promise((resolve) => setTimeout(resolve, 100))
+    }
     const joined = (first: Fragment, next: Fragment): Fragment => {
       const data = new Uint8Array(first.data.byteLength + next.data.byteLength)
       data.set(new Uint8Array(first.data))
       data.set(new Uint8Array(next.data), first.data.byteLength)
       return { data: data.buffer, pts: first.pts, duration: next.pts + next.duration - first.pts }
+    }
+
+    /**
+     * Gives a film that names no length, as a recording cut off by a crash, the one its size and this place in it make
+     * likely. The end of the film then sets the exact one.
+     */
+    const guessDuration = (time: number, offset: number) => {
+      if (metadata.info.input.duration > 0 || endAppended || !(time > 0 && offset > 0)) return
+      const seconds = time * length / offset
+      if (Math.abs(seconds / mediaSource.duration - 1) > 0.05) void setDuration(seconds)
     }
 
     const flushPending = async () => {
@@ -866,7 +906,9 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       // happens to sit is throwing a read away
       if (reading || seeking || dragTimer !== undefined || destroyed) return
       if (managed && mediaSource.streaming === false && preparing === 0 && !pictures?.needsAudio) return
-      if ((reanchorOnPump || stoppedAtBufferedEnd) && needsData()) {
+      // the picture drawn here has no more than a few frames in hand, however much sound there is
+      if ((reanchorOnPump || stoppedAtBufferedEnd) && (needsData() || (pictures && failedAt !== undefined))) {
+        if (failedAt !== undefined && performance.now() - failedAt < RETRY_AFTER_MS) return
         reanchorOnPump = false
         stoppedAtBufferedEnd = false
         pending = null
@@ -897,7 +939,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
             // packet queue must never prevent the synthetic clock advancing.
             if (!silentReadDone && (pictures.needsAudio || (metadata.subtitles?.length && !pictures.audioBlocked))) {
               const result = await remuxer.read()
-              if (stale()) return
+              if (stale() || readFailed()) return
               pictures.audioRead(result.backpressure)
               if (result.subtitles?.length) subtitles.pushFragments(result.subtitles)
               silentReadDone = result.finished
@@ -915,8 +957,16 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
             }
             pending = { data: segment, pts: start, duration: Math.max(0, end - start) }
           } else {
-            const { data, pts, duration, subtitles: fragments, finished: done, backpressure } = await remuxer.read()
-            if (stale()) return
+            const next = remuxer.read()
+            if (pending) {
+              // a read that hangs holds back neither what is there nor a viewer who pauses
+              await Promise.race([next.catch(() => {}), gathered()])
+              if (stale()) return
+              if (!gathering()) await flushPending()
+            }
+            const { data, offset, pts, duration, subtitles: fragments, finished: done, backpressure } = await next
+            if (stale() || readFailed()) return
+            guessDuration(pts, offset)
             pictures?.audioRead(backpressure)
             if (done) {
               finished = true
@@ -936,13 +986,10 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         const end = pending.pts + pending.duration
         if (gathering()) return end
         await flushPending()
-        if (!stale() && outstandingError) {
-          outstandingError = false
-          onRecovered?.()
-        }
+        if (!stale()) recovered()
         return stale() || pending ? undefined : end
       } catch (error) {
-        reportError(error, stale())
+        if (stale() || !readFailed()) reportError(error, stale())
       } finally {
         if (generation === readGeneration) reading = false
       }

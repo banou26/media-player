@@ -58,6 +58,13 @@ export const updateSourceBuffer = (sourceBuffer: SourceBuffer, mediaSource: Medi
       try { mediaSource.endOfStream() } catch {}
     })
 
+  const setDuration = (seconds: number) =>
+    enqueue(async () => {
+      if (mediaSource.readyState !== 'open' || sourceBuffer.updating) return
+      // refused below what is buffered
+      try { mediaSource.duration = seconds } catch {}
+    })
+
   /**
    * Has the browser forget where the last fragment ended, before the first one of a new run. Firefox and Chrome drop what
    * follows a jump up to the next keyframe, also when that first fragment brought its own (measured in Firefox 151 to 159
@@ -68,5 +75,5 @@ export const updateSourceBuffer = (sourceBuffer: SourceBuffer, mediaSource: Medi
       if (mediaSource.readyState === 'open' && !sourceBuffer.updating) sourceBuffer.abort()
     })
 
-  return { appendBuffer, unbufferRange, endOfStream, newRun }
+  return { appendBuffer, unbufferRange, endOfStream, setDuration, newRun }
 }

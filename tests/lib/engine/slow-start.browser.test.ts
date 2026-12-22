@@ -7,7 +7,9 @@ const cleanups: (() => void)[] = []
 afterEach(() => { while (cleanups.length) cleanups.pop()?.() })
 
 /** Seconds of film loaded at its first picture. Its pieces are a second long, and so is what each read holds. */
-const loadedAtFirstPicture = async ({ autoplay, readMs }: { autoplay: boolean, readMs: number }) => {
+const loadedAtFirstPicture = async (
+  { autoplay, readMs, hangs = () => false }: { autoplay: boolean, readMs: number, hangs?: (offset: number) => boolean },
+) => {
   const bytes = await (await fetch('/test-video.mkv')).arrayBuffer()
   const video = document.createElement('video')
   video.muted = true
@@ -25,7 +27,7 @@ const loadedAtFirstPicture = async ({ autoplay, readMs }: { autoplay: boolean, r
   const controller = await startPlayback({
     ...playerAssets, videoElement: video, subtitleContainer: subtitles, length: bytes.byteLength, bufferSize: 16 << 10,
     read: async (offset, size) => {
-      await new Promise((resolve) => setTimeout(resolve, readMs / 10))
+      await new Promise((resolve) => setTimeout(resolve, hangs(offset) ? 60_000 : readMs / 10))
       return bytes.slice(offset, offset + size)
     },
   })
@@ -44,3 +46,9 @@ it('starts with what is there after ten seconds, on a line that is much too slow
 it('shows the first picture of a paused film without waiting for more', async () => {
   expect(await loadedAtFirstPicture({ autoplay: false, readMs: 800 })).toBeLessThan(1.5)
 }, 30_000)
+
+it('starts with what is there after ten seconds when the next read hangs', async () => {
+  // past the first second of the film, and before the index at its end
+  const hangs = (offset: number) => offset > 32_000 && offset < 70_000
+  expect(await loadedAtFirstPicture({ autoplay: true, readMs: 800, hangs })).toBeLessThan(1.5)
+})
