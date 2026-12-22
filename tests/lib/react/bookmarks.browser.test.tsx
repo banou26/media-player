@@ -11,7 +11,7 @@ import MediaPlayer from '../../../src/lib/react/video-player'
 import { usePlayer } from '../../../src/lib/react/player'
 import { mediaPlayer } from '../../../src/lib/remote'
 import { playerAssets } from '../../../src/asset-urls'
-import { click as clickAt, mouseTo, press, tap } from './cdp-input'
+import { click as clickAt, doubleClick, mouseTo, press, tap } from './cdp-input'
 import { createFakeRemoteMedia } from './remote-media.fixture'
 
 /** The Chapters page, the moments a viewer saves among them, and their marks on the seek bar. */
@@ -264,6 +264,15 @@ describe('a saved moment', () => {
     button(root, 'Same second', 'Remove').click()
     await expect.poll(() => rows(root)).toEqual(['One0:07', 'Saved moment0:30', 'Save this moment'])
     expect(reports.mock.calls).toEqual([[[{ time: 7, title: 'One' }, { time: 30 }]]])
+  })
+
+  // the list closes up over the row that goes, which puts another row under the second click
+  it.each([['One', 'Two'], ['Two', 'One']])('goes alone at a double click: %s', async (name, other) => {
+    const { root, reports } = await mount({ kept: [{ time: 7, title: 'One' }, { time: 30, title: 'Two' }] })
+    await openChapters(root)
+    await doubleClick(...middle(button(root, name, 'Remove')))
+    await expect.poll(() => rows(root)).toEqual([expect.stringContaining(other), 'Save this moment'])
+    expect(reports).toHaveBeenCalledTimes(1)
   })
 
   it('past the end of this file is listed without a place to go to or on the bar, and can still be removed', async () => {
