@@ -1192,6 +1192,21 @@ it('goes on past files that are gone, empty, refused or broken, and stops once n
   expect(await page.locator('dialog').count()).toBe(0)
 }), 90_000)
 
+it('leads with Next to what has failed once nothing else is left, and past what is gone for good', () => withPage(async page => {
+  await chooseFolder(page, 'Songs', { '1.mp4': '/test-video.mp4', '2.mp4': '/test-video.mp4', '3.mp4': '/test-video.mp4' })
+  await click(page, 'Play 1.mp4')
+  await playing(page)
+  await removeFiles(page, 'Songs', ['2.mp4', '3.mp4'])
+  await nearEnd(page)
+  await said(page).toBe('Could not play “3.mp4”.')
+  await writeFolder(page, 'Songs', { '3.mp4': '/test-video.mp4' })
+  await wake(page)
+  await click(page, 'Next', '.stage')
+  await said(page).toBe('Missing file: “2.mp4”')
+  await click(page, 'Next', '.stage')
+  await expect.poll(() => current(page), { timeout: 8000 }).toBe('3')
+}))
+
 it('goes on from a sound that ends before the browser has once told its time', () => withPage(async page => {
   await page.locator('input[type=file]').setInputFiles(['1.wav', '2.wav'].map(name => ({ name, mimeType: 'audio/wav', buffer: wave({}, 400) })))
   await expect.poll(() => current(page), { timeout: 8000 }).toBe('2')

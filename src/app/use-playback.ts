@@ -117,13 +117,18 @@ export const usePlayback = ({ access, library, items, history, setHistory, setQu
   // for this visit, from one item to the next
   const [sleepTimer, setSleepTimer] = useState<SleepTimer | null>(null)
   const ticket = useRef(0)
-  // what could not be played, until a person opens something that can, or something has played to its end
+  // what could not be played, until a person tries one of them again or opens one that can, or another has played to its end
   const failed = useRef(new Set<string>()).current
   const current = playing?.item.id
   const along = (direction: 1 | -1) =>
     current && step(library.queue.filter(id => id === current || !failed.has(id)), current, direction, repeat)
-  const next = along(1)
-  const previous = along(-1)
+  /** For a person, who can still try what has failed once nothing else is left. */
+  const around = (direction: 1 | -1) => {
+    const id = along(direction)
+    return id && id !== current ? id : current && step(library.queue, current, direction, repeat)
+  }
+  const next = around(1)
+  const previous = around(-1)
   const cancel = () => {
     ++ticket.current
     setPending(undefined)
@@ -134,6 +139,8 @@ export const usePlayback = ({ access, library, items, history, setHistory, setQu
     const sequence = ++ticket.current
     if (gesture) {
       notify('')
+      // or Next would come back to a first one that is gone for good, and never to the others
+      if (failed.has(item.id)) failed.clear()
       // it ran out with nothing playing, and now someone opens this
       if (isOver(sleepTimer)) setSleepTimer(null)
     }
