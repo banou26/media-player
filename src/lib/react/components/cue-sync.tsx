@@ -68,8 +68,9 @@ export const CueSyncMenu = ({ onBack }: { onBack: () => void }) => {
   const time = usePlayer((state) => state.seekingTo ?? state.currentTime)
   const cues = useSubtitleCues()
   const lines = useMemo(() => toLines(cues), [cues])
+  const offset = settings?.offset ?? 0
 
-  const distance = ({ start }: SubtitleCue) => Math.abs(start + (settings?.offset ?? 0) - time)
+  const distance = ({ start }: SubtitleCue) => Math.abs(start + offset - time)
   const nearestOf = (among: SubtitleCue[]) =>
     among.reduce((best, line, index) => distance(line) < distance(among[best]!) ? index : best, 0)
   const pick = () => [...lines].sort((a, b) => distance(a) - distance(b)).slice(0, ROWS).sort((a, b) => a.start - b.start)
@@ -92,7 +93,7 @@ export const CueSyncMenu = ({ onBack }: { onBack: () => void }) => {
     const next = inside && rows.length === ROWS ? rows : pick()
     if (next.some((line, index) => line !== rows[index])) setRows(next)
     else showCurrentRow(page.current)
-  }, [time, lines, rows, woken])
+  }, [time, offset, lines, rows, woken])
 
   if (!settings) return null
 

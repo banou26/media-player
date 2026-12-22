@@ -300,6 +300,16 @@ describe('the rows while the media plays', () => {
     await expect.poll(() => texts(root)[0], { timeout: 5_000 }).not.toBe(before[0])
   })
 
+  it('come around the one just pressed in a paused picture too, once left alone', async () => {
+    const { root } = await mount([track(srt(SCRIPT))], 14.2)
+    await openLines(root)
+    click(root, '.cue-sync > div', 'Before.')
+    await expect.poll(() => marked(root)).toEqual(['Before.'])
+    expect(texts(root).at(-1)).toBe('Before.')
+    await expect.poll(() => texts(root).at(-1), { timeout: 5_000 }).not.toBe('Before.')
+    expect(marked(root)).toEqual(['Before.'])
+  })
+
   it('follow a seek', async () => {
     const { root, media } = await mount([track(srt(SCRIPT))], 6)
     await openLines(root)
