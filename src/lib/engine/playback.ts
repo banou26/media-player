@@ -487,7 +487,10 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     const resetAt = lastElementResetAt
     const mediaSourceUrl = URL.createObjectURL(mediaSource)
     teardown.push(() => URL.revokeObjectURL(mediaSourceUrl))
+    // a new `src` puts the speed back to the default, over one the viewer chose while the file was being opened
+    const { playbackRate } = videoElement
     videoElement.src = mediaSourceUrl
+    videoElement.playbackRate = playbackRate
     /**
      * Give the element back, before the url it is holding is revoked.
      *

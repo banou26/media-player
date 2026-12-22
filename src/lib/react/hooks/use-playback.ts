@@ -137,14 +137,15 @@ export const usePlayback = (
   const restarts = useRef({ count: 0, at: 0 })
   const restartTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   // The streak belongs to one media, not to the player, and a pending rebuild of the old one must
-  // not land on the new one. Nor may a seek still on its way to the old one stay on the clock: cleared
-  // here and not on `emptied`, which a rebuild of the same media fires too.
+  // not land on the new one. Nor may a seek still on its way to the old one stay on the clock, or its
+  // speed on the element: cleared here and not on `emptied`, which a rebuild of the same media fires too.
   const loadedExternalRef = useRef(new Map<string, { raw: string, ass: string }>())
   const activeExternalRef = useRef<{ id: string, ass: string } | null>(null)
   const subtitleSelectionGen = useRef(0)
 
   useEffect(() => {
     restarts.current = { count: 0, at: 0 }
+    if (video) video.playbackRate = video.defaultPlaybackRate
     streams.current = { audio: [], subtitles: [] }
     activeExternalRef.current = null
     loadedExternalRef.current.clear()
@@ -679,6 +680,12 @@ export const usePlayback = (
       player.setSourceState({ playbackError: error })
       onPlaybackErrorRef.current?.(error)
     }
+    // it empties the element, which puts the speed back to the default, and this media may be about to play on
+    const destroy = (controller: PlaybackController) => {
+      const { playbackRate } = video
+      controller.destroy()
+      video.playbackRate = playbackRate
+    }
     void (async () => {
       try {
         const controller = await startPlayback({
@@ -741,7 +748,7 @@ export const usePlayback = (
           },
         })
         if (cancelled) {
-          controller.destroy()
+          destroy(controller)
           return
         }
         controllerRef.current = controller
@@ -783,7 +790,7 @@ export const usePlayback = (
       } else if (resumeRef.current?.size === size && player.state.seekingTo !== undefined) {
         resumeRef.current = { ...resumeRef.current, time: player.state.seekingTo }
       }
-      controllerRef.current?.destroy()
+      if (controllerRef.current) destroy(controllerRef.current)
       controllerRef.current = null
       player.setSourceState({ ready: false })
     }

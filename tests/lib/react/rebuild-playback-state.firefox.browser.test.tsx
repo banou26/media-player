@@ -255,6 +255,58 @@ describe('pipeline rebuilds preserve play/pause state', () => {
     expect(languages).toEqual(['eng'])
   }, 60_000)
 
+  it('keeps the speed on an audio track switch, one chosen while the film loads again too, and starts the next film without it', async () => {
+    const source = await httpSource(LANG_FILE)
+    let held = Promise.resolve()
+    const read = async (offset: number, length: number) => { await held; return source.read(offset, length) }
+    const screen = await render(<MediaPlayer size={source.size} read={read} {...playerAssets} normalizeVolume={false} />, sized())
+    const video = () => screen.container.querySelector('video')!
+    const loadedAfter = (src: string) =>
+      expect.poll(() => video()?.src.startsWith('blob:') && video().src !== src && video().readyState >= 2, { timeout: 30_000 }).toBe(true)
+    await loadedAfter('')
+    video().playbackRate = 1.5
+    const first = video().src
+    await switchAudioTrack(screen.container, 'Japanese')
+    await loadedAfter(first)
+    expect(video().playbackRate).toBe(1.5)
+
+    let release = () => {}
+    held = new Promise((resolve) => { release = resolve })
+    await switchAudioTrack(screen.container, 'English')
+    await expect.poll(() => video().src).toBe('')
+    expect(video().playbackRate).toBe(1.5)
+    video().playbackRate = 2
+    release()
+    await loadedAfter('')
+    expect(video().playbackRate).toBe(2)
+
+    const last = video().src
+    await screen.rerender(<MediaPlayer {...await httpSource(SHORT_FILE)} {...playerAssets} normalizeVolume={false} />)
+    await loadedAfter(last)
+    expect(video().playbackRate).toBe(1)
+  }, 90_000)
+
+  it('keeps the speed on element recovery', async () => {
+    const source = await openEndedSource()
+    try {
+      await capturingMediaSources(async (sources) => {
+        const screen = await render(
+          <MediaPlayer size={source.size} read={source.read} bufferSize={65_536} {...playerAssets} normalizeVolume={false} />,
+          sized(),
+        )
+        const video = () => screen.container.querySelector('video')!
+        await expect.poll(() => video()?.readyState, { timeout: 30_000 }).toBeGreaterThanOrEqual(2)
+        video().playbackRate = 1.5
+        const { src } = video()
+        await triggerDecodeError(sources.at(-1)!)
+        await expect.poll(() => video().src.startsWith('blob:') && video().src !== src && video().readyState >= 2, { timeout: 30_000 }).toBe(true)
+        expect(video().playbackRate).toBe(1.5)
+      })
+    } finally {
+      source.release()
+    }
+  }, 60_000)
+
   it('does not restart an ended video on recovery when autoplay is true', async () => {
     const source = await httpSource(SHORT_FILE)
     const screen = await render(
