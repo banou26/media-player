@@ -274,7 +274,7 @@ describe('player settings in an account', () => {
     expect(hers.values()).toEqual({ subtitleLanguage: 'fr', muted: false })
   })
 
-  it('forget an account that was left while its file was being written', async () => {
+  it.for(['afterRead', 'beforeWrite'] as const)('forget an account that was left on the way, %s', async moment => {
     const [hers, his] = [createAccount({ subtitleLanguage: 'fr' }), createAccount({})]
     his.unlocked = false
     const settings = createBrowser().open()
@@ -282,7 +282,8 @@ describe('player settings in an account', () => {
     await settings.connect(new Proxy(hers.fs, { get: (_, name) => current.fs[name as keyof Cloud] }))
     settings.change({ audioLanguage: 'ja' })
     let left: Promise<void> | undefined
-    hers.beforeWrite = async () => {
+    hers[moment] = async () => {
+      hers[moment] = async () => {}
       current = his
       left = settings.accountChanged({ switched: true })
     }
