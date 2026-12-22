@@ -101,7 +101,7 @@ const preview = async (item: Media, access: Access, signal: AbortSignal): Promis
 }
 
 // Several shelves can show the same title. Limit active decoders and keep only small, session-only previews.
-const cache = new Map<Media, Promise<Preview>>()
+const cache = new Map<string, Promise<Preview>>()
 const jobs = new Set<() => void>()
 let busy = 0
 const pump = () => {
@@ -121,7 +121,7 @@ const usePreview = (item: Media, access?: Access) => {
     let active = true
     const load = () => {
       if (!active) return
-      let task = cache.get(item)
+      let task = cache.get(item.id)
       if (!task) {
         busy++
         // WebKit stops allowing reads from picked files before pagehide, even while the worker is starting.
@@ -134,11 +134,11 @@ const usePreview = (item: Media, access?: Access) => {
           pump()
         })
         if (cache.size >= 160) cache.delete(cache.keys().next().value!)
-        cache.set(item, task)
+        cache.set(item.id, task)
       }
       void task.then(value => {
         if (active) setResult(value)
-        if (value.unavailable) cache.delete(item)
+        if (value.unavailable) cache.delete(item.id)
       })
     }
     const observer = new IntersectionObserver(([entry]) => {
@@ -150,7 +150,7 @@ const usePreview = (item: Media, access?: Access) => {
     }, { rootMargin: '90px' })
     observer.observe(ref.current!)
     return () => { active = false; observer.disconnect(); jobs.delete(load) }
-  }, [item, access])
+  }, [item.id, item.missing, access])
   return { ref, result }
 }
 

@@ -1,3 +1,5 @@
+import type { Bookmark } from '@banou/media-player'
+
 /** A catalogue entry points at a file. Only explicit, reusable network links have a URL on disk. */
 export type Media = {
   id: string
@@ -12,6 +14,8 @@ export type Media = {
   size?: number
   modified?: number
   missing?: boolean
+  /** The moments saved in it. */
+  bookmarks?: Bookmark[]
 }
 
 /** A user-selected root and the subdirectories found on the last refresh. */
@@ -190,7 +194,7 @@ export const mergeMedia = (library: Library, incoming: Media[], folder?: Folder)
   const media = library.media.map(old => {
     const item = found.get(old.id)
     found.delete(old.id)
-    if (item) return kept(old, { ...item, added: old.added })
+    if (item) return kept(old, { ...item, added: old.added, bookmarks: old.bookmarks })
     return folder && old.folder === folder.id && !old.missing ? { ...old, missing: true } : old
   })
   media.push(...found.values())

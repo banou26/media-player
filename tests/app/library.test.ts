@@ -113,6 +113,16 @@ describe('library', () => {
     expect(mergeMedia(gone, [first], root)).toBe(gone)
   })
 
+  it('keeps the moments saved in a file through a refresh, a time without it and its return, and drops them with it', () => {
+    const bookmarks = [{ time: 21, title: 'Fog' }]
+    const library = mergeMedia(emptyLibrary(), [{ ...first, bookmarks }, second], root)
+    expect(mergeMedia(library, [first, second], root)).toBe(library)
+    const gone = mergeMedia(library, [second], root)
+    expect(gone.media[0]).toEqual({ ...first, bookmarks, missing: true })
+    expect(mergeMedia(gone, [first, second], root)).toEqual(library)
+    expect(removeMedia(library, new Set([first.id])).media).toEqual([second])
+  })
+
   it('takes another tab\'s library without losing this tab\'s queue or temporary links', () => {
     const link: Media = { id: 'link', name: 'Clip', added: 1, url: 'https://media.example/clip?once=1', temporary: true }
     const own = { ...emptyLibrary(), media: [first, second, link], queue: [second.id, link.id, first.id] }
