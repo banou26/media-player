@@ -1,3 +1,4 @@
+import { subtitleLabelFromFilename } from '@banou/media-player'
 import { describe, expect, it } from 'vite-plus/test'
 
 import type { Media } from '../../src/app/library'
@@ -67,6 +68,13 @@ describe('library', () => {
     expect(result.skipped).toBe(1)
     const pair = await importFiles([file('1.mkv'), file('2.mkv'), file('2.en.vtt')])
     expect(pair.items.map(item => item.subtitles)).toEqual([undefined, ['2.en.vtt']])
+  })
+
+  it('steps over a note after the language, both to find the film and to read the language', async () => {
+    const names = ['sdh', 'cc', 'forced', 'default', 'signs', 'hi'].map(note => `Film.en.${note}.srt`)
+    const { items } = await importFiles([file('Film.mkv'), file('Other.mkv'), ...names.map(file)])
+    expect(items.map(item => item.subtitles)).toEqual([names, undefined])
+    expect(names.map(name => subtitleLabelFromFilename(name).language)).toEqual(names.map(() => 'en'))
   })
 
   it('requests only read access and reports denial', async () => {

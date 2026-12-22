@@ -142,13 +142,25 @@ export const isSubtitleFile = (file: Pick<File, 'name' | 'type'>): boolean => {
   return mime !== '' && SUBTITLE_MIME_TYPES.has(mime)
 }
 
-/** Infers a readable menu label and BCP 47 language hint from a dropped subtitle filename. */
+/** A note on the track that ends a subtitle's file name, after its language if it names one: `Film.en.sdh`. */
+export const SUBTITLE_NOTE = /[._ [(-]+(?:sdh|cc|forced|default|signs)[\])]?$/i
+
+const languageInName = (stem: string): string | undefined => {
+  if (SUBTITLE_NOTE.test(stem)) return languageInName(stem.replace(SUBTITLE_NOTE, ''))
+  // for the hearing impaired after a language, and Hindi on its own
+  const noted = /^(.+?)[._ [(-]+hi[\])]?$/i.exec(stem)?.[1]
+  const code = /(?:^|[._[(])([a-z]{2,3}(?:[-_](?:[a-z]{2,4}|\d{3}))?)[\])]?$/i.exec(stem)?.[1]
+  return (noted && languageInName(noted)) ?? (code && normalizeLanguageToken(code))
+}
+
+/**
+ * Infers a readable menu label and BCP 47 language hint from a dropped subtitle filename. A language counts after a dot,
+ * an underscore or a bracket, or as the whole name, since a film's own name can end in a word that is a code (`Iron Man`).
+ */
 export const subtitleLabelFromFilename = (filename: string): { label: string, language: string } => {
   const trimmed = filename.trim()
   const stem = trimmed.replace(/\.(?:srt|vtt|ass|ssa)$/i, '').trim() || trimmed || 'Subtitles'
-  const suffixMatch = /(?:^|[._\-[\](\s])([a-z]{2,3}(?:[-_](?:[a-z]{2,4}|\d{3}))?)(?:\]|\))?$/i.exec(stem)
-  const language = (suffixMatch ? normalizeLanguageToken(suffixMatch[1]!) : undefined) ?? 'und'
-  return { label: stem, language }
+  return { label: stem, language: languageInName(stem) ?? 'und' }
 }
 
 /** Reads up to `MAX_DROPPED_SUBTITLE_FILES` supported subtitle files within `MAX_EXTERNAL_SUBTITLE_BYTES`. */

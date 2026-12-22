@@ -2,6 +2,7 @@ import type { Folder, Media } from './library'
 
 import { isSubtitleFile } from '@banou/media-player'
 
+import { SUBTITLE_NOTE } from '../lib/utils/external-subtitles'
 import { fileTitle, natural } from './library'
 
 export type LocalFile = File | FileSystemFileHandle
@@ -21,7 +22,7 @@ export const isAudio = (name: string, type = '') => audio.test(name) || type.sta
 export const isPlayable = (name: string, type = '') =>
   video.test(name) || isAudio(name, type) || (type.startsWith('video/') && type !== 'video/mp2t' && !isSubtitleFile({ name, type }))
 
-const language = /[._ -](?:[a-z]{2,3}(?:[-_][a-z]{2,4})?|forced|sdh|default|cc|signs|english|japanese)$/i
+const language = /[._ -](?:[a-z]{2,3}(?:[-_][a-z]{2,4})?|english|japanese)$/i
 
 /**
  * Match by name, preferring the longest complete stem before a language suffix. Inside a subtitle folder
@@ -33,7 +34,7 @@ const pairSubtitles = <Track>(media: string[], tracks: [path: string, track: Tra
   const videos = media.filter(name => !isAudio(name))
   const match = (text: string): string | undefined => {
     const stem = text.toLowerCase()
-    const shorter = stem.replace(language, '')
+    const shorter = stem.replace(SUBTITLE_NOTE.test(stem) ? SUBTITLE_NOTE : language, '')
     return stems.get(stem) ?? (shorter === stem ? undefined : match(shorter))
   }
   for (const [path, track] of tracks) {

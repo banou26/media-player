@@ -101,6 +101,15 @@ describe('dropped subtitle file helpers', () => {
     expect(subtitleLabelFromFilename('custom-subs.srt')).toEqual({ label: 'custom-subs', language: 'und' })
   })
 
+  it.each([
+    ['en', 'Film.en.hi.srt', 'Film.en-HI.srt', 'Film.en.sdh.srt', 'Film.en.cc.forced.srt', 'Film [en] (SDH).srt', 'Film_en.srt', 'en.srt'],
+    ['hi', 'Film.hi.srt', 'Film.WEB.hi.srt', 'Film.hi.sdh.srt', 'Film.en.hin.srt'],
+    ['pt-BR', 'Film.pt-BR.forced.srt', 'Film_pt_BR.srt'],
+    ['und', 'Iron Man.srt', 'Spider-Man.srt', 'Let It Be.srt', 'Film.sdh.srt', 'Film.cc.srt', 'Film.forced.srt'],
+  ])('reads %s from %s', (language, ...names) => {
+    expect(names.map((name) => subtitleLabelFromFilename(name))).toEqual(names.map((name) => ({ label: name.slice(0, -4), language })))
+  })
+
   it('reads dropped subtitle files, skips non-subtitles and oversized files, and enforces file count caps', async () => {
     const srt = new File(['1\n00:00:01,000 --> 00:00:03,000\nHello\n'], 'Movie.en.srt', { type: 'application/x-subrip' })
     const ass = new File(['[Events]\nDialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,Hi\n'], 'Movie.ja.ass', { type: '' })
