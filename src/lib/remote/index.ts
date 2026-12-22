@@ -803,7 +803,7 @@ export const mediaPlayer = (
 
   // Writes made before the far side answers move the mirror, and the first update would put them
   // back until the far side echoed them. Kept and re-applied over it instead.
-  const pending = new Map<Writable, number | boolean>()
+  const pending = new Map<string, unknown>()
   // Everything else that was set, by the name of its property, as the viewer has left it since.
   const kept = new Map<string, unknown>()
   // Whether the far side has said anything about THIS player yet, which is what `ready` means: undefined
@@ -829,19 +829,20 @@ export const mediaPlayer = (
       answered = true
       const before = { ...state }
       Object.assign(state, snapshot)
-      // a write the far side has not taken yet is the caller's intent, and outranks what the far
-      // side is still reporting, first snapshot or any later one
-      for (const [name, value] of pending) (state as Record<Writable, unknown>)[name] = value
-      for (const name of SAID) {
-        if (!kept.has(name) || state[name] === before[name]) continue
-        // it is only told below, so what the last page said stands until this one has its say
-        if (loadedAnew) (state as Record<string, unknown>)[name] = before[name]
-        // the viewer's own change, and not the empty value of a player that has gone
-        else if (state[name] !== EMPTY_SNAPSHOT[name]) kept.set(name, state[name])
-      }
       // over with the one that ended, or the next one would stop at its own end
       if (before.ended && !state.ended && kept.get('sleepTimer') === 'episode') kept.set('sleepTimer', null)
-      if (loadedAnew) for (const [name, value] of [...pending, ...kept]) player[name] = value
+      // read as it is sent again below, where the last page's player showed it
+      if (loadedAnew) for (const name of SAID) {
+        if (kept.has(name) && before[name] !== EMPTY_SNAPSHOT[name]) pending.set(name, kept.get(name))
+      }
+      // a write the far side has not taken yet is the caller's intent, and outranks what the far
+      // side is still reporting, first snapshot or any later one
+      for (const [name, value] of pending) (state as Record<string, unknown>)[name] = value
+      // the viewer's own change, and not the empty value of a player that has gone
+      if (!first) for (const name of SAID) {
+        if (kept.has(name) && state[name] !== before[name] && state[name] !== EMPTY_SNAPSHOT[name]) kept.set(name, state[name])
+      }
+      if (loadedAnew) for (const [name, value] of new Map([...pending, ...kept])) player[name] = value
       // told as an element would tell it on load, so a store attached before this catches up
       const events = first ? syncEventsFor(state) : [event]
       // told for any update that changes them: a catch-up or a switch's `emptied` brings chapters with no word of them
@@ -885,20 +886,21 @@ export const mediaPlayer = (
   // out once it has, in order. A write nobody can receive is dropped, never thrown from a setter.
   const after = (work: () => Promise<unknown> | unknown) =>
     ready.then(() => signal.aborted ? undefined : work()).catch(() => {})
+  const send = (name: Parameters<Link['set']>[1], value: Parameters<Link['set']>[2]) => void after(async () => {
+    await link.set(playerId, name, value)
+    // cleared only once the far side has TAKEN it: cleared before the call, a snapshot arriving
+    // in between (the far side's own `timeupdate`, say) would put the old value back and the
+    // seek bar would jump home under the hand holding it. A page that has not answered yet may
+    // have no player to take it
+    if (answered && pending.get(name) === value) pending.delete(name)
+  })
   for (const name of WRITABLE) {
     Object.defineProperty(player, name, {
       get: () => state[name],
       set: (value: number | boolean) => {
         ;(state as Record<Writable, unknown>)[name] = value
         pending.set(name, value)
-        // cleared only once the far side has TAKEN it: cleared before the call, a snapshot arriving
-        // in between (the far side's own `timeupdate`, say) would put the old value back and the
-        // seek bar would jump home under the hand holding it. A page that has not answered yet may
-        // have no player to take it
-        after(async () => {
-          await link.set(playerId, name, value)
-          if (answered && pending.get(name) === value) pending.delete(name)
-        })
+        send(name, value)
       },
       enumerable: true,
     })
@@ -911,9 +913,9 @@ export const mediaPlayer = (
     },
     enumerable: true,
   })
-  const keep = (name: Parameters<Link['set']>[1], value: Parameters<Link['set']>[2]) => {
+  const keep: typeof send = (name, value) => {
     kept.set(name, value)
-    void after(() => link.set(playerId, name, value))
+    send(name, value)
   }
   Object.defineProperty(player, 'endingOffered', {
     get: () => state.endingOffered,

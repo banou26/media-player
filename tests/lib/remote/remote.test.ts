@@ -1906,13 +1906,14 @@ describe('a page that is loaded anew', () => {
         port.start()
       },
     }
-    const serve = (id?: string) => {
+    const serve = (id?: string, own = {}) => {
       const page = { ...servedPlayer(), media: fakeMedia() }
+      Object.assign(page.served, own)
       const stop = exposePlayer(page.media, { transport, id, player: page.served })
       open.push(stop)
       return { ...page, stop }
     }
-    return { serve, go: () => gone.abort() }
+    return { transport, serve, go: () => gone.abort() }
   }
 
   it('is told what was set, as the viewer has left it since, and nothing of what was not', async () => {
@@ -1985,7 +1986,45 @@ describe('a page that is loaded anew', () => {
     expect([player.autoplayNext, player.sleepTimer]).toEqual([null, undefined])
 
     old.go()
-    const { autoplay, sleep } = pageOn(port1).serve()
+    // its switch starts out off
+    const { autoplay, sleep } = pageOn(port1).serve(undefined, { autoplayNext: false })
     await expect.poll(() => [autoplay, sleep]).toEqual([[true], [null]])
+    expect(player.autoplayNext).toBe(false)
+  })
+
+  it('is believed about the switch and the timer once it has been told of them, and not before', async () => {
+    const { port1, port2 } = new MessageChannel()
+    const old = pageOn(port1)
+    const { served } = old.serve()
+    const player = mediaPlayer(port2)
+    open.push(player.destroy)
+    Object.assign(player, { autoplayNext: true, sleepTimer: 'episode' })
+    await player.ready
+    Object.assign(served, { autoplayNext: true, sleepTimer: 'episode' }).dispatchEvent(new Event('autoplaynextchange'))
+    const reads = () => [player.autoplayNext, player.sleepTimer]
+    await expect.poll(reads).toEqual([true, 'episode'])
+
+    old.go()
+    // its player has neither, and it is slow to take what it is told
+    const page = pageOn(port1)
+    open.push(page.go)
+    const told = Promise.withResolvers<void>()
+    let say = () => {}
+    let currentTime = 0
+    void expose<unknown>({
+      subscribe: (_: string, port: MessagePort) => {
+        say = () => port.postMessage({ event: 'timeupdate', snapshot: { ...EMPTY_SNAPSHOT, currentTime: ++currentTime } })
+        say()
+        say()
+      },
+      set: () => told.promise,
+      call: async () => {},
+    }, { transport: page.transport, key: PLAYER_CHANNEL })
+    await expect.poll(() => player.currentTime).toBe(2)
+    expect(reads()).toEqual([true, 'episode'])
+    told.resolve()
+    await settled()
+    say()
+    await expect.poll(reads).toEqual([null, undefined])
   })
 })
