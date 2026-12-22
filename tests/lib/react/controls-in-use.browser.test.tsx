@@ -272,6 +272,22 @@ describe('the sliders', () => {
     expect(media.muted).toBe(true)
   })
 
+  it('read as muted at 0%, from where the mute button and its key bring the sound back', async () => {
+    const { container, media, one } = await mount()
+    const button = one('button.sound')
+    for (const unmute of [() => userEvent.click(button), () => userEvent.keyboard('m')]) {
+      media.volume = 0.2 ** 2
+      await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}')
+      await expect.poll(() => read(slider(container, 'Volume'))[3]).toBe('0%')
+      expect(button.getAttribute('aria-pressed')).toBe('true')
+      await mouseTo(...centre(button))
+      await expect.poll(() => container.querySelector('.mp-tooltip')?.textContent).toBe('Unmute (m)')
+      await unmute()
+      await expect.poll(() => button.getAttribute('aria-pressed')).toBe('false')
+      expect([media.volume > 0, media.muted]).toEqual([true, false])
+    }
+  })
+
   it('leave out the volume where a page cannot set it, as on an iPhone', async () => {
     vi.spyOn(HTMLMediaElement.prototype, 'volume', 'get').mockReturnValue(1)
     const { container, one } = await mount()

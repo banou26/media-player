@@ -90,6 +90,7 @@ export const Sound = ({ ref }: SoundProps) => {
   const volume = usePlayer((state) => state.volume)
   const muted = usePlayer((state) => state.muted)
   const volumeAvailability = usePlayer((state) => state.volumeAvailability)
+  const silent = muted || volume === 0
 
   // the store holds gain, the slider holds linear position, so every read and write converts
   const linearVolume = useMemo(() => logToLinearVolume(volume), [volume])
@@ -109,9 +110,9 @@ export const Sound = ({ ref }: SoundProps) => {
             // A static name with the state on `aria-pressed`. Renaming a control when it is activated
             // announces the state twice and breaks the expectation that a control keeps its name.
             aria-label={format(LABELS.mute)}
-            aria-pressed={muted || volume === 0}
+            aria-pressed={silent}
           >
-            {muted || volume === 0
+            {silent
               ? <VolumeX size={18} color='#fff' />
               : volume <= 0.5
                 ? <Volume1 size={18} color='#fff' />
@@ -120,7 +121,7 @@ export const Sound = ({ ref }: SoundProps) => {
           </button>
         }
         toolTipText={
-          <span>{format(muted ? LABELS.unmuteKey : LABELS.muteKey)}</span>
+          <span>{format(silent ? LABELS.unmuteKey : LABELS.muteKey)}</span>
         }
       />
       {/* an iPhone's volume belongs to its buttons, and a page cannot set it */}
