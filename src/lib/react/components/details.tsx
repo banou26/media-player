@@ -1,8 +1,10 @@
 import type { MediaDetails } from '../../engine/media-details'
+import type { PlayerMedia } from '../media'
 
 import { useEffect, useState } from 'react'
 
 import { decoderOf } from '../../engine/media-details'
+import { videoSize } from '../../engine/video-surface'
 import { usePlayer } from '../player'
 import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
@@ -17,6 +19,7 @@ const FORMATS: Readonly<Record<string, string>> = {
 /** What the media holds and who decodes it, a row for each thing that is known. */
 export const DetailsPage = ({ details, onBack }: { details: MediaDetails, onBack: () => void }) => {
   const { format, number } = useLabels()
+  const player = usePlayer()
   const frameRate = usePlayer((state) => state.frameRate)
   const [decoder, setDecoder] = useState<Awaited<ReturnType<typeof decoderOf>>>()
 
@@ -35,8 +38,11 @@ export const DetailsPage = ({ details, onBack }: { details: MediaDetails, onBack
   }
 
   const { width, height, hdr, videoCodec, sound } = details
+  // A phone held upright films a picture that lies on its side, and only the element tells whether the browser turned it.
+  const shown = videoSize((player.target?.media ?? {}) as PlayerMedia)
+  const size = shown.width === height && shown.height === width ? [height, width] : [width, height]
   const rows = [
-    [LABELS.picture, `${width} × ${height}${hdr ? ', HDR' : ''}`],
+    [LABELS.picture, size.join(' × ') + (hdr ? ', HDR' : '')],
     [LABELS.frameRate, frameRate && format(LABELS.perSecond, { rate: number(frameRate, { maximumFractionDigits: 2 }) })],
     [LABELS.videoFormat, videoCodec && FORMATS[videoCodec]],
     [LABELS.sound, sound && [FORMATS[sound.codec], channels(sound.channels)].filter(Boolean).join(', ')],

@@ -4,7 +4,7 @@ import { isGecko } from './picture-in-picture'
 
 /** What is known of a media, for its viewer to read. A field is absent when it is not known. */
 export type MediaDetails = {
-  /** The picture's size in pixels. */
+  /** The picture's size in pixels as the file holds it, where one that a phone filmed upright lies on its side. */
   width: number
   height: number
   hdr?: boolean

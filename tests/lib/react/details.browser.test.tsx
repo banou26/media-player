@@ -136,6 +136,18 @@ describe('the details of a file', () => {
     expect(facts(root)['Frame rate'] ?? '').not.toContain('1,000')
   }, 60_000)
 
+  it('give the size of the picture as it is shown, also when a phone held upright filmed it', async () => {
+    const bytes = await bytesOf('/test-video.mp4')
+    // such a file holds its picture lying down, and has it turned by the matrix of its track
+    const matrix = new TextDecoder('latin1').decode(bytes).indexOf('tkhd') + 44
+    ;[0, 0x10000, 0, 0xffff0000, 0].forEach((value, index) => new DataView(bytes).setUint32(matrix + index * 4, value))
+    const { root } = await mount((await open(bytes)).file)
+    const video = root.querySelector('video')!
+    await expect.poll(() => [video.videoWidth, video.videoHeight], { timeout: 30_000 }).toEqual([240, 320])
+    await openDetails(root)
+    await expect.poll(() => facts(root)['Picture']).toBe('240 × 320')
+  }, 60_000)
+
   it('say HDR, and nothing of a sound the file has not', async () => {
     const { root } = await mount((await open('/software-hdr-pq.mkv')).file)
     await openDetails(root)
