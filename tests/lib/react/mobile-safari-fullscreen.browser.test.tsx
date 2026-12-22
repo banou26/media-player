@@ -1,3 +1,6 @@
+import type { MediaPlayerRemoteOptions } from '../../../src/lib'
+import type { SourceState } from '../../../src/lib/react/source-feature'
+
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { userEvent } from 'vite-plus/test/browser'
 import { render } from 'vitest-browser-react'
@@ -46,6 +49,7 @@ const mountLocalPlayer = async () => {
 }
 
 const stubIPhoneFullscreen = () => {
+  stubDescriptor(HTMLVideoElement.prototype, 'webkitEnterFullscreen', { value: () => {}, writable: true, configurable: true })
   stubDescriptor(Document.prototype, 'fullscreenEnabled', { get: () => false, configurable: true })
   stubDescriptor(Document.prototype, 'webkitFullscreenEnabled', { get: () => false, configurable: true })
   stubDescriptor(Element.prototype, 'requestFullscreen', { value: undefined, writable: true, configurable: true })
@@ -414,5 +418,67 @@ describe('Mobile Safari fullscreen on @banou/media-player', () => {
     await render(<MediaPlayer media={remoteMedia}><Probe /></MediaPlayer>, { container })
     await expect.poll(() => seen.includes('unsupported'), { timeout: 3000 }).toBe(true)
     expect(seen).not.toContain('available')
+  })
+
+  it('has a button only where something can fill the screen', async () => {
+    stubIPhoneFullscreen()
+    const offered = async (props: Pick<MediaPlayerRemoteOptions, 'media' | 'fullscreen'>) => {
+      const container = document.createElement('div')
+      container.style.cssText = 'position: fixed; inset: 0 auto auto 0; width: 390px; height: 220px;'
+      document.body.append(container)
+      restores.push(() => container.remove())
+      await render(<MediaPlayer {...props} />, { container })
+      await expect.poll(() => !!container.querySelector('button.settings')).toBe(true)
+      return !!container.querySelector('button.full-screen')
+    }
+    const remote = createFakeRemoteMedia()
+    expect(await offered({ media: document.createElement('video') })).toBe(true)
+    expect(await offered({ media: document.createElement('audio') })).toBe(false)
+    expect(await offered({ media: remote })).toBe(false)
+    expect(await offered({ media: Object.assign(createFakeRemoteMedia(), { requestFullscreen: async () => {} }) })).toBe(true)
+    expect(await offered({ media: remote, fullscreen: { active: false, request: () => {} } })).toBe(true)
+  })
+
+  it('takes the lines of the chosen subtitle along, which only the phone itself can draw there', async () => {
+    stubIPhoneFullscreen()
+    const bytes = await (await fetch('/test-video.mkv')).arrayBuffer()
+    const track = (id: string, ...lines: string[]) => ({
+      id, language: id, label: id, format: 'srt' as const,
+      content: lines.map((line, index) => `${index + 1}\n00:00:0${index + 1},000 --> 00:00:0${index + 2},000\n${line}\n`).join('\n'),
+    })
+    const tracks = [track('en', 'Tom <3 & Ann,\nas ever', 'Later'), track('fr', 'Tom', 'Later')]
+    let store: SourceState
+    const Store = () => { store = usePlayer((state) => state); return null }
+    const player = (id: string) => (
+      <MediaPlayer {...playerAssets} size={bytes.byteLength} read={async (offset, size) => bytes.slice(offset, offset + size)}
+        externalSubtitles={tracks} externalSubtitleSelection={{ id, seq: tracks.findIndex((track) => track.id === id) + 1 }}>
+        <Store />
+      </MediaPlayer>
+    )
+    const container = document.createElement('div')
+    container.style.cssText = 'position: fixed; inset: 0 auto auto 0; width: 390px; height: 220px;'
+    document.body.append(container)
+    restores.push(() => container.remove())
+    const screen = await render(player('en'), { container })
+    const video = () => container.querySelector('video')!
+    const lines = () => [...video().textTracks].filter(({ mode }) => mode === 'showing')
+      .flatMap(({ cues }) => [...cues!] as VTTCue[]).map(({ startTime, endTime, text }) => [startTime, endTime, text])
+    await expect.poll(() => store.subtitleCues().length, { timeout: 20_000 }).toBe(2)
+    expect(lines()).toEqual([])
+
+    video().dispatchEvent(new Event('webkitbeginfullscreen'))
+    await expect.poll(lines).toEqual([[1, 2, 'Tom &lt;3 &amp; Ann,\nas ever'], [2, 3, 'Later']])
+    const later = video().textTracks[0]!.cues![1]
+    await screen.rerender(player('fr'))
+    await expect.poll(lines).toEqual([[1, 2, 'Tom'], [2, 3, 'Later']])
+    expect(video().textTracks[0]!.cues![1], 'a line that stays was taken off the screen').toBe(later)
+    store!.subtitleSettings!.setOffset(0.5)
+    await expect.poll(lines).toEqual([[1.5, 2.5, 'Tom'], [2.5, 3.5, 'Later']])
+
+    video().dispatchEvent(new Event('webkitendfullscreen'))
+    await expect.poll(lines).toEqual([])
+    video().dispatchEvent(new Event('webkitbeginfullscreen'))
+    await expect.poll(() => lines().length).toBe(2)
+    expect(video().textTracks.length).toBe(1)
   })
 })

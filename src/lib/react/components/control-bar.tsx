@@ -241,6 +241,8 @@ export const ControlBar = (
   const seekingTo = usePlayer((state) => state.seekingTo)
   const ownFullscreen = usePlayer((state) => state.fullscreen)
   const fullscreen = host ? host.active : ownFullscreen
+  // a phone may refuse it to a page, and to a video element as well, and has none for music
+  const canFullscreen = usePlayer((state) => state.fullscreenAvailability !== 'unsupported') || !!host
   // through a ref, so the key listener below is not re-added for a host's inline object on every render
   const latestHost = useRef(host)
   latestHost.current = host
@@ -594,7 +596,7 @@ export const ControlBar = (
               />
             )
             : null}
-          {inWindow ? null : (
+          {inWindow || !canFullscreen ? null : (
             <TooltipDisplay
               id='full-screen'
               tooltipPlace='top-end'

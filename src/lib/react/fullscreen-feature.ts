@@ -27,7 +27,9 @@ const docOf = (container: HTMLElement | null, media: EventTarget | null): Docume
   container?.ownerDocument ?? (media instanceof Node ? media.ownerDocument : null) ?? document
 
 const isFullscreenEnabled = (container: HTMLElement | null, media: EventTarget | null) =>
-  media !== null && checkFullscreenEnabled(docOf(container, media), media instanceof Element ? media : null)
+  media !== null && (media instanceof Element
+    ? checkFullscreenEnabled(docOf(container, media), media)
+    : checkFullscreenEnabled(docOf(container, media)) || typeof (media as RemoteFullscreenLike).requestFullscreen === 'function')
 
 const matchesFullscreen = (element: EventTarget | null) => {
   if (!(element instanceof Element)) return false

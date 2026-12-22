@@ -39,6 +39,7 @@ import { LayersContext, useVideoLayer, VideoLayerCanvas } from './components/vid
 import { AmbientGlow, useReducedMotion, useVideoHasFrame } from './components/ambient-glow'
 import Chrome from './components/chrome'
 import { SubtitleCueOverlay } from './components/cue-overlay'
+import { NativeFullscreenSubtitles } from './components/native-fullscreen-subtitles'
 import { LabelsProvider, useLabels } from './labels'
 import { useSetting, withSettings } from './settings'
 import { LABELS } from '../labels'
@@ -1064,6 +1065,7 @@ const PlayerRoot = ({
           {video && layer.mount && size && !(layer.renderer && (inPictureInPictureWindow || burnedInSubtitles)) ? (
             <VideoLayerCanvas key={size + '/' + (layer.renderer ?? '')} video={video} tap={tap} mount={layer.mount} />
           ) : null}
+          {media instanceof HTMLVideoElement ? <NativeFullscreenSubtitles video={media} /> : null}
           {children}
         </Chrome>
       </LayersContext.Provider>

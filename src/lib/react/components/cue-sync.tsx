@@ -36,16 +36,16 @@ export const useSubtitleCues = () => {
 }
 
 /** Words shown again before they are gone, as the layers and frames of styled subtitles are, make one line. */
-const toLines = (cues: readonly SubtitleCue[]) => {
+export const toLines = (cues: readonly SubtitleCue[]) => {
   const lines: SubtitleCue[] = []
   const last = new Map<string, SubtitleCue>()
   for (const cue of cues) {
-    const text = cue.text.replace(/\s+/g, ' ')
-    const shown = last.get(text)
+    const words = cue.text.replace(/\s+/g, ' ')
+    const shown = last.get(words)
     if (shown && cue.start <= shown.end) shown.end = Math.max(shown.end, cue.end)
     else {
-      const line = { ...cue, text }
-      last.set(text, line)
+      const line = { ...cue }
+      last.set(words, line)
       lines.push(line)
     }
   }
@@ -119,7 +119,7 @@ export const CueSyncMenu = ({ onBack }: { onBack: () => void }) => {
         <MenuRow
           // by place, so the focus stays on the page when the rows are picked again
           key={index}
-          label={<div className='line' dir='auto'>{line.text}</div>}
+          label={<div className='line' dir='auto'>{line.text.replace(/\s+/g, ' ')}</div>}
           value={formatTime(line.start)}
           current={index === nearest}
           onPress={() => startNow(line)}
