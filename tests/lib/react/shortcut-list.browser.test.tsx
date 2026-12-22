@@ -64,21 +64,21 @@ describe('the shortcut list', () => {
 
   it('names only what works on this media, as it changes under the open list, and leaves the other keys to the page', async () => {
     const media = Object.assign(createFakeRemoteMedia(), { readyState: 0 })
-    const { root, update } = await mount({}, media)
+    const { root, update } = await mount({ stepFrame: async () => {} }, media)
     await press('?')
     const still = EVERYWHERE.filter((row) => !row.startsWith('Skip'))
     await expect.poll(() => list(root)).toEqual(still)
-    expect((await press('{ArrowRight}')).defaultPrevented).toBe(false)
+    for (const key of ['{ArrowRight}', '>']) expect((await press(key)).defaultPrevented, key).toBe(false)
 
     media.readyState = 4
     media.dispatchEvent(new Event('durationchange'))
     media.advanceTo(10)
-    await expect.poll(() => list(root)).toEqual(EVERYWHERE)
-    expect((await press('>')).defaultPrevented).toBe(false)
-
-    await update({ stepFrame: async () => {} })
     await expect.poll(() => list(root)).toEqual([...EVERYWHERE, 'One frame < >'])
     expect((await press('>')).defaultPrevented).toBe(true)
+
+    await update({ stepFrame: undefined })
+    await expect.poll(() => list(root)).toEqual(EVERYWHERE)
+    expect((await press('>')).defaultPrevented).toBe(false)
   })
 
   it('names the skip in a live stream once there is something to go back to', async () => {

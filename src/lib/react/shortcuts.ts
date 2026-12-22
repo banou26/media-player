@@ -96,7 +96,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
     label: LABELS.oneFrame,
     keys: ['<', '>'],
     repeats: true,
-    available: (player) => !!player.state.stepFrame,
+    available: (player) => !!player.state.stepFrame && !!mediaOf(player)?.readyState,
     run: ({ player }, key) => player.state.stepFrame!(key === '>' ? 1 : -1),
   },
   {
