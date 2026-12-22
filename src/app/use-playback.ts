@@ -163,7 +163,7 @@ export const usePlayback = ({ access, library, items, history, setHistory, setQu
 
   const select = (id: string, gesture = true) => {
     const item = items.get(id)
-    if (item) void play(item, undefined, gesture && id !== current, gesture)
+    if (item) void play(item, undefined, id !== current, gesture)
   }
 
   const addSubtitles = async (files: LocalFile[]) => {

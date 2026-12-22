@@ -776,8 +776,12 @@ it('keeps two open tabs in step, each with its own queue', () => withPage(async 
   await click(other, 'Weekend', 'nav')
   await click(other, 'Play Two.mp4')
   await playing(other)
-  await other.evaluate(() => { document.querySelector('video')!.currentTime = 3 })
-  await other.waitForFunction(() => document.querySelector('video')!.currentTime > 3)
+  await other.evaluate(() => {
+    const video = document.querySelector('video')!
+    video.pause()
+    video.currentTime = 3
+  })
+  await other.waitForFunction(() => !document.querySelector('video')!.seeking)
   await wake(other)
   await click(other, 'Close player')
   await click(page, 'Show queue')
@@ -906,8 +910,12 @@ it('carries on with the same show from Continue playing, and offers its next epi
   await click(page, 'Beta')
   await click(page, 'Play Beta 1.mp4')
   await playing(page)
-  await page.evaluate(() => { document.querySelector('video')!.currentTime = 3 })
-  await page.waitForFunction(() => document.querySelector('video')!.currentTime > 3)
+  await page.evaluate(() => {
+    const video = document.querySelector('video')!
+    video.pause()
+    video.currentTime = 3
+  })
+  await page.waitForFunction(() => !document.querySelector('video')!.seeking)
   await wake(page)
   await click(page, 'Close player')
   await click(page, 'Shows', 'nav')
@@ -922,6 +930,44 @@ it('carries on with the same show from Continue playing, and offers its next epi
   await wake(page)
   await click(page, 'Show queue')
   expect(await titles(page, '.queue')).toEqual(['Beta 1', 'Beta 2'])
+}))
+
+it('takes a video left in its credits for watched, and goes on with the next one where that was left', () => withPage(async page => {
+  const leaveAt = async (time: number) => {
+    await playing(page)
+    await page.evaluate(time => {
+      const video = document.querySelector('video')!
+      video.pause()
+      video.currentTime = time
+    }, time)
+    await page.waitForFunction(time => {
+      const video = document.querySelector('video')!
+      return !video.seeking && video.currentTime >= time
+    }, time)
+    await wake(page)
+    await click(page, 'Close player')
+    await click(page, 'Home', 'nav')
+  }
+  await chooseFolder(page, 'Shows', { 'Show 1.mp4': '/normalizer-aac.mp4', 'Show 2.mp4': '/normalizer-aac.mp4' })
+  await click(page, 'Play Show 1.mp4')
+  await leaveAt(50)
+  expect(await titles(page, '.shelf:first-of-type')).toEqual(['Show 1'])
+  await click(page, 'Play Show 1.mp4', '.shelf:first-of-type')
+  await leaveAt(55)
+  expect(await titles(page, '.shelf:first-of-type')).toEqual(['Show 2'])
+  await click(page, 'Play Show 2.mp4', '.shelf:first-of-type')
+  await leaveAt(30)
+
+  await click(page, 'Shows', 'nav')
+  await click(page, 'Play Show 1.mp4')
+  await playing(page)
+  expect(await page.evaluate(() => document.querySelector('video')!.currentTime)).toBeLessThan(30)
+  await nearEnd(page)
+  await expect.poll(() => current(page)).toBe('Show 2')
+  await page.waitForFunction(() => {
+    const { currentTime } = document.querySelector('video')!
+    return currentTime >= 30 && currentTime < 50
+  }, undefined, { timeout: 10_000 })
 }))
 
 it('goes on past files that are gone, empty, refused or broken, and stops once nothing in the queue plays', () => withPage(async page => {

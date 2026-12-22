@@ -5,8 +5,8 @@ import type { Media } from '../../src/app/library'
 import type { Song } from '../../src/app/music'
 import { importFiles, requestRead, scanFolder } from '../../src/app/files'
 import {
-  adopt, append, emptyLibrary, mergeMedia, move, ordered, playNext, removeMedia, resumable, searchable, selectThrough, shuffled,
-  siblings, step, upNext,
+  adopt, append, emptyLibrary, isWatched, mergeMedia, move, ordered, playNext, removeMedia, resumable, searchable, selectThrough,
+  shuffled, siblings, step, upNext,
 } from '../../src/app/library'
 import { inAlbumOrder, musicGroups } from '../../src/app/music'
 import { formatPlaylist, parsePlaylist, readPlaylist } from '../../src/app/playlists'
@@ -223,6 +223,12 @@ describe('continue playing', () => {
     expect(names(siblings(media, media[0]))).toEqual(['a.mkv', 'b.mkv'])
     const link: Media = { ...loose('Live', 1), url: 'https://media.example/live.m3u8' }
     expect(siblings([...media, link], link)).toEqual([link])
+  })
+
+  it('takes a video for watched in the credits, and a song or a recording at its end alone', () => {
+    const minutes = (length: number, left: number, audio = false) => isWatched({ ...film, audio }, (length - left) * 60, length * 60)
+    expect([minutes(24, 3), minutes(24, 2), minutes(120, 6), minutes(120, 5)]).toEqual([false, true, false, true])
+    expect(minutes(120, 1, true)).toBe(false)
   })
 
   it('resumes videos and long recordings, and starts songs over', () => {

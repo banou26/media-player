@@ -80,6 +80,10 @@ export const ordered = (items: Media[], sort: Sort, history: History) => {
     || (sort === 'descending' ? -1 : 1) * natural(a.name, b.name))
 }
 
+/** Whoever leaves in the credits has seen a video. A song or a recording has to reach its end. */
+export const isWatched = (item: Media, time: number, duration: number) =>
+  !item.audio && duration - time <= Math.min(duration / 10, 5 * 60)
+
 /** Videos and long recordings pick up where they stopped. A song starts over. */
 export const resumable = (item: Media, progress?: Progress) =>
   !!progress && !progress.finished && progress.time > 2 && (!item.audio || progress.duration > 20 * 60)

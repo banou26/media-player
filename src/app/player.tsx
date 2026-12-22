@@ -13,7 +13,7 @@ import { usePlayerCadence } from '../cadence'
 import { playerAssets } from '../asset-urls'
 import { settings, useSettings } from '../settings'
 import { Button } from './controls'
-import { fileTitle } from './library'
+import { fileTitle, isWatched } from './library'
 import { readTags } from './music'
 import { isStream } from './playlists'
 import { isOver, seekBudget } from './use-playback'
@@ -79,7 +79,7 @@ const PlaybackEvents = ({ playing }: { playing: Playing }) => {
       const { duration, currentTime: time } = media
       if (!Number.isFinite(duration) || duration <= 0 || (!time && !media.ended) || media.seeking) return
       savedAt = time
-      latest.current.remember({ duration, time, played: Date.now(), finished: media.ended })
+      latest.current.remember({ duration, time, played: Date.now(), finished: media.ended || isWatched(playing.item, time, duration) })
     }
     const tick = () => {
       if (media.ended) return
