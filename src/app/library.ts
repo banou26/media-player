@@ -106,12 +106,7 @@ const sameSeries = (a: string, b: string) => {
 /** Everything left unfinished, and the next episode of each series whose latest one was finished. */
 export const upNext = (media: Media[], history: History) => {
   const played = ordered(media.filter(item => !item.missing && history[item.id]), 'recent', history)
-  const places = new Map<string, Media[]>()
-  for (const item of media) {
-    const together = places.get(place(item))
-    if (together) together.push(item)
-    else places.set(place(item), [item])
-  }
+  const places = Map.groupBy(media, place)
   const seen = new Set<string>()
   return played.flatMap(item => {
     const unfinished = resumable(item, history[item.id])
