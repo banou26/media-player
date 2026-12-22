@@ -74,8 +74,9 @@ export type SubtitleRendererOptions = {
   onStreams?: (streams: SubtitleStream[]) => void
   /**
    * The lines to show as page text, whenever they change: those of the selected track in simple mode, and in any mode
-   * those of a track that is `textOnly`, plain text with letters neither font has. The surface is hidden meanwhile.
-   * Without this option the renderer draws such a track, with a box for each of those letters.
+   * those of a track that is `textOnly`: plain text with letters neither font has, or any track the renderer cannot
+   * start with. The surface is hidden meanwhile. Without this option the renderer draws the first kind with a box for
+   * each of those letters, and the second kind is not shown.
    */
   onSimpleCues?: (cues: SubtitleCue[], textOnly: boolean) => void
 }
@@ -254,6 +255,8 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
   let textOnly = false
   /** The track on is page text: by the viewer's choice of look, or because it can be nothing else. */
   let simpleMode = simpleLook
+  /** The scripts no renderer could start with. */
+  const undrawable = new Set<string>()
   let onStreams = options.onStreams
   const onSimpleCues = options.onSimpleCues
   /**
@@ -267,9 +270,7 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
    */
   let destroyed = false
 
-  const rendererFailed = (error: unknown) => {
-    console.warn('the subtitle renderer failed; the file plays without subtitles', error)
-  }
+  const rendererFailed = (error: unknown) => { console.warn('the subtitle renderer failed', error) }
   // a renderer that never started is reported once, by `bootJassub`, not again by everything that waited on it
   const startFailed = () => undefined
 
@@ -388,6 +389,12 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
   }
 
   const bootJassub = (subContent: string) => {
+    const bootFailed = (error: unknown) => {
+      rendererFailed(error)
+      dropJassub()
+      undrawable.add(subContent)
+      showTrack()
+    }
     const canvas = document.createElement('canvas')
     canvas.dataset.pending = ''
     if (simpleMode) canvas.style.display = 'none'
@@ -414,7 +421,7 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
       })
     } catch (error) {
       canvas.remove()
-      rendererFailed(error)
+      bootFailed(error)
       return
     }
     // Not handed to the constructor, which attaches it with a `setVideo` nothing catches: that rejects with `ready`, so a
@@ -425,17 +432,16 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
     if (softwareSurfaces.has(video)) {
       canvas.style.cssText += ';position:absolute;inset:0;width:100%;height:100%'
     } else void instance.setVideo(video).catch(startFailed)
+    // jassub does not say that its worker cannot be loaded: `ready` then never settles.
+    const unloaded = new Promise<never>((_, reject) => {
+      instance._worker.addEventListener('error', () => reject(new Error('Could not run ' + workerUrl)), { once: true })
+    })
     // Cleared once the worker has booted: in Firefox, copying a transferred canvas while its worker
     // starts blocks the page for 10 s on OffscreenCanvasDisplayHelper::GetSurfaceSnapshot.
-    void instance.ready.then(() => {
+    void Promise.race([instance.ready, unloaded]).then(() => {
       if (jassub === instance) delete canvas.dataset.pending
-    }, (error) => {
-      rendererFailed(error)
-      if (jassub !== instance) return
       // libass starts with the first track, and one bad script is enough to end it before it can draw any other
-      dropJassub()
-      if (scriptOn() !== subContent) showTrack()
-    })
+    }, (error) => (jassub === instance ? bootFailed : rendererFailed)(error))
     for (const type of REPAINT_ON) video.addEventListener(type, onRepaintEvent)
     /*
      * The default face is the one font jassub loads LAZILY. Attachments are handed to the constructor
@@ -513,9 +519,9 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
 
   /** Decides whether the renderer or the page shows the selected track. */
   const updateLook = () => {
-    textOnly = externalAss === null
-      ? !!headers.get(selected ?? SUBTITLES_OFF)?.textOnly
-      : isTextOnly(externalAss, externalAss.slice(externalAss.indexOf('[Events]')))
+    const header = headers.get(selected ?? SUBTITLES_OFF)
+    textOnly = (!!onSimpleCues && undrawable.has(externalAss ?? header?.content ?? ''))
+      || (externalAss === null ? !!header?.textOnly : isTextOnly(externalAss, externalAss.slice(externalAss.indexOf('[Events]'))))
     simpleMode = simpleLook || textOnly
     const canvas = container.querySelector('canvas')
     if (canvas) canvas.style.display = simpleMode ? 'none' : ''
@@ -538,7 +544,7 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
         return Promise.all([renderer.freeTrack(), renderer.setTrack(script), ...events.map((event) => renderer.createEvent(event))])
       })
     } else {
-      if (script === undefined || simpleMode || destroyed) return
+      if (script === undefined || simpleMode || destroyed || undrawable.has(script)) return
       bootJassub(script)
       onRenderer((renderer) => Promise.all(events.map((event) => renderer.createEvent(event))))
     }

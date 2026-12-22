@@ -68,7 +68,7 @@ const unhandledRejections = () => {
   }
 }
 
-const play = async (simd: boolean, props: Partial<Record<(typeof BUILDS)[number]['prop'], string>> = {}) => {
+const play = async (simd: boolean, props: Partial<Record<(typeof BUILDS)[number]['prop'] | 'jassubWorkerUrl', string>> = {}) => {
   const detected = JASSUB._supportsSIMD
   JASSUB._supportsSIMD = simd
   cleanups.push(() => { JASSUB._supportsSIMD = detected })
@@ -89,7 +89,8 @@ const play = async (simd: boolean, props: Partial<Record<(typeof BUILDS)[number]
   }
   const failures = () => warn.mock.calls.filter(([message]) => String(message).startsWith('the subtitle renderer failed'))
   const failure = () => failures()[0]
-  return { drawn, failure, failures }
+  const pageText = () => container.querySelector('.subtitle-cues')?.textContent
+  return { drawn, failure, failures, pageText }
 }
 
 describe.each(BUILDS)('the $build build', ({ simd, prop }) => {
@@ -101,11 +102,20 @@ describe.each(BUILDS)('the $build build', ({ simd, prop }) => {
 
   it(`runs from ${prop}, not from a script jassub finds for itself`, async () => {
     const unhandled = unhandledRejections()
-    const { drawn, failure, failures } = await play(simd, { [prop]: MISSING })
+    const { drawn, failure, failures, pageText } = await play(simd, { [prop]: MISSING })
     await expect.poll(failure, { timeout: 30_000 }).toBeDefined()
     expect(String(failure()![1])).toContain(MISSING)
     expect(drawn()).toBeNull()
     expect(await unhandled()).toEqual([])
+    await expect.poll(pageText).toBe('HHHHHHHH')
     expect(failures()).toHaveLength(1)
   }, 60_000)
 })
+
+it('shows the lines as page text when the worker of jassub cannot be loaded', async () => {
+  const unhandled = unhandledRejections()
+  const { failures, pageText } = await play(true, { jassubWorkerUrl: MISSING })
+  await expect.poll(pageText, { timeout: 30_000 }).toBe('HHHHHHHH')
+  expect(failures()).toHaveLength(1)
+  expect(await unhandled()).toEqual([])
+}, 60_000)
