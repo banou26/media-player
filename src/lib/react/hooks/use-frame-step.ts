@@ -72,6 +72,24 @@ const presented = (video: HTMLVideoElement, timeout: number) => new Promise<void
   video.requestVideoFrameCallback(() => { clearTimeout(timer); done() })
 })
 
+/**
+ * The media time of the frame on screen, which can be later than the last one reported: a busy Chrome hears too late that
+ * the next report is wanted, and a pause then leaves out the frames shown meanwhile (3 on GitHub's runner, where a step
+ * forward went back, 2026-12-22). There the frame itself has its time. Firefox 153 stamps it with next to 0, and so does
+ * Safari 26.5 for a plain file.
+ */
+const shownTime = (video: HTMLVideoElement, reported: number) => {
+  try {
+    const frame = new VideoFrame(video)
+    const { timestamp } = frame
+    frame.close()
+    return Math.max(reported, timestamp / 1e6)
+  } catch {
+    // a video from another origin may not be read
+    return reported
+  }
+}
+
 // one press waits for the step on its way, so two quick presses move two frames, and the rest are dropped, so a held key
 // steps as fast as frames land
 const oneAtATime = (step: (direction: 1 | -1) => Promise<void>) => {
@@ -97,8 +115,8 @@ const oneAtATime = (step: (direction: 1 | -1) => Promise<void>) => {
  *
  * Paused by a seek, the element shows the frame holding `currentTime` (Chrome 155 and Firefox 157), so a step is
  * `currentTime` plus or minus a frame. Paused from playing, Chrome shows the frame after that one in 15 of 40 pauses,
- * so the step starts from the last frame presented while playing and aims at the middle of the next one. A frame a
- * seek presented is never read for its time: Firefox reports the seek's target as its `mediaTime`.
+ * so the step starts from the time of that frame and aims at the middle of the next one. A frame a seek presented is
+ * never read for its time: Firefox reports the seek's target as its `mediaTime`.
  *
  * The frame's length prefers the container frame rate when known to the local pipeline, and otherwise estimates the
  * base frame period from consecutive `requestVideoFrameCallback` gaps while playing at up to 1x so dropped display
@@ -181,7 +199,7 @@ export const useFrameStep = (media: PlayerMedia | null, hostStep?: (direction: 1
       const target = pending !== undefined
         ? pending + direction * length
         : played && !video.seeking
-          ? played.mediaTime + (direction > 0 ? 1.5 : -0.5) * length
+          ? shownTime(video, played.mediaTime) + (direction > 0 ? 1.5 : -0.5) * length
           : video.currentTime + direction * length
       const time = Math.max(0, Math.min(target, video.duration || target))
       // Only a backstop for a seek that never lands, as the chrome's seek display has: in Firefox 157 on one loaded CPU a

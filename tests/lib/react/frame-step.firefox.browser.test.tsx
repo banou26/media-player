@@ -246,6 +246,21 @@ describe('frame step on < and >', () => {
     }
   })
 
+  it.skipIf(firefox).each([['>', 1], ['<', -1]] as const)('steps with %s from the frame on screen, though the browser reported none of the last ones', async (key, direction) => {
+    const { video } = await mount()
+    await land(video, 60)
+    await playing(video)
+    // as on a busy machine, where Chrome learned of the request only once the frames before the pause were shown
+    video.requestVideoFrameCallback = () => 0
+    await wait(400)
+    await userEvent.keyboard('k')
+    await expect.poll(() => video.paused, { timeout: 2000 }).toBe(true)
+    await wait(400)
+    const shown = painted(video)
+    await userEvent.keyboard(key)
+    await expect.poll(() => painted(video), { timeout: 3000 }).toBe(shown + direction)
+  })
+
   it.skipIf(firefox)('after a seek while playing and a pause, > shows the frame after the one on screen', async () => {
     const { video } = await mount()
     await land(video, 60)
