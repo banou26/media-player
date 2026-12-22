@@ -41,6 +41,11 @@ position: static;
 
 ${popoverStyle}
 
+/* All of its rows where the player has the room: a menu that ends on a whole row looks complete. */
+.popover.menu {
+  max-height: calc(var(--mp-height, 100cqh) - 100% - 16px);
+}
+
 .popover .layer-controls {
   padding: 0;
   button {

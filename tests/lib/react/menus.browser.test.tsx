@@ -115,4 +115,15 @@ describe('the menus of the control bar', () => {
     const [name, value] = [...head.children].map((element) => element.getBoundingClientRect())
     expect(value!.left - name!.right).toBeGreaterThan(20)
   })
+
+  it('show every row of the settings where the player is tall enough', async () => {
+    const { root } = await mount()
+    ;(root.querySelector('button.settings') as HTMLElement).click()
+    await expect.poll(() => !!root.querySelector('.popover.menu')).toBe(true)
+    const menu = root.querySelector<HTMLElement>('.popover.menu')!
+    // the rows of a file with everything to set
+    menu.insertAdjacentHTML('beforeend', '<div style="height: 240px"></div>')
+    expect(menu.clientHeight).toBeGreaterThan(380)
+    expect(menu.scrollHeight).toBe(menu.clientHeight)
+  })
 })
