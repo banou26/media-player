@@ -299,6 +299,16 @@ describe('portable playlists', () => {
     expect(parsePlaylist(body, list, [root])).toMatchObject({ missing: 0, ids: [list[0].id] })
   })
 
+  it('takes a whole path for its file, even if that path exists again deeper in the folder', () => {
+    const other = { ...root, name: 'Other', id: 'other' }
+    const list = [
+      first, episode('Backup/Series/A/', first.name), { id: 'loose', name: first.name, added: 1 }, second, { ...second, id: 'copy', folder: other.id },
+    ]
+    const find = (line: string) => parsePlaylist(line, list, [root, other]).ids
+    for (const line of ['A/Episode 1.mp4', './A/Episode 1.mp4', 'Series/A/Episode 1.mp4']) expect(find(line), line).toEqual([first.id])
+    for (const line of ['Episode 1.mp4', 'A/Episode 2.mp4', '/home/me/Shows/A/Episode 1.mp4']) expect(find(line), line).toEqual([])
+  })
+
   it('reads its own lists back exactly', () => {
     const list = ['100%.mp4', '50%25.mp4', '50%.mp4', 'AC\\DC.mp4', '#1.mp4'].map(name => episode('A/', name))
       .concat({ id: 'loose', name: first.name, added: 1 }, first, third)

@@ -43,15 +43,24 @@ function* endings(path: string) {
   while (ending.includes('/')) yield ending = ending.slice(ending.indexOf('/') + 1)
 }
 
-/** Lists come from other programs and computers, so a line means the file that shares its longest ending, or none if several do. */
+/**
+ * Lists come from other programs and computers, so a line means the file that shares its longest ending, or none if several do.
+ * The file whose whole path it is, with or without the folder's name, goes first: that path can exist again deeper, as in a backup.
+ */
 const localFiles = (media: Media[], folders: Folder[]) => {
   const roots = new Map(folders.map(folder => [folder.id, folder.name]))
+  const whole = new Map<string, string | null>()
   const ids = new Map<string, string | null>()
   for (const item of media) {
     if (item.url) continue
-    for (const ending of endings(relativePath(item, roots))) ids.set(ending, ids.has(ending) ? null : item.id)
+    const paths = [...endings(relativePath(item, roots))]
+    // a name alone can be that of any file
+    for (const path of paths.slice(1, 3)) if (path.includes('/')) whole.set(path, whole.has(path) ? null : item.id)
+    for (const path of paths) ids.set(path, ids.has(path) ? null : item.id)
   }
   return (path: string) => {
+    const [line] = endings(path.replace(/^\.[\\/]/, ''))
+    if (whole.get(line)) return whole.get(line)
     for (const ending of endings(path)) if (ids.has(ending)) return ids.get(ending)
   }
 }
