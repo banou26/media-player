@@ -22,6 +22,7 @@ const PATH = 'settings/v1/settings.json'
 const KEY = 'player-settings'
 const ANSWER_MS = 10_000
 const SEND_MS = 500
+const RETRY_MS = 30_000
 
 const isRecord = (value: unknown): value is Values => !!value && typeof value === 'object' && !Array.isArray(value)
 const isBoolean = (value: unknown) => typeof value === 'boolean'
@@ -172,6 +173,7 @@ export const createSettings = (storage: Storage | undefined, together: (work: ()
     const fs = cloud
     if (!fs) return
     const next = await together(() => step(fs)).catch((): Place => 'unreachable')
+    if (next === 'unreachable') sending ??= setTimeout(sync, RETRY_MS)
     if (next === place) return
     place = next
     tell()
