@@ -109,7 +109,10 @@ it('redraws a paused picture at twice its size, follows a seek, and gives way to
   const veil = (opacity: string) => page.evaluate(opacity => {
     document.querySelector<HTMLElement>('canvas[data-video-layer]')!.style.opacity = opacity
   }, opacity)
-  /** The picture on screen once it is the one the video under it shows, only sharper. Two moments of it are 18 or more apart. */
+  /**
+   * The picture on screen once it is the one the video under it shows, only sharper. Two moments of the film are 18 or more
+   * apart, and the stand-in's colours up to 12 from the video's, on a Mac.
+   */
   const drawn = async (other?: Buffer) => {
     let shot!: Buffer
     await expect.poll(async () => {
@@ -117,7 +120,7 @@ it('redraws a paused picture at twice its size, follows a seek, and gives way to
       await veil('0')
       const apart = await difference(page, shot, await look(page))
       await veil('')
-      return apart > 0.05 && apart < 5 && (!other || await difference(page, shot, other) > 10)
+      return apart > 0.05 && apart < 15 && (!other || await difference(page, shot, other) > 15)
     }, { timeout: 10_000 }).toBe(true)
     return shot
   }
