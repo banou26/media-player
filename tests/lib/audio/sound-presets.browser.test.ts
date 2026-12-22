@@ -25,11 +25,14 @@ const tone = (frequency: number, gain: number, seconds = 1) => Float32Array.from
   return gain * fade * fade * (3 - 2 * fade) * Math.sin(2 * Math.PI * frequency * index / RATE)
 })
 
-/** What the viewer hears of `input`, and what the normalizer gave the presets, with a preset chosen at each time. */
-const play = async (input: Float32Array<ArrayBuffer>, changes: Change[] = [], normalize = false) => {
-  const context = new OfflineAudioContext({ numberOfChannels: 1, length: input.length, sampleRate: RATE })
-  const buffer = new AudioBuffer({ numberOfChannels: 1, length: input.length, sampleRate: RATE })
-  buffer.copyToChannel(input, 0)
+/**
+ * What the viewer hears of `input`, and what the normalizer gave the presets, with a preset chosen at each time. In a
+ * film with more than two `channels` it is the centre one.
+ */
+const play = async (input: Float32Array<ArrayBuffer>, changes: Change[] = [], normalize = false, channels = 1) => {
+  const context = new OfflineAudioContext({ numberOfChannels: Math.min(channels, 2), length: input.length, sampleRate: RATE })
+  const buffer = new AudioBuffer({ numberOfChannels: channels, length: input.length, sampleRate: RATE })
+  buffer.copyToChannel(input, channels > 2 ? 2 : 0)
   const source = new AudioBufferSourceNode(context, { buffer })
   const normalizer = await createVolumeNormalizerNode(context, normalizerWorkletUrl, { enabled: normalize })
   source.connect(normalizer).connect(context.destination)
@@ -87,6 +90,12 @@ describe('the sound presets', () => {
     // the control: the preset was heard in between
     expect(level(back, 0.3, 0.4) - level(plain, 0.3, 0.4)).toBeLessThan(-7)
     expect(back.subarray(0.8 * RATE)).toEqual(plain.subarray(0.8 * RATE))
+  })
+
+  it.each([3, 5, 6, 8])('keep the voices of a film with %i channels', async (channels) => {
+    const input = tone(1000, 0.5)
+    // 3 dB down in each of two speakers
+    expect(Math.abs(level(await play(input, [[0, 'lessBass']], false, channels)) - level(input) + 3.01)).toBeLessThan(0.1)
   })
 
   it.each(SOUND_PRESETS)('%s does not clip a full scale tone', async (preset) => {

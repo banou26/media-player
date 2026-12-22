@@ -21,8 +21,10 @@ export const createVolumeNormalizerNode = async (
 ) => {
   await context.audioWorklet.addModule(workletUrl)
   return new AudioWorkletNode(context, 'banou-volume-normalizer', {
-    // with one input, one output and no outputChannelCount, the output follows the input's channels
-    channelCountMode: 'max',
+    // With one input, one output and no outputChannelCount, the output follows the input's channels, up to the six
+    // that Web Audio can mix down for the speakers: of 7.1 it would play the first two alone, without the voices.
+    channelCount: 6,
+    channelCountMode: 'clamped-max',
     processorOptions: options,
   })
 }
@@ -84,6 +86,8 @@ const running = (context: AudioContext) => new Promise<void>((resolve, reject) =
  * - WebKit loses the volume and mute once routed, so `@banou/ponyfill` refuses it and `routed` rejects with a
  *   `NotSupportedError` before the element is touched. That refusal comes once the context runs, the moment routing
  *   would happen: telling WebKit apart any earlier would take sniffing here.
+ * - It plays in stereo on 5.1 speakers too, since `maxChannelCount` does not tell them from an audio interface: Chromium
+ *   on macOS counts all outputs of one, and would send the voices of 5.1 to the third (its source, 2026-12-23).
  */
 export const attachVolumeNormalizer = (
   element: HTMLMediaElement,

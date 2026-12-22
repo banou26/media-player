@@ -592,7 +592,8 @@ held to 10 LU over the normal level and every 50 ms to 8 LU. It analyses what is
 rest of the file, keeping only 1 ms loudness readings, never the audio. Wherever that analysis has not reached the
 playhead, and for a track this browser's WebCodecs cannot decode, an AudioWorklet plays a live stage: a 100 ms detector
 that cuts what goes 5 LU over the level heard so far, and the 10 ms loudness held to 10 LU over it, seen 10 ms ahead.
-Neither stage ever boosts. The sound plays 10 ms behind the picture, on or off, once routed.
+Neither stage ever boosts. Once routed, on or off, the sound plays 10 ms behind the picture and in stereo, on any
+speakers: surround sound is mixed down, 7.1 without its side pair.
 
 The url names one file that is both the worklet and the worker's script, so it has to be a script your origin serves:
 a page whose CSP says `script-src 'self'` refuses a worklet or a worker from a `blob:` or `data:` url, and

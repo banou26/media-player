@@ -104,3 +104,39 @@ describe('the volume normalizer, offline', () => {
     expect(Math.abs(output.loudness(2, 20) - input.loudness(2, 20))).toBeLessThan(0.1)
   })
 })
+
+describe('the channels of a film, on two speakers', () => {
+  /** What the speakers play of a second of a film whose channels each carry a tone, of `hz`, or are silent at 0. */
+  const play = async (hz: number[], normalized = false) => {
+    const context = new OfflineAudioContext({ numberOfChannels: 2, length: RATE, sampleRate: RATE })
+    const buffer = new AudioBuffer({ numberOfChannels: hz.length, length: RATE, sampleRate: RATE })
+    for (const [channel, frequency] of hz.entries()) {
+      buffer.copyToChannel(Float32Array.from({ length: RATE }, (_, i) => 0.1 * Math.sin(2 * Math.PI * frequency * i / RATE)), channel)
+    }
+    const source = new AudioBufferSourceNode(context, { buffer })
+    const last = normalized ? source.connect(await createVolumeNormalizerNode(context, workletUrl)) : source
+    last.connect(context.destination)
+    source.start()
+    const heard = await context.startRendering()
+    return [heard.getChannelData(0), heard.getChannelData(1)] as const
+  }
+
+  // front pair, centre, LFE, back pair, side pair. The browser mixes the first four by itself, and the others are heard
+  // as the 5.1 beside them.
+  it.each<[string, number[], number[]?]>([
+    ['mono', [900]],
+    ['stereo', [400, 600]],
+    ['quad', [400, 600, 1300, 1700]],
+    ['5.1', [400, 600, 900, 100, 1300, 1700]],
+    ['3.0', [400, 600, 900], [400, 600, 900, 0, 0, 0]],
+    ['5.0', [400, 600, 900, 1300, 1700], [400, 600, 900, 0, 1300, 1700]],
+    ['7.1', [400, 600, 900, 100, 1300, 1700, 2300, 2900], [400, 600, 900, 100, 1300, 1700]],
+  ])('%s keeps its voices', async (_, film, mixed = film) => {
+    const heard = await play(film, true)
+    for (const [side, expected] of (await play(mixed)).entries()) {
+      // 10 ms behind its input
+      const worst = expected.subarray(480).reduce((most, _, i) => Math.max(most, Math.abs(heard[side]![i + 480]! - expected[i]!)), 0)
+      expect(worst).toBeLessThan(1e-6)
+    }
+  })
+})

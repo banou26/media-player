@@ -113,6 +113,19 @@ describe('the analysis, as the file is read', () => {
     }
   })
 
+  it('leaves out the last two channels of 7.1, which the worklet does not play', () => {
+    const { blocks, toWorklet } = collect()
+    const analysis = createAnalysis({ toWorklet })
+    const frames = 20 * RATE
+    const left = signal.left.slice(0, frames), right = signal.right.slice(0, frames)
+    const silent = new Float32Array(frames), sides = right.map((v) => 4 * v)
+    analysis.startRun(0, 0, true)
+    analysis.push([left, right, silent, silent, silent, silent, sides, sides], frames, RATE, 0)
+    analysis.flushBlocks()
+    expect(Math.abs(analysis.normal() - Math.max(-26, normalLevel(bins.energy.subarray(0, 20_000))))).toBeLessThan(0.01)
+    expect(maxDifference(blocks.get(0)!.finger, bins.finger.map((v) => Math.log(v + 1e-10)), 0)).toBeLessThan(0.01)
+  })
+
   it('knows a cut only once what follows it is read, and holds the level up while the file is partly read', () => {
     const { blocks, toWorklet } = collect()
     const analysis = createAnalysis({ toWorklet })
