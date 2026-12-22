@@ -1,5 +1,5 @@
 /// <reference types="@emotion/react/types/css-prop" />
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { css } from '@emotion/react'
 import { Captions, CaptionsOff, Search, SlidersHorizontal } from 'lucide-react'
 
@@ -7,7 +7,8 @@ import { usePlayer } from '../player'
 import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
 import { TooltipDisplay } from './tooltip-display'
-import { TrackMenu, popoverStyle, useTrackMenu } from './track-menu'
+import { pressable } from './menu'
+import { TrackMenu, popoverStyle, useMenu } from './track-menu'
 import { SubtitleSettingsMenu } from './subtitle-settings'
 
 const style = css`
@@ -46,10 +47,7 @@ export const SubtitlesAction = () => {
   const browseSubtitles = usePlayer((state) => state.browseSubtitles)
 
   const buttonRef = useRef<HTMLButtonElement>(null)
-  const [view, setView] = useState<'tracks' | 'settings'>('tracks')
-  const { open, toggle, close, containerRef, pending, failed, runSelect } = useTrackMenu({
-    onReset: () => setView('tracks'),
-  })
+  const { open, toggle, close, page, go, back, containerRef, pending, failed, runSelect } = useMenu<'tracks' | 'settings'>('tracks')
 
   // After every hook, never before. Offer the menu when tracks exist or when the host lets viewers browse for more.
   if (subtitleTracks.length === 0 && !browseSubtitles) return null
@@ -80,7 +78,7 @@ export const SubtitlesAction = () => {
         toolTipText={<span>{format(LABELS.subtitles)}</span>}
       />
       {
-        open && view === 'tracks' && (
+        open && page === 'tracks' && (
           <TrackMenu
             title={format(LABELS.subtitles)}
             tracks={subtitleTracks}
@@ -94,7 +92,7 @@ export const SubtitlesAction = () => {
                 type='button'
                 className='track-header-action subtitle-options-btn'
                 aria-label={format(LABELS.subtitleSettings)}
-                onClick={() => setView('settings')}
+                onClick={() => go('settings')}
               >
                 <SlidersHorizontal />
               </button>
@@ -102,23 +100,13 @@ export const SubtitlesAction = () => {
             footerAction={browseSubtitles ? (
               <div
                 role='button'
-                tabIndex={busy ? -1 : 0}
                 aria-disabled={busy || undefined}
                 className={['track-footer-action', 'browse-subtitles', busy ? 'unavailable' : null].filter(Boolean).join(' ')}
-                onClick={() => {
-                  if (busy) return
-                  close()
-                  browseSubtitles.request()
-                }}
-                onKeyDown={(event) => {
-                  if (busy) return
-                  if (event.key !== 'Enter' && event.key !== ' ') return
-                  event.preventDefault()
-                  event.stopPropagation()
+                {...pressable(busy ? undefined : () => {
                   close()
                   buttonRef.current?.focus()
                   browseSubtitles.request()
-                }}
+                })}
               >
                 <Search aria-hidden='true' />
                 <span className='track-label'>{browseSubtitles.title?.trim() || format(LABELS.browseSubtitles)}</span>
@@ -128,8 +116,8 @@ export const SubtitlesAction = () => {
         )
       }
       {
-        open && view === 'settings' && (
-          <SubtitleSettingsMenu onBack={() => setView('tracks')} />
+        open && page === 'settings' && (
+          <SubtitleSettingsMenu onBack={back} />
         )
       }
     </div>

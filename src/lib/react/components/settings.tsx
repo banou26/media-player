@@ -1,5 +1,5 @@
 /// <reference types="@emotion/react/types/css-prop" />
-import { useContext, useState } from 'react'
+import { useContext } from 'react'
 import { css } from '@emotion/react'
 import { ChevronLeft, ChevronRight, Settings } from 'lucide-react'
 
@@ -9,7 +9,8 @@ import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
 import { TooltipDisplay } from './tooltip-display'
 import PlaybackSlider from './playback-slider'
-import { TrackMenu, popoverStyle, useTrackMenu } from './track-menu'
+import { MenuPage, MenuRow, MenuSwitch, pressable } from './menu'
+import { TrackMenu, popoverStyle, useMenu } from './track-menu'
 
 const style = css`
 /* Deliberately NOT a containing block. The menu anchors to the control bar instead, which is exactly
@@ -120,13 +121,7 @@ ${popoverStyle}
 
 const SPEEDS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4]
 
-enum PopoverContent {
-  Default,
-  PlaybackRate,
-  Audio,
-  Quality,
-  Layer,
-}
+type Page = 'settings' | 'speed' | 'audio' | 'quality' | 'layer'
 
 export const SettingsAction = () => {
   const player = usePlayer()
@@ -141,14 +136,11 @@ export const SettingsAction = () => {
   const autoplayNext = usePlayer((state) => state.autoplayNext)
   const ambientMode = usePlayer((state) => state.ambientMode)
 
-  const [popoverContent, setPopoverContent] = useState(PopoverContent.Default)
-  const { open, toggle, containerRef, pending, failed, runSelect } = useTrackMenu({
-    onReset: () => setPopoverContent(PopoverContent.Default),
-  })
+  const { open, toggle, page, go, back, containerRef, pending, failed, runSelect } = useMenu<Page>('settings')
 
   const setPlaybackRate = (rate: number) => {
     player.setPlaybackRate(rate)
-    setPopoverContent(PopoverContent.Default)
+    back()
   }
 
   // the audio menu offers no way off, so there is no undefined case to answer for
@@ -165,10 +157,6 @@ export const SettingsAction = () => {
   const qualityLabel = quality?.selectedId == null
     ? quality?.offLabel
     : quality.options.find(({ id }) => id === quality.selectedId)?.label
-
-  const changePopoverContent = (newPopoverContent: PopoverContent) => () => {
-    setPopoverContent(newPopoverContent)
-  }
 
   return (
     <div css={style} ref={containerRef}>
@@ -188,200 +176,116 @@ export const SettingsAction = () => {
         }
         toolTipText={<span>{format(LABELS.settings)}</span>}
       />
-      {
-        open && popoverContent === PopoverContent.Default && (
-          <div className='popover menu'>
-            {/*
-              A row is offered only where there is more than one thing behind it to choose between,
-              so audio needs two tracks. Subtitles is NOT here: it has its own button in the bar,
-              because it is the control in this player that gets reached for most and it does not
-              belong two clicks deep next to playback speed.
+      {open && page === 'settings' ? (
+        <div className='popover menu'>
+          {/*
+            A row is offered only where there is more than one thing behind it to choose between,
+            so audio needs two tracks. Subtitles is NOT here: it has its own button in the bar,
+            because it is the control in this player that gets reached for most and it does not
+            belong two clicks deep next to playback speed.
 
-              Autoplay comes first: a host's next episode card sits over the lower right of the picture, where
-              the menu's last rows are.
-            */}
-            {autoplayNext
-              ? (
-                <div
-                  role='switch'
-                  aria-checked={autoplayNext.enabled}
-                  onClick={() => autoplayNext.setEnabled(!autoplayNext.enabled)}
-                >
-                  <div>{format(LABELS.autoplayNext)}</div>
-                  <div>
-                    <span className={autoplayNext.enabled ? 'switch on' : 'switch'} />
-                  </div>
-                </div>
-              )
-              : null}
-            {audioTracks.length > 1
-              ? (
-                <div onClick={changePopoverContent(PopoverContent.Audio)}>
-                  <div>{format(LABELS.audio)}</div>
-                  <div>
-                    <ChevronRight />
-                  </div>
-                </div>
-              )
-              : null}
-            {qualityRows > 1
-              ? (
-                <div onClick={changePopoverContent(PopoverContent.Quality)}>
-                  <div>{format(LABELS.quality)}</div>
-                  <div>
-                    {qualityLabel ? <span className='secondary'>{qualityLabel}</span> : null}
-                    <ChevronRight />
-                  </div>
-                </div>
-              )
-              : null}
-            <div onClick={changePopoverContent(PopoverContent.PlaybackRate)}>
-              <div>{format(LABELS.playbackSpeed)}</div>
-              <div>
-                <span className='secondary'>
-                  {playbackRate === 1
-                    ? format(LABELS.defaultSpeed)
-                    : number(playbackRate, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-                <ChevronRight />
-              </div>
-            </div>
-            {layer?.settings ? (
-              <div className="layer-controls no-hover" onKeyDown={(event) => event.stopPropagation()}>
-                <button type="button" role="switch" className="layer-switch"
-                  aria-label={layer.label} aria-checked={layer.enabled} disabled={!layer.available} onClick={layer.toggle}>
-                  {layer.label}
-                  {layer.available
-                    ? <span className={layer.enabled ? 'switch on' : 'switch'} />
-                    : <span className="secondary">{format(LABELS.unavailable)}</span>}
-                </button>
-                <button type="button" className="layer-open" aria-label={layer.label + ' ' + format(LABELS.settings)}
-                  onClick={changePopoverContent(PopoverContent.Layer)}>
-                  <ChevronRight />
-                </button>
-              </div>
-            ) : layer && (
-              <div
+            Autoplay comes first: a host's next episode card sits over the lower right of the picture, where
+            the menu's last rows are.
+          */}
+          {autoplayNext
+            ? <MenuSwitch label={format(LABELS.autoplayNext)} on={autoplayNext.enabled} onChange={autoplayNext.setEnabled} />
+            : null}
+          {audioTracks.length > 1
+            ? <MenuRow label={format(LABELS.audio)} opens onPress={() => go('audio')} />
+            : null}
+          {qualityRows > 1
+            ? <MenuRow label={format(LABELS.quality)} value={qualityLabel} opens onPress={() => go('quality')} />
+            : null}
+          <MenuRow
+            label={format(LABELS.playbackSpeed)}
+            value={playbackRate === 1
+              ? format(LABELS.defaultSpeed)
+              : number(playbackRate, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            opens
+            onPress={() => go('speed')}
+          />
+          {layer?.settings ? (
+            <div className='layer-controls no-hover' onKeyDown={(event) => event.stopPropagation()}>
+              <button
+                type='button'
                 role='switch'
+                className='layer-switch'
                 aria-label={layer.label}
                 aria-checked={layer.enabled}
-                aria-disabled={!layer.available}
-                tabIndex={layer.available ? 0 : -1}
-                className={layer.available ? undefined : 'no-hover unavailable'}
+                disabled={!layer.available}
                 onClick={layer.toggle}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    if (!e.repeat) layer.toggle()
-                  }
-                }}
               >
-                <div>{layer.label}</div>
-                <div>{layer.available
+                {layer.label}
+                {layer.available
                   ? <span className={layer.enabled ? 'switch on' : 'switch'} />
                   : <span className='secondary'>{format(LABELS.unavailable)}</span>}
-                </div>
+              </button>
+              <button type='button' className='layer-open' aria-label={layer.label + ' ' + format(LABELS.settings)} onClick={() => go('layer')}>
+                <ChevronRight />
+              </button>
+            </div>
+          ) : layer ? (
+            <MenuSwitch label={layer.label} on={layer.enabled} available={layer.available} onChange={layer.toggle} />
+          ) : null}
+          {volumeNormalizer ? (
+            <MenuSwitch
+              label={format(LABELS.normalizeVolume)}
+              on={volumeNormalizer.enabled}
+              available={volumeNormalizer.available}
+              onChange={volumeNormalizer.setEnabled}
+            />
+          ) : null}
+          {ambientMode
+            ? <MenuSwitch label={format(LABELS.ambientMode)} on={ambientMode.enabled} onChange={ambientMode.setEnabled} />
+            : null}
+        </div>
+      ) : null}
+      {open && page === 'layer' && layer ? (
+        <div className='popover layer-settings' onKeyDown={(event) => event.stopPropagation()}>
+          <button type='button' className='back' onClick={back}>
+            <ChevronLeft />
+            <span>{layer.label}</span>
+          </button>
+          {layer.settings}
+        </div>
+      ) : null}
+      {open && page === 'speed' ? (
+        <MenuPage title={format(LABELS.playbackSpeed)} className='playback-rate' onBack={back}>
+          <div className='slider no-hover'>
+            <PlaybackSlider />
+          </div>
+          <div className='options no-hover'>
+            {SPEEDS.map((rate) => (
+              <div key={rate} role='button' {...pressable(() => setPlaybackRate(rate))}>
+                {format(LABELS.speed, { rate: number(rate) })}
               </div>
-            )}
-            {volumeNormalizer
-              ? (
-                <div
-                  role='switch'
-                  aria-checked={volumeNormalizer.available && volumeNormalizer.enabled}
-                  aria-disabled={!volumeNormalizer.available}
-                  className={volumeNormalizer.available ? undefined : 'no-hover unavailable'}
-                  onClick={() => {
-                    if (volumeNormalizer.available) volumeNormalizer.setEnabled(!volumeNormalizer.enabled)
-                  }}
-                >
-                  <div>{format(LABELS.normalizeVolume)}</div>
-                  <div>
-                    {volumeNormalizer.available
-                      ? <span className={volumeNormalizer.enabled ? 'switch on' : 'switch'} />
-                      : <span className='secondary'>{format(LABELS.unavailable)}</span>}
-                  </div>
-                </div>
-              )
-              : null}
-            {ambientMode
-              ? (
-                <div
-                  role='switch'
-                  aria-checked={ambientMode.enabled}
-                  onClick={() => ambientMode.setEnabled(!ambientMode.enabled)}
-                >
-                  <div>{format(LABELS.ambientMode)}</div>
-                  <div>
-                    <span className={ambientMode.enabled ? 'switch on' : 'switch'} />
-                  </div>
-                </div>
-              )
-              : null}
+            ))}
           </div>
-        )
-      }
-      {
-        open && popoverContent === PopoverContent.Layer && layer && (
-          <div className="popover layer-settings" onKeyDown={(event) => {
-            if (event.key === 'Escape') setPopoverContent(PopoverContent.Default)
-            event.stopPropagation()
-          }}>
-            <button type="button" className="back" onClick={changePopoverContent(PopoverContent.Default)}>
-              <ChevronLeft />
-              <span>{layer.label}</span>
-            </button>
-            {layer.settings}
-          </div>
-        )
-      }
-      {
-        open && popoverContent === PopoverContent.PlaybackRate && (
-          <div className='popover playback-rate'>
-            <div className="back" onClick={changePopoverContent(PopoverContent.Default)}>
-              <ChevronLeft />
-              <span>{format(LABELS.playbackSpeed)}</span>
-            </div>
-            <div className="slider no-hover">
-              <PlaybackSlider />
-            </div>
-            <div className="options no-hover">
-              {SPEEDS.map((rate) => (
-                <div key={rate} onClick={() => setPlaybackRate(rate)}>
-                  {format(LABELS.speed, { rate: number(rate) })}
-                </div>
-              ))}
-            </div>
-          </div>
-        )
-      }
-      {
-        open && popoverContent === PopoverContent.Audio && (
-          <TrackMenu
-            title={format(LABELS.audio)}
-            tracks={audioTracks}
-            selected={selectedAudioTrack}
-            onSelect={chooseAudio}
-            onBack={changePopoverContent(PopoverContent.Default)}
-            pending={pending}
-            failed={failed}
-          />
-        )
-      }
-      {
-        open && popoverContent === PopoverContent.Quality && quality && (
-          <TrackMenu
-            title={format(LABELS.quality)}
-            tracks={quality.options}
-            selected={quality.selectedId ?? undefined}
-            onSelect={chooseQuality}
-            onBack={changePopoverContent(PopoverContent.Default)}
-            offLabel={quality.offLabel}
-            pending={pending}
-            failed={failed}
-          />
-        )
-      }
+        </MenuPage>
+      ) : null}
+      {open && page === 'audio' ? (
+        <TrackMenu
+          title={format(LABELS.audio)}
+          tracks={audioTracks}
+          selected={selectedAudioTrack}
+          onSelect={chooseAudio}
+          onBack={back}
+          pending={pending}
+          failed={failed}
+        />
+      ) : null}
+      {open && page === 'quality' && quality ? (
+        <TrackMenu
+          title={format(LABELS.quality)}
+          tracks={quality.options}
+          selected={quality.selectedId ?? undefined}
+          onSelect={chooseQuality}
+          onBack={back}
+          offLabel={quality.offLabel}
+          pending={pending}
+          failed={failed}
+        />
+      ) : null}
     </div>
   )
 }
