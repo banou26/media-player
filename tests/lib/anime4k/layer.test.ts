@@ -106,34 +106,32 @@ it('redraws a paused picture at twice its size, follows a seek, and gives way to
     await page.evaluate(time => { document.querySelector('video')!.currentTime = time }, time)
     await page.waitForFunction(() => !document.querySelector('video')!.seeking)
   }
+  const veil = (opacity: string) => page.evaluate(opacity => {
+    document.querySelector<HTMLElement>('canvas[data-video-layer]')!.style.opacity = opacity
+  }, opacity)
+  /** The picture on screen once it is the one the video under it shows, only sharper. Two moments of it are 18 or more apart. */
+  const drawn = async (other?: Buffer) => {
+    let shot!: Buffer
+    await expect.poll(async () => {
+      shot = await look(page)
+      await veil('0')
+      const apart = await difference(page, shot, await look(page))
+      await veil('')
+      return apart > 0.05 && apart < 5 && (!other || await difference(page, shot, other) > 10)
+    }, { timeout: 10_000 }).toBe(true)
+    return shot
+  }
   expect(await canvas(page)).toBeNull()
   await settings(page)
   await seek(1)
   await row(page, 'Anime4K').click()
   await expect.poll(() => canvas(page), { timeout: 20_000 }).toEqual({ hidden: false, width: 640, height: 480 })
-  // Beside the video itself at the same moment: after a seek to between two pictures, Chrome shows either.
-  const offUnder = async () => {
-    const drawn = await look(page)
-    const show = (opacity: string) => page.evaluate(opacity => {
-      document.querySelector<HTMLElement>('canvas[data-video-layer]')!.style.opacity = opacity
-    }, opacity)
-    await show('0')
-    const off = await difference(page, drawn, await look(page))
-    await show('')
-    return off
-  }
-  const follows = () => expect.poll(async () => {
-    const off = await offUnder()
-    return off > 0.05 && off < 5
-  }, { timeout: 10_000 }).toBe(true)
-  await follows()
-  const first = await look(page)
+  const first = await drawn()
   await seek(3)
-  await follows()
-  expect(await difference(page, first, await look(page))).toBeGreaterThan(10)
+  await drawn(first)
   if (process.env.MEDIA_PLAYER_SHOTS) {
     await page.screenshot({ path: '.vitest-attachments/shots/anime4k-on.png' })
-    await page.evaluate(() => { document.querySelector<HTMLElement>('canvas[data-video-layer]')!.style.opacity = '0' })
+    await veil('0')
     await page.screenshot({ path: '.vitest-attachments/shots/anime4k-off.png' })
   }
 
@@ -239,15 +237,8 @@ it('waits for a film that has no picture to give yet, and lets go of one that is
   })
   await page.setViewportSize({ width: 1270, height: 800 })
   await page.locator('body[data-drawn]').waitFor()
-  await page.evaluate(() => {
-    const video = document.querySelector('video')!
-    return new Promise(resolve => {
-      video.addEventListener('emptied', resolve)
-      video.removeAttribute('src')
-      video.load()
-    })
-  })
   expect(await page.evaluate(async () => {
+    document.querySelector('video')!.dispatchEvent(new Event('emptied'))
     document.dispatchEvent(new Event('finish'))
     await new Promise(resolve => setTimeout(resolve))
     return document.querySelector<HTMLCanvasElement>('canvas[data-video-layer]')!.hidden
