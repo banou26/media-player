@@ -58,13 +58,11 @@ export const useRemoteTracks = ({
   const [activeExternalId, setActiveExternalId] = useState<string | null>(null)
   const [externalCues, setExternalCues] = useState<SubtitleCue[]>([])
   const remoteCueCacheRef = useRef(new Map<string, { raw?: string, cues: SubtitleCue[] }>())
+  /** Counts the picks, so that a text still loading for an earlier one is dropped. A changed list is no pick. */
   const remoteSubGenRef = useRef(0)
   const prevRemoteNativeIdRef = useRef<string | null | undefined>(undefined)
 
-  useEffect(() => {
-    remoteCueCacheRef.current.clear()
-    remoteSubGenRef.current++
-  }, [embedderSubtitlesRevision])
+  useEffect(() => { remoteCueCacheRef.current.clear() }, [embedderSubtitlesRevision])
 
   useEffect(() => {
     remoteCueCacheRef.current.clear()
@@ -91,7 +89,6 @@ export const useRemoteTracks = ({
     const rawId = rawExternalTrackId(activeExternalId)
     const currentTrack = remoteExternal?.find((track) => track.id === rawId)
     if (!currentTrack) {
-      remoteSubGenRef.current++
       setActiveExternalId(null)
       setExternalCues([])
       return

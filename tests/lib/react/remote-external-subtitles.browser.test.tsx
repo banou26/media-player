@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vite-plus/test'
 import { render } from 'vitest-browser-react'
 
 import MediaPlayer from '../../../src/lib/react/video-player'
+import { mediaPlayer } from '../../../src/lib/remote'
 import { createFakeRemoteMedia } from './remote-media.fixture'
 
 const sized = () => {
@@ -136,5 +137,42 @@ describe('external subtitles on the remote arm', () => {
     await openSubtitles(screen.container)
     clickTrack(screen.container, 'Disable')
     await expect.poll(() => screen.container.querySelector('.subtitle-cues'), { timeout: 2_000 }).toBeNull()
+  })
+
+  it('turns on the pick whose text is still loading while the embedder changes its list', async () => {
+    const { port1, port2 } = new MessageChannel()
+    const media = createFakeRemoteMedia({ duration: 120 })
+    const { container } = await render(<MediaPlayer media={media} expose={{ transport: port1 }} />, sized())
+    const mirror = mediaPlayer(port2)
+    const shown = () => container.querySelector('.subtitle-cues')?.textContent
+    const says = (text: string) => ['1', '00:00:00,000 --> 00:01:00,000', text].join('\n')
+    const asked = vi.fn()
+    mirror.addEventListener('subtitleloadrequest', asked)
+    try {
+      await mirror.ready
+      mirror.externalSubtitles = [
+        { id: 'en', language: 'en', label: 'English', format: 'srt', content: says('Hello') },
+        { id: 'fr', language: 'fr', label: 'French', format: 'srt' },
+      ]
+      media.advanceTo(5)
+      await openSubtitles(container)
+      clickTrack(container, 'English')
+      await expect.poll(shown, { timeout: 2_000 }).toBe('Hello')
+
+      await openSubtitles(container)
+      clickTrack(container, 'French')
+      await expect.poll(() => asked, { timeout: 2_000 }).toHaveBeenCalledTimes(1)
+      // without the one that is on, and with another
+      mirror.externalSubtitles = [
+        { id: 'fr', language: 'fr', label: 'French', format: 'srt' },
+        { id: 'de', language: 'de', label: 'German', format: 'srt' },
+      ]
+      await expect.poll(() => rowsOf(container), { timeout: 2_000 }).toContain('GermanExternal')
+      await expect.poll(shown, { timeout: 2_000 }).toBeUndefined()
+      mirror.provideExternalSubtitle('fr', says('Bonjour'))
+      await expect.poll(shown, { timeout: 2_000 }).toBe('Bonjour')
+    } finally {
+      mirror.destroy()
+    }
   })
 })
