@@ -1,4 +1,6 @@
 /// <reference types="@emotion/react/types/css-prop" />
+import type { SubtitlePage } from './subtitles'
+
 import { useContext } from 'react'
 import { css } from '@emotion/react'
 import { ChevronLeft, ChevronRight, Settings } from 'lucide-react'
@@ -11,8 +13,7 @@ import { TooltipDisplay } from './tooltip-display'
 import PlaybackSlider from './playback-slider'
 import { MenuPage, MenuRow, MenuSwitch, pressable } from './menu'
 import { TrackMenu, popoverStyle, useMenu } from './track-menu'
-import { SubtitleTracks, useSubtitlesOffered } from './subtitles'
-import { SubtitleSettingsMenu } from './subtitle-settings'
+import { SubtitlePages, useSubtitlesOffered } from './subtitles'
 
 const style = css`
 /* Deliberately NOT a containing block. The menu anchors to the control bar instead, which is exactly
@@ -123,7 +124,7 @@ ${popoverStyle}
 
 const SPEEDS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4]
 
-type Page = 'settings' | 'speed' | 'audio' | 'subtitles' | 'subtitleSettings' | 'quality' | 'layer'
+type Page = 'settings' | 'speed' | 'audio' | SubtitlePage | 'quality' | 'layer'
 
 export const SettingsAction = () => {
   const player = usePlayer()
@@ -279,10 +280,7 @@ export const SettingsAction = () => {
           failed={failed}
         />
       ) : null}
-      {open && page === 'subtitles' ? (
-        <SubtitleTracks menu={menu} onBack={back} onSettings={() => go('subtitleSettings')} />
-      ) : null}
-      {open && page === 'subtitleSettings' ? <SubtitleSettingsMenu onBack={back} /> : null}
+      {open ? <SubtitlePages menu={menu} onBack={back} /> : null}
       {open && page === 'quality' && quality ? (
         <TrackMenu
           title={format(LABELS.quality)}

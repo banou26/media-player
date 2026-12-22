@@ -64,6 +64,14 @@ export const keepVolume = (
   if (Object.keys(change).length) player.keepSettings(change)
 }
 
+/**
+ * Where the playhead is, or is going: a seek waiting for its data is only in `seekingTo`, and the store hears of the
+ * media's own time only four times a second.
+ */
+export const playheadOf = (
+  player: { readonly target: { media?: unknown } | null, readonly state: Pick<SourceState, 'seekingTo'> },
+) => player.state.seekingTo ?? (player.target!.media as PlayerMedia).currentTime
+
 type PlaybackTarget = {
   readonly paused: boolean
   readonly target: { media?: unknown } | null

@@ -115,6 +115,8 @@ export type PlaybackController = {
   clearExternalSubtitleTrack: () => void
   setSubtitleOffset: (offsetSeconds: number) => void
   setSubtitleSimpleMode: (enabled: boolean) => void
+  /** The lines of the selected track sorted by start: all of an external one, of one in the file those read so far. */
+  subtitleCues: () => readonly SubtitleCue[]
   /** Sizes the subtitles to the video's box again, after the video moved to a window whose page may be hidden. */
   relayoutSubtitles: () => void
   /** Keyframe index of the input, which is what maps a downloaded byte range onto the timeline. */
@@ -1258,6 +1260,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       clearExternalSubtitleTrack: () => subtitles.clearExternalTrack(),
       setSubtitleOffset: (offsetSeconds: number) => subtitles.setTimeOffset(offsetSeconds),
       setSubtitleSimpleMode: (enabled: boolean) => subtitles.setSimpleMode(enabled),
+      subtitleCues: () => subtitles.getCues(),
       relayoutSubtitles: () => { pictures?.layout(); subtitles.relayout() },
       indexes: metadata.indexes ?? [],
       chapters: metadata.chapters ?? [],

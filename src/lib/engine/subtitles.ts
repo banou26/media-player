@@ -463,24 +463,19 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
     return cues
   }
 
-  const emitSimpleCues = () => {
-    if (!onSimpleCues || destroyed) return
-    if (!simpleMode) {
-      onSimpleCues([])
-      return
-    }
+  const getCues = (): SubtitleCue[] => {
     if (externalAss !== null) {
-      if (!externalSimpleCues || externalSimpleCues.raw !== externalAss) {
+      if (externalSimpleCues?.raw !== externalAss) {
         externalSimpleCues = { raw: externalAss, cues: parseSubtitleCues(externalAss, 'ass') }
       }
-      onSimpleCues(externalSimpleCues.cues)
-      return
+      return externalSimpleCues.cues
     }
-    if (selected === undefined || selected === SUBTITLES_OFF) {
-      onSimpleCues([])
-      return
-    }
-    onSimpleCues(buildStreamCues(selected))
+    return selected === undefined || selected === SUBTITLES_OFF ? [] : buildStreamCues(selected)
+  }
+
+  const emitSimpleCues = () => {
+    if (!onSimpleCues || destroyed) return
+    onSimpleCues(simpleMode ? getCues() : [])
   }
 
   const scheduleSimpleEmit = () => {
@@ -649,6 +644,7 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
     relayout,
     getStreams: () => [...streams],
     getSelectedStream: () => selected,
+    getCues,
     setOnStreams: (cb: (streams: SubtitleStream[]) => void) => { onStreams = cb },
     destroy: () => {
       destroyed = true

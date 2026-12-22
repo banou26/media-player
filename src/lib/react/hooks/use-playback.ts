@@ -529,7 +529,10 @@ export const usePlayback = (
   const setSourceState = usePlayer((state) => state.setSourceState)
 
   useEffect(() => {
-    setSourceState({ selectSubtitleTrack, selectAudioTrack, requestSeek })
+    setSourceState({
+      selectSubtitleTrack, selectAudioTrack, requestSeek,
+      subtitleCues: () => controllerRef.current?.subtitleCues() ?? [],
+    })
   }, [setSourceState, selectSubtitleTrack, selectAudioTrack, requestSeek])
 
   const prevRevisionRef = useRef(externalSubtitlesRevision)

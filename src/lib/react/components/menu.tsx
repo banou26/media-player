@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode } from 'react'
+import type { HTMLAttributes, KeyboardEvent, ReactNode, Ref } from 'react'
 
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 
@@ -21,14 +21,16 @@ export const pressable = (press: (() => void) | undefined) => press ? {
 } : {}
 
 /** A row that does one thing, or opens a page of its own with `opens`. */
-export const MenuRow = ({ label, value, opens, onPress }: {
+export const MenuRow = ({ label, value, opens, current, onPress }: {
   label: ReactNode
-  /** What the page behind it is set to now. */
+  /** What the page behind it is set to now, or what else there is to say about the row. */
   value?: ReactNode
   opens?: boolean
+  /** Marks the row the playhead is at. */
+  current?: boolean
   onPress: () => void
 }) => (
-  <div role='button' {...pressable(onPress)}>
+  <div role='button' aria-current={current || undefined} {...pressable(onPress)}>
     <div>{label}</div>
     <div>
       {value ? <span className='secondary'>{value}</span> : null}
@@ -64,13 +66,12 @@ export const MenuSwitch = ({ label, on, available = true, onChange }: {
 }
 
 /** A page opened from a row: its title, which leads back, over its rows. */
-export const MenuPage = ({ title, className, onBack, children }: {
+export const MenuPage = ({ title, className, onBack, children, ...props }: {
   title: ReactNode
-  className?: string
   onBack: () => void
-  children?: ReactNode
-}) => (
-  <div className={className ? `popover ${className}` : 'popover'}>
+  ref?: Ref<HTMLDivElement>
+} & Omit<HTMLAttributes<HTMLDivElement>, 'title'>) => (
+  <div {...props} className={className ? `popover ${className}` : 'popover'}>
     <div className='back' role='button' {...pressable(onBack)}>
       <ChevronLeft />
       <span>{title}</span>
@@ -78,3 +79,9 @@ export const MenuPage = ({ title, className, onBack, children }: {
     {children}
   </div>
 )
+
+/** Scrolls a page to its current row. By hand, since `scrollIntoView` would scroll the host's page as well. */
+export const showCurrentRow = (page: HTMLElement | null) => {
+  const row = page?.querySelector<HTMLElement>('[aria-current]')
+  if (page && row) page.scrollTop = row.offsetTop - (page.clientHeight - row.offsetHeight) / 2
+}
