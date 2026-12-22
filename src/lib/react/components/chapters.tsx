@@ -96,6 +96,12 @@ const style = css`
   }
 `
 
+/**
+ * How soon after a removal a press is the second half of a double one, in ms, and not meant for the row that has moved
+ * there. By time, since WebKit counts each tap as the first.
+ */
+const DOUBLE_PRESS_MS = 500
+
 const startTyping = (field: HTMLInputElement | null) => {
   field?.focus()
   field?.select()
@@ -193,6 +199,7 @@ export const ChaptersMenu = ({ onBack }: { onBack: () => void }) => {
     change!(next)
   }
 
+  const removedAt = useRef(-Infinity)
   const jump = (to: number) => requestSeek ? requestSeek(to) : void player.seek(to)
   const save = () => {
     const now = playheadOf(player)
@@ -224,6 +231,7 @@ export const ChaptersMenu = ({ onBack }: { onBack: () => void }) => {
             report(latest.current.map((other) => other === moment ? { ...other, title: title || undefined } : other))
           })}
           onRemove={change && (() => {
+            removedAt.current = performance.now()
             report(latest.current.filter((other) => other !== moment))
             // the button goes with its row, and the focus would with it
             page.current?.querySelector<HTMLElement>('.track-footer-action')?.focus()
@@ -240,8 +248,7 @@ export const ChaptersMenu = ({ onBack }: { onBack: () => void }) => {
       className='track-list chapters'
       title={format(LABELS.chapters)}
       onBack={onBack}
-      // removing a row moves another under the second click of a double one
-      onClickCapture={(event) => { if (event.detail > 1) event.stopPropagation() }}
+      onClickCapture={(event) => { if (performance.now() - removedAt.current < DOUBLE_PRESS_MS) event.stopPropagation() }}
     >
       {rows.map(({ row }) => row)}
       {change
