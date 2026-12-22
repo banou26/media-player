@@ -222,6 +222,7 @@ export const startLoudnessAnalysis = ({ node, element, scriptUrl, source, ranges
       length: reader.length,
       read: (offset, size) => read(reader, offset, size),
       audioStreamIndex: reader.audioStreamIndex,
+      video: 'none',
     })
     // stopped while it was being made, which stop() could not end
     if (stopped) return terminateRemuxer(remuxer)
@@ -263,7 +264,8 @@ export const startLoudnessAnalysis = ({ node, element, scriptUrl, source, ranges
             continue
           }
           tried.set(Math.round(next * 10), version)
-          const seeking = remuxer.seek(Math.max(0, next - RUN_LEAD_IN_SECONDS))
+          const from = Math.max(0, next - RUN_LEAD_IN_SECONDS)
+          const seeking = remuxer.seek(from)
           // what the task it aborted was waiting on
           release(true)
           const result = await abandonable(seeking)
@@ -272,7 +274,8 @@ export const startLoudnessAnalysis = ({ node, element, scriptUrl, source, ranges
           run++
           active = true
           runStart = result.pts
-          worker.postMessage({ type: 'run', run, pts: init.timestampOffset, from: result.pts, start: result.pts <= 0 })
+          // the sound of a film can start a moment after 0
+          worker.postMessage({ type: 'run', run, pts: init.timestampOffset, from: result.pts, start: !from || result.pts <= 0 })
           await send(result)
           if (result.finished) await endRun(true)
         }
