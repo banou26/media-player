@@ -163,7 +163,7 @@ export const attachAnime4K: VideoLayer = ({ video, canvas }) => {
   // No frame comes for a picture that stands still, so what changes under a paused video draws it once more.
   for (const type of ['loadeddata', 'seeked', 'resize', 'pause']) video.addEventListener(type, present, { signal })
   video.addEventListener('emptied', () => {
-    canvas.hidden = true
+    close()
     last = undefined
     steps = []
   }, { signal })

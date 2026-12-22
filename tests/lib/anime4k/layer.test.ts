@@ -178,7 +178,7 @@ it('goes on from a paused picture without a blink, and draws one paused before t
   await expect.poll(() => canvas(page), { timeout: 20_000 }).toMatchObject({ hidden: false })
 }), 90_000)
 
-it('waits for a film that has no picture to give yet', () => withVideo(async page => {
+it('waits for a film that has no picture to give yet, and lets go of one that is taken away', () => withVideo(async page => {
   await settings(page)
   await row(page, 'Anime4K').waitFor()
   await page.evaluate(() => {
@@ -194,6 +194,31 @@ it('waits for a film that has no picture to give yet', () => withVideo(async pag
   expect(await canvas(page)).toMatchObject({ hidden: true })
   await page.evaluate(() => { document.querySelector('video')!.currentTime = 2 })
   await expect.poll(() => canvas(page), { timeout: 20_000 }).toMatchObject({ hidden: false })
+
+  // the film goes while its last picture is still on the card
+  await page.evaluate(() => {
+    const { onSubmittedWorkDone } = GPUQueue.prototype
+    GPUQueue.prototype.onSubmittedWorkDone = async function () {
+      await onSubmittedWorkDone.call(this)
+      document.body.dataset.drawn = ''
+      await new Promise(resolve => document.addEventListener('finish', resolve))
+    }
+  })
+  await page.setViewportSize({ width: 1270, height: 800 })
+  await page.locator('body[data-drawn]').waitFor()
+  await page.evaluate(() => {
+    const video = document.querySelector('video')!
+    return new Promise(resolve => {
+      video.addEventListener('emptied', resolve)
+      video.removeAttribute('src')
+      video.load()
+    })
+  })
+  expect(await page.evaluate(async () => {
+    document.dispatchEvent(new Event('finish'))
+    await new Promise(resolve => setTimeout(resolve))
+    return document.querySelector<HTMLCanvasElement>('canvas[data-video-layer]')!.hidden
+  })).toBe(true)
 }), 90_000)
 
 it('leaves a film of 60 pictures a second alone, which it would make less smooth, on a busy computer too', async () => {
