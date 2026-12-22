@@ -153,6 +153,16 @@ describe('player settings in an account', () => {
     expect(account.values()).toEqual({ subtitleSize: 1, muted: true })
   })
 
+  it('take over what an earlier version kept, under what is known here and in the account', async () => {
+    const settings = createBrowser().open()
+    settings.change({ ambientMode: true })
+    settings.adopt({ ambientMode: false, volume: 0.25, muted: true })
+    expect(settings.get()).toEqual({ ambientMode: true, volume: 0.25, muted: true })
+    const account = createAccount({ volume: 0.5 })
+    await settings.connect(account.fs)
+    expect(account.values()).toEqual({ volume: 0.5, ambientMode: true, muted: true })
+  })
+
   it('create the file in an account that has none', async () => {
     const account = createAccount()
     const settings = createBrowser().open()
