@@ -143,6 +143,10 @@ const style = css`
         :hover, &:focus-visible, &.armed {
           background-color: ${colors.hover};
         }
+        &:focus-visible {
+          outline: 2px solid #fff;
+          outline-offset: -3px;
+        }
 
         /* the hit area grows, the icon does not, keyed on the pointer because a narrow desktop
            window still has a mouse */

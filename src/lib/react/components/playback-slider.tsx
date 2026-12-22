@@ -66,6 +66,11 @@ width: 100%;
       top: -4px;
     }
   }
+
+  @media (forced-colors: active) {
+    > div { background: CanvasText !important; }
+    .playback-handle { background: Highlight; }
+  }
 }
 `
 

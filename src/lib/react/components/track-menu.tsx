@@ -239,6 +239,12 @@ export const popoverStyle = css`
         transform: translateX(12px);
       }
     }
+
+    @media (forced-colors: active) {
+      outline: 1px solid;
+      ::after { background-color: CanvasText; }
+      &.on { background-color: Highlight; }
+    }
   }
 }
 

@@ -43,6 +43,12 @@ const overlayItemStyle = css`
      hoverable while faded out, popping a tooltip over nothing. It cascades where pointer-events does
      not, and transitioning it holds the item on screen for the length of the fade. */
   transition: opacity 0.1s cubic-bezier(.4,0,1,1), visibility 0.1s;
+
+  .hide > & {
+    opacity: 0;
+    /* hiding a control takes the keyboard's focus from it */
+    &:not(:has(:focus-visible)) { visibility: hidden; }
+  }
 `
 
 /** The layer minus the control's box, both measured against the viewport. */
@@ -431,9 +437,9 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
   }
 
   // a key opens a menu, or reaches a control, while they are hidden too
-  const onFocus = (event: React.FocusEvent<HTMLDivElement>) => {
+  const onFocus = ({ target, currentTarget }: React.FocusEvent<HTMLDivElement>) => {
     keyed.current = !pressed.current
-    if (event.target.closest(keyed.current ? '.control-bar' : '.popover')) reveal()
+    if (keyed.current ? target !== currentTarget && !target.closest('.video') : target.closest('.popover')) reveal()
   }
 
   const onPointerUp = () => {
@@ -500,13 +506,7 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
     >
       <Overlay onSubtitleRef={onSubtitleRef} subtitleOverlay={subtitleOverlay} />
       {overlayItems(overlay).map(({ key, item }) => (
-        <div
-          key={key}
-          css={overlayItemStyle}
-          style={{ ...hideUI ? { opacity: '0', visibility: 'hidden', pointerEvents: 'none' } : {} }}
-        >
-          {item}
-        </div>
+        <div key={key} css={overlayItemStyle}>{item}</div>
       ))}
       {controls === false ? null : (
         <HostKeepsFullscreen value={!!fullscreen}>

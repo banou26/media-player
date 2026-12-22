@@ -1,6 +1,7 @@
 import type { MediaChapter } from '../../../src/lib/engine'
 import type { DelegatedTracks } from '../../../src/lib/react/media'
 import type { EpisodeNavigation } from '../../../src/lib/react/video-player'
+import type { ReactNode } from 'react'
 
 import createCache from '@emotion/cache'
 import { CacheProvider } from '@emotion/react'
@@ -45,7 +46,10 @@ const sounding = (duration?: number) => {
   return media
 }
 const mount = async (
-  { duration, ...props }: { duration?: number, chapters?: MediaChapter[], quality?: DelegatedTracks, episodeNavigation?: EpisodeNavigation } = {},
+  { duration, ...props }: {
+    duration?: number, chapters?: MediaChapter[], quality?: DelegatedTracks, episodeNavigation?: EpisodeNavigation, overlay?: ReactNode,
+    autoplayNext?: boolean
+  } = {},
   container = box(),
 ) => {
   const media = sounding(duration)
@@ -81,6 +85,67 @@ describe('the controls while they are in use', () => {
     await expect.poll(shown).toBe(true)
     expect(container.contains(document.activeElement)).toBe(true)
   }, 60_000)
+
+  it('show which of them has the keyboard', async () => {
+    const { one } = await mount({ episodeNavigation: { next: { request: () => {} } } })
+    one('.progress-bar .padding').focus()
+    const plain: string[] = []
+    let seen = 0
+    for (; one('.control-bar').contains(document.activeElement); seen++) {
+      const { outlineStyle, outlineWidth } = getComputedStyle(document.activeElement!)
+      if (outlineStyle !== 'solid' || parseFloat(outlineWidth) < 2) plain.push(document.activeElement!.className)
+      await userEvent.tab()
+    }
+    expect(seen).toBeGreaterThan(6)
+    expect(plain).toEqual([])
+  })
+
+  it('leave the keyboard on a button of the app as they hide, and come back when it moves on', async () => {
+    const pressed = vi.fn()
+    const { one, shown } = await mount({
+      overlay: ['Back', 'Queue'].map((name) => <button key={name} id={name} style={{ pointerEvents: 'auto' }} onClick={pressed}>{name}</button>),
+    })
+    const opacity = () => getComputedStyle(one('#Queue').parentElement!).opacity
+    one('.progress-bar .padding').focus()
+    await userEvent.tab({ shift: true })
+    expect(document.activeElement).toBe(one('#Queue'))
+    await expect.poll(shown, { timeout: 10_000 }).toBe(false)
+    await expect.poll(opacity).toBe('0')
+    await userEvent.keyboard('{Enter}')
+    expect(pressed).toHaveBeenCalledOnce()
+    expect(getComputedStyle(one('#Back')).visibility).toBe('hidden')
+    await userEvent.tab()
+    await expect.poll(shown).toBe(true)
+    await userEvent.tab({ shift: true })
+    await userEvent.tab({ shift: true })
+    expect(document.activeElement).toBe(one('#Back'))
+    await expect.poll(opacity).toBe('1')
+  }, 60_000)
+
+  it('can be seen in the few colours of a high contrast mode', async () => {
+    const { container, media, one } = await mount({ autoplayNext: true })
+    media.advanceTo(600)
+    await cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] })
+    try {
+      const paint = (element: Element, pseudo?: string) => getComputedStyle(element, pseudo).backgroundColor
+      expect(paint(one('.progress-bar .play'))).toBe('rgb(255, 0, 51)')
+      expect(getComputedStyle(one('.volume-handle').parentElement!).backgroundImage).toContain('gradient')
+      await userEvent.click(one('button.settings'))
+      const [track, knob] = [() => paint(one('.switch')), () => paint(one('.switch'), '::after')]
+      const before = track()
+      expect(knob()).not.toBe(before)
+      await userEvent.click(one('[role=switch]'))
+      await expect.poll(track).not.toBe(before)
+      expect(knob()).not.toBe(track())
+      await userEvent.click([...container.querySelectorAll('.popover > div')].find((row) => row.textContent!.startsWith('Playback speed'))!)
+      const handle = one('.playback-handle')
+      // what shows through has no colour of its own
+      const colours = [handle, handle.parentElement!, one('.popover')].map((element) => paint(element).match(/[\d.]+/g)!)
+      expect(new Set(colours.map(([red, green, blue, alpha]) => alpha === '0' ? '' : [red, green, blue].join())).size).toBe(3)
+    } finally {
+      await cdp().send('Emulation.setEmulatedMedia', { features: [] })
+    }
+  })
 
   it('hide after a press on the picture that was let go outside the player', async () => {
     const { one, shown } = await mount()
