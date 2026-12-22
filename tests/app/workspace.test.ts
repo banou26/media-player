@@ -181,6 +181,11 @@ const chooseFolder = async (page: Page, name: string, contents: Contents) => {
   await click(page, 'Add folder', '.welcome')
 }
 
+const removeFiles = (page: Page, folder: string, names: string[]) => page.evaluate(async ([folder, names]) => {
+  const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder)
+  for (const name of names) await dir.removeEntry(name)
+}, [folder, names] as const)
+
 const heading = (page: Page, name: string) => page.locator('h1').getByText(name, { exact: true }).waitFor()
 const titles = (page: Page, root = '.browser') => page.locator(root + ' .title-block strong').allTextContents()
 
@@ -769,7 +774,7 @@ const openMoments = async (page: Page) => {
 }
 const moments = (page: Page) => expect.poll(() => page.locator('.popover .moment').allTextContents())
 
-it('keeps the moments saved in a file through a new scan and a reload, and forgets them with the file', () => withPage(async page => {
+it('keeps the moments saved in a file through a new scan and a reload, and forgets them with the folder', () => withPage(async page => {
   await chooseFolder(page, 'Films', { 'Film.mp4': '/normalizer-aac.mp4' })
   await page.locator('.art img').evaluate(preview => Object.assign(preview, { decoded: 'once' }))
   await click(page, 'Play Film.mp4')
@@ -797,10 +802,31 @@ it('keeps the moments saved in a file through a new scan and a reload, and forge
   await moments(page).toEqual(['Film / fog q0:21'])
 
   await click(page, 'Close player')
-  await click(page, 'Actions for Film.mp4')
-  await click(page, 'Remove from library')
+  await click(page, 'Folder options')
+  await click(page, 'Remove folder')
   await click(page, 'Remove', 'dialog')
   await stored(page, 'library').not.toContain('Film / fog q')
+}))
+
+it('offers to remove a loose file and one that is gone from its folder, but no file that the folder would bring back', () => withPage(async page => {
+  await chooseFolder(page, 'Films', { 'Gone.mp4': '/test-video.mp4', 'Here.mp4': '/test-video.mp4' })
+  await page.locator('input[type=file]').setInputFiles(fixture('normalizer-aac.mp4'))
+  await playing(page)
+  await wake(page)
+  await click(page, 'Close player')
+  await removeFiles(page, 'Films', ['Gone.mp4'])
+  await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')) })
+  await saved(page, '"missing":true')
+  await page.fill('#library-search', 'mp4')
+  const offered: string[] = []
+  for (const name of ['Gone.mp4', 'normalizer-aac.mp4', 'Here.mp4']) {
+    await click(page, 'Actions for ' + name)
+    if (await page.locator('.menu:popover-open').getByText('Remove from library').isVisible()) offered.push(name)
+    await page.keyboard.press('Escape')
+    await page.locator('.media-item').getByRole('button', { name: 'Select ' + name }).click()
+    if (await page.getByRole('button', { name: 'Remove selection from library' }).isVisible()) offered.push('selected with ' + name)
+  }
+  expect(offered).toEqual(['Gone.mp4', 'selected with Gone.mp4', 'normalizer-aac.mp4', 'selected with normalizer-aac.mp4'])
 }))
 
 it('keeps the moments saved in a temporary link for this visit alone', () => withPage(async page => {

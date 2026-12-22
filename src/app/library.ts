@@ -163,6 +163,9 @@ export const step = (ids: string[], id: string, direction: -1 | 1, repeat: Repea
   return ids[repeat === 'all' ? (next + ids.length) % ids.length : next]
 }
 
+/** A file of an added folder comes and goes with the folder, so by itself only one that is gone from there can be removed. */
+export const removable = ({ folder, missing }: Media) => !folder || !!missing
+
 export const removeMedia = (library: Library, removed: Set<string>): Library => {
   const keep = (id: string) => !removed.has(id)
   return {

@@ -11,7 +11,7 @@ import {
 import { Artwork } from './artwork'
 import { allowMedia, Button, draggedIds, mediaType, Menu, moveFocus } from './controls'
 import {
-  extension, fileTitle, ordered, resumable, selectThrough, shuffled, siblings, timeLabel, toggle, upNext,
+  extension, fileTitle, ordered, removable, resumable, selectThrough, shuffled, siblings, timeLabel, toggle, upNext,
 } from './library'
 import illustration from './media.svg'
 import { inAlbumOrder, musicGroups } from './music'
@@ -50,7 +50,7 @@ const ItemActions = ({ item, index, list, queue }: { item: Media, index: number,
       {library.keepHistory && !item.temporary && <Button icon={CircleCheck} onClick={() => watched(id)}>
         {progress?.finished ? 'Mark as unwatched' : 'Mark as watched'}
       </Button>}
-      <hr />
+      {(list || removable(item)) && <hr />}
       {list ? (
         <>
           <Button icon={ArrowUp} disabled={!index} onClick={() => reorder(list, index, index - 1)}>Move up</Button>
@@ -59,7 +59,7 @@ const ItemActions = ({ item, index, list, queue }: { item: Media, index: number,
             Remove from playlist
           </Button>
         </>
-      ) : <Button icon={Trash2} className="danger" onClick={() => forget([id])}>Remove from library</Button>}
+      ) : removable(item) && <Button icon={Trash2} className="danger" onClick={() => forget([id])}>Remove from library</Button>}
     </Menu>
   )
 }
@@ -179,7 +179,8 @@ const Selection = ({ all }: { all: Media[] }) => {
   const { selection, setSelection, items, add, show, playback, playlist: activeList, search, changeList, forget } = useApp()
   const playlist = search ? undefined : activeList
   const picked = new Set(selection)
-  const ids = all.map(item => item.id).filter(id => picked.has(id))
+  const chosen = all.filter(item => picked.has(item.id))
+  const ids = chosen.map(item => item.id)
   return (
     <div className="selection">
       <Button label="Cancel selection" icon={X} onClick={() => setSelection([])} />
@@ -191,12 +192,13 @@ const Selection = ({ all }: { all: Media[] }) => {
       }} />
       <Button label="Queue selection" icon={ListVideo} onClick={() => add(ids, 'queue')} />
       <Button label="Add selection to playlist" icon={ListPlus} onClick={() => show({ type: 'add', ids })} />
-      <Button label={playlist ? 'Remove selection from playlist' : 'Remove selection from library'} icon={Trash2}
-        onClick={() => {
-          if (!playlist) return forget(ids)
-          changeList(playlist.id, list => ({ ...list, ids: list.ids.filter(id => !ids.includes(id)) }))
-          setSelection([])
-        }} />
+      {(playlist || chosen.every(removable)) &&
+        <Button label={playlist ? 'Remove selection from playlist' : 'Remove selection from library'} icon={Trash2}
+          onClick={() => {
+            if (!playlist) return forget(ids)
+            changeList(playlist.id, list => ({ ...list, ids: list.ids.filter(id => !ids.includes(id)) }))
+            setSelection([])
+          }} />}
     </div>
   )
 }
