@@ -1,5 +1,5 @@
 import type { Remote } from 'osra'
-import type { MediaPlayerLocalOptions } from '@banou/media-player'
+import type { MediaPlayerLocalOptions, MediaPlayerSource } from '@banou/media-player'
 import type { EmbeddedOptions, EmbeddingApp, WireOption } from '../lib/embed/protocol'
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
@@ -11,6 +11,9 @@ import { libavPath, playerAssets } from '../asset-urls'
 import { usePlayerCadence } from '../cadence'
 import { OPTION_NAMES, unpack } from '../lib/embed/protocol'
 import { followAccount, settings, useSettings } from '../settings'
+
+/** The longest wait. Without it libav asks for the file itself, and the player tells when that fails too. */
+const decoder = libavPath().catch(libavPath).catch(() => playerAssets.publicPath)
 
 type Video = { number: number, options: EmbeddedOptions }
 
@@ -69,15 +72,17 @@ const Start = ({ at, autoplay }: { at?: number, autoplay?: boolean }) => {
   return null
 }
 
-const Embedded = ({ port, publicPath }: { port: MessagePort, publicPath: string }) => {
+const Embedded = ({ port }: { port: MessagePort }) => {
   const { number, options } = useSyncExternalStore(subscribe, () => video)
+  const [publicPath, setPublicPath] = useState('')
+  useEffect(() => void decoder.then(setPublicPath), [])
   const chosen = useSettings()
   const cadence = usePlayerCadence(options.anime)
   const { ref, fullscreen } = useStage()
   const { blob, thumbnails, startAt, anime, ...sent } = options
-  const source = blob
-    ? { size: blob.size, read: (offset: number, size: number) => blob.slice(offset, offset + size).arrayBuffer() }
-    : { size: sent.size, read: sent.read }
+  const read = blob ? (offset: number, size: number) => blob.slice(offset, offset + size).arrayBuffer() : sent.read
+  // with a size and nothing to read the player shows that it is loading
+  const source = { size: blob?.size ?? sent.size, read: publicPath ? read : undefined } as MediaPlayerSource
 
   // The app plays the next episode, so it has to know what the viewer chose before or on another device.
   const { autoplayNext, onAutoplayNextChange } = sent
@@ -92,7 +97,7 @@ const Embedded = ({ port, publicPath }: { port: MessagePort, publicPath: string 
       <MediaPlayer
         key={number}
         {...sent as MediaPlayerLocalOptions}
-        {...source as { size: number, read: (offset: number, size: number) => Promise<ArrayBuffer> }}
+        {...source}
         {...playerAssets}
         publicPath={publicPath}
         thumbnails={thumbnails && {
@@ -125,11 +130,10 @@ const forwardKeys = (host: Remote<EmbeddingApp>) => window.addEventListener('key
   })
 })
 
-export const open = async (host: Remote<EmbeddingApp>, port: MessagePort) => {
+export const open = (host: Remote<EmbeddingApp>, port: MessagePort) => {
   app = host
   forwardKeys(host)
   void followAccount().catch(() => {})
-  const publicPath = await libavPath().catch(libavPath)
   createRoot(document.body.appendChild(Object.assign(document.createElement('div'), { style: 'height: 100%' })))
-    .render(<Embedded port={port} publicPath={publicPath} />)
+    .render(<Embedded port={port} />)
 }
