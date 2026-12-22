@@ -753,8 +753,8 @@ const linkTo = (target: HTMLIFrameElement | Window | Transport, options: MediaPl
  * the far side's last snapshot; writes move that mirror at once and go out to be applied.
  *
  * A player document that loads anew is followed, and told again what was set here, its ending offer, autoplay switch and
- * sleep timer as its last player had them. Its position, volume and speed are its own, save for a position or a volume
- * that the document before it never took.
+ * sleep timer as they last were there. Its position, volume and speed are its own, save for a position or a volume that
+ * the document before it never took.
  *
  * Everything this document mirrors on one `target` shares one connection, so calling it once per
  * player is what you should do.
@@ -802,7 +802,7 @@ export const mediaPlayer = (
   // Writes made before the far side answers move the mirror, and the first update would put them
   // back until the far side echoed them. Kept and re-applied over it instead.
   const pending = new Map<string, unknown>()
-  // Everything else that was set, by the name of its property, as the viewer has left it since.
+  // Everything else that was set, by the name of its property, or what has become of it over there since.
   const kept = new Map<string, unknown>()
   // Whether the far side has said anything about THIS player yet, which is what `ready` means: undefined
   // until it first has, and false while the page that did is replaced by one that has not.
