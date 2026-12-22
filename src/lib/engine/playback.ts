@@ -305,6 +305,9 @@ export const terminateRemuxer = (remuxer: { worker: Worker, destroy: () => Promi
     })
 }
 
+const latestStart = new WeakMap<HTMLVideoElement, object>()
+
+/** Opens a file and plays it on an element. A newer start on the same element wins: one still opening rejects with `Cancelled`. */
 export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackController> => {
   const {
     videoElement, subtitleContainer, read, length, publicPath, libavWorkerUrl,
@@ -314,6 +317,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     simpleMode, onSimpleCues, onAudioStreams, onOutput, bufferedEnd: reportBufferedEnd = false,
   } = options
 
+  const start = {}
+  latestStart.set(videoElement, start)
   const mode = options.videoDecode ?? 'auto'
   let software = mode === 'software'
   const make = (streamIndex: number | undefined) => openWorker(makeRemuxer, {
@@ -382,6 +387,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       ? chosen!
       : audioStreams[0]?.streamIndex ?? -1
 
+    // from here on it touches the element
+    if (latestStart.get(videoElement) !== start) throw new Error('Cancelled')
     const subtitles = createSubtitleRenderer({
       video: videoElement,
       container: subtitleContainer,

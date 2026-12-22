@@ -150,87 +150,28 @@ describe('Apple WebKit rebuild init-append settle', () => {
     expect(video.error).toBeNull()
   }, 30_000)
 
-  const holdNextDecodingInfo = () => {
-    const nativeCapabilities = navigator.mediaCapabilities
-    const nativeDecodingInfo = nativeCapabilities.decodingInfo.bind(nativeCapabilities)
-    const ownDesc = Object.getOwnPropertyDescriptor(navigator, 'mediaCapabilities')
-    let reachedResolve!: () => void
-    let releaseResolve!: () => void
-    const reached = new Promise<void>((resolve) => { reachedResolve = resolve })
-    const release = new Promise<void>((resolve) => { releaseResolve = resolve })
-    let held = false
-    Object.defineProperty(navigator, 'mediaCapabilities', {
-      configurable: true,
-      value: {
-        decodingInfo: async (config: MediaDecodingConfiguration) => {
-          if (!held) {
-            held = true
-            reachedResolve()
-            await release
-          }
-          return nativeDecodingInfo(config)
-        },
-      } as MediaCapabilities,
-    })
-    cleanups.push(() => {
-      releaseResolve()
-      if (ownDesc) Object.defineProperty(navigator, 'mediaCapabilities', ownDesc)
-      else Reflect.deleteProperty(navigator, 'mediaCapabilities')
-    })
-    return { reached, release: releaseResolve }
-  }
-
   it('exits cleanly without clobbering a newer src when superseded during settle', async () => {
     overrideNavigatorVendor('Apple Computer, Inc.')
     const source = await httpSource()
     const { video, subtitles } = mountElements()
-    const onSecondOpen: { trigger?: () => void } = {}
+    let newer = ''
     spyMediaSourceOpenTimes((index) => {
-      if (index === 1) onSecondOpen.trigger?.()
+      // what a newer start does once its own file is open, here in the middle of the settle
+      if (index === 1) setTimeout(() => { video.src = newer = URL.createObjectURL(new MediaSource()) }, 100)
     })
-
-    const first = await startPlayback({
+    const start = () => startPlayback({
       videoElement: video,
       subtitleContainer: subtitles,
       length: source.size,
       read: source.read,
       ...playerAssets,
     })
-    cleanups.push(() => first.destroy())
-
-    // Warm the third pipeline past libav-wasm worker startup before superseding second inside its settle window.
-    const thirdGate = holdNextDecodingInfo()
-    onSecondOpen.trigger = thirdGate.release
-    const thirdPromise = startPlayback({
-      videoElement: video,
-      subtitleContainer: subtitles,
-      length: source.size,
-      read: source.read,
-      ...playerAssets,
-    })
-    cleanups.push(() => { void thirdPromise.then((controller) => controller.destroy()).catch(() => {}) })
-    await thirdGate.reached
-
+    const first = await start()
     first.destroy()
 
-    const secondErrors: unknown[] = []
-    const secondPromise = startPlayback({
-      videoElement: video,
-      subtitleContainer: subtitles,
-      length: source.size,
-      read: source.read,
-      ...playerAssets,
-    }).catch((error) => { secondErrors.push(error); return null })
-
-    const third = await thirdPromise
-    const thirdSrc = video.getAttribute('src')
-    const secondController = await secondPromise
-    expect(third).toBeDefined()
-    expect(secondController).toBeNull()
-    expect(secondErrors).toHaveLength(1)
-    expect(secondErrors[0]).toMatchObject({ label: LABELS.sourceClosed })
-    expect(video.getAttribute('src')).toBe(thirdSrc)
-    expect(video.getAttribute('src')).toMatch(/^blob:/)
+    await expect(start()).rejects.toMatchObject({ label: LABELS.sourceClosed })
+    expect(newer).toMatch(/^blob:/)
+    expect(video.getAttribute('src')).toBe(newer)
     expect(video.error).toBeNull()
   }, 30_000)
 })
