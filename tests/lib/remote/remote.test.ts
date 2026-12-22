@@ -251,6 +251,26 @@ describe('mediaPlayer over a channel', () => {
     await expect(timed.ready).rejects.toMatchObject({ name: 'AbortError' })
   })
 
+  it('a page that takes longer than a handshake may is followed once it answers', async () => {
+    const { port1, port2 } = new MessageChannel()
+    const asked = Promise.withResolvers<MessagePort>()
+    const signal = new AbortController()
+    open.push(() => signal.abort())
+    void expose<unknown>({
+      subscribe: (_: string, port: MessagePort) => { asked.resolve(port); return new Promise(() => {}) },
+      set: () => {},
+      call: async () => {},
+    }, { transport: port1, key: PLAYER_CHANNEL, unregisterSignal: signal.signal })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    open.push(() => vi.useRealTimers())
+    const player = mediaPlayer(port2)
+    open.push(player.destroy)
+    const port = await asked.promise
+    await vi.advanceTimersByTimeAsync(10_000)
+    port.postMessage({ event: 'loadstart', snapshot: { ...EMPTY_SNAPSHOT, duration: 120 } })
+    await expect.poll(() => player.duration).toBe(120)
+  })
+
   it('a write with nobody to receive it is dropped, never thrown', async () => {
     const { port2 } = new MessageChannel()
     const player = mediaPlayer(port2)
