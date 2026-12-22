@@ -518,6 +518,31 @@ describe('the sound output', () => {
       await plays(video)
     }, 60_000)
 
+    it('comes back on the default device once the picked one is unplugged, with another one picked before it', async () => {
+      const { devices, pick } = firefox()
+      // only what was picked is ever listed, behind a stand-in for the default, which has a name and no id
+      const listed = [SPEAKERS, HEADPHONES]
+      vi.mocked(navigator.mediaDevices.enumerateDevices).mockImplementation(async () =>
+        [{ deviceId: '', label: 'Default output' }, ...listed.filter((device) => devices.plugged.includes(device))]
+          .map((device) => ({ kind: 'audiooutput', groupId: '', toJSON: () => ({}), ...device })))
+      const { openOutputs, press, texts, video, root } = await mount({ normalizeVolume: false })
+      pick.mockResolvedValueOnce(SPEAKERS).mockResolvedValueOnce(HEADPHONES)
+      await openOutputs()
+      await expect.poll(texts).toEqual(['Sound output', 'System default', 'Desk Speakers✓'])
+      await userEvent.click(root.querySelector('.popover .back')!)
+      await press('Sound output')
+      await expect.poll(texts).toEqual(['Sound output', 'System default', 'Kitchen Headphones✓'])
+
+      navigator.mediaDevices.dispatchEvent(new Event('devicechange'))
+      await plays(video)
+      expect(devices.playsOn(video)).toBe(HEADPHONES.deviceId)
+      devices.unplug(HEADPHONES)
+      navigator.mediaDevices.dispatchEvent(new Event('devicechange'))
+      await expect.poll(() => devices.playsOn(video)).toBe('')
+      await expect.poll(texts).toEqual(['Sound output', 'System default✓'])
+      await plays(video)
+    }, 60_000)
+
     it('changes nothing for a viewer who picks none, and is not offered once the normalizer routes the element', async () => {
       const { devices, pick } = firefox()
       pick.mockRejectedValueOnce(new DOMException('dismissed', 'NotAllowedError'))

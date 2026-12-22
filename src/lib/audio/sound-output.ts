@@ -49,8 +49,9 @@ export const chooseSoundOutput = async (output: SoundOutput | null) => {
 
 const leaveLost = async () => {
   const found = await outputs()
-  // without an id the browser is hiding them again, which says nothing about the one in use
-  if (!chosen || found.some(({ deviceId }) => !deviceId || deviceId === chosen?.id)) return
+  // One entry without an id is a browser that hides them again, which says nothing about the one in use. Beside others
+  // it is Firefox's stand-in for the default.
+  if (!chosen || found.length === 1 && !found[0]!.deviceId || found.some(({ deviceId }) => deviceId === chosen?.id)) return
   await chooseSoundOutput(null).catch(() => {})
 }
 
