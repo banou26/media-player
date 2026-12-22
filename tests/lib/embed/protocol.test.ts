@@ -68,6 +68,8 @@ describe('the options of an embedded player', () => {
     const [one, other] = [new Blob(['a']), new Blob(['a'])]
     expect(key([{ blob: one }])).toBe(key([{ blob: one }]))
     expect(key([{ blob: one }])).not.toBe(key([{ blob: other }]))
+    // null asks for something, such as no subtitles, where a missing option asks for nothing
+    expect(key(null)).not.toBe(key(undefined))
   })
 
   it('never reach outside of the option they belong to', () => {

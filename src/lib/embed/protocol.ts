@@ -94,6 +94,7 @@ export const unpack = ([name, value, functions]: WireOption, call: (path: string
 const pictures = new WeakMap<object, number>()
 let pictureCount = 0
 export const keyOf = (option: WireOption) => JSON.stringify(option, (_, value) => {
+  if (value === undefined) return '#'
   if (!value || typeof value !== 'object' || Array.isArray(value) || isPlain(value)) return value
   if (!pictures.has(value)) pictures.set(value, ++pictureCount)
   return '#' + pictures.get(value)
