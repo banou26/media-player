@@ -216,6 +216,15 @@ describe('the sound output', () => {
     await plays(video)
   }, 60_000)
 
+  it('lets go of the microphone when the devices cannot be listed after all', async () => {
+    const devices = fakeDevices()
+    const { openOutputs, texts } = await mount()
+    vi.mocked(navigator.mediaDevices.enumerateDevices).mockResolvedValueOnce([]).mockRejectedValueOnce(new DOMException('no', 'InvalidStateError'))
+    await openOutputs()
+    await expect.poll(texts).toEqual(['Sound output', 'System default✓', 'No other device found'])
+    expect(devices.stopped).toHaveBeenCalledTimes(1)
+  }, 60_000)
+
   it('moves the sound of a routed player and back, by pointer and by keyboard', async () => {
     const devices = fakeDevices()
     const { openOutputs, openSettings, press, row, closed, video, root } = await mount()
@@ -253,6 +262,17 @@ describe('the sound output', () => {
     await routed(devices, video)
     expect(devices.playsOn(video)).toBe(HEADPHONES.deviceId)
     await plays(video)
+  }, 60_000)
+
+  it('moves a player whose normalizer did not load, too', async () => {
+    const devices = fakeDevices()
+    const { openSettings, press, row, closed, video } = await mount({ normalizerWorkletUrl: 'data:text/javascript,' })
+    await openSettings()
+    await expect.poll(() => row('Normalize volume')?.textContent).toBe('Normalize volumeUnavailable')
+    await press('Sound output')
+    await press('Kitchen Headphones')
+    await closed()
+    expect(devices.playsOn(video)).toBe(HEADPHONES.deviceId)
   }, 60_000)
 
   it('follows into the next file, on the same element and on a new one', async () => {
@@ -516,6 +536,14 @@ describe('the sound output', () => {
       await routed(devices, video)
       expect(row('Sound output')).toBeUndefined()
       await plays(video)
+
+      // routed for good, so not even with the normalizer off again, which goes on working whatever another player does
+      await press('Normalize volume')
+      await expect.poll(() => row('Normalize volume')?.getAttribute('aria-checked')).toBe('false')
+      await chooseSoundOutput({ id: SPEAKERS.deviceId, label: SPEAKERS.label })
+      await plays(video)
+      expect(row('Sound output')).toBeUndefined()
+      expect(row('Normalize volume')?.textContent).toBe('Normalize volume')
     }, 60_000)
 
     it('comes back on the default device once the picked one is unplugged, with another one picked before it', async () => {
@@ -561,6 +589,10 @@ describe('the sound output', () => {
       await normalized.openSettings()
       expect(normalized.row('Normalize volume')).toBeTruthy()
       expect(normalized.row('Sound output')).toBeUndefined()
+
+      const unrouted = await mount({ normalizerWorkletUrl: 'data:text/javascript,' })
+      await unrouted.openSettings()
+      await expect.poll(() => !!unrouted.row('Sound output')).toBe(true)
     }, 60_000)
   })
 })
