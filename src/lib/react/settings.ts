@@ -72,9 +72,10 @@ export const useSetting = <K extends keyof PlayerSettings>(
   clamp: (value: Kept<K>) => Kept<K> = (value) => value,
 ) => {
   const kept = settings?.[name] as Kept<K> | undefined
-  const [value, setValue] = useState(() => kept === undefined ? initial : clamp(kept))
+  const start = () => kept === undefined ? initial : clamp(kept)
+  const [value, setValue] = useState(start)
   // by value, since an app may parse its settings anew for every render
-  useEffect(() => { if (kept !== undefined) setValue(clamp(kept)) }, [JSON.stringify(kept)])
+  useEffect(() => setValue(start), [JSON.stringify(kept)])
   const report = useRef(onSettingsChange)
   report.current = onSettingsChange
   const change = useCallback((next: Kept<K>) => {

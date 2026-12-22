@@ -103,4 +103,18 @@ describe('settings an app keeps for the viewer', () => {
     expect(changes).toEqual([{ muted: false }, { volume: media.volume }])
     expect(media.volume).toBeGreaterThan(0.4)
   })
+
+  it('go back to the app\'s own when they are taken away, as at a sign out', async () => {
+    const media = createFakeRemoteMedia()
+    const player = (settings: PlayerSettings) => <MediaPlayer media={media} externalSubtitles={subtitles} settings={settings} />
+    const { container: root, rerender } = await render(player({ subtitleSize: 1.5, subtitlePosition: { x: 0.5, y: 0 } }), box())
+    await press(root, 'button.subtitles')
+    await press(root, '.track-list > div', 'English')
+    media.advanceTo(2)
+    const cues = () => root.querySelector<HTMLElement>('.subtitle-cues-box')
+    const look = () => [cues()?.style.getPropertyValue('--mp-sub-scale'), cues()?.style.top]
+    await expect.poll(look, { timeout: 5_000 }).toEqual(['1.5', '0%'])
+    await rerender(player({}))
+    await expect.poll(look).toEqual(['1', '100%'])
+  })
 })
