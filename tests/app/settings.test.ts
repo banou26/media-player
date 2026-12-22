@@ -97,6 +97,26 @@ describe('player settings on one device', () => {
     expect(settings.get()).toEqual({ audioLanguage: 'ja', subtitleLanguage: null })
   })
 
+  it('start over from a damaged account copy, and still reach the account', async () => {
+    const { storage, open } = createBrowser()
+    storage.setItem('player-settings', JSON.stringify({ device: { muted: true }, account: { file: 'first' } }))
+    const settings = open()
+    expect(settings.get()).toEqual({ muted: true })
+    const account = createAccount({ subtitleSize: 2 })
+    await settings.connect(account.fs)
+    expect([settings.place(), settings.get()]).toEqual(['account', { muted: true, subtitleSize: 2 }])
+  })
+
+  it('hold in a full storage, until the page closes', () => {
+    const { storage, open } = createBrowser()
+    open().change({ muted: true })
+    const settings = open()
+    storage.setItem = () => { throw new DOMException('full', 'QuotaExceededError') }
+    settings.change({ muted: false })
+    settings.change({ volume: 0.5 })
+    expect(settings.get()).toEqual({ muted: false, volume: 0.5 })
+  })
+
   it('work without any storage, until the page closes', () => {
     const settings = createSettings({ getItem: () => { throw new Error('blocked') }, setItem: () => { throw new Error('blocked') } } as unknown as Storage, work => work())
     settings.change({ volume: 0.5 })
