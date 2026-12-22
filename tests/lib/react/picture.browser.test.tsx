@@ -297,7 +297,7 @@ describe('the ambient light', () => {
     const { root, stage } = await player({ ...await source('/picture-wide.mkv'), ambientMode: true })
     await openPicture(root)
     let corners = FILE
-    for (const [what, change] of [['Rotate', turned], ['Mirror', mirrored], ['Rotate', turned], ['Rotate', turned]] as const) {
+    for (const [what, change] of [['Rotate', turned], ['Mirror', mirrored], ['Rotate', turned], ['Rotate', turned], ['Reset', () => FILE]] as const) {
       await press(root, what)
       corners = change(corners)
       await expect.poll(() => beside(stage, root, 25), { timeout: 5_000 }).toEqual(corners)
