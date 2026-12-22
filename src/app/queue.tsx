@@ -12,9 +12,17 @@ import { useApp } from './workspace'
 const rowHeight = 60
 
 /** Keep a few rows on each side for keyboard focus and drag targets, even on very long channel lists. */
-const useQueueWindow = (length: number, active: number) => {
+const useQueueWindow = (length: number, active: number, current?: string) => {
   const ref = useRef<HTMLDivElement>(null)
   const [range, setRange] = useState({ start: 0, end: 24 })
+  // once per item, since an edit of the queue changes the place of the active one too
+  useLayoutEffect(() => {
+    const panel = ref.current
+    if (!panel || active < 0) return
+    const top = active * rowHeight
+    if (top < panel.scrollTop) panel.scrollTop = top
+    else if (top + rowHeight > panel.scrollTop + panel.clientHeight) panel.scrollTop = top + rowHeight - panel.clientHeight
+  }, [current])
   useLayoutEffect(() => {
     const panel = ref.current
     if (!panel) return
@@ -22,11 +30,6 @@ const useQueueWindow = (length: number, active: number) => {
       const start = Math.max(0, Math.floor(panel.scrollTop / rowHeight) - 6)
       const end = Math.ceil((panel.scrollTop + panel.clientHeight) / rowHeight) + 6
       setRange(previous => previous.start === start && previous.end === end ? previous : { start, end })
-    }
-    if (active >= 0) {
-      const top = active * rowHeight
-      if (top < panel.scrollTop) panel.scrollTop = top
-      else if (top + rowHeight > panel.scrollTop + panel.clientHeight) panel.scrollTop = top + rowHeight - panel.clientHeight
     }
     sync()
     const observer = new ResizeObserver(sync)
@@ -36,7 +39,7 @@ const useQueueWindow = (length: number, active: number) => {
       observer.disconnect()
       panel.removeEventListener('scroll', sync)
     }
-  }, [active, length])
+  }, [current, length])
   const start = Math.min(range.start, Math.max(0, length - (range.end - range.start)))
   return { ref, start, end: Math.min(range.end, length) }
 }
@@ -44,7 +47,7 @@ const useQueueWindow = (length: number, active: number) => {
 export const Queue = () => {
   const { library: { queue }, items, setQueue, playback, imports, show, add, reorder, notify } = useApp()
   const { current, repeat, setRepeat, select, setShowQueue } = playback
-  const { ref, start, end } = useQueueWindow(queue.length, current ? queue.indexOf(current) : -1)
+  const { ref, start, end } = useQueueWindow(queue.length, current ? queue.indexOf(current) : -1, current)
   const toggleRepeat = () => setRepeat(repeat === 'off' ? 'all' : repeat === 'all' ? 'one' : 'off')
   const remove = (id: string) => setQueue(queue.filter(key => key !== id))
 
@@ -74,6 +77,7 @@ export const Queue = () => {
             {!current && <Button icon={Play} label="Play queue" onClick={() => select(queue[0])} />}
             <Button icon={Shuffle} label="Shuffle queue" disabled={queue.length < 2} onClick={() => {
               setQueue(shuffled(queue, current))
+              if (ref.current) ref.current.scrollTop = 0
               notify('Queue shuffled')
             }} />
             <Button icon={repeat === 'one' ? Repeat1 : Repeat} label={'Repeat ' + repeat} aria-pressed={repeat !== 'off'} onClick={toggleRepeat} />

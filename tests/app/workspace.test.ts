@@ -402,6 +402,27 @@ it('renders a bounded part of a long queue and reorders by the absolute index at
   expect(await page.locator('.queued').count()).toBeLessThan(40)
 }))
 
+it('leaves a long queue where it is when an entry is removed, and shows the entry that plays next', () => withPage(async page => {
+  await chooseFolder(page, 'Season', Object.fromEntries(Array.from({ length: 60 }, (_, index) => ['Episode ' + (index + 1) + '.mp4', '/test-video.mp4'])))
+  await click(page, 'Play Episode 30.mp4')
+  await playing(page)
+  await wake(page)
+  await click(page, 'Show queue')
+  const panel = page.locator('.queue-scroll')
+  for (const [top, name] of [[0, 'Episode 3.mp4'], [2400, 'Episode 45.mp4']] as const) {
+    await panel.evaluate((node, top) => { node.scrollTop = top }, top)
+    await click(page, 'Queue actions for ' + name)
+    await click(page, 'Remove from queue', '.queue')
+    await panel.getByRole('button', { name: 'Play ' + name, exact: true }).waitFor({ state: 'detached' })
+    expect(await panel.evaluate(node => node.scrollTop), name).toBe(top)
+  }
+  await wake(page)
+  await click(page, 'Next', '.stage')
+  await page.locator('.queued[data-current=true] strong').getByText('Episode 31').waitFor()
+  await click(page, 'Shuffle queue')
+  expect(await panel.evaluate(node => node.scrollTop)).toBe(0)
+}))
+
 it('selects existing library items for a playlist and clears all saved references on request, but no choice of settings', () => withPage(async page => {
   await page.locator('input[type=file]').setInputFiles([fixture('normalizer-aac.mp4'), fixture('test-video.mkv')])
   await playing(page)
