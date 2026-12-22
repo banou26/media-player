@@ -96,7 +96,11 @@ describe('settings an app keeps for the viewer', () => {
     expect(media.volume).toBe(0.4)
     expect(changes).toEqual([])
 
+    // the volume they hear is not theirs, so unmuting says nothing about it
     await userEvent.keyboard('m')
-    expect(changes).toEqual([{ volume: 0.4, muted: false }])
+    expect(changes).toEqual([{ muted: false }])
+    await userEvent.keyboard('{ArrowUp}')
+    expect(changes).toEqual([{ muted: false }, { volume: media.volume }])
+    expect(media.volume).toBeGreaterThan(0.4)
   })
 })

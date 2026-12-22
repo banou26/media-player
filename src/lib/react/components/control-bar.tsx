@@ -272,14 +272,10 @@ export const ControlBar = (
     const step = (direction === 'up' ? stepSize : -stepSize)
     const newLinearVolume = Math.max(0, Math.min(1, linearVolume + step))
     const wasMuted = player.muted
-    player.setVolume(linearToLogVolume(newLinearVolume))
-    if (wasMuted && !player.muted) player.toggleMuted()
-    keepVolume(player)
-  }, [player])
-
-  const toggleMuted = useCallback(() => {
-    player.toggleMuted()
-    keepVolume(player)
+    keepVolume(player, () => {
+      player.setVolume(linearToLogVolume(newLinearVolume))
+      if (wasMuted && !player.muted) player.toggleMuted()
+    })
   }, [player])
 
   // whether the last press or focus on the page landed in the player: a focused control that goes away (Skip
@@ -317,7 +313,7 @@ export const ControlBar = (
       }
       else if (ev.key === 'k') togglePlayerPlayback(player, requestSeek)
       else if (ev.key === ' ') togglePlayerPlayback(player, requestSeek)
-      else if (ev.key === 'm') toggleMuted()
+      else if (ev.key === 'm') keepVolume(player, player.toggleMuted)
       else if (ev.key === 'ArrowUp') {
         modifyVolume({ direction: 'up', stepSize: VOLUME_STEP })
       }
@@ -370,7 +366,7 @@ export const ControlBar = (
         target.removeEventListener('focusin', engage, true)
       }
     }
-  }, [player, modifyVolume, toggleMuted, requestSeek, stepFrame, shortcuts, root, toggleFullscreen, view, inWindow])
+  }, [player, modifyVolume, requestSeek, stepFrame, shortcuts, root, toggleFullscreen, view, inWindow])
 
   const handleWheel = useCallback((e: WheelEvent) => {
     e.preventDefault()

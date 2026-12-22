@@ -1,4 +1,5 @@
 import type { PlayerMedia } from './media'
+import type { PlayerSettings } from './settings'
 import type { SourceState } from './source-feature'
 
 import {
@@ -47,12 +48,20 @@ export const usePlayer: typeof Player.usePlayer = Player.usePlayer
 export type PlayerStore = ReturnType<typeof Player.usePlayer>
 
 /**
- * Tells the app the volume a control of the player just set. The media's own `volumechange` fires as well for the app,
- * for an embedder and for a start the browser only allows muted.
+ * Runs what a control of the player does to the sound, and tells the app what that changed. The media's own
+ * `volumechange` fires as well for the app, for an embedder and for a start the browser only allows muted, so the sound
+ * it starts from may not be what the viewer chose.
  */
-export const keepVolume = (player: { readonly target: { media?: unknown } | null, keepSettings: SourceState['keepSettings'] }) => {
+export const keepVolume = (
+  player: { readonly target: { media?: unknown } | null, keepSettings: SourceState['keepSettings'] }, act: () => void,
+) => {
   const media = player.target?.media as PlayerMedia | undefined
-  if (media) player.keepSettings({ volume: media.volume, muted: media.muted })
+  const { volume, muted } = media ?? {}
+  act()
+  const change: PlayerSettings = {}
+  if (media?.volume !== volume) change.volume = media?.volume
+  if (media?.muted !== muted) change.muted = media?.muted
+  if (Object.keys(change).length) player.keepSettings(change)
 }
 
 type PlaybackTarget = {
