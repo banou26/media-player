@@ -38,6 +38,7 @@ import {
   clampSubtitleFontScale,
   clampSubtitleOffset,
   clampSubtitlePosition,
+  isExternalTrackId,
   readDroppedSubtitleFiles,
   toExternalTrackId,
 } from '../utils/external-subtitles'
@@ -550,6 +551,14 @@ const PlayerRoot = ({
     setSubtitleOffset(0)
     setLocalSimpleCues([])
   }, [mediaIdentity])
+  // The timing belongs to one track, except that the file's own share its clock. Off is no track.
+  const selectedSubtitle = usePlayer((state) => state.selectedSubtitleTrack)
+  const timedSubtitleRef = useRef(selectedSubtitle)
+  useEffect(() => {
+    if (selectedSubtitle === undefined || selectedSubtitle === timedSubtitleRef.current) return
+    if ([selectedSubtitle, timedSubtitleRef.current].some(isExternalTrackId)) setSubtitleOffset(0)
+    timedSubtitleRef.current = selectedSubtitle
+  }, [selectedSubtitle])
 
   // Attaching is not optional in either arm: the store installs `setSourceState` in `attach`, and
   // video.js only runs attach once media is non-null, so skipping it would leave every write below a
