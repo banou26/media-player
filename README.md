@@ -874,7 +874,7 @@ One package. The standalone app imports `src/lib` by its published name.
   Clicking outside an embedded iframe in the parent document automatically dismisses any open control-bar menu in a
   connected remote player (`mediaPlayer(iframe)`). Hosts can also call `player.blurMenus()` on the handle, call
   `usePlayer().blurMenus()` inside the player tree, or pass an incrementing `menuBlurSeq` prop; player window `blur`
-  events close open menus automatically too.
+  events close open menus automatically too, except on the "Sound output" page, where the browser may be asking the viewer.
 
   When a media reports `duration: Infinity` and live `seekable` ranges, the seekbar and keyboard arrow shortcuts map
   within the active live window, and the control bar shows a `Live` / `Go live` control plus behind-live offset that
