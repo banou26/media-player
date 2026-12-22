@@ -336,7 +336,8 @@ export const usePlayback = (
       }
       if (cached) return activate(cached.ass)
       return loadExternalAss(track, mediaSize).then((ass) => {
-        if (subtitleSelectionGen.current !== gen || sizeRef.current !== mediaSize) return
+        const offered = externalSubtitlesRef.current.some((entry) => entry.id === rawId)
+        if (subtitleSelectionGen.current !== gen || sizeRef.current !== mediaSize || !offered) return
         return activate(ass)
       })
     }
@@ -401,7 +402,8 @@ export const usePlayback = (
       return
     }
     void loadExternalAss(match, mediaSize).then((ass) => {
-      if (subtitleSelectionGen.current !== gen || sizeRef.current !== mediaSize) return
+      const offered = externalSubtitlesRef.current.some((entry) => entry.id === match.id)
+      if (subtitleSelectionGen.current !== gen || sizeRef.current !== mediaSize || !offered) return
       if (subtitleChoiceFor.current === mediaSize) return
       apply(ass)
     }, () => {})

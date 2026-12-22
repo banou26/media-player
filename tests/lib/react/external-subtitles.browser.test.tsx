@@ -267,6 +267,30 @@ describe('external subtitle tracks', () => {
     await expect.poll(() => colourOf(screen.container), { timeout: 15_000 }).toBe('blue')
   }, 60_000)
 
+  it.each([['the viewer picked', 'en'], ['is in the language the viewer prefers', 'fr']])(
+    'leaves the menu as it is when the track that %s is no longer offered once it has loaded', async (_, preferred) => {
+      const source = await httpSource(NATIVE_FIXTURE)
+      const text = Promise.withResolvers<string>()
+      const load = vi.fn(() => text.promise)
+      const good: ExternalSubtitleTrack = { id: 'good', language: 'en', label: 'Good', format: 'srt', content: BAND_SRT('#ff0000', 'Hello') }
+      const view = (tracks: ExternalSubtitleTrack[]) =>
+        <MediaPlayer {...source} {...playerAssets} externalSubtitles={tracks} preferredSubtitleLanguage={preferred} />
+      const { container, rerender } = await render(view([good, { id: 'late', language: 'fr', label: 'Late', format: 'ass', load }]), sized())
+      const before = preferred === 'en' ? 'Good' : 'Disable'
+      if (preferred === 'en') {
+        await expect.poll(() => colourOf(container), { timeout: 30_000 }).toBe('red')
+        await openSubtitles(container)
+        selectRow(container, 'Late')
+      }
+      await expect.poll(() => load, { timeout: 30_000 }).toHaveBeenCalledTimes(1)
+      await rerender(view([good]))
+      text.resolve(BLUE_ASS)
+      await text.promise
+      await expect.poll(() => container.querySelector('.track-list')).toBeNull()
+      await openSubtitles(container)
+      expect(ticked(container)).toBe(before)
+    }, 60_000)
+
   it('leaves a file that is no subtitle off, even in the language the viewer prefers', async () => {
     const source = await httpSource(NATIVE_FIXTURE)
     let started = false
