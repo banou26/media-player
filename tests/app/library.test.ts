@@ -166,6 +166,13 @@ describe('continue playing', () => {
     expect(names(upNext(media, { [show[0].id]: seen(1), [show[1].id]: seen(2, false, 1) }))).toEqual(['Show - 09 - Storm.mkv'])
   })
 
+  it('looks for the next episode in the folder of the show alone, past one that is missing', () => {
+    const numbered = (directory: string, count: number) => Array.from({ length: count }, (_, index) => episode(directory, 'Episode ' + (index + 1) + '.mkv'))
+    const [long, short, songs] = [numbered('Long/', 4), numbered('Short/', 1), numbered('Songs/', 2).map(item => ({ ...item, audio: true }))]
+    const media = [...songs, ...long.toReversed().map(item => item === long[1] ? { ...item, missing: true } : item), ...short]
+    expect(upNext(media, { [long[0].id]: seen(1), [short[0].id]: seen(2), [songs[0].id]: seen(3) })).toEqual([long[2]])
+  })
+
   it('queues the rest of the same folder, or the files opened together', () => {
     expect(names(siblings([other, show[2], film, show[0], show[1]], show[1]))).toEqual(names(show))
     const loose = (name: string, added: number): Media => ({ id: name, name, added })
