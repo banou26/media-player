@@ -458,7 +458,9 @@ sources should use the original picture.
 
 The opt-in React hook is available separately from the main player entry.
 Keep the assets on the player’s origin. Pass the current title's optional boolean
-hint on every render. The viewer's override wins until reset.
+hint on every render. The viewer's override wins until reset. An app that
+[keeps the settings](#settings-the-app-keeps) passes `{ settings, onSettingsChange }`
+after the hint, and the profile is kept with them.
 
 ```tsx
 import MediaPlayer from '@banou/media-player'
@@ -498,10 +500,11 @@ On a screen larger than the file, the settings menu offers **Anime4K**: line art
 graphics card, drawn over the picture and under the subtitles. It is off until the viewer turns it on, and only one
 enhancement is on at a time, so it gives way to Cadence and the other way round. There is nothing to pass or to serve.
 
-It needs WebGPU on a real graphics card. The row is not shown without one, for a media the player does not own, or for a
-picture the player decodes itself. While the picture is not enlarged by a fifth or more it rests, and so it does for a film of 50 pictures
-a second or more, which it would make less smooth. A card that takes more than 60 % of
-a frame's time gets a lighter version, and the plain video when that is too slow as well.
+It needs WebGPU on a real graphics card, in a browser that hands the card a video (Firefox 161 does not). The row is not
+shown otherwise, nor for a media the player does not own, a picture the player decodes itself, or HDR. While the picture
+is not enlarged by a fifth or more it rests, and so it does for a film of 48 pictures a second or more, which it would
+make less smooth. A card that takes more than 60 % of a frame's time gets a lighter version, and the plain video when
+that is too slow as well.
 
 The shaders are upstream's "Mode A (Fast)" by [bloc97](https://github.com/bloc97/Anime4K), MIT licensed
 (`src/lib/anime4k/LICENSE`). `node scripts/anime4k.mjs vendor/anime4k src/lib/anime4k/networks.ts` converts the original files in
@@ -667,11 +670,12 @@ Sound that libav has to convert for the browser is left out.
 ```
 
 `onSettingsChange` reports what the viewer changed in the player's own menus and controls, and only that: volume and
-mute, the volume normalizer, the sound preset, ambient mode, autoplay, languages, and the size, background and position
-of plain subtitles. `PlayerSettings` is plain data, so save it as it is and pass it back in `settings`. A name that is
-absent was never touched, and there the player's other options (`normalizeVolume` above) are what the app asks for. A
-name that is present wins over them. The timing of the subtitles is not part of it, since it belongs to one file, nor is
-a track the app selects itself through `externalSubtitleSelection`, which is no choice of the viewer's.
+mute, the volume normalizer, the sound preset, ambient mode, autoplay, languages, Cadence or Anime4K, and the size,
+background and position of plain subtitles. `PlayerSettings` is plain data, so save it as it is and pass it back in
+`settings`. A name that is absent was never touched, and there the player's other options (`normalizeVolume` above) are
+what the app asks for. A name that is present wins over them. The timing of the subtitles is not part of it, since it
+belongs to one file, nor is a track the app selects itself through `externalSubtitleSelection`, which is no choice of the
+viewer's.
 
 The volume is set as each media starts, and languages are read then. Everything else follows `settings` at once.
 
