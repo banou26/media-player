@@ -44,15 +44,13 @@ export const LayersContext = createContext<{ layers: LayerControl[], ask: () => 
 const ANIME4K: SwitchableLayer = {
   label: 'Anime4K', preference: 'media-player.anime4k', available: true, renderer: 'anime4k', mount: attachAnime4K,
 }
-// a frame taken off such a video holds its raw values, which look nothing like what the browser shows
-const HDR = ['smpte2084', 'arib-std-b67']
 
 /**
  * The app's named layer and the player's own upscaler, of which the viewer has one on at most. A plain function is always
- * on, and then nothing is offered. `native` is false for a picture the player decodes itself, and `colorTransfer` is
- * undefined until it is known.
+ * on, and then nothing is offered. `native` is false for a picture the player decodes itself, and `hdr` is undefined until
+ * it is known.
  */
-export const useVideoLayer = (options: MediaPlayerOptions, native: boolean, colorTransfer: string | undefined) => {
+export const useVideoLayer = (options: MediaPlayerOptions, native: boolean, hdr: boolean | undefined) => {
   const option = 'media' in options ? undefined : options.videoLayer
   const known = typeof option === 'object' ? [option, ANIME4K] : [ANIME4K]
   const offered = !('media' in options) && typeof option !== 'function'
@@ -68,7 +66,8 @@ export const useVideoLayer = (options: MediaPlayerOptions, native: boolean, colo
   const upscaling = chosen === ANIME4K.preference
   useEffect(() => { if (upscaling) ask() }, [upscaling, ask])
 
-  const upscalable = upscales && native && colorTransfer !== undefined && !HDR.includes(colorTransfer)
+  // a frame taken off an HDR video holds its raw values, which look nothing like what the browser shows
+  const upscalable = upscales && native && hdr === false
   const named = offered ? known.filter((layer) => layer !== ANIME4K || upscalable) : []
   const layers = named.map(({ label, settings, preference, available: usable }): LayerControl => {
     const available = native && usable

@@ -92,7 +92,6 @@ export const usePlayback = (
 ) => {
   const player = usePlayer()
   const [softwareVideo, setSoftwareVideo] = useState(false)
-  const [color, setColor] = useState<{ size: number, transfer: string }>()
   // The five asset urls are required on the local arm, so a default only ever applies when options is
   // null, and the effect below returns before touching them in that case.
   const {
@@ -755,7 +754,6 @@ export const usePlayback = (
           frameRate: controller.fps > 0 ? controller.fps : undefined,
           details: controller.details,
         })
-        setColor({ size, transfer: controller.colorTransfer })
         // the renderer starts on the first track, so the one the store holds (off included) is applied to it
         const chosen = player.selectedSubtitleTrack
         if (activeExternalRef.current && typeof chosen === 'string' && chosen === activeExternalRef.current.id) {
@@ -797,6 +795,5 @@ export const usePlayback = (
   ])
 
   const relayoutSubtitles = useCallback(() => controllerRef.current?.relayoutSubtitles(), [])
-  // undefined until this media's file has been read
-  return { relayoutSubtitles, softwareVideo, colorTransfer: color?.size === size ? color?.transfer : undefined }
+  return { relayoutSubtitles, softwareVideo }
 }

@@ -702,7 +702,7 @@ const PlayerRoot = ({
 
   // Each of these no-ops on null inputs, which is what a remote arm supplies: it renders no <video>,
   // so there is nothing for them to attach to and nothing to guard at the call site.
-  const { relayoutSubtitles, softwareVideo, colorTransfer } = usePlayback(
+  const { relayoutSubtitles, softwareVideo } = usePlayback(
     video,
     subtitleLayer,
     playbackOptions,
@@ -713,7 +713,8 @@ const PlayerRoot = ({
   // after playback, which remembers a pause that comes before its file has loaded
   useSleepTimer(media, sleepTimer, () => changeSleepTimer(null))
 
-  const layer = useVideoLayer(options, !softwareVideo && local?.videoDecode !== 'software', colorTransfer)
+  const hdr = usePlayer((state) => state.details?.hdr)
+  const layer = useVideoLayer(options, !softwareVideo && local?.videoDecode !== 'software', hdr)
   const normalizeVolumeProp = local?.normalizeVolume ?? true
   const [normalizeVolume, setNormalizeVolume] = useState(normalizeVolumeProp)
   useEffect(() => { setNormalizeVolume(normalizeVolumeProp) }, [normalizeVolumeProp])

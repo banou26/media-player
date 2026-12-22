@@ -132,8 +132,6 @@ export type PlaybackController = {
   fps: number
   /** What the file holds, as read to play it. */
   details: MediaDetails
-  /** The video's transfer function by FFmpeg's name: `smpte2084` and `arib-std-b67` are HDR, `unknown` is not stated. */
-  colorTransfer: string
   duration: number
   videoMimeType: string
   audioMimeType: string
@@ -1233,7 +1231,6 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       chapters: metadata.chapters ?? [],
       fps: metadata.videoInfo.fps,
       details,
-      colorTransfer: metadata.videoInfo.colorTransfer,
       duration: metadata.info.input.duration,
       videoMimeType: metadata.info.output.videoMimeType,
       audioMimeType: metadata.info.output.audioMimeType,
