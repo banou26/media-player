@@ -184,6 +184,7 @@ describe('the analysis ahead, in the player', () => {
     await screen.rerender(<MediaPlayer {...props} normalizeVolume />)
     // playback holds about 39 s by then, and reads on once less than 30 s of it is ahead; the audio of the fragment
     // that ends at the keyframe at 50 s ends at 49.92 s
+    screen.container.querySelector('video')!.playbackRate = 4
     await expect.poll(() => analysed(41, 49.5), { timeout: 20_000 }).toBe(true)
     expect(analysed(5, 6)).toBe(false)
     expect(workers.filter(({ url }) => url.includes('libav')).length).toBe(1)
@@ -255,11 +256,12 @@ describe('the analysis ahead, in the player', () => {
     }
     await remuxer.destroy()
     const track = audioTrackOf(init.data)!
-    // a gap of one fragment, 2 s of this file
-    const sent = [fragments[0]!, ...fragments.slice(2)]
     const seconds = (time: number) => init.timestampOffset + time / track.timescale
+    const startOf = (fragment: ArrayBuffer) => seconds(audioSamplesOf(fragment, track)[0]?.time ?? Infinity)
+    // a gap of 2 s, whether a fragment holds one or two: a gap under a second counts as silence
+    const sent = fragments.filter((fragment) => startOf(fragment) < 0.5 || startOf(fragment) > 2.5)
     const samples = sent.flatMap((fragment) => audioSamplesOf(fragment, track))
-    const resumed = seconds(audioSamplesOf(sent[1]!, track)[0]!.time)
+    const resumed = Math.min(...sent.map(startOf).filter((start) => start > 2.5))
     // AAC decodes 1024 frames a sample
     const frames = 1024 / track.sampleRate
     const stamped = seconds(samples.at(-1)!.time) + frames
