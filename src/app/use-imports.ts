@@ -97,10 +97,10 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
     }
   }
 
-  const receive = async (items: Media[], destination: Destination) => {
+  const receive = (items: Media[], destination: Destination) => {
     update(lib => mergeMedia(lib, items))
     const ids = items.map(item => item.id)
-    if (destination === 'play') await playback.play(items[0], ids)
+    if (destination === 'play') void playback.play(items[0], ids)
     else if (destination === 'library') go(items[0].audio ? 'music' : 'videos')
     else add(ids, destination)
   }
@@ -181,10 +181,8 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
         return
       }
       result.access.forEach((ref, id) => save(id, ref))
-      const opened = receive(result.items, destination)
+      receive(result.items, destination)
       if (result.skipped) notify('Skipped ' + result.skipped + ' unsupported file' + (result.skipped === 1 ? '' : 's'))
-      // starting to play clears a notice, so the one about a folder dropped with the files waits for that
-      await opened
     } catch { notify('Could not read the files. Choose them again.') }
   }
 
@@ -215,7 +213,7 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
         void importList(item.url)
         return true
       }
-      void receive([item], 'play')
+      receive([item], 'play')
       return true
     } catch {
       notify('Enter an HTTP or HTTPS media link.')
