@@ -278,6 +278,8 @@ export const usePlayback = (
     if (!track.load) throw new Error('External subtitle track has no content or loader')
     const raw = await track.load()
     const ass = toAssSubtitles(raw, track.format, track.label)
+    // before it is kept, so that the next pick asks again
+    if (!isAssScript(ass)) throw new Error('External subtitle track is no ASS script')
     if (sizeRef.current === mediaSize) loadedExternalRef.current.set(cacheKey, { raw, ass })
     return ass
   }, [])

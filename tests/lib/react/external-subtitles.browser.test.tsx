@@ -229,9 +229,10 @@ describe('external subtitle tracks', () => {
     expect(inkOf(screen.container)).toBeNull()
   }, 120_000)
 
-  it('says that a file is no subtitle, and leaves the one before it on', async () => {
+  it('says that a file is no subtitle, leaves the one before it on, and loads it again when it is picked again', async () => {
     const source = await httpSource(NATIVE_FIXTURE)
     const page = '<!doctype html><title>Not found</title>'
+    const load = vi.fn(async () => page)
     const screen = await render(
       <MediaPlayer
         {...source}
@@ -239,7 +240,7 @@ describe('external subtitle tracks', () => {
         externalSubtitles={[
           { id: 'good', language: 'en', label: 'Good', format: 'srt', content: BAND_SRT('#ff0000', 'Hello') },
           { id: 'page', language: 'de', label: 'Page', format: 'ass', content: page },
-          { id: 'loaded', language: 'fr', label: 'Loaded page', format: 'ass', load: async () => page },
+          { id: 'loaded', language: 'fr', label: 'Loaded page', format: 'ass', load },
         ]}
         preferredSubtitleLanguage='en'
       />,
@@ -257,6 +258,11 @@ describe('external subtitle tracks', () => {
       await expect.poll(() => screen.container.querySelector('.track-list')).toBeNull()
     }
     expect(colourOf(screen.container)).toBe('red')
+
+    load.mockResolvedValue(BLUE_ASS)
+    await openSubtitles(screen.container)
+    selectRow(screen.container, 'Loaded page')
+    await expect.poll(() => colourOf(screen.container), { timeout: 15_000 }).toBe('blue')
   }, 60_000)
 
   it('loads the CJK fallback font when an external SRT track carries Japanese text', async () => {
