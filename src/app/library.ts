@@ -198,15 +198,18 @@ const alike = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((
 /**
  * Refreshes retain playlist slots for missing files, including files on a temporarily disconnected drive.
  * Entries that did not change keep their identity, so a refresh that finds nothing new returns the same
- * library, which is then not saved again.
+ * library, which is then not saved again. A file keeps its id if the accents in its path come to be stored
+ * another way, as on another disk.
  */
 export const mergeMedia = (library: Library, incoming: Media[], folder?: Folder): Library => {
   const found = new Map(incoming.map(item => [item.id, item]))
+  const known = new Set(library.media.filter(old => folder && old.folder === folder.id).map(old => old.id))
+  const moved = new Map(incoming.filter(item => !known.has(item.id)).map(item => [item.id.normalize(), item]))
   const media = library.media.map(old => {
-    const item = found.get(old.id)
-    found.delete(old.id)
-    if (item) return kept(old, { ...item, added: old.added, bookmarks: old.bookmarks })
-    return folder && old.folder === folder.id && !old.missing ? { ...old, missing: true } : old
+    const item = found.get(old.id) ?? (known.has(old.id) ? moved.get(old.id.normalize()) : undefined)
+    if (!item) return known.has(old.id) && !old.missing ? { ...old, missing: true } : old
+    found.delete(item.id)
+    return kept(old, { ...item, id: old.id, added: old.added, bookmarks: old.bookmarks })
   })
   media.push(...found.values())
   const folders = library.folders.map(old => folder?.id === old.id ? kept(old, folder) : old)

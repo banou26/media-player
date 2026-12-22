@@ -58,7 +58,7 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
       controller.signal.throwIfAborted()
       const { folder, items } = result
       if (!folder.name) return notify('Choose a folder that contains media.')
-      const found = request && items.find(item => item.id === request.item.id)
+      const found = request && mergeMedia(library, items, folder).media.find(item => item.id === request.item.id && !item.missing)
       if (request && !found) return notify('File missing. Select the folder that contains it.')
       save(folder.id, { entry: root })
       update(lib => mergeMedia(lib, items, folder))

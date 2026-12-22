@@ -1359,6 +1359,26 @@ it('reconnects a folder and a file whose accents have come to be stored another 
   await playing(page)
 }))
 
+it('goes on from a folder chosen again, however its accents are stored now', () => withPage(async page => {
+  const [one, two] = ['NFC', 'NFD'].map(form => 'Amélie'.normalize(form))
+  const films = (name: string) => ({ [name + ' 1.mp4']: '/test-video.mp4', [name + ' 2.mp4']: '/test-video.mp4' })
+  await chooseFolder(page, two, films(two))
+  await heading(page, two)
+  await writeFolder(page, one, films(one))
+  await page.evaluate(async ([from, to]) => {
+    const root = await navigator.storage.getDirectory()
+    await root.removeEntry(from, { recursive: true })
+    const folder = await root.getDirectoryHandle(to)
+    Object.assign(window, { showDirectoryPicker: () => Promise.resolve(folder) })
+  }, [two, one])
+  await click(page, 'Play ' + two + ' 1.mp4')
+  await click(page, 'Choose folder', 'dialog')
+  await playing(page)
+  await wake(page)
+  await click(page, 'Next', '.stage')
+  await expect.poll(() => current(page)).toBe(one + ' 2')
+}))
+
 it('fetches the decoder while a file is still being chosen', () => withPage(async page => {
   await page.addInitScript(() => Object.defineProperty(window, 'showOpenFilePicker', { value: undefined }))
   await page.reload()

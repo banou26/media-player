@@ -150,6 +150,20 @@ describe('library', () => {
     expect(mergeMedia(gone, [first], root)).toBe(gone)
   })
 
+  it('knows a file again when the accents in its path come to be stored another way', () => {
+    const loose = { id: 'loose', name: 'Clip.mkv', added: 1 }
+    const [one, two] = ['NFC', 'NFD'].map(form => episode('Été/'.normalize(form), 'Amélie.mkv'.normalize(form)))
+    const moved = mergeMedia(mergeMedia({ ...emptyLibrary(), media: [loose] }, [two], root), [one], root)
+    expect(moved.media).toEqual([loose, { ...one, id: two.id }])
+    expect(mergeMedia(moved, [one], root)).toBe(moved)
+    // side by side in one folder they are two files
+    const both = mergeMedia(moved, [one, two], root)
+    expect(both.media).toEqual([loose, two, one])
+    expect(mergeMedia(both, [one], root).media).toEqual([loose, { ...two, missing: true }, one])
+    // files opened by themselves play under the id they come with
+    expect(mergeMedia(mergeMedia(emptyLibrary(), [two]), [one]).media).toEqual([two, one])
+  })
+
   it('keeps the moments saved in a file through a refresh, a time without it and its return, and drops them with it', () => {
     const bookmarks = [{ time: 21, title: 'Fog' }]
     const library = mergeMedia(emptyLibrary(), [{ ...first, bookmarks }, second], root)
