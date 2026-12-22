@@ -99,6 +99,9 @@ const Embedded = ({ port }: { port: MessagePort }) => {
     }
   }, [number, autoplayNext === undefined, chosen.autoplayNext])
 
+  // the app has not said yet what to play, and its first video would replace a player drawn before it
+  if (!number) return null
+
   return (
     <div ref={ref} style={{ height: '100%' }}>
       <MediaPlayer
