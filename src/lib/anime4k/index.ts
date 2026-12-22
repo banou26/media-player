@@ -78,7 +78,7 @@ export const attachAnime4K: VideoLayer = ({ video, canvas }) => {
   // Milliseconds from one picture to the next. One the browser dropped makes a step longer, never shorter, so the film's
   // own is among the shortest of the last few. Not the very shortest, which can be an odd one.
   const interval = () => steps.length < STEPS ? Infinity : steps.toSorted((a, b) => a - b)[1]!
-  const worthwhile = () => video.videoWidth > 0 && interval() >= FASTEST && (video.paused || steps.length === STEPS)
+  const worthwhile = () => video.videoWidth > 0 && interval() >= FASTEST
     && Math.min(video.clientWidth / video.videoWidth, video.clientHeight / video.videoHeight) * view.devicePixelRatio > WORTHWHILE
   const open = async () => {
     if (opening) return
@@ -111,7 +111,10 @@ export const attachAnime4K: VideoLayer = ({ video, canvas }) => {
     }
     // on its way somewhere: the last picture stays, as it does in the video itself
     if (video.readyState < 2) return
-    if (engine?.width !== video.videoWidth || engine.height !== video.videoHeight) return void open()
+    if (engine?.width !== video.videoWidth || engine.height !== video.videoHeight) {
+      // how fast it plays comes first: for a film that is left alone there is nothing to open
+      return video.paused || steps.length === STEPS ? void open() : close()
+    }
     if (busy) {
       waiting = true
       return
@@ -153,7 +156,7 @@ export const attachAnime4K: VideoLayer = ({ video, canvas }) => {
   const sizes = new ResizeObserver(present)
   sizes.observe(video)
   // No frame comes for a picture that stands still, so what changes under a paused video draws it once more.
-  for (const type of ['loadeddata', 'seeked', 'resize']) video.addEventListener(type, present, { signal })
+  for (const type of ['loadeddata', 'seeked', 'resize', 'pause']) video.addEventListener(type, present, { signal })
   video.addEventListener('emptied', () => {
     canvas.hidden = true
     last = undefined

@@ -150,6 +150,34 @@ it('rests while the picture is not shown larger than it is, and starts again whe
   await expect.poll(() => canvas(page), { timeout: 20_000 }).toMatchObject({ hidden: false })
 }), 90_000)
 
+it('goes on from a paused picture without a blink, and draws one paused before the speed of the film is known', () => withVideo(async page => {
+  await settings(page)
+  await row(page, 'Anime4K').click()
+  await expect.poll(() => canvas(page), { timeout: 20_000 }).toMatchObject({ hidden: false })
+  const blinks = await page.evaluate(() => new Promise<number>(resolve => {
+    const video = document.querySelector('video')!
+    let blinks = 0, pictures = 12
+    new MutationObserver(() => blinks++).observe(document.querySelector('canvas[data-video-layer]')!, { attributeFilter: ['hidden'] })
+    const count = () => pictures-- ? video.requestVideoFrameCallback(count) : resolve(blinks)
+    count()
+    video.loop = true
+    void video.play()
+  }))
+  expect(blinks).toBe(0)
+
+  await row(page, 'Anime4K').click()
+  await expect.poll(() => canvas(page)).toBeNull()
+  // a film as slow as a slide show, whose next picture is a long time coming
+  await page.evaluate(() => { HTMLVideoElement.prototype.requestVideoFrameCallback = () => 0 })
+  await row(page, 'Anime4K').click()
+  const at = () => page.evaluate(() => document.querySelector('video')!.currentTime)
+  const from = await at()
+  await expect.poll(async () => Math.abs(await at() - from)).toBeGreaterThan(0.5)
+  expect(await canvas(page)).toMatchObject({ hidden: true })
+  await page.evaluate(() => document.querySelector('video')!.pause())
+  await expect.poll(() => canvas(page), { timeout: 20_000 }).toMatchObject({ hidden: false })
+}), 90_000)
+
 it('leaves a film of 60 pictures a second alone, which it would make less smooth, on a busy computer too', async () => {
   // Such a film whatever this computer makes of it, of which every third picture never reaches the screen. The browser
   // says so in the time of the next one, not in its count.
