@@ -439,7 +439,7 @@ describe('on the seek bar', () => {
   })
 })
 
-describe('a file opened after another', () => {
+describe('a file', () => {
   const file = async (fixture: string) => {
     const size = Number((await fetch(fixture, { method: 'HEAD' })).headers.get('content-length'))
     if (!size) throw new Error('run `node scripts/fixture.mjs` to generate the test media')
@@ -448,7 +448,21 @@ describe('a file opened after another', () => {
     return { size, read, ...playerAssets }
   }
 
-  it('no longer lists the chapters of the one before, even while it is still opening', async () => {
+  // Matroska keeps a chapter's start in nanoseconds, and Chromium a media's time in microseconds, cut off
+  it('has the chapter just pressed marked, wherever between two microseconds that starts', async () => {
+    const start = 313 * 1001 / 24000
+    const chapters = [{ start: 0, end: start, title: 'Opening' }, { start, end: 60, title: 'Part A' }]
+    const { container: root } = await render(<MediaPlayer {...await file('/normalizer-aac.mkv')} chapters={chapters}><Store /></MediaPlayer>, sized())
+    await expect.poll(() => state.ready, { timeout: 30_000 }).toBe(true)
+    await openChapters(root)
+    named(root, '.chapters > div', 'Part A').click()
+    const video = root.querySelector('video')!
+    await expect.poll(() => video.currentTime > 13 && !video.seeking && state.seekingTo === undefined, { timeout: 10_000 }).toBe(true)
+    expect(video.currentTime, 'the media kept the start whole').toBeLessThan(start)
+    await expect.poll(() => current(root)).toEqual(['Part A0:13'])
+  }, 60_000)
+
+  it('opened after another no longer lists the chapters of the one before, even while it is still opening', async () => {
     const { container: root, rerender } = await render(<MediaPlayer {...await file('/chapters.mkv')} />, sized())
     await expect.poll(() => all(root, '.progress-bar.segmented').length, { timeout: 30_000 }).toBe(1)
     await openChapters(root)

@@ -177,7 +177,8 @@ export const ChaptersMenu = ({ onBack }: { onBack: () => void }) => {
   const bookmarks = usePlayer((state) => state.bookmarks)
   const duration = usePlayer((state) => state.duration)
   const requestSeek = usePlayer((state) => state.requestSeek)
-  const time = usePlayer((state) => state.seekingTo ?? state.currentTime)
+  // a media cuts the time it is sent to short, by less than this, and would be back in the chapter before
+  const time = usePlayer((state) => state.seekingTo ?? state.currentTime) + 0.001
   const { moments = [], change } = bookmarks ?? {}
 
   const page = useRef<HTMLDivElement>(null)
