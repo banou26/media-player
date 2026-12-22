@@ -53,6 +53,19 @@ describe('the menus of the control bar', () => {
     expect(toggles()).toEqual([])
   })
 
+  it('close once the focus has left them, so there is never more than one', async () => {
+    const { root } = await mount()
+    const open = () => root.querySelectorAll('.popover').length
+    await tabTo(() => root.querySelector('button.subtitles'))
+    await userEvent.keyboard('{Enter}')
+    await expect.poll(open).toBe(1)
+    await tabTo(() => root.querySelector('button.settings'))
+    await expect.poll(open).toBe(0)
+    await userEvent.keyboard('{Enter}')
+    await expect.poll(focused).toBe('QualityEnglish')
+    expect(open()).toBe(1)
+  })
+
   it('leave Escape to nobody else while one is open', async () => {
     const heard: string[] = []
     const page = (event: KeyboardEvent) => { heard.push(event.key) }
