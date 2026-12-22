@@ -118,7 +118,8 @@ const Embedded = ({ port }: { port: MessagePort }) => {
         sleepTimer={sleepTimer}
         onSleepTimerChange={value => {
           setOwnTimer(value)
-          sent.onSleepTimerChange?.(value)
+          // of the video the app has open by now, since one that ended reports as it goes away
+          video.options.onSleepTimerChange?.(value)
         }}
         settings={chosen}
         onSettingsChange={settings.change}

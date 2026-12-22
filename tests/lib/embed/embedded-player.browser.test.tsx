@@ -153,7 +153,7 @@ describe('the viewer\'s player in an app\'s page', () => {
     await press(page, '.popover > div', '15 minutes')
     await expect.poll(row).toBe('Sleep timer15 min')
     // what an app that plays the next one looks at
-    await expect.poll(() => player().sleepTimer).toBeGreaterThan(Date.now())
+    await expect.poll(() => player().sleepTimer ?? 0, wait).toBeGreaterThan(Date.now())
 
     await update({ video: 2, ...props, title: 'Two' })
     await expect.poll(() => page().body.textContent, wait).toContain('Two')
@@ -177,6 +177,22 @@ describe('the viewer\'s player in an app\'s page', () => {
     await press(page, 'button.play')
     await expect.poll(() => player().currentTime, wait).toBeGreaterThan(0.5)
   }, 90_000)
+
+  it('tells an app that keeps the sleep timer that an episode it ended is over, though the next one is open by then', async () => {
+    const chosen = vi.fn()
+    const props = { ...await reader('/test-video.mp4'), autoplayNext: true, sleepTimer: 'episode' as const, onSleepTimerChange: chosen }
+    const { page, player, update } = await open({ video: 1, ...props })
+    await expect.poll(() => player().duration, wait).toBeGreaterThan(1)
+    page().querySelector('video')!.muted = true
+    await player().play()
+    player().currentTime = player().duration - 0.2
+    await expect.poll(() => player().ended, wait).toBe(true)
+    expect([player().sleepTimer, chosen.mock.calls]).toEqual(['episode', []])
+
+    await update({ video: 2, ...props, title: 'Two' })
+    await expect.poll(() => page().body.textContent, wait).toContain('Two')
+    await expect.poll(() => chosen.mock.calls, { timeout: 5_000 }).toEqual([[null]])
+  }, 60_000)
 
   it('leaves the sleep timer to an app that keeps it, off as well', async () => {
     const props = { ...await reader('/test-video.mp4'), autoplayNext: true }
