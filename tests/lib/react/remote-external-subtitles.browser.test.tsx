@@ -139,6 +139,22 @@ describe('external subtitles on the remote arm', () => {
     await expect.poll(() => screen.container.querySelector('.subtitle-cues'), { timeout: 2_000 }).toBeNull()
   })
 
+  it('says that a loaded text has no subtitles in it, and loads it again when it is picked again', async () => {
+    const media = createFakeRemoteMedia({ duration: 120 })
+    const load = vi.fn(async () => '<!doctype html><title>Not found</title>')
+    const { container } = await render(
+      <MediaPlayer media={media} externalSubtitles={[{ id: 'en', language: 'en', label: 'English', format: 'srt', load }]} />, sized())
+    media.advanceTo(5)
+    await openSubtitles(container)
+    clickTrack(container, 'English')
+    await expect.poll(() => !!container.querySelector('.track-list .failed'), { timeout: 2_000 }).toBe(true)
+    expect(rowsOf(container)).toContain('Disable✓')
+
+    load.mockResolvedValue('1\n00:00:00,000 --> 00:01:00,000\nHello')
+    clickTrack(container, 'English')
+    await expect.poll(() => container.querySelector('.subtitle-cues')?.textContent, { timeout: 2_000 }).toBe('Hello')
+  })
+
   it('turns on the pick whose text is still loading while the embedder changes its list', async () => {
     const { port1, port2 } = new MessageChannel()
     const media = createFakeRemoteMedia({ duration: 120 })

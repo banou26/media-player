@@ -202,6 +202,8 @@ export const useRemoteTracks = ({
             const offered = externalSubtitles?.some((entry) => entry.id === rawId)
             if (remoteSubGenRef.current !== gen || media !== now.media || !offered) return
             const cues = parseSubtitleCues(raw, track.format)
+            // before it is kept, so that the next pick asks again
+            if (!cues.length) throw new Error('External subtitle track has no lines')
             remoteCueCacheRef.current.set(track.id, { raw, cues })
             activate(cues)
           })
