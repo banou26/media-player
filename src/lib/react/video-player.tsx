@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 import type { AmbientArea, AmbientFillMode, AmbientModeOptions, ExternalSubtitleFormat, MediaChapter, SubtitleCue } from '../engine'
 import type { SubtitlePosition } from '../utils/external-subtitles'
-import type { BrowseSubtitles, DownloadedRange, TrackChoice, VolumeNormalizerControl } from './source-feature'
+import type { Bookmark, BrowseSubtitles, DownloadedRange, TrackChoice, VolumeNormalizerControl } from './source-feature'
 import type { DelegatedTracks, ExternalThumbnails, PassThroughPictureInPicture, PlayerMedia } from './media'
 import type { ExposePlayerOptions } from '../remote'
 import type { SwitchableLayer, VideoLayer } from './components/video-layer'
@@ -85,7 +85,7 @@ export type EpisodeNavigation = {
 
 /** Quick source and subsource switch control shown before subtitles when present. */
 export type SourceSwitch = EpisodeStep
-export type { BrowseSubtitles }
+export type { Bookmark, BrowseSubtitles }
 /** One-shot request to activate external subtitle track `id` whenever `seq` changes. */
 export type ExternalSubtitleSelection = { id: string, seq: number }
 
@@ -172,6 +172,17 @@ type CommonOptions = {
    * Expected in seconds, ordered by start and non-overlapping. They need not cover the duration.
    */
   chapters?: MediaChapter[]
+
+  /**
+   * The moments the viewer saved in this media, listed among its chapters and marked on the seek bar. Never in a live
+   * stream. The player keeps none of them: it shows what is here, and `onBookmarksChange` asks for every change.
+   */
+  bookmarks?: Bookmark[]
+  /**
+   * The viewer saved, renamed or removed a moment: the whole new list, sorted by time, for the app to keep with the media
+   * and pass back as `bookmarks`. Without it the viewer can only look at them and go to them.
+   */
+  onBookmarksChange?: (bookmarks: Bookmark[]) => void
 
   /**
    * Draw the control bar. Defaults to true.
@@ -839,6 +850,18 @@ const PlayerRoot = ({
     if (!chapters) return
     setSourceState({ chapters })
   }, [setSourceState, chapters])
+
+  const { bookmarks } = options
+  const keepsBookmarks = !!options.onBookmarksChange
+  useEffect(() => {
+    const byTime = (moments: readonly Bookmark[]) => [...moments].sort((a, b) => a.time - b.time)
+    setSourceState({
+      bookmarks: bookmarks?.length || keepsBookmarks ? {
+        moments: byTime(bookmarks ?? []),
+        change: keepsBookmarks ? (moments) => latestOptions.current.onBookmarksChange?.(byTime(moments)) : undefined,
+      } : null,
+    })
+  }, [setSourceState, bookmarks, keepsBookmarks])
 
   useEffect(() => {
     setSourceState({

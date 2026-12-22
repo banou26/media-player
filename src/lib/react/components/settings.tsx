@@ -11,6 +11,7 @@ import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
 import { TooltipDisplay } from './tooltip-display'
 import PlaybackSlider from './playback-slider'
+import { ChaptersMenu } from './chapters'
 import { MenuPage, MenuRow, MenuSwitch, pressable } from './menu'
 import { TrackMenu, popoverStyle, useMenu } from './track-menu'
 import { SubtitlePages, useSubtitlesOffered } from './subtitles'
@@ -124,7 +125,7 @@ ${popoverStyle}
 
 const SPEEDS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4]
 
-type Page = 'settings' | 'speed' | 'audio' | SubtitlePage | 'quality' | 'layer'
+type Page = 'settings' | 'speed' | 'audio' | SubtitlePage | 'quality' | 'chapters' | 'layer'
 
 export const SettingsAction = () => {
   const player = usePlayer()
@@ -135,6 +136,9 @@ export const SettingsAction = () => {
   const selectAudioTrack = usePlayer((state) => state.selectAudioTrack)
   const subtitlesOffered = useSubtitlesOffered()
   const quality = usePlayer((state) => state.quality)
+  const chapters = usePlayer((state) => state.chapters)
+  const bookmarks = usePlayer((state) => state.bookmarks)
+  const isLive = usePlayer((state) => state.isLive)
   const layer = useContext(LayerContext)
   const volumeNormalizer = usePlayer((state) => state.volumeNormalizer)
   const autoplayNext = usePlayer((state) => state.autoplayNext)
@@ -201,6 +205,9 @@ export const SettingsAction = () => {
             : null}
           {qualityRows > 1
             ? <MenuRow label={format(LABELS.quality)} value={qualityLabel} opens onPress={() => go('quality')} />
+            : null}
+          {!isLive && (chapters.length > 0 || bookmarks)
+            ? <MenuRow label={format(LABELS.chapters)} opens onPress={() => go('chapters')} />
             : null}
           <MenuRow
             label={format(LABELS.playbackSpeed)}
@@ -293,6 +300,7 @@ export const SettingsAction = () => {
           failed={failed}
         />
       ) : null}
+      {open && page === 'chapters' ? <ChaptersMenu onBack={back} /> : null}
     </div>
   )
 }

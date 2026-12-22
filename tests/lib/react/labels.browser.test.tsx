@@ -25,8 +25,9 @@ const CHAPTERS = [
   { start: 10, end: 30, title: 'Opening' },
   { start: 30, end: 70, title: 'Episode' },
   { start: 70, end: 90, title: 'Ending' },
-  { start: 90, end: 120, title: 'Preview' },
+  { start: 90, end: 120, title: '' },
 ]
+const LINES = '1\n00:00:01,000 --> 00:00:03,000\nGood evening\n'
 const AT = Date.UTC(2026, 7, 11, 17, 49, 24)
 const ERRORS: PlaybackErrorEntry[] = [
   { at: AT, lastAt: AT, count: 1, atMediaTime: 819, message: 'the media element failed', detail: 'MediaError code 3', recovered: true },
@@ -61,6 +62,9 @@ const mount = async ({ language, width, height, pictureInPicture = true, episode
       audioTracks={tracks([{ id: 'ja', label: 'Japanese' }, { id: 'en', label: 'English' }], 'ja')}
       quality={tracks([{ id: '1080', label: '1080p' }, { id: '720', label: '720p' }], null, { offLabel: 'Auto' })}
       chapters={CHAPTERS}
+      bookmarks={[{ time: 40 }]}
+      onBookmarksChange={() => {}}
+      externalSubtitles={[{ id: 'lines', label: 'Lines', language: 'und', format: 'srt', content: LINES }]}
       {...pictureInPicture ? { pictureInPicture: { onArmedChange: () => {} } } : {}}
       {...episodeNavigation ? { episodeNavigation: { previous: { request: () => {} }, next: { request: () => {} } } } : {}}
       {...sourceSwitch ? { sourceSwitch: { request: () => {} } } : {}}
@@ -102,7 +106,24 @@ const rows = (root: ParentNode, popover: string) =>
 const row = (root: ParentNode, popover: string, index: number) =>
   root.querySelectorAll<HTMLElement>(`.popover.${popover} > div`)[index]!
 
+/** The settings menu's rows in `mount`'s player, which stand in this order in every language. */
+const SETTINGS = ['Audio', 'Subtitles', 'Quality', 'Chapters', 'Playback speed']
+const setting = (root: ParentNode, name: string) => row(root, 'menu', SETTINGS.indexOf(name))
+
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
+
+/** Turns on the subtitles that have lines, from the open menu, and goes through the settings to the page that lists them. */
+const openLines = async (root: ParentNode, look: (settings: string) => void) => {
+  row(root, 'track-list', rows(root, 'track-list').findIndex((text) => text.startsWith('Lines'))).click()
+  await settle()
+  button(root, 'subtitles').click()
+  await settle()
+  button(root, 'subtitle-options-btn').click()
+  await settle()
+  look(rows(root, 'subtitle-settings').join(' | '))
+  row(root, 'subtitle-settings', 2).click()
+  await settle()
+}
 
 /** Every text the chrome showed, by where it showed it, in the order the walk reached it. */
 const walk = async ({ root, media, fullscreen }: Awaited<ReturnType<typeof mount>>) => {
@@ -142,22 +163,30 @@ const walk = async ({ root, media, fullscreen }: Awaited<ReturnType<typeof mount
   row(root, 'track-list', 2).click()
   await expect.poll(() => !!root.querySelector('.track-list .failed'), { timeout: 5_000 }).toBe(true)
   see('subtitles menu failed', root.querySelector('.track-list .failed')!.textContent)
+  await openLines(root, (settings) => see('subtitle settings menu', settings))
+  see('lines menu', rows(root, 'cue-sync').join(' | '))
   button(root, 'subtitles').click()
 
   button(root, 'settings').click()
   await expect.poll(() => rows(root, 'menu').length, { timeout: 5_000 }).toBeGreaterThan(0)
   see('settings menu', rows(root, 'menu').join(' | '))
-  row(root, 'menu', 0).click()
+  setting(root, 'Audio').click()
   await settle()
   see('audio menu', rows(root, 'track-list').join(' | '))
   root.querySelector<HTMLElement>('.popover .back')!.click()
   await settle()
-  row(root, 'menu', 2).click()
+  setting(root, 'Quality').click()
   await settle()
   see('quality menu', rows(root, 'track-list').join(' | '))
   root.querySelector<HTMLElement>('.popover .back')!.click()
   await settle()
-  row(root, 'menu', 3).click()
+  setting(root, 'Chapters').click()
+  await settle()
+  see('chapters menu', rows(root, 'chapters').join(' | '))
+  see('saved moment buttons', [...root.querySelectorAll('.moment button')].map((button) => button.ariaLabel).join(' | '))
+  root.querySelector<HTMLElement>('.popover .back')!.click()
+  await settle()
+  setting(root, 'Playback speed').click()
   await settle()
   see('speed menu', root.querySelector('.playback-rate .back')!.textContent)
   see('speed presets', [...root.querySelectorAll('.playback-rate .options > div')].map((preset) => preset.textContent?.trim()).join(' | '))
@@ -269,16 +298,20 @@ const ENGLISH: [string, string][] = [
   ['muted sound tooltip', 'Unmute (m)'],
   ['active picture-in-picture tooltip', 'Exit picture in picture'],
   ['active full-screen tooltip', 'Exit full screen (f)'],
-  ['subtitles menu', 'Subtitles | Disable | EnglishNative✓'],
+  ['subtitles menu', 'Subtitles | Disable | EnglishNative✓ | LinesExternal'],
   ['subtitles menu failed', 'Could not switch. Try again.'],
-  ['settings menu', 'Audio | Subtitles | QualityAuto | Playback speed(Default)'],
+  ['subtitle settings menu', 'Subtitle settings | Timing offset0.0s-0.5s-0.1s+0.1s+0.5s | Which line do you hear? | Text size-100%+ | Background75%0%25%50%75%100%'],
+  ['lines menu', 'Which line do you hear? | Good evening0:01'],
+  ['settings menu', 'Audio | Subtitles | QualityAuto | Chapters | Playback speed(Default)'],
   ['audio menu', 'Audio | Japanese✓ | English'],
   ['quality menu', 'Quality | Auto✓ | 1080p | 720p'],
+  ['chapters menu', 'Chapters | Prologue0:00 | Opening0:10 | Episode0:30 | Saved moment0:40 | Ending1:10 | Chapter 51:30 | Save this moment'],
+  ['saved moment buttons', 'Rename | Remove'],
   ['speed menu', 'Playback speed'],
   ['speed presets', '0.5x | 1x | 1.5x | 2x | 2.5x | 3x | 3.5x | 4x'],
   ['speed readout', '1.00x'],
-  ['settings menu at 1.25', 'Audio | Subtitles | QualityAuto | Playback speed1.25 | Normalize volume'],
-  ['settings menu refused', 'Audio | Subtitles | QualityAuto | Playback speed1.25 | Normalize volumeUnavailable'],
+  ['settings menu at 1.25', 'Audio | Subtitles | QualityAuto | Chapters | Playback speed1.25 | Normalize volume'],
+  ['settings menu refused', 'Audio | Subtitles | QualityAuto | Chapters | Playback speed1.25 | Normalize volumeUnavailable'],
   ['opening offer', 'Skip Opening'],
   ['ending offer', 'Skip Ending'],
   ['play name', 'Replay'],
@@ -359,7 +392,7 @@ describe('a player given a language', () => {
     expect(seen.map(([where]) => where)).toEqual(ENGLISH.map(([where]) => where))
     expect(unchanged(seen)).toEqual(['play name', 'playing play tooltip', 'audio menu'])
     const shown = Object.fromEntries(seen)
-    expect(shown['settings menu']).toBe('Audio | Sous-titres | QualitéAuto | Vitesse de lecture(Normale)')
+    expect(shown['settings menu']).toBe('Audio | Sous-titres | QualitéAuto | Chapitres | Vitesse de lecture(Normale)')
     expect(shown['speed presets']).toBe('0,5x | 1x | 1,5x | 2x | 2,5x | 3x | 3,5x | 4x')
     expect(shown['speed readout']).toBe('1,00x')
     expect(shown['volume-slider tooltip']).toBe(new Intl.NumberFormat('fr', { style: 'percent' }).format(1))
@@ -372,12 +405,12 @@ describe('a player given a language', () => {
     await translated(player.root)
     const seen = await walk(player)
     expect(unchanged(seen)).toEqual(['play name', 'playing play tooltip', 'audio menu'])
-    expect(Object.fromEntries(seen)['settings menu']).toBe('Audio | Untertitel | QualitätAuto | Geschwindigkeit(Normal)')
+    expect(Object.fromEntries(seen)['settings menu']).toBe('Audio | Untertitel | QualitätAuto | Kapitel | Geschwindigkeit(Normal)')
   }, 60_000)
 
   it.each([
-    ['ar', 'الصوت | الترجمة | الجودةAuto | سرعة التشغيل(عادية)'],
-    ['he', 'שמע | כתוביות | איכותAuto | מהירות הפעלה(רגילה)'],
+    ['ar', 'الصوت | الترجمة | الجودةAuto | الفصول | سرعة التشغيل(عادية)'],
+    ['he', 'שמע | כתוביות | איכותAuto | תתי-פרקים | מהירות הפעלה(רגילה)'],
   ])('shows every label in %s', async (language, settings) => {
     const player = await mount({ language })
     await translated(player.root)
@@ -408,7 +441,7 @@ describe('a player given a language', () => {
     const { root } = await mount({ language: 'en-DE' })
     button(root, 'settings').click()
     await settle()
-    row(root, 'menu', 3).click()
+    setting(root, 'Playback speed').click()
     await settle()
     expect(root.querySelector('.playback-rate .back')!.textContent).toBe('Playback speed')
     expect([...root.querySelectorAll('.playback-rate .options > div')].map((preset) => preset.textContent?.trim())).toEqual(['0,5x', '1x', '1,5x', '2x', '2,5x', '3x', '3,5x', '4x'])
@@ -422,7 +455,7 @@ describe('a player given a language', () => {
     expect(button(root, 'play').getAttribute('aria-label')).toBe('Reproducir')
     button(root, 'settings').click()
     await settle()
-    row(root, 'menu', 3).click()
+    setting(root, 'Playback speed').click()
     await settle()
     // es-419 itself writes 0.5
     expect([...root.querySelectorAll('.playback-rate .options > div')].map((preset) => preset.textContent?.trim())).toEqual(['0,5x', '1x', '1,5x', '2x', '2,5x', '3x', '3,5x', '4x'])
@@ -443,7 +476,8 @@ const overflowing = (root: HTMLElement) => {
   return [
     ...scrolls(bar) ? [`the bar's row: ${named(bar)}`] : [],
     ...left.getBoundingClientRect().right > right.getBoundingClientRect().left ? ['the two ends of the bar meet'] : [],
-    ...[...root.querySelectorAll('.control-bar button, .popover, .skip-chapter, [role="tooltip"]')].filter(outside).map((element) => `outside the player: ${named(element)}`),
+    // a menu scrolls what does not fit in it
+    ...[...root.querySelectorAll('.control-bar button:not(.popover *), .popover, .skip-chapter, [role="tooltip"]')].filter(outside).map((element) => `outside the player: ${named(element)}`),
     ...[...root.querySelectorAll('.popover > div')].filter(scrolls).map((element) => `scrolls: ${named(element)}`),
   ]
 }
@@ -535,13 +569,24 @@ describe('at a phone\'s width', () => {
       button(root, 'settings').click()
       await settle()
       look('settings menu')
-      row(root, 'menu', 3).click()
+      setting(root, 'Chapters').click()
+      await settle()
+      look('chapters menu')
+      root.querySelector<HTMLElement>('.moment button')!.click()
+      await settle()
+      look('renaming a moment')
+      button(root, 'settings').click()
+      button(root, 'settings').click()
+      await settle()
+      setting(root, 'Playback speed').click()
       await settle()
       look('speed menu')
       button(root, 'settings').click()
       button(root, 'subtitles').click()
       await settle()
       look('subtitles menu')
+      await openLines(root, () => look('subtitle settings menu'))
+      look('lines menu')
       button(root, 'subtitles').click()
       // enough rows to reach the panel's cap
       store.set!({ playbackErrors: [...ERRORS, ...ERRORS, ...ERRORS] })

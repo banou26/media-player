@@ -3,6 +3,7 @@
 export { MediaPlayer, default } from './react/video-player'
 export type { SwitchableLayer, VideoLayer, VideoLayerInstance } from './react/components/video-layer'
 export type {
+  Bookmark,
   BrowseSubtitles,
   EpisodeNavigation,
   EpisodeStep,
@@ -37,7 +38,7 @@ export type { PlayerStore } from './react/player'
 // only hook the chrome needs.
 export { sourceFeature } from './react/source-feature'
 export type {
-  AmbientModeControl, AutoplayNextControl, DownloadedRange, PassThroughControl, PlaybackErrorEntry, SourceState,
+  AmbientModeControl, AutoplayNextControl, BookmarksControl, DownloadedRange, PassThroughControl, PlaybackErrorEntry, SourceState,
   SubtitleSettingsControl, ViewportBox, VolumeNormalizerControl,
 } from './react/source-feature'
 
