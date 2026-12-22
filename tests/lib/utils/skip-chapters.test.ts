@@ -78,6 +78,10 @@ describe('reading a chapter title', () => {
     }
   })
 
+  it('takes a name that every object has for a title like any other', () => {
+    for (const title of ['Constructor', '__proto__']) expect(titled(title), title).toBeUndefined()
+  })
+
   it('ignores the titles a muxer writes when it has nothing to say', () => {
     // 300 markers in the corpus are a timestamp used as a name, and 54 are "Chapter NN"
     for (const title of ['Chapter 1', 'Chapter 07', '00:22:35.020', '01:11:39.045']) {

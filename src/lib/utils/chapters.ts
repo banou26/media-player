@@ -183,7 +183,7 @@ const ofWord = (word: string, hedged: boolean): ChapterKind | undefined => {
 const kindOf = (title: string, hedged: boolean): ChapterKind | undefined => {
   if (isPlaceholder(title)) return undefined
   const whole = title.trim().toLowerCase().replace(/\s+/gu, ' ')
-  if (whole in EXACT) return EXACT[whole] ?? undefined
+  if (Object.hasOwn(EXACT, whole)) return EXACT[whole] ?? undefined
 
   /*
    * The label is usually first, but a release will also hang it off the end: "Song Name (Opening)"
