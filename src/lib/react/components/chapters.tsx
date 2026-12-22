@@ -221,7 +221,15 @@ export const ChaptersMenu = ({ onBack }: { onBack: () => void }) => {
   ].sort((a, b) => a.at - b.at)
 
   return (
-    <MenuPage ref={page} css={style} className='track-list chapters' title={format(LABELS.chapters)} onBack={onBack}>
+    <MenuPage
+      ref={page}
+      css={style}
+      className='track-list chapters'
+      title={format(LABELS.chapters)}
+      onBack={onBack}
+      // removing a row moves another under the second click of a double one
+      onClickCapture={(event) => { if (event.detail > 1) event.stopPropagation() }}
+    >
       {rows.map(({ row }) => row)}
       {change
         ? (
