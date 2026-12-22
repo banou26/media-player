@@ -220,7 +220,7 @@ describe('player settings in an account', () => {
     expect(settings.get()).toEqual({ ambientMode: true })
     expect(his.values()).toEqual({ ambientMode: true })
     his.state = 'disconnected'
-    await settings.accountChanged()
+    await settings.accountChanged({ switched: true })
     expect([settings.place(), settings.get()]).toEqual(['device', { ambientMode: true }])
   })
 
@@ -235,12 +235,60 @@ describe('player settings in an account', () => {
     const fs = new Proxy(hers.fs, { get: (_, name) => current.fs[name as keyof Cloud] })
     hers.afterRead = async () => {
       current = his
-      void settings.accountChanged()
+      void settings.accountChanged({ switched: true })
     }
     await settings.connect(fs)
     await settings.sync()
     expect(his.values()).toEqual({ subtitleLanguage: 'de' })
     expect(settings.get()).toEqual({ subtitleLanguage: 'de' })
+  })
+
+  it('show and change nothing of the last account once another is signed in, even a locked one', async () => {
+    const [hers, his] = [createAccount({ subtitleLanguage: 'fr', muted: false }), createAccount({})]
+    const settings = createBrowser().open()
+    let current = hers
+    // the same library object answers for whichever account is signed in
+    await settings.connect(new Proxy(hers.fs, { get: (_, name) => current.fs[name as keyof Cloud] }))
+    current = his
+    his.unlocked = false
+    await settings.accountChanged({ switched: true })
+    expect([settings.place(), settings.get()]).toEqual(['locked', {}])
+    settings.change({ muted: true })
+
+    current = hers
+    await settings.accountChanged({ switched: true })
+    expect(hers.values()).toEqual({ subtitleLanguage: 'fr', muted: false })
+  })
+
+  it('forget an account that was left while its file was being written', async () => {
+    const [hers, his] = [createAccount({ subtitleLanguage: 'fr' }), createAccount({})]
+    his.unlocked = false
+    const settings = createBrowser().open()
+    let current = hers
+    await settings.connect(new Proxy(hers.fs, { get: (_, name) => current.fs[name as keyof Cloud] }))
+    settings.change({ audioLanguage: 'ja' })
+    let left: Promise<void> | undefined
+    hers.beforeWrite = async () => {
+      current = his
+      left = settings.accountChanged({ switched: true })
+    }
+    await settings.sync()
+    await left
+    expect([settings.place(), settings.get()]).toEqual(['locked', {}])
+  })
+
+  it('keep what was changed offline when the same account signs in again', async () => {
+    const account = createAccount({ subtitleSize: 1 })
+    const browser = createBrowser()
+    await browser.open().connect(account.fs)
+    account.state = 'unknown'
+    const settings = browser.open()
+    await settings.connect(account.fs)
+    settings.change({ subtitleSize: 2 })
+    account.state = 'connected'
+    // FKN calls a first sign in a switch as well, from nobody
+    await settings.accountChanged({ switched: true })
+    expect(account.values()).toEqual({ subtitleSize: 2 })
   })
 
   it('read nothing from a locked account, which would raise its unlock card', async () => {
