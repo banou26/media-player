@@ -265,7 +265,8 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
     // small to read. So it has the player's shape then, with the pixels of the page or, if more, those of the file.
     if (mode === 'burn-in' && picture) {
       const box = { width: video.clientWidth, height: video.clientHeight }
-      const scale = Math.max(devicePixelRatio, 1 / scaleIn(box, size, picture.fill))
+      const most = maxWidth / Math.max(box.width, box.height)
+      const scale = Math.max(devicePixelRatio, Math.min(most, 1 / scaleIn(box, size, picture.fill)))
       size = { width: Math.round(box.width * scale), height: Math.round(box.height * scale) }
     }
     // the CPU draws the filter HDR needs in Firefox (`hdr-video.ts`): at 1920 wide, 14 of a film's 24 frames a second

@@ -511,13 +511,16 @@ describe('a picture the viewer turned', () => {
   })
 
   it('keeps the pixels of the file when burned in, for a window of the browser\'s that is larger than the player', async () => {
-    const { show, size } = await open('burn-in', 1280, 720)
+    const { mirror, show, size } = await open('burn-in', 1280, 720)
     expect(size()).toEqual([1280, 720])
-    // on its side in the player's shape, and no wider than any composite is
+    // on its side in the player's shape, and no larger than any composite is
     show({ turn: 90, mirror: false, fill: false })
     await expect.poll(size, { timeout: 5_000 }).toEqual([1920, 1080])
     show({ turn: 180, mirror: true, fill: false })
     await expect.poll(size, { timeout: 5_000 }).toEqual([1280, 720])
+    Object.assign(mirror.parentElement!.style, { width: '200px', height: '600px' })
+    show({ turn: 0, mirror: true, fill: false })
+    await expect.poll(size, { timeout: 5_000 }).toEqual([640, 1920])
   })
 
   it('is the last one asked for, however fast, burned into a paused video', async () => {
