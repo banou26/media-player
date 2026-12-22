@@ -10,8 +10,10 @@ document.body.style.cssText = 'height: 100%; margin: 0; overflow: hidden'
 
 const player = import('./embed/player')
 
-// Registered before anything is fetched: the app that mounts this waits for it.
-onConnect<EmbeddingApp, EmbeddedPlayerApi>(({ protocol }) => {
+// Registered before anything is fetched, since the app that mounts this waits for it. It is refused if the player cannot
+// be loaded, and shows its own.
+onConnect<EmbeddingApp, EmbeddedPlayerApi>(async ({ protocol }) => {
   if (protocol !== PLAYER_PROTOCOL) throw new Error('This player speaks ' + PLAYER_PROTOCOL)
-  return { show: (...sent) => void player.then(({ show }) => show(...sent)) }
-}, ({ remote, port }) => void player.then(({ open }) => open(remote, port)))
+  const { show } = await player
+  return { show }
+}, async ({ remote, port }) => (await player).open(remote, port))
