@@ -11,6 +11,9 @@ export type Cloud = Pick<typeof import('@fkn/lib/cloud/fs'),
 /** Where the settings are kept: on this device alone, or in the account as well. */
 export type Place = 'device' | 'account' | 'locked' | 'unreachable'
 
+/** Runs one sync at a time, over all open tabs. */
+export type Together = (sync: () => Promise<Place | undefined>) => Promise<Place | undefined>
+
 type Values = Record<string, unknown>
 /**
  * What this browser remembers. The account's copy is kept beside the device's own, which comes back at a sign out, and
@@ -91,7 +94,7 @@ const readRemote = async (fs: Cloud): Promise<Remote> => {
  * A person's player settings: read at once from this browser, then kept in step with their FKN account, where the
  * website, the installed app and every app that embeds the player find the same file.
  */
-export const createSettings = (storage: Storage | undefined, together: (work: () => Promise<Place>) => Promise<Place>) => {
+export const createSettings = (storage: Storage | undefined, together: Together) => {
   let memory: Saved = { device: {} }
   // read again before every change, or one tab would undo another's
   const load = (): Saved => {
@@ -123,7 +126,7 @@ export const createSettings = (storage: Storage | undefined, together: (work: ()
   let cloud: Cloud | undefined
   let accounts = 0
   let sending: ReturnType<typeof setTimeout> | undefined
-  const step = async (fs: Cloud): Promise<Place> => {
+  const step = async (fs: Cloud): Promise<Place | undefined> => {
     const available = await within(fs.availability())
     if (available === 'disconnected') {
       const { device, account } = load()

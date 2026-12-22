@@ -62,7 +62,7 @@ describe('the menus of the control bar', () => {
     await tabTo(() => root.querySelector('button.settings'))
     await expect.poll(open).toBe(0)
     await userEvent.keyboard('{Enter}')
-    await expect.poll(focused).toBe('QualityEnglish')
+    await expect.poll(focused).toBe('Subtitles')
     expect(open()).toBe(1)
   })
 
