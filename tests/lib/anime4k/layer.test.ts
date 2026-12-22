@@ -37,7 +37,7 @@ afterAll(async () => {
 })
 
 /** The app with a 320 by 240 video open. */
-const withVideo = async (check: (page: Page) => Promise<void>, { card = true, file = 'test-video.mkv', viewport = { width: 1280, height: 800 } } = {}) => {
+const withVideo = async (check: (page: Page) => Promise<void>, { file = 'test-video.mkv', viewport = { width: 1280, height: 800 } } = {}) => {
   const context = await browser.newContext({ viewport })
   await context.route('https://fkn.app/**', route => route.fulfill({ contentType: 'text/html', body: '' }))
   const page = await context.newPage()
@@ -188,7 +188,7 @@ it('is not offered without a graphics card, nor for a picture the player decodes
     await page.evaluate(() => navigator.gpu.requestAdapter())
     expect(await names(page)).toContain('Normalize volume')
     expect(await names(page)).not.toContain('Anime4K')
-  }, { card: false })
+  })
   await withVideo(async page => {
     await settings(page)
     await page.evaluate(() => navigator.gpu.requestAdapter())
