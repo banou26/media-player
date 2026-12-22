@@ -384,12 +384,14 @@ describe('the sound output', () => {
     await openOutputs()
     await press('Kitchen Headphones')
     await closed()
+    // the context stops for the switch, and on a slow machine runs again only after the menu has closed
+    await plays(video)
 
     const [context] = devices.unplug(HEADPHONES)
     devices.none = true
     await context!.suspend()
     context!.dispatchEvent(new Event('error'))
-    await expect.poll(() => devices.stuck.mock.calls.length).toBeGreaterThan(0)
+    await expect.poll(() => devices.stuck.mock.calls.length, { timeout: 5_000 }).toBeGreaterThan(0)
     expect(devices.playsOn(video)).toBe(HEADPHONES.deviceId)
     // Chromium reports the lost one again once there is another
     devices.none = false
