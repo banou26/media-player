@@ -189,6 +189,8 @@ export const createSettings = (storage: Storage | undefined, together: Together)
   return {
     get: () => shown,
     place: () => place,
+    /** Whether this browser has met an account that nobody has signed out of since. */
+    hasAccount: () => !!load().account,
     subscribe: (listener: () => void) => {
       listeners.add(listener)
       return () => { listeners.delete(listener) }

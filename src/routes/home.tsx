@@ -14,7 +14,7 @@ import { PlayerView, useTheater } from '../app/player'
 import { Queue } from '../app/queue'
 import { openLibrary } from '../app/storage'
 import { useApp, useWorkspace, Workspace } from '../app/workspace'
-import { followAccount } from '../settings'
+import { followAccount, settings } from '../settings'
 import '../app/style.css'
 
 const editing = (event: Event) => {
@@ -147,8 +147,10 @@ const Desk = () => {
 
 const LibraryApp = ({ store }: { store: Collection }) => {
   const app = useWorkspace(store)
-  // The account's settings can wait until the page itself is there.
+  // Asking FKN puts its bar over the page, so that is left to those who use their account here. For everyone else the
+  // settings panel asks, once they open it.
   useEffect(() => {
+    if (!settings.hasAccount()) return
     const later = setTimeout(() => void followAccount().catch(() => {}), 1500)
     return () => clearTimeout(later)
   }, [])
