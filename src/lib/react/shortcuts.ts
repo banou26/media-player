@@ -29,18 +29,19 @@ type Shortcut = {
   run: (controls: Controls, key: string) => void
 }
 
-// Stepped in linear space and converted back, and the mute flag is restored afterwards because
-// setVolume clears it for any value above zero.
+const mediaOf = (player: PlayerStore) => player.target?.media as PlayerMedia | undefined
+
+// Stepped in linear space and converted back, and the mute flag is restored afterwards because setVolume clears it for
+// any value above zero. Off the media, since the store hears of either on its queued `volumechange`.
 export const stepVolume = (player: PlayerStore, direction: 1 | -1) => {
-  const linearVolume = logToLinearVolume(player.volume) + direction * VOLUME_STEP
-  const wasMuted = player.muted
+  const media = mediaOf(player)
+  if (!media) return
+  const wasMuted = media.muted
   keepVolume(player, () => {
-    player.setVolume(linearToLogVolume(Math.max(0, Math.min(1, linearVolume))))
-    if (wasMuted && !player.muted) player.toggleMuted()
+    player.setVolume(linearToLogVolume(logToLinearVolume(media.volume ?? 1) + direction * VOLUME_STEP))
+    if (wasMuted && !media.muted) player.toggleMuted()
   })
 }
-
-const mediaOf = (player: PlayerStore) => player.target?.media as PlayerMedia | undefined
 
 // None while a new media or a rebuild has emptied the element: it reads 0, and Chrome 156 lands a seek from there after
 // the rebuild has resumed (2026-11-21)

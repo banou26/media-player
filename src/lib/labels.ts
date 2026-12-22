@@ -72,6 +72,7 @@ export const LABELS = {
   playOrPause: 'Play or pause',
   skip: 'Skip',
   volume: 'Volume',
+  playbackPosition: 'Playback position',
   oneFrame: 'One frame',
   spaceKey: 'Space',
   details: 'Details',

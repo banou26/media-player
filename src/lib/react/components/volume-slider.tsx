@@ -1,10 +1,12 @@
 /// <reference types="@emotion/react/types/css-prop" />
-import { useRef, useEffect, useMemo } from 'react'
+import { useRef, useEffect } from 'react'
 import { css } from '@emotion/react'
 
 import { TooltipDisplay } from './tooltip-display'
+import { LABELS } from '../../labels'
 import { usePlayer } from '../player'
 import { useLabels } from '../labels'
+import { stepVolume } from '../shortcuts'
 import { useDragValue } from '../hooks/use-drag-value'
 import { logToLinearVolume } from '../../utils/volume-utils'
 
@@ -20,6 +22,13 @@ const style = css`
   }
 
   cursor: pointer;
+
+  outline: none;
+  &:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: -3px;
+    border-radius: 4px;
+  }
 
   > div {
     position: relative;
@@ -59,51 +68,37 @@ type VolumeSliderType = {
 }
 
 export const VolumeSlider = ({ value, onChange }: VolumeSliderType) => {
-  const { number } = useLabels()
+  const player = usePlayer()
+  const { format, number } = useLabels()
   const volume = usePlayer((state) => state.volume)
   const muted = usePlayer((state) => state.muted)
 
   const sliderRef = useRef<HTMLDivElement>(null)
   const trackRef = useRef<HTMLDivElement>(null)
 
+  const percent = Math.round(muted ? 0 : logToLinearVolume(volume) * 100)
+  const text = number(percent / 100, { style: 'percent' })
+
   // the padded row owns the gesture, but the fraction is measured across the track the handle draws in
   const { handlers } = useDragValue({
     ref: trackRef,
-    onChange
+    onChange,
+    slider: { label: format(LABELS.volume), min: 0, max: 100, now: percent, text, onStep: (direction) => stepVolume(player, direction) },
   })
-
-  const handleWheel = (e: WheelEvent) => {
-    e.preventDefault()
-    const step = 0.05
-    let newVol = value
-    if (e.deltaY < 0) {
-      newVol = Math.min(1, newVol + step)
-    } else {
-      newVol = Math.max(0, newVol - step)
-    }
-    onChange(newVol)
-  }
 
   useEffect(() => {
     const slider = sliderRef.current
-    if (slider) {
-      slider.addEventListener('wheel', handleWheel, { passive: false })
+    const handleWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      stepVolume(player, e.deltaY < 0 ? 1 : -1)
     }
-    return () => {
-      if (slider) {
-        slider.removeEventListener('wheel', handleWheel)
-      }
-    }
-  }, [value])
+    slider?.addEventListener('wheel', handleWheel, { passive: false })
+    return () => slider?.removeEventListener('wheel', handleWheel)
+  }, [player])
 
   const fillPercent = value * 100
   const fillColor = '#fff'
   const emptyColor = '#3A3A3A'
-
-  const displayVolumePercent = useMemo(
-    () => Math.round(muted ? 0 : logToLinearVolume(volume) * 100),
-    [volume, muted]
-  )
 
   return (
     <TooltipDisplay
@@ -134,7 +129,7 @@ export const VolumeSlider = ({ value, onChange }: VolumeSliderType) => {
       }
       toolTipText={
         <div className='volume-value'>
-          {number(displayVolumePercent / 100, { style: 'percent' })}
+          {text}
         </div>
       }
     />

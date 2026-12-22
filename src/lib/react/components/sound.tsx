@@ -44,7 +44,8 @@ const style = css`
     }
   }
 
-  &:hover .volume-slider-container {
+  &:hover .volume-slider-container,
+  .volume-slider-container:has(:focus-visible) {
     width: calc(9 * var(--mp-unit));
 
     transition: margin .2s cubic-bezier(0,0,0.2,1), width .2s cubic-bezier(0,0,0.2,1);
@@ -88,12 +89,11 @@ export const Sound = ({ ref }: SoundProps) => {
   const { format } = useLabels()
   const volume = usePlayer((state) => state.volume)
   const muted = usePlayer((state) => state.muted)
+  const volumeAvailability = usePlayer((state) => state.volumeAvailability)
 
   // the store holds gain, the slider holds linear position, so every read and write converts
   const linearVolume = useMemo(() => logToLinearVolume(volume), [volume])
 
-  // linearToLogVolume floors its input, so the slider never produces a zero and the store's own
-  // unmute-above-zero is enough
   const setVolume = (newLinearVolume: number) => keepVolume(player, () => player.setVolume(linearToLogVolume(newLinearVolume)))
 
   return (
@@ -123,14 +123,17 @@ export const Sound = ({ ref }: SoundProps) => {
           <span>{format(muted ? LABELS.unmuteKey : LABELS.muteKey)}</span>
         }
       />
-      <div className='volume-slider-container'>
-        <div className='volume-slider-background'>
-          <VolumeSlider
-            value={muted ? 0 : linearVolume}
-            onChange={setVolume}
-          />
+      {/* an iPhone's volume belongs to its buttons, and a page cannot set it */}
+      {volumeAvailability === 'unsupported' ? null : (
+        <div className='volume-slider-container'>
+          <div className='volume-slider-background'>
+            <VolumeSlider
+              value={muted ? 0 : linearVolume}
+              onChange={setVolume}
+            />
+          </div>
         </div>
-      </div>
+      )}
     </div>
   )
 }

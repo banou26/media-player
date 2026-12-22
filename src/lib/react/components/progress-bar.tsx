@@ -191,6 +191,13 @@ const style = css`
     bottom: -7.5px;
     height: calc(2 * var(--mp-unit));
     width: 100%;
+
+    outline: none;
+    &:focus-visible {
+      outline: 2px solid #fff;
+      outline-offset: -3px;
+      border-radius: 4px;
+    }
   }
 
   .thumbnail {
@@ -268,6 +275,8 @@ const style = css`
 
 /** Movement from the press, in px, past which a gesture is a scrub rather than a click. */
 const SCRUB_THRESHOLD_PX = 4
+/** How close to its end, in seconds, a film stands still under a scrub rather than end while the bar is held. */
+const SCRUB_END = 5
 /** How close to a saved moment the pointer means it, in px. */
 const MOMENT_REACH_PX = 8
 
@@ -364,8 +373,15 @@ export const ProgressBar = () => {
       else void player.seek(timestamp)
       return
     }
-    const timestamp = timeMeantAt(fraction)
+    let timestamp = timeMeantAt(fraction)
     if (timestamp === undefined) return
+    if (now && timestamp > duration - SCRUB_END) {
+      if (!player.paused) {
+        pausedByScrub.current = true
+        player.pause()
+      }
+      timestamp = Math.min(timestamp, Math.max(0, duration - 0.1))
+    }
     if (requestSeek) requestSeek(timestamp, now)
     else void player.seek(timestamp)
   }
@@ -423,6 +439,7 @@ export const ProgressBar = () => {
    * the origin does not flip the gesture back into a click.
    */
   const isScrub = useRef(false)
+  const pausedByScrub = useRef(false)
 
   const onSeekDrag = (fraction: number) => {
     changesThisPress.current += 1
@@ -438,7 +455,18 @@ export const ProgressBar = () => {
     showPreviewAt(timeMeantAt(fraction))
   }
 
-  const { dragging, handlers } = useDragValue({ ref: progressBarRef, onChange: onSeekDrag })
+  const at = seekingTo ?? currentTime
+  const { dragging, handlers } = useDragValue({
+    ref: progressBarRef,
+    onChange: onSeekDrag,
+    slider: {
+      label: format(LABELS.playbackPosition),
+      min: Math.round(liveWindow?.start ?? 0),
+      max: Math.round(liveWindow?.end ?? duration),
+      now: Math.round(at),
+      text: isLive ? formatLiveOffset(liveWindow, at, format(LABELS.live)) : formatTime(at),
+    },
+  })
 
   const onDragStart: DOMAttributes<HTMLDivElement>['onPointerDown'] = (ev) => {
     dragPointerType.current = ev.pointerType
@@ -459,6 +487,9 @@ export const ProgressBar = () => {
      */
     // a pointerup with no press behind it is not this gesture, and must not seek anywhere
     const fraction = changesThisPress.current > 0 ? latestFraction.current : undefined
+    // before the seek, since playing at the very end starts the film over
+    if (pausedByScrub.current) void player.play().catch(() => {})
+    pausedByScrub.current = false
     if (fraction !== undefined) seekToFraction(fraction)
     changesThisPress.current = 0
     isScrub.current = false

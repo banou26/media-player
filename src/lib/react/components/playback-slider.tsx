@@ -27,6 +27,13 @@ width: 100%;
 
   cursor: pointer;
 
+  outline: none;
+  &:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: -3px;
+    border-radius: 4px;
+  }
+
   > div {
     position: relative;
 
@@ -87,16 +94,18 @@ export const PlaybackSlider = () => {
   // the inverse of getHandlePosition, measured across the track rather than the padded row
   const getPlaybackRateFromFraction = (fraction: number): number => clampRate(roundToStep(MIN_RATE + (fraction * RANGE)))
 
+  const step = (direction: 1 | -1) => player.setPlaybackRate(clampRate(roundToStep(roundedRate + direction * 0.05)))
+  const text = format(LABELS.speed, { rate: number(roundedRate, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })
+
   const { handlers } = useDragValue({
     ref: trackRef,
-    onChange: (fraction) => player.setPlaybackRate(getPlaybackRateFromFraction(fraction))
+    onChange: (fraction) => player.setPlaybackRate(getPlaybackRateFromFraction(fraction)),
+    slider: { label: format(LABELS.playbackSpeed), min: MIN_RATE, max: MAX_RATE, now: roundedRate, text, onStep: step },
   })
 
   const handleWheel = (e: WheelEvent) => {
     e.preventDefault()
-    const step = 0.05
-    const delta = e.deltaY < 0 ? step : -step
-    player.setPlaybackRate(clampRate(roundToStep(roundedRate + delta)))
+    step(e.deltaY < 0 ? 1 : -1)
   }
 
   useEffect(() => {
@@ -118,7 +127,7 @@ export const PlaybackSlider = () => {
   return (
     <div css={style}>
       <div>
-        {format(LABELS.speed, { rate: number(roundedRate, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}
+        {text}
       </div>
       <div
         className="playback-slider"
