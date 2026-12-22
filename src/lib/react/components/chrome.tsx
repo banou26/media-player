@@ -341,8 +341,9 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
   /** The single door to hiding, so no path can bypass the empty-player case. */
   const hide = () => {
     if (!hasMedia) return
-    // a menu used with the keyboard, wherever the mouse is
-    if (root.current?.querySelector(':focus-visible')?.closest('.popover')) {
+    // a menu in use, by a finger or by the keyboard, wherever the mouse is meanwhile
+    const inUse = lastPointerType.current === 'mouse' ? '.popover:focus, .popover :focus-visible' : '.popover'
+    if (root.current?.querySelector(inUse)) {
       autoHide.current = setTimeout(hide, AUTO_HIDE_DELAY)
       return
     }
@@ -371,22 +372,21 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
    * excluded here because resting on them is exactly when hiding is right, unless a button is held
    * on the bar or one of its menus is open, which are still in use.
    *
-   * A finger has no resting position, and `elementFromPoint` on the last tap would keep the controls
-   * up forever after one press, so what counts for it is an open menu alone.
+   * The mouse only. A finger has no resting position, and `elementFromPoint` on the last tap would
+   * keep the controls up forever after one press.
    *
    * Armed, the pointer is on the picture in picture control by definition, and `elementFromPoint`
    * answers with whatever the host put under it, since that is what takes the pointer meanwhile.
    */
   const pointerRestsOnAControl = () => {
     if (player.passThroughPictureInPicture?.armed) return true
-    const menuOpen = !!root.current?.querySelector('.control-bar [aria-expanded="true"]')
-    if (lastPointerType.current !== 'mouse') return menuOpen
+    if (lastPointerType.current !== 'mouse') return false
     const { x, y } = pointer.current
     if (!root.current || x < 0) return false
     const hit = root.current.ownerDocument.elementFromPoint(x, y)
     if (!hit || !root.current.contains(hit) || hit.closest('.video')) return false
     if (hit.closest('.subtitle-cues')) return pressed.current
-    if (hit.closest('.control-bar')) return pressed.current || menuOpen
+    if (hit.closest('.control-bar')) return pressed.current || !!root.current.querySelector('.control-bar [aria-expanded="true"]')
     return true
   }
 
