@@ -532,4 +532,14 @@ describe('a picture the viewer turned', () => {
     await expect.poll(() => mistakes(photo(), turned(turned(FILE)), 16 / 9), { timeout: 5_000 }).toEqual([])
     expect(video.paused).toBe(true)
   })
+
+  it('moves on when the video plays right after a turn, burned in', async () => {
+    const { video, mirror, show } = await open('burn-in')
+    video.pause()
+    await expect.poll(() => mirror.paused, { timeout: 5_000 }).toBe(true)
+    show({ turn: 90, mirror: false, fill: false })
+    await video.play()
+    const from = mirror.currentTime
+    await expect.poll(() => mirror.currentTime - from, { timeout: 5_000 }).toBeGreaterThan(0.5)
+  })
 })

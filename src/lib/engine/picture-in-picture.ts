@@ -397,7 +397,8 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
       .then(() => new Promise<void>((resolve) => { setTimeout(resolve, FLUSH_FRAME_MS) }))
       .catch(() => {})
       .finally(() => {
-        mirror.pause()
+        // unless the viewer pressed play meanwhile
+        if (video.paused) mirror.pause()
         // the pause event is queued, so the guard has to outlive this tick
         setTimeout(() => {
           flushing = false
