@@ -172,7 +172,7 @@ export const Dialogs = () => {
     case 'privacy': return (
       <Modal title="Storage and privacy">
         <p>Local media stays on your device. This browser keeps the library, playlists, saved links, settings and access to files you choose. Playback history is optional.</p>
-        <p>With an FKN account, your player settings are also kept in it, encrypted by this browser: subtitle look, languages, volume, sound and picture choices. Your other devices and the apps that show videos in this player use the same ones. FKN sees when that file changes, not what is in it.</p>
+        <p>This page asks fkn.app whether you are signed in. If you are, your player settings are also kept in your FKN account, encrypted by this browser: subtitle look, languages, volume, sound and picture choices. Your other devices and the apps that show videos in this player use the same ones. FKN sees when that file changes, not what is in it.</p>
         <p>Opening a web link connects to its provider. Links with query parameters or fragments last only for this session.</p>
         <div className="modal-actions">
           <Button onClick={() => show({ type: 'settings' })}>Back</Button>

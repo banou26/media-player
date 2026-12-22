@@ -93,7 +93,8 @@ export const createSettings = (storage: Storage | undefined, together: (work: ()
     return memory
   }
   let shown = understood(valuesOf(load()))
-  let place: Place = 'device'
+  /** Unknown until FKN has answered once. */
+  let place: Place | undefined
   const listeners = new Set<() => void>()
   const tell = () => { for (const listener of listeners) listener() }
   const show = () => {
