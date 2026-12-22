@@ -104,21 +104,28 @@ it('redraws a paused picture at twice its size, follows a seek, and gives way to
   expect(await canvas(page)).toBeNull()
   await settings(page)
   await seek(1)
-  const plain = await look(page)
-  await seek(3)
-  const later = await look(page)
-  const apart = await difference(page, plain, later)
-  expect(apart).toBeGreaterThan(1)
-  await seek(1)
   await row(page, 'Anime4K').click()
   await expect.poll(() => canvas(page), { timeout: 20_000 }).toEqual({ hidden: false, width: 640, height: 480 })
-  const close = async (to: Buffer) => {
-    const off = await difference(page, await look(page), to)
-    return off > 0.05 && off < apart / 2
+  // Beside the video itself at the same moment: after a seek to between two pictures, Chrome shows either.
+  const offUnder = async () => {
+    const drawn = await look(page)
+    const show = (opacity: string) => page.evaluate(opacity => {
+      document.querySelector<HTMLElement>('canvas[data-video-layer]')!.style.opacity = opacity
+    }, opacity)
+    await show('0')
+    const off = await difference(page, drawn, await look(page))
+    await show('')
+    return off
   }
-  await expect.poll(() => close(plain), { timeout: 10_000 }).toBe(true)
+  const follows = () => expect.poll(async () => {
+    const off = await offUnder()
+    return off > 0.05 && off < 5
+  }, { timeout: 10_000 }).toBe(true)
+  await follows()
+  const first = await look(page)
   await seek(3)
-  await expect.poll(() => close(later), { timeout: 10_000 }).toBe(true)
+  await follows()
+  expect(await difference(page, first, await look(page))).toBeGreaterThan(10)
   if (process.env.MEDIA_PLAYER_SHOTS) {
     await page.screenshot({ path: '.vitest-attachments/shots/anime4k-on.png' })
     await page.evaluate(() => { document.querySelector<HTMLElement>('canvas[data-video-layer]')!.style.opacity = '0' })
