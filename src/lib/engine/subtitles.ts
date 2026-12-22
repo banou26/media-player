@@ -375,6 +375,18 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
   const REPAINT_ON = ['loadedmetadata', 'seeked', 'pause', softwareFrame] as const
   const onRepaintEvent = (event: Event) => repaint(event.type !== softwareFrame || video.paused)
 
+  /** Lets go of the renderer. The next track to draw starts another. */
+  const dropJassub = () => {
+    const instance = jassub
+    jassub = undefined
+    cjkFontRequested = false
+    for (const type of REPAINT_ON) video.removeEventListener(type, onRepaintEvent)
+    // jassub removes its own canvas at the top of destroy(), before it awaits anything, so the
+    // element is gone synchronously. The rest is a worker round trip that a dead worker never
+    // answers, which is why nothing here waits for it.
+    void instance?.destroy().catch(() => {})
+  }
+
   const bootJassub = (subContent: string) => {
     const canvas = document.createElement('canvas')
     canvas.dataset.pending = ''
@@ -417,7 +429,13 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
     // starts blocks the page for 10 s on OffscreenCanvasDisplayHelper::GetSurfaceSnapshot.
     void instance.ready.then(() => {
       if (jassub === instance) delete canvas.dataset.pending
-    }, rendererFailed)
+    }, (error) => {
+      rendererFailed(error)
+      if (jassub !== instance) return
+      // libass starts with the first track, and one bad script is enough to end it before it can draw any other
+      dropJassub()
+      if (scriptOn() !== subContent) showTrack()
+    })
     for (const type of REPAINT_ON) video.addEventListener(type, onRepaintEvent)
     /*
      * The default face is the one font jassub loads LAZILY. Attachments are handed to the constructor
@@ -504,12 +522,14 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
     emitSimpleCues()
   }
 
+  /** The script the renderer draws, undefined when it has nothing to draw. */
+  const scriptOn = () => textOnly ? undefined : externalAss ?? headers.get(selected ?? SUBTITLES_OFF)?.content
+
   /** Shows the selected track, or none. The renderer starts with the first track it has to draw. */
   const showTrack = () => {
     updateLook()
-    const header = headers.get(selected ?? SUBTITLES_OFF)
-    const script = textOnly ? undefined : externalAss ?? header?.content
-    const events = textOnly || !header ? [] : [...dialogues.get(header.streamIndex)?.values() ?? []].map((part) => part.assEvent)
+    const script = scriptOn()
+    const events = textOnly ? [] : [...dialogues.get(selected ?? SUBTITLES_OFF)?.values() ?? []].map((part) => part.assEvent)
     if (jassub) {
       onRenderer((renderer) => {
         // Off empties the track rather than freeing it. jassub redoes a draw asked for while one is in flight without
@@ -640,13 +660,7 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
       if (simpleMode) onSimpleCues?.([], false)
       simpleCuesByStream.clear()
       externalSimpleCues = null
-      const instance = jassub
-      jassub = undefined
-      for (const type of REPAINT_ON) video.removeEventListener(type, onRepaintEvent)
-      // jassub removes its own canvas at the top of destroy(), before it awaits anything, so the
-      // element is gone synchronously. The rest is a worker round trip that a dead worker never
-      // answers, which is why nothing here waits for it.
-      void instance?.destroy().catch(() => {})
+      dropJassub()
     },
   }
 }

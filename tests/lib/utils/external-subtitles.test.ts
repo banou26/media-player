@@ -143,6 +143,14 @@ describe('dropped subtitle file helpers', () => {
     expect(capped).toHaveLength(MAX_DROPPED_SUBTITLE_FILES)
   })
 
+  it.each([
+    ['nothing', ''],
+    ['an SRT', '1\n00:00:01,000 --> 00:00:03,000\nHello\n'],
+    ['a web page', '<!doctype html><title>Not found</title>'],
+  ])('leaves out an .ass file with %s in it', async (_, content) => {
+    expect(await readDroppedSubtitleFiles([new File([content], 'Film.ass')])).toEqual([])
+  })
+
   it('reads a file from before UTF-8 in the language of its name', async () => {
     const hello = Uint8Array.of(0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2)
     const [track] = await readDroppedSubtitleFiles([new File([hello], 'Film.ru.srt')])

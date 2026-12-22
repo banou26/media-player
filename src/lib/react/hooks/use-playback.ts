@@ -6,6 +6,7 @@ import type { ExternalSubtitleTrack, MediaPlayerLocalOptions } from '../video-pl
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { isMediaElementError, startPlayback, toAssSubtitles } from '../../engine'
+import { isAssScript } from '../../engine/subtitle-convert'
 import { softwareSurfaces } from '../../engine/video-surface'
 import { usePlayer } from '../player'
 import { useLabels } from '../labels'
@@ -313,6 +314,7 @@ export const usePlayback = (
       if (!track || mediaSize === undefined) return Promise.reject(new Error('External subtitle track not found'))
 
       const activate = (ass: string) => {
+        if (!isAssScript(ass)) return Promise.reject(new Error('External subtitle track is no ASS script'))
         activeExternalRef.current = { id, ass }
         player.setSourceState({ selectedSubtitleTrack: id })
         controllerRef.current?.setExternalSubtitleTrack(ass)
@@ -329,16 +331,12 @@ export const usePlayback = (
           ? cached.ass
           : toAssSubtitles(track.content, track.format, track.label)
         loadedExternalRef.current.set(cacheKey, { raw: track.content, ass })
-        activate(ass)
-        return
+        return activate(ass)
       }
-      if (cached) {
-        activate(cached.ass)
-        return
-      }
+      if (cached) return activate(cached.ass)
       return loadExternalAss(track, mediaSize).then((ass) => {
         if (subtitleSelectionGen.current !== gen || sizeRef.current !== mediaSize) return
-        activate(ass)
+        return activate(ass)
       })
     }
 
@@ -381,6 +379,7 @@ export const usePlayback = (
 
     const gen = ++subtitleSelectionGen.current
     const apply = (ass: string) => {
+      if (!isAssScript(ass)) return
       activeExternalRef.current = { id: storeId, ass }
       player.setSourceState({ selectedSubtitleTrack: storeId })
       controllerRef.current?.setExternalSubtitleTrack(ass)

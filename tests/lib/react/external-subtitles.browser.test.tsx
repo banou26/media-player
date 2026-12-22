@@ -229,6 +229,36 @@ describe('external subtitle tracks', () => {
     expect(inkOf(screen.container)).toBeNull()
   }, 120_000)
 
+  it('says that a file is no subtitle, and leaves the one before it on', async () => {
+    const source = await httpSource(NATIVE_FIXTURE)
+    const page = '<!doctype html><title>Not found</title>'
+    const screen = await render(
+      <MediaPlayer
+        {...source}
+        {...playerAssets}
+        externalSubtitles={[
+          { id: 'good', language: 'en', label: 'Good', format: 'srt', content: BAND_SRT('#ff0000', 'Hello') },
+          { id: 'page', language: 'de', label: 'Page', format: 'ass', content: page },
+          { id: 'loaded', language: 'fr', label: 'Loaded page', format: 'ass', load: async () => page },
+        ]}
+        preferredSubtitleLanguage='en'
+      />,
+      sized(),
+    )
+    await expect.poll(() => colourOf(screen.container), { timeout: 30_000 }).toBe('red')
+
+    for (const label of ['Page', 'Loaded page']) {
+      await openSubtitles(screen.container)
+      selectRow(screen.container, label)
+      await expect.poll(() => screen.container.querySelector('.track-list .failed')?.textContent ?? '', { timeout: 5_000 })
+        .toContain('Could not switch')
+      expect(ticked(screen.container)).toBe('Good')
+      ;(screen.container.querySelector('button.subtitles') as HTMLElement).click()
+      await expect.poll(() => screen.container.querySelector('.track-list')).toBeNull()
+    }
+    expect(colourOf(screen.container)).toBe('red')
+  }, 60_000)
+
   it('loads the CJK fallback font when an external SRT track carries Japanese text', async () => {
     const source = await httpSource(NATIVE_FIXTURE)
     const cjkSrt = [

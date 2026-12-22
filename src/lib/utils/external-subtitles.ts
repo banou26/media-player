@@ -1,6 +1,7 @@
 import type { ExternalSubtitleFormat } from '../engine'
 import type { ExternalSubtitleTrack } from '../react/video-player'
 
+import { isAssScript } from '../engine/subtitle-convert'
 import { decodeText } from './decode-text'
 
 export const EXT_SUBTITLE_PREFIX = 'ext:'
@@ -165,7 +166,10 @@ export const subtitleLabelFromFilename = (filename: string): { label: string, la
   return { label: stem, language: languageInName(stem) ?? 'und' }
 }
 
-/** Reads up to `MAX_DROPPED_SUBTITLE_FILES` supported subtitle files within `MAX_EXTERNAL_SUBTITLE_BYTES`. */
+/**
+ * Reads up to `MAX_DROPPED_SUBTITLE_FILES` supported subtitle files within `MAX_EXTERNAL_SUBTITLE_BYTES`. A file named
+ * `.ass` or `.ssa` that is no such script is left out.
+ */
 export const readDroppedSubtitleFiles = async (
   files: Iterable<File>,
   idPrefix = 'drop',
@@ -177,7 +181,7 @@ export const readDroppedSubtitleFiles = async (
     const format = detectSubtitleFormat(file.name) ?? 'srt'
     const { label, language } = subtitleLabelFromFilename(file.name)
     const content = decodeText(await file.arrayBuffer(), language)
-    if (content.length > MAX_EXTERNAL_SUBTITLE_BYTES) return null
+    if (content.length > MAX_EXTERNAL_SUBTITLE_BYTES || (format === 'ass' && !isAssScript(content))) return null
     const seq = ++droppedCounter
     return {
       id: `${idPrefix}:${seq}:${file.name}`,

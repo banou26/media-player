@@ -1,9 +1,10 @@
 import type { SubtitleFragment } from 'libav-wasm/build/worker'
 
-import { afterEach, describe, expect, it } from 'vite-plus/test'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 
 import { createSubtitleRenderer } from '../../../src/lib/engine/subtitles'
 import { playerAssets } from '../../../src/asset-urls'
+import { ink, readSurface } from '../react/subtitle-surface.fixture'
 
 /**
  * Who owns the subtitle canvas, and what happens when the pipeline is rebuilt on the same player.
@@ -232,6 +233,26 @@ describe('the subtitle canvas across a pipeline rebuild', () => {
       { timeout: 10_000 },
     ).toBe(true)
     expect('pending' in surface.dataset, 'failed surface cleared its pending mark').toBe(true)
+  }, 30_000)
+
+  it.each(['after', 'before'])('starts again for a track chosen %s libass refused the first', async (when) => {
+    const { video, container } = mounted()
+    video.src = '/test-video.mp4'
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    cleanups.push(() => warnings.mockRestore())
+
+    const instance = renderer(video, container)
+    instance.setExternalTrack('<!doctype html><title>Not found</title>')
+    if (when === 'after') {
+      await expect.poll(() => warnings.mock.calls.join(), { timeout: 10_000 }).toContain('subtitle renderer failed')
+    }
+    instance.setExternalTrack(`${HEADER}\r\nDialogue: 0,0:00:00.00,0:01:00.00,Default,,0,0,0,,Hello`)
+
+    await expect.poll(() => {
+      const surface = container.querySelector('canvas')
+      const read = surface && readSurface(surface)
+      return read && ink(read)
+    }, { timeout: 15_000 }).toBeTruthy()
   }, 30_000)
 
   it('takes its own canvas away on destroy and leaves the container alone', async () => {
