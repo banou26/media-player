@@ -87,6 +87,17 @@ it.each(['auto', 'software'] as const)('burns in a picture that is turned once, 
   await shows(FILE, 16 / 9)
 }, 60_000)
 
+it('shows a change made while it is paused also where the burned in picture is slow to start', async () => {
+  const { root, press, burnIn, shows } = await mount({ preferredSubtitleLanguage: null })
+  await burnIn()
+  await shows(FILE, 16 / 9)
+  const burned = root.querySelectorAll('video')[1]!
+  const play = burned.play.bind(burned)
+  burned.play = () => new Promise((resolve) => setTimeout(resolve, 300)).then(play)
+  await press('Rotate')
+  await shows(turned(FILE), 9 / 16)
+}, 60_000)
+
 it('leaves the subtitles it burns in where the page had them', async () => {
   const { root, press, burnIn } = await mount({})
   /** The box around everything quite white, which is inside the letters and nowhere in the file. */

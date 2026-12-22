@@ -32,8 +32,10 @@ const PAUSED_REPAINT_MS = 250
  * far behind the video's time, which a page rendering once a second still is.
  */
 const STALE_SUBTITLES_S = 2
-/** Long enough for a paused mirror to present one frame of a fresh seek before it stops again. */
+/** How long our own play or pause of the mirror takes to be heard of as its event. */
 const FLUSH_FRAME_MS = 100
+/** The longest a paused mirror plays to present the one frame that has changed. */
+const FLUSH_LIMIT_MS = 1_000
 
 type Box = { x: number, y: number, width: number, height: number }
 
@@ -413,7 +415,12 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
     const { mirror } = session
     paint()
     void mirror.play()
-      .then(() => new Promise<void>((resolve) => { setTimeout(resolve, FLUSH_FRAME_MS) }))
+      .then(() => new Promise<void>((resolve) => {
+        setTimeout(resolve, FLUSH_LIMIT_MS)
+        mirror.requestVideoFrameCallback?.(() => resolve())
+        // what was painted before it played may have been dropped
+        paint()
+      }))
       .catch(() => {})
       .finally(() => {
         // unless the viewer pressed play meanwhile
