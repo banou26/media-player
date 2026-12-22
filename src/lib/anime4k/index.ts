@@ -5,7 +5,12 @@ import type { Engine, Quality } from './engine'
 const WORTHWHILE = 1.2
 /** How much of a frame's time the card may take. Above it, the picture falls behind the sound. */
 const AFFORDABLE = 0.6
-const SAMPLE = 48
+/**
+ * Milliseconds between two pictures. A browser tells the page about only four in five at 60 a second, so a faster film
+ * would lose more in smoothness than it gains in sharpness (Chromium on a 60 Hz screen, 2026-12-22).
+ */
+const FASTEST = 21
+const SAMPLE = 24
 
 let usable: Promise<boolean> | undefined
 /** Whether this browser has a graphics card to run it on. Asked once per page, since the answer can take half a second. */
@@ -16,11 +21,12 @@ export const canUpscale = () => usable ??= (async () => {
 
 /**
  * Anime4K over a local video: line art restored and doubled in size on the graphics card, drawn over the picture and
- * under the subtitles. Off by itself while the video is not shown larger than it is, and for good in this video when
- * the card cannot keep up. The video underneath keeps playing as it always does.
+ * under the subtitles. Off by itself while the video is not shown larger than it is or runs at 50 pictures a second or
+ * more, and for good in this video when the card cannot keep up. The video underneath keeps playing as it always does.
  */
 export const attachAnime4K: VideoLayer = ({ video, canvas }) => {
   const page = video.ownerDocument
+  const view = page.defaultView!
   const lifetime = new AbortController()
   const { signal } = lifetime
   let engine: Engine | undefined
@@ -32,7 +38,7 @@ export const attachAnime4K: VideoLayer = ({ video, canvas }) => {
   let busy = false
   let waiting = false
   let interval = Infinity
-  let last = 0
+  let last: VideoFrameCallbackMetadata | undefined
   let took: number[] = []
 
   const close = () => {
@@ -54,9 +60,8 @@ export const attachAnime4K: VideoLayer = ({ video, canvas }) => {
     destroy()
   }
 
-  const worthwhile = () => !page.hidden && video.videoWidth > 0
-    && Math.min(video.clientWidth / video.videoWidth, video.clientHeight / video.videoHeight)
-      * (page.defaultView?.devicePixelRatio ?? 1) > WORTHWHILE
+  const worthwhile = () => video.videoWidth > 0 && interval >= FASTEST && (video.paused || interval < Infinity)
+    && Math.min(video.clientWidth / video.videoWidth, video.clientHeight / video.videoHeight) * view.devicePixelRatio > WORTHWHILE
   const open = async () => {
     if (opening) return
     opening = true
@@ -81,7 +86,8 @@ export const attachAnime4K: VideoLayer = ({ video, canvas }) => {
   }
   const present = () => {
     if (signal.aborted || opening) return
-    if (!worthwhile()) {
+    if (!worthwhile()) return close()
+    if (page.hidden) {
       canvas.hidden = true
       return
     }
@@ -99,7 +105,7 @@ export const attachAnime4K: VideoLayer = ({ video, canvas }) => {
     void used.draw(video).then(() => {
       if (engine !== used) return
       busy = false
-      canvas.hidden = !worthwhile()
+      canvas.hidden = page.hidden
       pace(performance.now() - started)
       if (!waiting) return
       waiting = false
@@ -116,11 +122,13 @@ export const attachAnime4K: VideoLayer = ({ video, canvas }) => {
     void open()
   }
 
-  const follow: VideoFrameRequestCallback = (_, { mediaTime }) => {
+  const follow: VideoFrameRequestCallback = (_, metadata) => {
     callback = video.requestVideoFrameCallback(follow)
-    const step = (mediaTime - last) * 1000 / video.playbackRate
-    last = mediaTime
-    if (step > 1) interval = Math.min(interval, step)
+    // pictures the page was not told about still count
+    const pictures = metadata.presentedFrames - (last?.presentedFrames ?? 0)
+    const step = (metadata.mediaTime - (last?.mediaTime ?? 0)) * 1000 / video.playbackRate / pictures
+    if (last && !video.paused && step > 1 && step < 500) interval = interval < Infinity ? interval * 0.9 + step * 0.1 : step
+    last = metadata
     present()
   }
   const sizes = new ResizeObserver(present)
@@ -130,6 +138,7 @@ export const attachAnime4K: VideoLayer = ({ video, canvas }) => {
   video.addEventListener('emptied', () => {
     canvas.hidden = true
     interval = Infinity
+    last = undefined
   }, { signal })
   page.addEventListener('visibilitychange', present, { signal })
   callback = video.requestVideoFrameCallback(follow)
