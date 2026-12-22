@@ -214,6 +214,11 @@ it('is not offered where it cannot work', async () => {
   }
   // without a graphics card
   if (!gpu) await withVideo(refused, { card: false, prepare: chosen })
+  // in a browser that hands the card no video, as Firefox 161
+  await withVideo(refused, { prepare: () => {
+    localStorage.setItem('player-settings', JSON.stringify({ device: { videoLayer: 'media-player.anime4k' } }))
+    GPUQueue.prototype.copyExternalImageToTexture = () => { throw new TypeError('HTMLVideoElement could not be converted') }
+  } })
   // a picture the player decodes itself
   await withVideo(refused, { file: 'software-mpeg4.mkv', prepare: chosen })
   // HDR, whose values only the browser knows how to show

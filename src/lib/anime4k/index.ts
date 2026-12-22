@@ -13,10 +13,24 @@ const FASTEST = 21
 const SAMPLE = 24
 
 let usable: Promise<boolean> | undefined
-/** Whether this browser has a graphics card to run it on. Asked once per page, since the answer can take half a second. */
+/**
+ * Whether this browser has a graphics card to run it on and hands it the pictures of a video. Asked once per page, since
+ * the answer can take half a second.
+ */
 export const canUpscale = () => usable ??= (async () => {
   const adapter = await navigator.gpu?.requestAdapter()
-  return !!adapter && !adapter.info.isFallbackAdapter
+  if (!adapter || adapter.info.isFallbackAdapter) return false
+  const device = await adapter.requestDevice()
+  try {
+    const texture = device.createTexture({ size: [1, 1], format: 'rgba8unorm', usage: 2 | 16 /* COPY_DST, RENDER_ATTACHMENT */ })
+    device.queue.copyExternalImageToTexture({ source: document.createElement('video') }, { texture }, [1, 1])
+    return true
+  } catch (cause) {
+    // An empty video has nothing to give. Firefox 161 refuses any video, as something of the wrong type.
+    return !(cause instanceof TypeError)
+  } finally {
+    device.destroy()
+  }
 })().catch(() => false)
 
 /**
