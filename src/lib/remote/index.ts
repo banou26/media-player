@@ -755,8 +755,9 @@ const linkTo = (target: HTMLIFrameElement | Window | Transport, options: MediaPl
  * `<MediaPlayer media={player}>` of this document's own. Reads answer synchronously from a mirror of
  * the far side's last snapshot; writes move that mirror at once and go out to be applied.
  *
- * A player document that loads anew is followed, and told again what was set here, its autoplay switch and sleep timer as
- * the viewer left them. Its position, volume and speed are its own, save for a write the document before it never took.
+ * A player document that loads anew is followed, and told again what was set here, its ending offer, autoplay switch and
+ * sleep timer as its last player had them. Its position, volume and speed are its own, save for a write the document
+ * before it never took.
  *
  * Everything this document mirrors on one `target` shares one connection, so calling it once per
  * player is what you should do.
@@ -838,9 +839,11 @@ export const mediaPlayer = (
       // a write the far side has not taken yet is the caller's intent, and outranks what the far
       // side is still reporting, first snapshot or any later one
       for (const [name, value] of pending) (state as Record<string, unknown>)[name] = value
-      // the viewer's own change, and not the empty value of a player that has gone
+      // The viewer's own change, or the offer the next player starts out with. The empty switch and timer of a player that
+      // has gone are no change: its page tells the next one what they were.
       if (!first) for (const name of SAID) {
-        if (kept.has(name) && state[name] !== before[name] && state[name] !== EMPTY_SNAPSHOT[name]) kept.set(name, state[name])
+        const gone = name !== 'endingOffered' && state[name] === EMPTY_SNAPSHOT[name]
+        if (kept.has(name) && state[name] !== before[name] && !gone) kept.set(name, state[name])
       }
       if (loadedAnew) for (const [name, value] of new Map([...pending, ...kept])) player[name] = value
       // told as an element would tell it on load, so a store attached before this catches up

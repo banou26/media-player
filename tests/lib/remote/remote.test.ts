@@ -1992,6 +1992,43 @@ describe('a page that is loaded anew', () => {
     expect(player.autoplayNext).toBe(false)
   })
 
+  it('offers its ending when that was asked last, however late the page before it said so', async () => {
+    const { port1, port2 } = new MessageChannel()
+    const old = pageOn(port1)
+    const { served } = old.serve()
+    const player = mediaPlayer(port2)
+    open.push(player.destroy)
+    player.endingOffered = false
+    player.endingOffered = true
+    await player.ready
+    await settled()
+    for (const endingOffered of [false, true]) Object.assign(served, { endingOffered }).dispatchEvent(new Event('chapterschange'))
+    await settled()
+
+    old.go()
+    const { asked } = pageOn(port1).serve()
+    await expect.poll(() => asked).toEqual([true])
+  })
+
+  it('offers its ending when the page before it had gone on to a player that did', async () => {
+    const { port1, port2 } = new MessageChannel()
+    const old = pageOn(port1)
+    const { served, stop } = old.serve()
+    const player = mediaPlayer(port2)
+    open.push(player.destroy)
+    player.endingOffered = false
+    await player.ready
+    Object.assign(served, { endingOffered: false }).dispatchEvent(new Event('chapterschange'))
+    await expect.poll(() => player.endingOffered).toBe(false)
+    stop()
+    old.serve()
+    await expect.poll(() => player.endingOffered).toBe(true)
+
+    old.go()
+    const { asked } = pageOn(port1).serve()
+    await expect.poll(() => asked).toEqual([true])
+  })
+
   it('is believed about the switch and the timer once it has been told of them, and not before', async () => {
     const { port1, port2 } = new MessageChannel()
     const old = pageOn(port1)
