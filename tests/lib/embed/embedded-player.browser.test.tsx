@@ -2,6 +2,7 @@ import type { EmbeddedPlayerProps, MountPackage } from '../../../src/lib/embed'
 import type { PlayerSettings } from '../../../src/lib/react/settings'
 import type { MediaPlayerHandle } from '../../../src/lib/remote'
 
+import { StrictMode } from 'react'
 import { userEvent } from 'vitest/browser'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { render } from 'vitest-browser-react'
@@ -42,7 +43,9 @@ const silent: MountPackage = async (uri, options) => {
 
 const open = async (props: Omit<EmbeddedPlayerProps, 'mount'> & { mount?: MountPackage }) => {
   let player: MediaPlayerHandle | null = null
-  const view = (next: typeof props) => <EmbeddedPlayer mount={mountPage(PAGE)} onPlayer={(opened) => { player = opened }} {...next} />
+  const view = (next: typeof props) => (
+    <StrictMode><EmbeddedPlayer mount={mountPage(PAGE)} onPlayer={(opened) => { player = opened }} {...next} /></StrictMode>
+  )
   const { container, rerender } = await render(view(props), box())
   await expect.poll(() => player, wait).toBeTruthy()
   const frame = container.querySelector('iframe')!
@@ -214,6 +217,22 @@ describe('the viewer\'s player in an app\'s page', () => {
       warn.mockRestore()
     }
   }, 60_000)
+
+  it('sends only what has changed, however often the app renders', async () => {
+    const show = vi.fn(async () => {})
+    const mount: MountPackage = async () => ({ remote: { show }, port: new MessageChannel().port1, closed: new Promise(() => {}) })
+    const view = (video: number, title: string) => (
+      <EmbeddedPlayer mount={mount} video={video} title={title} size={1} read={async () => new ArrayBuffer(1)} episodeNavigation={{ next: { title: 'Next', request: () => {} } }} />
+    )
+    const { rerender } = await render(view(1, 'One'), box())
+    await expect.poll(() => show.mock.calls.length).toBe(1)
+    await rerender(view(1, 'One'))
+    await rerender(view(1, 'Two'))
+    await rerender(view(2, 'Two'))
+    const next = ['episodeNavigation', { next: { title: 'Next', request: undefined } }, ['episodeNavigation.next.request']]
+    const all = (title: string) => [['read', undefined, ['read']], ['size', 1, []], ['title', title, []], next]
+    expect(show.mock.calls).toEqual([[1, all('One')], [1, [['title', 'Two', []]]], [2, all('Two')]])
+  })
 
   it('leaves the viewer where they are, and paused, when they switch the audio', async () => {
     const { page, player } = await open({ video: 1, ...await reader('/languages.mkv'), startAt: 0.5, autoplay: true })
