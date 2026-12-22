@@ -651,6 +651,21 @@ it('shows the same settings in its own panel and in the player, and keeps them w
   expect(await kept(page)).toEqual({ normalizeVolume: true, subtitleSize: 1.1, subtitleLanguage: 'fr', audioLanguage: 'ja', ambientMode: false })
 }))
 
+it('shows and keeps the settings of the FKN account, once it has answered', () => withPage(async page => {
+  const fkn = page.context()
+  await fkn.route('https://fkn.app/api', route => route.fulfill({ path: join(root, 'tests/fkn-account.html') }))
+  await fkn.route('https://fkn.app/osra/**', route => route.fulfill({ path: join(root, 'node_modules/osra/build/index.js') }))
+  await page.reload()
+  await click(page, 'Settings', 'nav')
+  const panel = page.locator('dialog')
+  await panel.getByText('Synced', { exact: true }).waitFor()
+  expect(await panel.getByRole('group', { name: 'Text size' }).locator('output').textContent()).toBe('150%')
+  await panel.getByRole('switch', { name: 'Normalize volume' }).uncheck()
+  const account = page.frames().find(frame => frame.url() === 'https://fkn.app/api')!
+  await expect.poll(() => account.evaluate(() => JSON.parse(Reflect.get(window, 'file'))), { timeout: 8000 })
+    .toEqual({ file: 'theirs', values: { subtitleSize: 1.5, normalizeVolume: false } })
+}))
+
 it('takes over once the settings an earlier version kept with the library', () => withPage(async page => {
   const former = { media: [], folders: [], playlists: [], queue: [], favorites: [], grid: false, keepHistory: true, sort: 'added',
     autoplayNext: true, ambient: false, normalize: true, volume: 0.25, subtitleLanguage: null }

@@ -1,0 +1,17 @@
+<!doctype html>
+<!-- FKN's frame with someone signed in, as @fkn/lib speaks to it, holding the one file the player keeps in their account. -->
+<script type="module">
+  import { expose } from '/osra/index.js'
+  window.file = JSON.stringify({ file: 'theirs', values: { subtitleSize: 1.5 } })
+  let stamp = 1
+  expose({
+    account: { onChange: async () => () => {} },
+    cloud: { fs: {
+      availability: async () => 'connected',
+      encryption: async () => ({ unlocked: true, enrolled: true, keyEpoch: 1 }),
+      accountPin: async () => 'pin',
+      readFileSealed: async () => ({ bytes: new TextEncoder().encode(window.file), sealedAt: null, updatedAt: String(stamp) }),
+      writeFileIf: async (path, bytes) => { window.file = new TextDecoder().decode(bytes); return String(++stamp) },
+    } },
+  }, { transport: { emit: parent, receive: window }, key: 'fkn-api' })
+</script>
