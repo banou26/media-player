@@ -175,7 +175,7 @@ export const attachVolumeNormalizer = (
       if (context.state === 'closed') return
       await context.setSinkId?.(id)
       // Chromium suspends a context whose output is gone, and leaves it so once it has another
-      if (!held && !released) resume()
+      follow()
     },
     release: () => {
       released = true
