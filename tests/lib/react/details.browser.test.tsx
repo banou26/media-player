@@ -16,9 +16,10 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+const bytesOf = async (fixture: string) => (await fetch(fixture)).arrayBuffer()
 /** A file in memory, and how many times the player has read it. */
-const open = async (fixture: string) => {
-  const bytes = await (await fetch(fixture)).arrayBuffer()
+const open = async (source: string | ArrayBuffer) => {
+  const bytes = typeof source === 'string' ? await bytesOf(source) : source
   const reads = { count: 0 }
   return {
     reads,
@@ -113,6 +114,26 @@ describe('the details of a file', () => {
     await expect.poll(() => facts(root)['Frame rate']).toBe('23.98 per second')
     await play({ ...file, language: 'de' })
     await expect.poll(() => facts(root)['Bildrate'], { timeout: 10_000 }).toBe('23,98 pro Sekunde')
+  }, 60_000)
+
+  it('give no frame rate where the file names none, as a recording a browser made', async () => {
+    const canvas = document.createElement('canvas')
+    const picture = canvas.getContext('2d')!
+    const recorder = new MediaRecorder(canvas.captureStream(), { mimeType: 'video/webm' })
+    const recording = new Promise<Blob>((resolve) => { recorder.ondataavailable = ({ data }) => resolve(data) })
+    recorder.start()
+    // frames that come as they please, as those of a shared screen do
+    for (let frame = 0; frame < 24; frame++) {
+      picture.fillStyle = `hsl(${frame * 15} 100% 50%)`
+      picture.fillRect(0, 0, canvas.width, canvas.height)
+      await new Promise((resolve) => setTimeout(resolve, 20 + frame % 3 * 15))
+    }
+    recorder.stop()
+    const { root } = await mount((await open(await (await recording).arrayBuffer())).file)
+    await openDetails(root)
+    await expect.poll(() => facts(root)['Decoded by']).toBe('processor')
+    // Matroska counts in thousandths of a second, which is no rate. Firefox records at a steady one
+    expect(facts(root)['Frame rate'] ?? '').not.toContain('1,000')
   }, 60_000)
 
   it('say HDR, and nothing of a sound the file has not', async () => {

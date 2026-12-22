@@ -1229,7 +1229,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       relayoutSubtitles: () => { pictures?.layout(); subtitles.relayout() },
       indexes: metadata.indexes ?? [],
       chapters: metadata.chapters ?? [],
-      fps: metadata.videoInfo.fps,
+      // a file that names no rate, as browsers record WebM, comes with its clock's instead: 1000 ticks a second or more
+      fps: metadata.videoInfo.fps < 1000 ? metadata.videoInfo.fps : 0,
       details,
       duration: metadata.info.input.duration,
       videoMimeType: metadata.info.output.videoMimeType,
