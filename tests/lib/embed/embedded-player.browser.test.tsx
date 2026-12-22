@@ -145,6 +145,29 @@ describe('the viewer\'s player in an app\'s page', () => {
     }
   }, 60_000)
 
+  it('closes the modal dialog it is in with Escape, unless the app has its own use for the key', async () => {
+    let taken = true
+    let player: MediaPlayerHandle | null = null
+    const { container } = await render(
+      <dialog ref={(dialog) => dialog?.showModal()} onKeyDown={(event) => { if (taken) event.preventDefault() }}>
+        <EmbeddedPlayer mount={mountPage(PAGE)} video={1} onPlayer={(opened) => { player = opened }} />
+      </dialog>, box(),
+    )
+    await expect.poll(() => player, wait).toBeTruthy()
+    const dialog = container.querySelector('dialog')!
+    const heard: string[] = []
+    dialog.addEventListener('keydown', () => heard.push('keydown'))
+    dialog.addEventListener('cancel', () => heard.push('cancel'))
+    dialog.querySelector('iframe')!.focus()
+    await userEvent.keyboard('{Escape}')
+    await expect.poll(() => heard).toEqual(['keydown'])
+    expect(dialog.open).toBe(true)
+    taken = false
+    await userEvent.keyboard('{Escape}')
+    await expect.poll(() => dialog.open).toBe(false)
+    expect(heard).toEqual(['keydown', 'keydown', 'cancel'])
+  }, 60_000)
+
   it('takes only the options an app has, as plain data, and tells it nothing of what the viewer picks', async () => {
     const iframe = document.createElement('iframe')
     box().container.append(iframe)

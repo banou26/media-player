@@ -114,7 +114,11 @@ export const EmbeddedPlayer = ({ mount, video, fallback = null, onPlayer, ...opt
         // else is waited for, and it may not be able to cross.
         return answer instanceof ArrayBuffer || typeof answer === 'string' ? answer : undefined
       },
-      key: (key: EmbeddedKey) => { frame.current?.dispatchEvent(new KeyboardEvent('keydown', { ...key, bubbles: true, cancelable: true })) },
+      key: (key: EmbeddedKey) => {
+        const unused = frame.current?.dispatchEvent(new KeyboardEvent('keydown', { ...key, bubbles: true, cancelable: true }))
+        // which the browser itself does only for a key pressed on this page
+        if (unused && key.key === 'Escape') frame.current?.closest<HTMLDialogElement>('dialog:modal')?.requestClose?.()
+      },
     }
     const open = async (resume?: Resume) => {
       const session = new AbortController()

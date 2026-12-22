@@ -605,7 +605,8 @@ cross: draw over the player's parent instead.
   moment, and FKN tells the viewer each time.
 - `fallback` is shown when it does not open within twelve seconds: offline, refused, or an FKN too old for it.
 - `onPlayer` hands over a [media to read and drive](#layout), with `play()`, `currentTime` and the events of an element.
-- A key the player has no use for is dispatched on its frame, so Escape still reaches the page around it.
+- A key the player has no use for is dispatched on its frame, so Escape still reaches the page around it, and closes the
+  modal dialog it is in. The player's own shortcuts work once its frame has the focus.
 - The page's `frame-src` has to allow `https://*.sdbx.app`. The app needs `@fkn/lib` 0.9.100 or later.
 
 ### Preferred languages
