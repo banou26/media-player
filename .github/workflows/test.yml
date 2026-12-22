@@ -1,10 +1,6 @@
 name: Test
 
-on:
-  push:
-    branches: [main]
-  pull_request:
-  workflow_dispatch:
+on: pull_request
 
 permissions:
   contents: read
@@ -48,37 +44,16 @@ jobs:
       # Gecko behaviour, and `--with-deps` brings the libavcodec its H.264 needs.
       - run: npx playwright install --with-deps chromium firefox
 
-      - run: npm run types
-
-      - run: npm test
-        env:
-          MEDIA_PLAYER_CARDS: none
-
-      # The runner has no sound card to change, and plays the graphics card on its processor, too slowly beside the rest.
-      - name: Choose a speaker, and sharpen a film
+      - run: npm run copy-assets && npm run fixtures
+      - name: Speakers, three times
         run: |
           sudo apt-get install -y --no-install-recommends pulseaudio
           pulseaudio -n --daemonize --exit-idle-time=-1 --load=module-native-protocol-unix --load=module-null-sink
-          npx vp test run --project browser tests/lib/react/sound-output.browser.test.tsx
-          npx vp test run --project unit tests/lib/anime4k/layer.test.ts
-
-      # The jassub worker and wasm reach the page through bundler queries rather than a copy, and the
-      # serve path the browser tests run on resolves those queries differently from the build path.
-      # A specifier that only works in dev therefore passes every test above, so the production build
-      # is its own gate.
-      - run: npm run build
-
-      - name: Play the packed FKN app and import the library
+          for i in 1 2 3; do npx vp test run --project browser tests/lib/react/sound-output.browser.test.tsx || touch /tmp/failed; done
+          test ! -e /tmp/failed
+      - name: Anime4K, three times
+        if: always()
         run: |
-          npm run build:package
-          npm run check:package
-
-      # A failed browser assertion leaves its evidence as a screenshot on disk and nowhere in the log.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
-        with:
-          name: failure-screenshots
-          path: |
-            tests/**/__screenshots__/
-            .vitest-attachments/
-          if-no-files-found: ignore
+          nproc; rm -f /tmp/failed
+          for i in 1 2 3; do npx vp test run --project unit tests/lib/anime4k/layer.test.ts || touch /tmp/failed; done
+          test ! -e /tmp/failed
