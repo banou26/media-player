@@ -11,6 +11,7 @@ import { usePlayer } from '../player'
 import { useLabels } from '../labels'
 import { usePlayerWindow } from '../player-window'
 import { LABELS } from '../../labels'
+import { pressable } from './menu'
 
 /**
  * The popover surface and the track rows, shared by every menu in the control bar.
@@ -94,6 +95,10 @@ export const popoverStyle = css`
     }
     &:not(.no-hover):hover {
       background-color: rgba(255,255,255,.1);
+    }
+    &:focus-visible {
+      outline: 2px solid #fff;
+      outline-offset: -3px;
     }
 
     > div {
@@ -348,8 +353,11 @@ export const TrackMenu = (
     return (
       <div
         key={id ?? '__off__'}
-        onClick={() => { if (!disabled) onSelect(id ?? undefined) }}
+        role='button'
+        aria-pressed={(selected ?? null) === id}
+        aria-disabled={!!disabled}
         className={[className, disabled ? 'unavailable' : null].filter(Boolean).join(' ') || undefined}
+        {...pressable(disabled ? undefined : () => onSelect(id ?? undefined))}
       >
         <span className='track-label'>{label}</span>
         <span className='track-end'>
@@ -380,7 +388,7 @@ export const TrackMenu = (
       ) : null}
       {/* The header keeps its name and its border either way. With no page to go back to there is
           nothing for a chevron to point at, and `no-hover` stops the row offering a dead click. */}
-      <div className={headerClass} onClick={onBack}>
+      <div className={headerClass} role={onBack && 'button'} {...pressable(onBack)}>
         {onBack ? <ChevronLeft className='track-back-chevron' /> : null}
         <span>{title}</span>
       </div>
@@ -393,38 +401,44 @@ export const TrackMenu = (
 }
 
 /**
- * The open/closed and in-flight state every track menu in the bar needs.
+ * The open, page and in-flight state every menu in the bar needs, starting on `first` each time it opens.
  *
  * One hook rather than two, because `runSelect` is what decides when the menu may close: splitting
  * the popover state from the selection state would wire them in a circle.
  */
-export const useTrackMenu = ({ onReset }: { onReset?: () => void } = {}) => {
+export const useMenu = <Page extends string>(first: Page) => {
   const menuBlurSeq = usePlayer((state) => state.menuBlurSeq)
   const containerRef = useRef<HTMLDivElement>(null)
   const view = usePlayerWindow()
   const [open, setOpen] = useState(false)
+  /** The pages opened on the way to the one on screen, that one last. */
+  const [trail, setTrail] = useState([first])
   // The id being switched to, or undefined when nothing is in flight. Null is the row that turns
   // subtitles off, so this cannot be a plain id: undefined has to keep meaning idle.
   const [pending, setPending] = useState<string | number | null | undefined>(undefined)
   const [failed, setFailed] = useState(false)
   const lastBlurSeq = useRef(menuBlurSeq)
-
-  // Held in a ref because the pointerdown listener and the select promise both outlive the render
-  // that handed the callback over.
-  const reset = useRef(onReset)
-  reset.current = onReset
+  // whether the page on screen was reached with the keyboard, which then has to find its focus there
+  const keyboard = useRef(false)
+  const show = (next: Page[]) => {
+    keyboard.current = !!containerRef.current?.querySelector(':focus-visible')
+    setTrail(next)
+  }
 
   const close = () => {
     setOpen(false)
     setFailed(false)
-    reset.current?.()
+    show([first])
   }
 
   const toggle = () => {
     setOpen((wasOpen) => !wasOpen)
     setFailed(false)
-    reset.current?.()
+    show([first])
   }
+
+  const go = (page: Page) => show([...trail, page])
+  const back = () => show(trail.slice(0, -1))
 
   useEffect(() => {
     if (lastBlurSeq.current === menuBlurSeq) return
@@ -433,19 +447,36 @@ export const useTrackMenu = ({ onReset }: { onReset?: () => void } = {}) => {
   }, [menuBlurSeq, open])
 
   useEffect(() => {
+    if (open && keyboard.current) {
+      containerRef.current?.querySelector<HTMLElement>('.popover :is([tabindex="0"], button:enabled)')?.focus()
+    }
+  }, [open, trail])
+
+  useEffect(() => {
     if (!open) return
+    const { document } = view
+    // before the page's own Escape, and after a bubble inside the menu that listens on the window for it
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      if (trail.length > 1) return back()
+      close()
+      containerRef.current?.querySelector('button')?.focus()
+    }
     const handleClickOutside = (ev: PointerEvent) => {
       if (containerRef.current && !containerRef.current.contains(ev.target as Node)) close()
     }
+    document.addEventListener('keydown', handleKey, true)
     // pointerdown, because a touch device synthesizes mousedown too late to close reliably
-    const { document } = view
     document.addEventListener('pointerdown', handleClickOutside)
     view.addEventListener('blur', close)
     return () => {
+      document.removeEventListener('keydown', handleKey, true)
       document.removeEventListener('pointerdown', handleClickOutside)
       view.removeEventListener('blur', close)
     }
-  }, [open, view])
+  }, [open, view, trail])
 
   /**
    * Runs a track switch and decides when the menu may close.
@@ -484,5 +515,5 @@ export const useTrackMenu = ({ onReset }: { onReset?: () => void } = {}) => {
     )
   }
 
-  return { open, toggle, close, containerRef, pending, failed, runSelect }
+  return { open, toggle, close, page: trail.at(-1)!, go, back, containerRef, pending, failed, runSelect }
 }

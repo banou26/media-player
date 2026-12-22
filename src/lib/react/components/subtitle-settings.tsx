@@ -1,14 +1,15 @@
 /// <reference types="@emotion/react/types/css-prop" />
 import { css } from '@emotion/react'
-import { ChevronLeft } from 'lucide-react'
 
 import { usePlayer } from '../player'
 import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
+import { MenuPage, MenuRow, MenuSwitch } from './menu'
 
 const OPACITY_PRESETS = [0, 0.25, 0.5, 0.75, 1] as const
 
 const style = css`
+  /* Named in full, or the bar's rules for its buttons and the menus' rules for their rows win over these. */
   &.popover.subtitle-settings {
     > div.setting-section {
       display: flex;
@@ -18,89 +19,90 @@ const style = css`
       padding: 8px 12px;
       cursor: default;
     }
-  }
 
-  .setting-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    width: 100%;
-  }
-
-  .setting-value {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    color: #eee;
-    font-size: 12px;
-  }
-
-  .step-row {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 4px;
-    width: 100%;
-  }
-
-  .scale-row {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .bg-row {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 4px;
-    width: 100%;
-  }
-
-  .sub-pill {
-    appearance: none;
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    border-radius: 4px;
-    background: rgba(255, 255, 255, 0.08);
-    color: #fff;
-    font: inherit;
-    font-size: 11px;
-    line-height: 1.2;
-    padding: 4px 2px;
-    cursor: pointer;
-    text-align: center;
-    min-width: 26px;
-
-    &:hover:not(:disabled) {
-      background: rgba(255, 255, 255, 0.18);
+    .setting-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      width: 100%;
     }
 
-    &[aria-pressed='true'] {
-      background: #fff;
-      color: #1c1c1c;
-      border-color: #fff;
-      font-weight: 600;
+    .setting-value {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: #eee;
+      font-size: 12px;
     }
 
-    &:disabled {
-      opacity: 0.4;
-      cursor: default;
+    .step-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 4px;
+      width: 100%;
     }
-  }
 
-  .sub-reset-btn {
-    appearance: none;
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    border-radius: 4px;
-    background: transparent;
-    color: #eee;
-    font: inherit;
-    font-size: 11px;
-    padding: 2px 6px;
-    cursor: pointer;
+    .scale-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-right: 6px;
+    }
 
-    &:hover {
-      background: rgba(255, 255, 255, 0.14);
+    .bg-row {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 4px;
+      width: 100%;
+    }
+
+    .sub-pill {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.08);
       color: #fff;
+      font: inherit;
+      font-size: 11px;
+      line-height: 1.2;
+      padding: 4px 2px;
+      cursor: pointer;
+      justify-content: center;
+      min-width: 26px;
+
+      &:hover:not(:disabled) {
+        background: rgba(255, 255, 255, 0.18);
+      }
+
+      &[aria-pressed='true'] {
+        background: #fff;
+        color: #1c1c1c;
+        border-color: #fff;
+        font-weight: 600;
+      }
+
+      &:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+    }
+
+    .sub-reset-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 4px;
+      background: transparent;
+      color: #eee;
+      font: inherit;
+      font-size: 11px;
+      padding: 2px 6px;
+      cursor: pointer;
+
+      &:hover {
+        background: rgba(255, 255, 255, 0.14);
+        color: #fff;
+      }
     }
   }
 `
@@ -134,11 +136,7 @@ export const SubtitleSettingsMenu = ({ onBack }: { onBack: () => void }) => {
   const showOverlayControls = simpleMode || !simpleModeAvailable
 
   return (
-    <div className='popover subtitle-settings' css={style}>
-      <div className='back' onClick={onBack}>
-        <ChevronLeft />
-        <span>{format(LABELS.subtitleSettings)}</span>
-      </div>
+    <MenuPage title={format(LABELS.subtitleSettings)} className='subtitle-settings' css={style} onBack={onBack}>
       <div className='setting-section no-hover'>
         <div className='setting-head'>
           <span>{format(LABELS.subtitleOffset)}</span>
@@ -169,16 +167,7 @@ export const SubtitleSettingsMenu = ({ onBack }: { onBack: () => void }) => {
         </div>
       </div>
       {simpleModeAvailable ? (
-        <div
-          role='switch'
-          aria-checked={simpleMode}
-          onClick={() => setSimpleMode(!simpleMode)}
-        >
-          <div>{format(LABELS.subtitleSimpleMode)}</div>
-          <div>
-            <span className={simpleMode ? 'switch on' : 'switch'} />
-          </div>
-        </div>
+        <MenuSwitch label={format(LABELS.subtitleSimpleMode)} on={simpleMode} onChange={setSimpleMode} />
       ) : null}
       {showOverlayControls ? (
         <>
@@ -225,14 +214,10 @@ export const SubtitleSettingsMenu = ({ onBack }: { onBack: () => void }) => {
               ))}
             </div>
           </div>
-          {position ? (
-            <div role='button' onClick={resetPosition}>
-              <div>{format(LABELS.subtitleResetPosition)}</div>
-            </div>
-          ) : null}
+          {position ? <MenuRow label={format(LABELS.subtitleResetPosition)} onPress={resetPosition} /> : null}
         </>
       ) : null}
-    </div>
+    </MenuPage>
   )
 }
 

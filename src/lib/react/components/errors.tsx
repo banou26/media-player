@@ -12,7 +12,7 @@ import { usePlayerWindow } from '../player-window'
 import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
 import { TooltipDisplay } from './tooltip-display'
-import { popoverStyle, useTrackMenu } from './track-menu'
+import { popoverStyle, useMenu } from './track-menu'
 
 const style = css`
 /* Not a containing block, for the reason given on popoverStyle: the menu anchors to the control bar,
@@ -143,7 +143,7 @@ export const formatErrors = (errors: PlaybackErrorEntry[]) =>
 export const ErrorsAction = () => {
   const errors = usePlayer((state) => state.playbackErrors)
   const { format, locale } = useLabels()
-  const { open, toggle, containerRef } = useTrackMenu()
+  const { open, toggle, containerRef } = useMenu('errors')
   const [copied, setCopied] = useState(false)
   // the player's window: a clipboard refuses a write from a document that does not have the focus
   const view = usePlayerWindow()

@@ -178,7 +178,7 @@ it('enables a named layer from Settings without restarting the video and remembe
     await expect.poll(() => video.readyState).toBeGreaterThanOrEqual(2)
     expect(mount).not.toHaveBeenCalled()
     const src = video.currentSrc
-    const button = () => document.querySelector<HTMLElement>('[role=switch][aria-label=Cadence]')!
+    const button = () => [...document.querySelectorAll<HTMLElement>('[role=switch]')].find((row) => row.textContent === 'Cadence')!
     document.querySelector<HTMLElement>('.settings')!.click()
     await expect.poll(() => button()?.getAttribute('aria-checked')).toBe('false')
     button().click()

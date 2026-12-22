@@ -140,11 +140,10 @@ describe('subtitle settings, simple mode, and drag-and-drop', () => {
     expect(media.paused).toBe(true)
 
     // Reset position button restores default bottom-center coordinates.
-    await expect.poll(() => !!screen.container.querySelector('.popover.subtitle-settings [role="button"]'), { timeout: 2_000 })
-      .toBe(true)
-    const resetPosBtn = screen.container.querySelector('.popover.subtitle-settings [role="button"]') as HTMLElement
-    expect(resetPosBtn.textContent).toBe('Reset position')
-    resetPosBtn.click()
+    const resetPosBtn = () => [...screen.container.querySelectorAll<HTMLElement>('.popover.subtitle-settings [role="button"]')]
+      .find((row) => row.textContent === 'Reset position')
+    await expect.poll(() => !!resetPosBtn(), { timeout: 2_000 }).toBe(true)
+    resetPosBtn()!.click()
     await expect.poll(() => cueBox.style.top, { timeout: 2_000 }).toBe('100%')
     expect(cueBox.style.left).toBe('50%')
 
