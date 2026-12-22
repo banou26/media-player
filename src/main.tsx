@@ -19,8 +19,9 @@ const globalStyle = css`
 
   body {
     /* dvh, not vh: a mobile browser counts its collapsing address bar in vh, so a 100vh player is
-       taller than the screen and its control bar sits under the chrome until the user scrolls. */
-    height: 100dvh;
+       taller than the screen and its control bar sits under the chrome until the user scrolls. FKN's bar, once
+       docked, takes its own room off the top. */
+    height: calc(100dvh - var(--fkn-inset-top, 0px));
     width: 100%;
     font-size: 1.6rem;
     font-family: 'Montserrat Variable', Montserrat, system-ui, sans-serif;
