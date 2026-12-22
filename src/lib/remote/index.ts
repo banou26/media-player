@@ -757,8 +757,8 @@ const linkTo = (target: HTMLIFrameElement | Window | Transport, options: MediaPl
  * the far side's last snapshot; writes move that mirror at once and go out to be applied.
  *
  * A player document that loads anew is followed, and told again what was set here, its ending offer, autoplay switch and
- * sleep timer as its last player had them. Its position, volume and speed are its own, save for a write the document
- * before it never took.
+ * sleep timer as its last player had them. Its position, volume and speed are its own, save for a position or a volume
+ * that the document before it never took.
  *
  * Everything this document mirrors on one `target` shares one connection, so calling it once per
  * player is what you should do.
