@@ -30,6 +30,9 @@ export type EmbeddedOptions = Partial<Pick<MediaPlayerLocalOptions, (typeof EMBE
   anime?: boolean
 }
 
+/** The name of every option above. The player takes no other, since whoever frames it may send anything. */
+export const OPTION_NAMES = [...EMBEDDED_OPTIONS, 'blob', 'thumbnails', 'startAt', 'anime'] as const satisfies readonly (keyof EmbeddedOptions)[]
+
 /** One option as it crosses: its name, its value without the functions in it, and where in it those were. */
 export type WireOption = [name: string, value: unknown, functions: string[]]
 
@@ -80,7 +83,8 @@ export const placeOf = (root: unknown, path: string) => {
 
 /** The option as the player takes it, with a function in each place one was, which calls the app's. */
 export const unpack = ([name, value, functions]: WireOption, call: (path: string, args: unknown[]) => Promise<unknown>): unknown => {
-  const root: Record<string, unknown> = { [name]: value }
+  // Cloned, which refuses symbols: with the one React marks its elements by, an app could draw in the player's page.
+  const root: Record<string, unknown> = { [name]: structuredClone(value) }
   for (const path of functions) {
     const { owner, last } = placeOf(root, path)
     if (!isPlain(owner) && !Array.isArray(owner)) continue

@@ -136,6 +136,40 @@ describe('the viewer\'s player in an app\'s page', () => {
     }
   }, 60_000)
 
+  it('takes only the options an app has, as plain data, and tells it nothing of what the viewer picks', async () => {
+    const iframe = document.createElement('iframe')
+    box().container.append(iframe)
+    const { size, read } = await reader('/languages.mkv')
+    const heard: string[] = []
+    const end = new AbortController()
+    // any page can frame the player and speak to it without the component
+    const { remote } = await mountPage(PAGE)('npm:@banou/media-player', {
+      iframe, widget: 'player', protocol: 'fkn-video-player@1', signal: end.signal,
+      payload: { call: async (_: number, path: string, range: [number, number]) => { if (path === 'read') return read(...range); heard.push(path) }, key: () => {} },
+    })
+    const { show } = remote as { show: (video: number, options: unknown[]) => Promise<void> }
+    try {
+      const picks = 'onPreferredSubtitleLanguageChange'
+      await show(1, [['read', undefined, ['read']], ['size', size, []], ['title', 'One', []], ['overlay', 'Drawn by the app', []], [picks, undefined, [picks]]])
+      const page = () => iframe.contentDocument!
+      const row = (text: string) => [...page().querySelectorAll('.track-list > div')].find((element) => element.textContent?.startsWith(text))
+      await press(page, 'button.subtitles')
+      await press(page, '.track-list > div', 'Japanese')
+      await press(page, 'button.subtitles')
+      await expect.poll(() => row('Japanese')?.getAttribute('aria-pressed'), wait).toBe('true')
+      expect(page().body.textContent).not.toContain('Drawn by the app')
+
+      const element = { $$typeof: Symbol.for('react.transitional.element'), type: 'form', key: null, props: { children: 'Your password' }, _store: {} }
+      await show(1, [['title', element, []]])
+      await show(1, [['episodeNavigation', { next: { title: 'Two' } }, ['episodeNavigation.next.request']]])
+      await expect.poll(() => !!page().querySelector('button.next'), wait).toBe(true)
+      expect(page().querySelector('form')).toBeNull()
+      expect(heard).toEqual([])
+    } finally {
+      end.abort()
+    }
+  }, 60_000)
+
   it('leaves the viewer where they are, and paused, when they switch the audio', async () => {
     const { page, player } = await open({ video: 1, ...await reader('/languages.mkv'), startAt: 0.5, autoplay: true })
     await expect.poll(() => player().currentTime, wait).toBeGreaterThan(0.5)
