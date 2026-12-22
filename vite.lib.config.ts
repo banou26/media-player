@@ -36,6 +36,7 @@ export default defineConfig({
         'chapters/index': 'src/lib/chapters/index.ts',
         'cadence/index': 'src/lib/cadence/index.tsx',
         'ambient/index': 'src/lib/ambient/index.ts',
+        'embed/index': 'src/lib/embed/index.tsx',
       },
       fileName: (_format, name) => `${name}.js`,
       formats: ['es'],

@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- FKN's own frame needs the network. Without it the player keeps its settings in this browser. -->
+<meta http-equiv="Content-Security-Policy" content="frame-src 'none'">
+<body>
+<script>globalThis.__vitest_browser_runner__ ||= { wrapDynamicImport: (f) => f() }</script>
+<script type="module">
+  import { injectIntoGlobalHook } from '/@react-refresh'
+  injectIntoGlobalHook(window)
+  window.$RefreshReg$ = () => {}
+  window.$RefreshSig$ = () => type => type
+  await import('/src/embed.ts')
+</script>
+</body>

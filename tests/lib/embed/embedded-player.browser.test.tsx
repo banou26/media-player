@@ -1,0 +1,140 @@
+import type { EmbeddedPlayerProps, MountPackage } from '../../../src/lib/embed'
+import type { MediaPlayerHandle } from '../../../src/lib/remote'
+
+import { userEvent } from 'vitest/browser'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { render } from 'vitest-browser-react'
+
+import { EmbeddedPlayer } from '../../../src/lib/embed'
+import { mountPage } from './mount'
+
+const PAGE = '/tests/lib/embed/frame.html'
+const added: Element[] = []
+afterEach(() => {
+  for (const element of added.splice(0)) element.remove()
+  localStorage.removeItem('player-settings')
+})
+
+const box = () => {
+  const container = document.createElement('div')
+  container.style.cssText = 'width: 960px; height: 540px;'
+  document.body.append(container)
+  added.push(container)
+  return { container }
+}
+const reader = async (file: string) => {
+  const bytes = await (await fetch(file)).arrayBuffer()
+  return { size: bytes.byteLength, read: async (offset: number, size: number) => bytes.slice(offset, offset + size) }
+}
+const wait = { timeout: 30_000 }
+
+const open = async (props: Omit<EmbeddedPlayerProps, 'mount'> & { mount?: MountPackage }) => {
+  let player: MediaPlayerHandle | null = null
+  const view = (next: typeof props) => <EmbeddedPlayer mount={mountPage(PAGE)} onPlayer={(opened) => { player = opened }} {...next} />
+  const { container, rerender } = await render(view(props), box())
+  await expect.poll(() => player, wait).toBeTruthy()
+  const frame = container.querySelector('iframe')!
+  const page = () => frame.contentDocument!
+  return { frame, page, player: () => player!, update: (next: typeof props) => rerender(view(next)) }
+}
+const press = async (page: () => Document, selector: string, text?: string) => {
+  const find = () => [...page().querySelectorAll<HTMLElement>(selector)].find((element) => !text || element.textContent?.startsWith(text))
+  await expect.poll(() => !!find(), wait).toBe(true)
+  find()!.click()
+}
+
+describe('the viewer\'s player in an app\'s page', () => {
+  it('plays what the app reads, reports to it, and opens the next video in the same page', async () => {
+    const next = vi.fn()
+    const first = await reader('/languages.mkv')
+    const { frame, page, player, update } = await open({
+      video: 1, ...first, title: 'One', autoplay: true, episodeNavigation: { next: { title: 'Two', request: next } },
+      chapters: [{ start: 0, end: 10, title: 'Start' }],
+    })
+    expect(frame.referrerPolicy).toBe('origin')
+    expect(frame.allow).toContain('autoplay')
+    await expect.poll(() => player().duration, wait).toBeGreaterThan(5)
+    expect(player().chapters).toEqual([{ start: 0, end: 10, title: 'Start' }])
+    // nobody has pressed anything here, so the browser only allows a start without sound, which is not the viewer's choice
+    await expect.poll(() => player().currentTime, wait).toBeGreaterThan(0)
+    expect(player().muted).toBe(true)
+    expect(localStorage.getItem('player-settings')).toBeNull()
+
+    await press(page, 'button.next')
+    await expect.poll(() => next.mock.calls.length).toBe(1)
+    const { document: before } = frame.contentWindow!
+    await update({ video: 2, blob: await (await fetch('/test-video.mp4')).blob(), title: 'Two' })
+    await expect.poll(() => page().body.textContent, wait).toContain('Two')
+    await expect.poll(() => player().duration, wait).toBeLessThan(6)
+    expect(page()).toBe(before)
+    expect(page().querySelector('button.next')).toBeNull()
+  }, 60_000)
+
+  it('keeps what the viewer chose over what the app asks for, in this video and the next', async () => {
+    localStorage.setItem('player-settings', JSON.stringify({ device: { normalizeVolume: false, autoplayNext: false } }))
+    const autoplay = vi.fn()
+    const props = { ...await reader('/languages.mkv'), normalizeVolume: true, autoplayNext: true, onAutoplayNextChange: autoplay }
+    const { page, player, update } = await open({ video: 'a', ...props })
+    // the app plays the next one, so it hears of a choice made before it asked
+    await expect.poll(() => autoplay.mock.calls, wait).toEqual([[false]])
+    const row = (name: string) => [...page().querySelectorAll('.popover [role=switch]')].find((element) => element.textContent === name)?.getAttribute('aria-checked')
+    await expect.poll(() => player().duration, wait).toBeGreaterThan(5)
+    await press(page, 'button.settings')
+    await expect.poll(() => row('Normalize volume'), wait).toBe('false')
+    await press(page, '.popover [role=switch]', 'Normalize volume')
+    await expect.poll(() => row('Normalize volume')).toBe('true')
+    expect(JSON.parse(localStorage.getItem('player-settings')!).device).toEqual({ normalizeVolume: true, autoplayNext: false })
+    await update({ video: 'b', ...props, normalizeVolume: false, title: 'Other' })
+    await expect.poll(() => page().body.textContent, wait).toContain('Other')
+    await press(page, 'button.settings')
+    await expect.poll(() => row('Normalize volume'), wait).toBe('true')
+  }, 60_000)
+
+  it('starts where the app asks, and gives it the keys the player does not use', async () => {
+    const keys: string[] = []
+    const heard = (event: KeyboardEvent) => { keys.push(event.key) }
+    document.addEventListener('keydown', heard)
+    try {
+      const { page, player } = await open({ video: 1, ...await reader('/normalizer-aac.mkv'), startAt: 21.5 })
+      await expect.poll(() => player().currentTime, wait).toBeCloseTo(21.5, 0)
+      page().querySelector<HTMLElement>('button.play')!.focus()
+      await userEvent.keyboard('{Escape}')
+      await expect.poll(() => keys).toEqual(['Escape'])
+      await userEvent.keyboard('m')
+      await expect.poll(() => player().muted).toBe(true)
+      expect(keys).toEqual(['Escape'])
+    } finally {
+      document.removeEventListener('keydown', heard)
+    }
+  }, 60_000)
+
+  it('opens once more, where it was, after FKN has replaced its page, then gives way to the app\'s own player', async () => {
+    const { container } = box()
+    const seen: (MediaPlayerHandle | null)[] = []
+    const file = await reader('/normalizer-aac.mkv')
+    await render(<EmbeddedPlayer mount={mountPage(PAGE)} video={1} {...file} fallback={<b>Own player</b>} onPlayer={(player) => seen.push(player)} />, { container })
+    await expect.poll(() => seen[0]?.duration ?? 0, wait).toBeGreaterThan(50)
+    const arrived = new Promise((resolve) => seen[0]!.addEventListener('seeked', resolve, { once: true }))
+    seen[0]!.currentTime = 33
+    await arrived
+    const reload = () => container.querySelector('iframe')!.contentWindow!.location.reload()
+    reload()
+    await expect.poll(() => seen[2]?.currentTime ?? 0, wait).toBeCloseTo(33, 0)
+    expect(seen[1]).toBeNull()
+    reload()
+    await expect.poll(() => container.textContent, wait).toBe('Own player')
+    expect(container.querySelector('iframe')).toBeNull()
+  }, 90_000)
+
+  it('gives way to the app\'s own player when it is refused', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const { container } = await render(
+        <EmbeddedPlayer mount={async () => { throw Object.assign(new Error('declined'), { code: 'denied' }) }} video={1} fallback={<b>Own player</b>} />, box(),
+      )
+      await expect.poll(() => container.textContent).toBe('Own player')
+    } finally {
+      warn.mockRestore()
+    }
+  })
+})

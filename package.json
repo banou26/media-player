@@ -6,6 +6,7 @@
   "keywords": [
     "fkn",
     "fkn-type:app",
+    "fkn-extra:fkn-video-player@1",
     "media-player",
     "video",
     "audio",
@@ -17,6 +18,14 @@
     "app": "fkn:app:1t4qkt3k6swmnhbfa3kjrhwjzybngyfyw5qbyiqkbxxne5fjowjta",
     "signed": true,
     "url": "https://player.fkn.app/",
+    "widgets": [
+      {
+        "id": "player",
+        "title": "Video player",
+        "entry": "app/embed.js",
+        "protocol": "fkn-video-player@1"
+      }
+    ],
     "background": "store/background.webp",
     "cover": "store/cover.webp",
     "screenshots": [
@@ -54,6 +63,10 @@
     "./ambient": {
       "types": "./dist/ambient/index.d.ts",
       "import": "./dist/ambient/index.js"
+    },
+    "./embed": {
+      "types": "./dist/embed/index.d.ts",
+      "import": "./dist/embed/index.js"
     },
     "./volume-normalizer-worklet.js": "./dist/volume-normalizer-worklet.js",
     "./noto-sans-jp.otf": "./src/lib/assets/noto-sans-jp.otf",
