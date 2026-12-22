@@ -100,8 +100,9 @@ const buffered = async (fixture: string, bufferSize?: number) => {
   await expect.poll(() => mediaSource.readyState, { timeout: 30_000 }).toBe('ended')
   const reopen = async (start = 0, end = 0.5) => {
     sourceBuffer.remove(start, end)
-    await new Promise((done) => sourceBuffer.addEventListener('updateend', done, { once: true }))
+    // at once, since the player may have signalled the end again by the time the removal is done
     expect(mediaSource.readyState).toBe('open')
+    await new Promise((done) => sourceBuffer.addEventListener('updateend', done, { once: true }))
   }
   return { ...opened, reopen }
 }
