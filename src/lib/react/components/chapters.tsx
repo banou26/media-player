@@ -185,10 +185,19 @@ export const ChaptersMenu = ({ onBack }: { onBack: () => void }) => {
   const page = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => showCurrentRow(page.current), [])
 
+  // each change builds on the one before, which an app in another page may not have answered yet
+  const latest = useRef(moments)
+  useLayoutEffect(() => { latest.current = moments }, [bookmarks])
+  const report = (next: Bookmark[]) => {
+    latest.current = next
+    change!(next)
+  }
+
   const jump = (to: number) => requestSeek ? requestSeek(to) : void player.seek(to)
   const save = () => {
     const now = playheadOf(player)
-    if (!moments.some((moment) => Math.floor(moment.time) === Math.floor(now))) change!([...moments, { time: now }])
+    if (latest.current.some((moment) => Math.floor(moment.time) === Math.floor(now))) return
+    report([...latest.current, { time: now }])
   }
 
   const rows = [
@@ -211,9 +220,11 @@ export const ChaptersMenu = ({ onBack }: { onBack: () => void }) => {
           key={`moment ${moment.time} ${index}`}
           moment={moment}
           onJump={moment.time <= duration ? () => jump(moment.time) : undefined}
-          onRename={change && ((title) => change(moments.map((other) => other === moment ? { ...other, title: title || undefined } : other)))}
+          onRename={change && ((title) => {
+            report(latest.current.map((other) => other === moment ? { ...other, title: title || undefined } : other))
+          })}
           onRemove={change && (() => {
-            change(moments.filter((other) => other !== moment))
+            report(latest.current.filter((other) => other !== moment))
             // the button goes with its row, and the focus would with it
             page.current?.querySelector<HTMLElement>('.track-footer-action')?.focus()
           })}

@@ -203,6 +203,24 @@ describe('a saved moment', () => {
     expect(rows(root)).toEqual(['Kept0:07', 'Save this moment'])
   })
 
+  // the app around an embedded player is in another page, and its answer comes after the next press
+  it('keeps the change before it when the host has not answered that one yet', async () => {
+    const media = createFakeRemoteMedia({ duration: 1200 })
+    media.currentTime = 100
+    const onBookmarksChange = vi.fn()
+    const { root } = await mount({ media, bookmarks: [{ time: 7 }, { time: 30, title: 'Two' }], onBookmarksChange })
+    await openChapters(root)
+    button(root, 'Saved moment', 'Rename').click()
+    await userEvent.keyboard('The bridge')
+    await clickAt(...middle(named(root, '.track-footer-action', 'Save this moment')))
+    button(root, 'Two', 'Remove').click()
+    expect(onBookmarksChange.mock.calls).toEqual([
+      [[{ time: 7, title: 'The bridge' }, { time: 30, title: 'Two' }]],
+      [[{ time: 7, title: 'The bridge' }, { time: 30, title: 'Two' }, { time: 100 }]],
+      [[{ time: 7, title: 'The bridge' }, { time: 100 }]],
+    ])
+  })
+
   it('can only be looked at and gone to without a host that keeps it', async () => {
     const { root, media } = await mount({ chapters: CHAPTERS.slice(0, 1), bookmarks: [{ time: 30, title: 'Shared' }] })
     await openChapters(root)
@@ -314,6 +332,7 @@ describe('a saved moment', () => {
     expect(reports).not.toHaveBeenCalled()
     // an app's inline callback is another one at each render
     await change({ ...next, onBookmarksChange: third })
+    media.currentTime = 50
     named(root, '.track-footer-action', 'Save this moment').click()
     expect(third).toHaveBeenCalledTimes(1)
     expect(second).toHaveBeenCalledTimes(1)
