@@ -13,6 +13,7 @@ import { LABELS } from '../../labels'
 import { TooltipDisplay } from './tooltip-display'
 import PlaybackSlider from './playback-slider'
 import { ChaptersMenu } from './chapters'
+import { DetailsPage } from './details'
 import { MenuPage, MenuRow, MenuSwitch, pressable } from './menu'
 import { PicturePage } from './picture'
 import { ShortcutList } from './shortcut-list'
@@ -158,7 +159,7 @@ ${popoverStyle}
 const SPEEDS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4]
 
 type Page = 'settings' | 'speed' | 'audio' | SubtitlePage | 'quality' | 'chapters' | 'sleep' | 'layer' | 'sound' | 'output'
-  | 'picture' | 'shortcuts'
+  | 'picture' | 'shortcuts' | 'details'
 
 export const SettingsAction = ({ toggleShortcutList }: {
   /** Set to what the control bar calls for the `?` key. */
@@ -183,6 +184,7 @@ export const SettingsAction = ({ toggleShortcutList }: {
   const sleepTimer = usePlayer((state) => state.sleepTimer)
   const ambientMode = usePlayer((state) => state.ambientMode)
   const picture = usePlayer((state) => state.picture)
+  const details = usePlayer((state) => state.details)
 
   const menu = useMenu<Page>('settings', 'output')
   const { open, toggle, togglePage, page, go, back, containerRef, pending, failed, runSelect } = menu
@@ -320,6 +322,7 @@ export const SettingsAction = ({ toggleShortcutList }: {
             ? <MenuSwitch label={format(LABELS.ambientMode)} on={ambientMode.enabled} onChange={ambientMode.setEnabled} />
             : null}
           <MenuRow className='keyboard-shortcuts' label={format(LABELS.keyboardShortcuts)} opens onPress={() => go('shortcuts')} />
+          {details ? <MenuRow label={format(LABELS.details)} opens onPress={() => go('details')} /> : null}
         </div>
       ) : null}
       {open && page === 'layer' ? layers.filter((layer) => layer.settings).map((layer) => (
@@ -377,6 +380,7 @@ export const SettingsAction = ({ toggleShortcutList }: {
       {open && page === 'output'
         ? <SoundOutputMenu onBack={back} pending={pending} failed={failed} runSelect={runSelect} />
         : null}
+      {open && page === 'details' && details ? <DetailsPage details={details} onBack={back} /> : null}
     </div>
   )
 }

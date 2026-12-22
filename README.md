@@ -643,6 +643,15 @@ started by the app, which looks at the time itself.
 Beside `autoplayNext` there is "End of this episode", which is `'episode'`. The media then ends as ever: play nothing next
 when `ended` finds that value. It is reported null once the ended media plays again or goes away.
 
+### Details
+
+The last row of the settings menu opens a page with the size of the picture, its frame rate and format, the sound of the
+track playing, and whether the graphics card or the processor decodes the picture. Each is there only when it is known,
+and none of it is read from the source again. A `media` of your own shows the size of its picture, when it reports one.
+Sound that libav has to convert for the browser is left out.
+
+`usePlayer((state) => state.details)` gives an app the same facts, as `MediaDetails`, or null while nothing is known.
+
 ### Settings the app keeps
 
 ```tsx

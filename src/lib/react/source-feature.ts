@@ -1,6 +1,6 @@
 import type { SoundOutput } from '../audio/sound-output'
 import type { SoundPreset } from '../audio/sound-presets'
-import type { MediaChapter, MediaIndex, PictureInPictureMode, SubtitleCue, ThumbnailImage } from '../engine'
+import type { MediaChapter, MediaDetails, MediaIndex, PictureInPictureMode, SubtitleCue, ThumbnailImage } from '../engine'
 import type { Picture } from '../engine/picture'
 import type { SubtitlePosition } from '../utils/external-subtitles'
 import type { SleepTimer } from './hooks/use-sleep-timer'
@@ -227,6 +227,8 @@ export type SourceState = {
   bookmarks: BookmarksControl | null
   /** Container video frame rate in frames per second when known to the local pipeline. */
   frameRate?: number
+  /** What the settings menu's details page shows. null while nothing is known of the media. */
+  details: MediaDetails | null
   thumbnails: ThumbnailImage[]
   /**
    * Answers for one time directly, when the source has a storyboard it can index but not enumerate.
@@ -445,6 +447,7 @@ const initialState: SourceState = {
   chapters: [],
   bookmarks: null,
   frameRate: undefined,
+  details: null,
   thumbnails: [],
   requestThumbnail: () => {},
   seekPreview: false,

@@ -6,9 +6,11 @@ import type { AudioStream } from 'libav-wasm/build/worker'
 import { MediaSource } from '@banou/ponyfill/media-source'
 import { makeRemuxer } from 'libav-wasm'
 
+import { decodingInfo, detailsOf } from './media-details'
 import { getTimeRanges, updateSourceBuffer } from './source-buffer'
 import { createSubtitleRenderer } from './subtitles'
 import { labelledError } from '../labels'
+import type { MediaDetails } from './media-details'
 import type { SubtitleStream } from './subtitles'
 import type { SubtitleCue } from './subtitle-cues'
 
@@ -128,6 +130,8 @@ export type PlaybackController = {
   chapters: MediaChapter[]
   /** Video frame rate reported by the container, or 0 when unknown. */
   fps: number
+  /** What the file holds, as read to play it. */
+  details: MediaDetails
   duration: number
   videoMimeType: string
   audioMimeType: string
@@ -180,25 +184,8 @@ export const isAppleWebKit = () => globalThis.navigator?.vendor === 'Apple Compu
 // decodes HEVC only via hardware (NVDEC, VaapiOnNvidiaGPUs), and NVDEC's minimum HEVC resolution
 // is 144x144 (measured 2026-12-05 in Chrome 158: 64x64/128x128 return supported: false while
 // 144x144..3840x2160 return true; WebKit 26.5 still rejects vp09.01/03 and av01.1/2 at 640x360).
-const isVideoCodecSupported = async (videoCodec: string): Promise<boolean> => {
-  const mediaCapabilities = globalThis.navigator?.mediaCapabilities
-  if (typeof mediaCapabilities?.decodingInfo !== 'function') return true
-  try {
-    const info = await mediaCapabilities.decodingInfo({
-      type: 'media-source',
-      video: {
-        contentType: `video/mp4; codecs="${videoCodec}"`,
-        width: 640,
-        height: 360,
-        bitrate: 100_000,
-        framerate: 24,
-      },
-    })
-    return info?.supported !== false
-  } catch {
-    return true
-  }
-}
+const isVideoCodecSupported = (videoCodec: string): Promise<boolean> =>
+  decodingInfo(videoCodec, 640, 360, 24).then((info) => info.supported !== false, () => true)
 // WebKit's GPUProcess blocks its main thread across two CoreAudio HAL cycles (~160 to 190 ms) on
 // AudioQueuePause/Stop when tearing down an active player. Assigning the next MediaSource queues an
 // async CreateManager behind Destroy, while the first appendBuffer calls synchronous AddTrack; if
@@ -378,6 +365,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       }
       metadata = await fallback(chosen)
     }
+    const details = detailsOf(metadata, software)
     const silent = software && !metadata.hasAudio
     const audioCodec = silent ? 'mp4a.40.2' : metadata.info.output.audioMimeType
     const mime = software ? `audio/mp4; codecs="${audioCodec}"` : videoMime
@@ -1242,6 +1230,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       indexes: metadata.indexes ?? [],
       chapters: metadata.chapters ?? [],
       fps: metadata.videoInfo.fps,
+      details,
       duration: metadata.info.input.duration,
       videoMimeType: metadata.info.output.videoMimeType,
       audioMimeType: metadata.info.output.audioMimeType,

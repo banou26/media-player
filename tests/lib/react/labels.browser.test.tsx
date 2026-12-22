@@ -1,3 +1,4 @@
+import type { MediaDetails } from '../../../src/lib'
 import type { DelegatedTracks } from '../../../src/lib/react/media'
 import type { PlaybackErrorEntry, SourceState, SubtitleSettingsControl } from '../../../src/lib/react/source-feature'
 
@@ -33,6 +34,7 @@ const ERRORS: PlaybackErrorEntry[] = [
   { at: AT, lastAt: AT, count: 1, atMediaTime: 819, message: 'the media element failed', detail: 'MediaError code 3', recovered: true },
   { at: AT + 60_000, lastAt: AT + 120_000, count: 40, message: 'the source refused', recovered: false },
 ]
+const DETAILS: MediaDetails = { width: 3840, height: 2160, hdr: true, videoCodec: 'hevc', software: true, sound: { codec: 'eac3', channels: 2 } }
 
 const sized = (width = 960, height = 540) => {
   const container = document.createElement('div')
@@ -203,6 +205,12 @@ const walk = async ({ root, media, fullscreen }: Awaited<ReturnType<typeof mount
   store.set!({ volumeNormalizer: { enabled: true, available: false, setEnabled: () => {} } })
   await settle()
   see('settings menu refused', rows(root, 'menu').join(' | '))
+  store.set!({ details: DETAILS, frameRate: 24_000 / 1001 })
+  await settle()
+  see('details row', rows(root, 'menu').at(-1))
+  row(root, 'menu', rows(root, 'menu').length - 1).click()
+  await settle()
+  see('details menu', [...root.querySelectorAll('.popover > div')].map((row) => row.textContent).join(' | '))
   button(root, 'settings').click()
 
   media.advanceTo(15)
@@ -312,6 +320,8 @@ const ENGLISH: [string, string][] = [
   ['speed readout', '1.00x'],
   ['settings menu at 1.25', 'Audio | Subtitles | QualityAuto | Chapters | Playback speed1.25 | Normalize volume | Keyboard shortcuts'],
   ['settings menu refused', 'Audio | Subtitles | QualityAuto | Chapters | Playback speed1.25 | Normalize volumeUnavailable | Keyboard shortcuts'],
+  ['details row', 'Details'],
+  ['details menu', 'Details | Picture3840 × 2160, HDR | Frame rate23.98 per second | Video formatHEVC | SoundDolby Digital Plus, stereo | Decoded byprocessor'],
   ['opening offer', 'Skip Opening'],
   ['ending offer', 'Skip Ending'],
   ['play name', 'Replay'],
@@ -404,7 +414,7 @@ describe('a player given a language', () => {
     const player = await mount({ language: 'de' })
     await translated(player.root)
     const seen = await walk(player)
-    expect(unchanged(seen)).toEqual(['play name', 'playing play tooltip', 'audio menu'])
+    expect(unchanged(seen)).toEqual(['play name', 'playing play tooltip', 'audio menu', 'details row'])
     expect(Object.fromEntries(seen)['settings menu']).toBe('Audio | Untertitel | QualitätAuto | Kapitel | Geschwindigkeit(Normal) | Tastenkürzel')
   }, 60_000)
 
@@ -563,10 +573,24 @@ describe('a right to left language in a left to right player', () => {
   })
 })
 
+describe('the details page in a right to left language', () => {
+  it.each([['ar', 'في'], ['he', 'לשנייה']])('%s reads the frame rate from its number, at the right', async (language, word) => {
+    const { root } = await mount({ language })
+    await translated(root)
+    store.set!({ details: DETAILS, frameRate: 25 })
+    button(root, 'settings').click()
+    await expect.poll(() => rows(root, 'menu').length).toBeGreaterThan(3)
+    row(root, 'menu', rows(root, 'menu').length - 1).click()
+    const rate = () => [...root.querySelectorAll('.popover .secondary')].find((value) => value.textContent!.includes(word))
+    await expect.poll(rate).toBeTruthy()
+    expect(leftOf(rate()!, new Intl.NumberFormat(language).format(25))).toBeGreaterThan(leftOf(rate()!, word))
+  })
+})
+
 /** The pages of the settings menu, by the label of the row that opens each. A page added here is looked at in every language. */
 const PAGES = [
   LABELS.audio, LABELS.subtitles, LABELS.quality, LABELS.chapters, LABELS.playbackSpeed, LABELS.sleepTimer, LABELS.picture, LABELS.sound,
-  LABELS.soundOutput, LABELS.keyboardShortcuts,
+  LABELS.soundOutput, LABELS.keyboardShortcuts, LABELS.details,
 ]
 
 const nothing = () => {}
@@ -594,6 +618,8 @@ describe('at a phone\'s width', () => {
         volumeNormalizer: { enabled: true, available: false, setEnabled: nothing },
         autoplayNext: { enabled: true, setEnabled: nothing },
         ambientMode: { enabled: true, setEnabled: nothing },
+        details: DETAILS,
+        frameRate: 24_000 / 1001,
         subtitleSettings: SUBTITLE_SETTINGS,
         sleepTimer: { value: 'episode', setValue: nothing },
         picture: { turn: 270, mirror: true, fill: false, rotate: nothing, toggleMirror: nothing, setFill: nothing, reset: nothing },

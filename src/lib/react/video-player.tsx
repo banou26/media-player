@@ -18,6 +18,7 @@ import { useContainerAttach, useMediaAttach } from '@videojs/react'
 
 import { coerceAmbientArea, coerceAmbientFillMode, coerceAmbientSpread } from '../engine/ambient'
 import { isAppleWebKit } from '../engine/playback'
+import { videoSize } from '../engine/video-surface'
 import { Player, usePlayer } from './player'
 import { PlayerWindowContext } from './player-window'
 import { usePlayback } from './hooks/use-playback'
@@ -836,6 +837,23 @@ const PlayerRoot = ({
     setSourceState, thumbnails, thumbnailAt, requestThumbnail, togglePictureInPicture, pictureInPictureMode,
     burnedInSubtitles, inPictureInPictureWindow,
   ])
+
+  // All that is known of a media somebody else plays is the size of its picture, and that only from some.
+  const remoteMedia = remote?.media
+  useEffect(() => {
+    if (remoteMedia === undefined) return
+    const publish = () => {
+      const { width, height } = videoSize(remoteMedia ?? {})
+      setSourceState({ details: width && height ? { width, height } : null })
+    }
+    publish()
+    remoteMedia?.addEventListener('resize', publish)
+    remoteMedia?.addEventListener('emptied', publish)
+    return () => {
+      remoteMedia?.removeEventListener('resize', publish)
+      remoteMedia?.removeEventListener('emptied', publish)
+    }
+  }, [setSourceState, remoteMedia])
 
   useEffect(() => {
     setSourceState({ keepSettings: (change) => latestOptions.current.onSettingsChange?.(change) })

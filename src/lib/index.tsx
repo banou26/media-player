@@ -75,6 +75,7 @@ export type {
   ExternalSubtitleFormat,
   GeneratedThumbnail,
   MediaChapter,
+  MediaDetails,
   MediaIndex,
   PictureInPictureController,
   PlaybackController,

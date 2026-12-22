@@ -171,7 +171,7 @@ const canOpenWindow = () =>
  * Gecko, by a capability no other engine has and no policy can take away. A UA string would be
  * wrong twice over: it lies, and this has to stop applying the day Firefox ships the real API.
  */
-const isGecko = () =>
+export const isGecko = () =>
   typeof HTMLVideoElement !== 'undefined' && 'mozCaptureStream' in HTMLVideoElement.prototype
 
 /**
