@@ -9,7 +9,7 @@ import MediaPlayer, { usePlayer } from '@banou/media-player'
 
 import { libavPath, playerAssets } from '../asset-urls'
 import { usePlayerCadence } from '../cadence'
-import { unpack } from '../lib/embed/protocol'
+import { OPTION_NAMES, unpack } from '../lib/embed/protocol'
 import { followAccount, settings, useSettings } from '../settings'
 
 type Video = { number: number, options: EmbeddedOptions }
@@ -24,7 +24,8 @@ const subscribe = (listener: () => void) => {
 
 export const show = (number: number, sent: WireOption[]) => {
   const call = (path: string, args: unknown[]) => app!.call(number, path, args)
-  const changed = Object.fromEntries(sent.map(option => [option[0], unpack(option, call)]))
+  const known = sent.filter(([name]) => OPTION_NAMES.some(option => option === name))
+  const changed = Object.fromEntries(known.map(option => [option[0], unpack(option, call)]))
   video = { number, options: { ...number === video.number ? video.options : {}, ...changed } }
   for (const listener of listeners) listener()
 }

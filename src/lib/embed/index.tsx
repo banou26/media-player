@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import { css, keyframes } from '@emotion/react'
 
 import { mediaPlayer } from '../remote'
-import { EMBEDDED_OPTIONS, keyOf, pack, PLAYER_PACKAGE, PLAYER_PROTOCOL, PLAYER_WIDGET, placeOf, valueAt } from './protocol'
+import { keyOf, OPTION_NAMES, pack, PLAYER_PACKAGE, PLAYER_PROTOCOL, PLAYER_WIDGET, placeOf, valueAt } from './protocol'
 
 export type { EmbeddedOptions, EmbeddedThumbnail } from './protocol'
 
@@ -32,7 +32,6 @@ type Resume = Pick<EmbeddedOptions, 'startAt' | 'autoplay'>
 
 /** Past this the app shows its own player. FKN puts no limit on a mount that waits for the person, who may not see it. */
 const OPEN_MS = 12_000
-const NAMES = [...EMBEDDED_OPTIONS, 'blob', 'thumbnails', 'startAt', 'anime'] as const satisfies readonly (keyof EmbeddedOptions)[]
 const ALLOW = 'autoplay; fullscreen; picture-in-picture; encrypted-media; speaker-selection; microphone; clipboard-write; screen-wake-lock; cross-origin-isolated'
 
 const turn = keyframes`to { rotate: 1turn }`
@@ -88,7 +87,7 @@ export const EmbeddedPlayer = ({ mount, video, fallback = null, onPlayer, ...opt
     const { number } = latest.current
     if (open.number !== number) Object.assign(open, { number, sent: new Map(), resume: undefined })
     const options: EmbeddedOptions = { ...latest.current.options, ...open.resume }
-    const changed = NAMES.map((name) => pack(name, options[name]))
+    const changed = OPTION_NAMES.map((name) => pack(name, options[name]))
       .filter((option) => {
         const key = keyOf(option)
         const known = open.sent.get(option[0]) ?? keyOf([option[0], undefined, []])
