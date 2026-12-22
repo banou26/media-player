@@ -6,6 +6,8 @@ const fromBlob = ({ blob, name }: { blob: Blob, name?: string }) => ({
 
 const probeLength = async (url: string, credentials?: RequestCredentials) => {
   const response = await fetch(url, { headers: { Range: 'bytes=0-1' }, credentials })
+  // a server without ranges sends the whole file, and a radio does not end, on one of the six connections to it
+  if (response.status !== 206) void response.body?.cancel()
   if (!response.ok) throw new Error(`The source could not be read: HTTP ${response.status}`)
   const fromRange = response.headers.get('Content-Range')?.split('/').at(1)
   const length = fromRange ? Number(fromRange) : Number(response.headers.get('Content-Length'))

@@ -61,3 +61,10 @@ describe('reading a url source at the end of the file', () => {
     expect(seen).toEqual(['bytes=0-9', 'bytes=80-99'])
   })
 })
+
+it('lets go of a server that answers its first question with the whole file', async () => {
+  const cancel = vi.fn()
+  vi.stubGlobal('fetch', async () => new Response(new ReadableStream({ cancel }), { headers: { 'Content-Type': 'audio/mpeg' } }))
+  await expect(inputToRemuxerInput({ url: 'https://example.test/radio' })).rejects.toThrow('length')
+  expect(cancel).toHaveBeenCalledOnce()
+})
