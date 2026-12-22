@@ -68,9 +68,9 @@ const wake = async (page: Page) => {
   await page.mouse.move(145, 130)
 }
 
-const pickFolder = async (page: Page, button: string, container: string) => {
+const pickFolder = async (page: Page, button: string, container: string, path = folder) => {
   const [picker] = await Promise.all([page.waitForEvent('filechooser'), click(page, button, container)])
-  await picker.setFiles(folder)
+  await picker.setFiles(path)
 }
 
 /** What the app has on disk. Poll it: waitForFunction takes the promise of an async check for a pass. */
@@ -1219,6 +1219,21 @@ it('says what is wrong with a file that was pressed, and asks for its folder onl
   await wake(page)
   await click(page, 'Previous', '.stage')
   await page.locator('dialog').getByText('Choose “Songs” to play this item.').waitFor()
+}))
+
+it('asks for a folder of an input again when a file is gone from it, but not for an empty file', () => withPage(async page => {
+  const films = join(work, 'Films')
+  mkdirSync(films)
+  copyFileSync(fixture('test-video.mp4'), join(films, 'Gone.mp4'))
+  writeFileSync(join(films, 'Empty.mp4'), '')
+  await page.addInitScript(() => Object.defineProperty(window, 'showDirectoryPicker', { value: undefined }))
+  await page.reload()
+  await pickFolder(page, 'Add folder', '.welcome', films)
+  await click(page, 'Play Empty.mp4')
+  await said(page).toBe('Empty file: “Empty.mp4”')
+  rmSync(join(films, 'Gone.mp4'))
+  await click(page, 'Play Gone.mp4')
+  await page.locator('dialog').getByText('Choose “Films” to play this item.').waitFor()
 }))
 
 it('leaves the queue once the player is closed or something else is chosen', () => withPage(async page => {
