@@ -97,10 +97,10 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
     }
   }
 
-  const receive = (items: Media[], destination: Destination) => {
+  const receive = async (items: Media[], destination: Destination) => {
     update(lib => mergeMedia(lib, items))
     const ids = items.map(item => item.id)
-    if (destination === 'play') void playback.play(items[0], ids)
+    if (destination === 'play') await playback.play(items[0], ids)
     else if (destination === 'library') go(items[0].audio ? 'music' : 'videos')
     else add(ids, destination)
   }
@@ -181,8 +181,10 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
         return
       }
       result.access.forEach((ref, id) => save(id, ref))
-      receive(result.items, destination)
+      const opened = receive(result.items, destination)
       if (result.skipped) notify('Skipped ' + result.skipped + ' unsupported file' + (result.skipped === 1 ? '' : 's'))
+      // starting to play clears a notice, so the one about a folder dropped with the files waits for that
+      await opened
     } catch { notify('Could not read the files. Choose them again.') }
   }
 
@@ -213,7 +215,7 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
         void importList(item.url)
         return true
       }
-      receive([item], 'play')
+      void receive([item], 'play')
       return true
     } catch {
       notify('Enter an HTTP or HTTPS media link.')
@@ -223,11 +225,10 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
 
   const drop = async (transfer: DataTransfer, destination: Destination) => {
     const picked = await droppedEntries(transfer)
-    const dirs = picked.filter(isFolder)
-    for (const dir of dirs) await openFolder(dir)
-    const files = picked.filter(item => !isFolder(item)) as LocalFile[]
+    for (const item of picked) if (item && isFolder(item)) await openFolder(item)
+    const files = picked.filter(item => item && !isFolder(item)) as LocalFile[]
     if (files.length) await openFiles(files, destination)
-    if (!picked.length) notify('Choose a folder with Add folder.')
+    if (!picked.length || picked.includes(null)) notify('Choose a folder with Add folder.')
   }
 
   return { chooseFiles, openFiles, chooseFolder, choosePlaylist, chooseSubtitles, refresh, link, drop, scanning, stop }
@@ -235,15 +236,11 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
 
 type DropItem = DataTransferItem & { getAsFileSystemHandle?: () => Promise<FileSystemHandle | null> }
 
-/** Every handle request must begin in the drop event, before the first await. */
-const droppedEntries = async (transfer: DataTransfer): Promise<Entry[]> => {
-  const files = Array.from(transfer.files)
-  const items: DropItem[] = Array.from(transfer.items ?? []).filter(item => item.kind === 'file')
-  if (!items[0]?.getAsFileSystemHandle) return files
-  const pending = items.map(async item => {
-    const file = item.getAsFile()
-    try { return await item.getAsFileSystemHandle?.() ?? file } catch { return file }
-  })
-  const results = await Promise.all(pending)
-  return results.filter(item => item !== null) as Entry[]
+/** Every handle request must begin in the drop event, before the first await. A folder without a handle is null. */
+const droppedEntries = (transfer: DataTransfer) => {
+  const items: DropItem[] = Array.from(transfer.items).filter(item => item.kind === 'file')
+  return Promise.all(items.map(async item => {
+    const file = item.webkitGetAsEntry()?.isDirectory ? null : item.getAsFile()
+    try { return (await item.getAsFileSystemHandle?.() ?? file) as Entry | null } catch { return file }
+  }))
 }

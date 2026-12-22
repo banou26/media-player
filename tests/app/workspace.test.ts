@@ -267,6 +267,22 @@ it('drops media with its subtitles, edits the queue independently, and keeps key
   expect(await page.locator('.browser .media-link strong').allTextContents()).toEqual(['Day', 'Night'])
 }))
 
+it('points to Add folder where a folder cannot be dropped, and opens the files dropped with it', () => withPage(async page => {
+  await page.evaluate(() => { Reflect.deleteProperty(DataTransferItem.prototype, 'getAsFileSystemHandle') })
+  const client = await page.context().newCDPSession(page)
+  const drop = async (...files: string[]) => {
+    for (const type of ['dragEnter', 'dragOver', 'drop'] as const) {
+      await client.send('Input.dispatchDragEvent', { type, x: 700, y: 400, data: { items: [], files, dragOperationsMask: 1 } })
+    }
+  }
+  const notice = () => expect.poll(() => page.locator('.notifications').innerText(), { timeout: 8000 })
+  await drop(folder)
+  await notice().toBe('Choose a folder with Add folder.')
+  await drop(folder, fixture('test-video.mp4'))
+  await expect.poll(() => current(page), { timeout: 8000 }).toBe('test-video')
+  await notice().toBe('Choose a folder with Add folder.')
+}))
+
 it('imports an M3U without loading its entries, then plays a range link and exports only reusable URLs', () => withPage(async page => {
   const requests: string[] = []
   page.on('request', request => {
