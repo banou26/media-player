@@ -210,6 +210,7 @@ describe('the lines the viewer may hear', () => {
 })
 
 describe('the rows while the media plays', () => {
+  const PAST_THE_HOLD = 2_300
   const play = async (root: ParentNode, media: ReturnType<typeof createFakeRemoteMedia>, to: number, mark: string) => {
     media.advanceTo(to)
     await expect.poll(() => marked(root)).toEqual([mark])
@@ -261,6 +262,42 @@ describe('the rows while the media plays', () => {
     expect(texts(root)).toEqual(before)
     await touch('touchEnd')
     await expect.poll(offset).toBeCloseTo(27 - 24 - 0.01, 5)
+  })
+
+  it('do not change under a mouse button that stays down, which presses the line it went down on', async () => {
+    const { root, media } = await mount([track(srt(SCRIPT))], 18)
+    await openLines(root)
+    const before = texts(root)
+    const at = middle(rows(root)[4]!)
+    await mouseTo(...at)
+    await press('mousePressed', ...at)
+    await play(root, media, 27, 'Be careful.')
+    await new Promise((resolve) => setTimeout(resolve, PAST_THE_HOLD))
+    media.advanceTo(27.3)
+    expect(texts(root)).toEqual(before)
+    await press('mouseReleased', ...at)
+    await expect.poll(offset).toBeCloseTo(27.3 - 24 - 0.01, 5)
+  })
+
+  it('neither change nor scroll under a finger that slides over them', async () => {
+    const { root, media } = await mount([track(srt(SCRIPT))], 18, [390, 220])
+    await openLines(root)
+    const page = root.querySelector('.cue-sync')!
+    const before = texts(root)
+    const [x, y] = middle(page)
+    await touch('touchStart', [x, y])
+    await play(root, media, 27, 'Be careful.')
+    const until = performance.now() + PAST_THE_HOLD
+    // up to where it can no longer scroll
+    for (let slid = 20; performance.now() < until; slid += 10) {
+      await touch('touchMove', [x, y - slid])
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    }
+    media.advanceTo(27.3)
+    await expect.poll(() => page.scrollTop).toBe(page.scrollHeight - page.clientHeight)
+    expect(texts(root)).toEqual(before)
+    await touch('touchEnd')
+    await expect.poll(() => texts(root)[0], { timeout: 5_000 }).not.toBe(before[0])
   })
 
   it('follow a seek', async () => {

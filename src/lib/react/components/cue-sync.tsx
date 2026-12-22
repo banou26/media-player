@@ -58,7 +58,8 @@ const toLines = (cues: readonly SubtitleCue[]) => {
  * The lines around the playhead, one of which the viewer hears: pressing it makes it start now.
  *
  * The rows are picked again only once the playhead is at the first or the last of them, so they change with every other
- * line at most, and never within two seconds of a pointer, a press or the focus moving on the page.
+ * line at most, and never under a finger or a button that is down, nor within two seconds of a pointer, a press or the
+ * focus moving on the page.
  */
 export const CueSyncMenu = ({ onBack }: { onBack: () => void }) => {
   const player = usePlayer()
@@ -80,6 +81,7 @@ export const CueSyncMenu = ({ onBack }: { onBack: () => void }) => {
   const touch = () => { touchedAt.current = performance.now() }
   const [woken, wake] = useReducer((count: number) => count + 1, 0)
   useLayoutEffect(() => {
+    if (page.current?.matches(':active')) touch()
     const wait = touchedAt.current + HOLD_MS - performance.now()
     if (wait > 0) {
       const timer = setTimeout(wake, wait)
@@ -109,6 +111,8 @@ export const CueSyncMenu = ({ onBack }: { onBack: () => void }) => {
       onBack={onBack}
       onPointerDown={touch}
       onPointerMove={touch}
+      // a finger that scrolls the page sends no more pointer events
+      onTouchMove={touch}
       onWheel={touch}
       onFocus={touch}
     >
