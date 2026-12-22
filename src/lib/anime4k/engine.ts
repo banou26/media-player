@@ -5,12 +5,13 @@ export type Quality = 'full' | 'light'
 const NETWORKS = { full: [restoreM, upscaleM], light: [restoreS, upscaleS] } as const
 
 /** Everything on the graphics card for a picture of one size, drawn onto `canvas` at twice that size. */
-export const createEngine = async (canvas: HTMLCanvasElement, width: number, height: number, quality: Quality) => {
+export const createEngine = async (canvas: HTMLCanvasElement, width: number, height: number, quality: Quality, signal: AbortSignal) => {
   // The browser's own choice of card: on a computer with two, a frame decoded on the other one can cost the device.
   const adapter = await navigator.gpu.requestAdapter()
   if (!adapter) throw new Error('No graphics card')
   const device = await adapter.requestDevice()
   try {
+    signal.throwIfAborted()
     const format = navigator.gpu.getPreferredCanvasFormat()
     const context = canvas.getContext('webgpu') as unknown as GPUCanvasContext
     const renderer = await createRenderer(device, width, height, ...NETWORKS[quality], format)

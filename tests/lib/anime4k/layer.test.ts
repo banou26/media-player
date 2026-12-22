@@ -245,6 +245,34 @@ it('waits for a film that has no picture to give yet, and lets go of one that is
   })).toBe(true)
 }), 90_000)
 
+it('puts nothing on the card for a switch that is off again by then', () => withVideo(async page => {
+  const made = () => page.evaluate(() => ({ ...document.body.dataset }))
+  await settings(page)
+  await row(page, 'Anime4K').waitFor()
+  await page.evaluate(() => {
+    const { requestDevice } = GPUAdapter.prototype, { createTexture, destroy } = GPUDevice.prototype
+    GPUAdapter.prototype.requestDevice = async function (...args) {
+      const device = await requestDevice.apply(this, args)
+      document.body.dataset.device = 'waiting'
+      await new Promise(resolve => document.addEventListener('finish', resolve))
+      return device
+    }
+    GPUDevice.prototype.createTexture = function (...args) {
+      document.body.dataset.textures = ''
+      return createTexture.apply(this, args)
+    }
+    GPUDevice.prototype.destroy = function () {
+      document.body.dataset.device = 'gone'
+      return destroy.call(this)
+    }
+  })
+  await row(page, 'Anime4K').click()
+  await expect.poll(made, { timeout: 20_000 }).toEqual({ device: 'waiting' })
+  await row(page, 'Anime4K').click()
+  await page.evaluate(() => document.dispatchEvent(new Event('finish')))
+  await expect.poll(made).toEqual({ device: 'gone' })
+}), 90_000)
+
 it('leaves a film of 60 pictures a second alone, which it would make less smooth, on a busy computer too', async () => {
   // Such a film whatever this computer makes of it, of which every third picture never reaches the screen. The browser
   // says so in the time of the next one, not in its count.

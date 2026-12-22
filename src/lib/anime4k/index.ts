@@ -86,7 +86,7 @@ export const attachAnime4K: VideoLayer = ({ video, canvas }) => {
     close()
     try {
       const { createEngine } = await import('./engine')
-      const made = await createEngine(canvas, video.videoWidth, video.videoHeight, quality)
+      const made = await createEngine(canvas, video.videoWidth, video.videoHeight, quality, signal)
       if (signal.aborted) return made.destroy()
       engine = made
       void made.lost.then(() => {
