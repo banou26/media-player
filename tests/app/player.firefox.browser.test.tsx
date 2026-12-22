@@ -7,7 +7,7 @@ import { render } from 'vitest-browser-react'
 
 import { PlayerView } from '../../src/app/player'
 import { Workspace } from '../../src/app/workspace'
-import { publicPath } from '../../src/asset-urls'
+import { playerAssets } from '../../src/asset-urls'
 
 it('does not take the end of a film that showed nothing for one that was played', async () => {
   const film = new Uint8Array(await (await fetch('/test-video.mp4')).arrayBuffer())
@@ -22,7 +22,7 @@ it('does not take the end of a film that showed nothing for one that was played'
   const playback = { ended: (played: boolean) => ends.push(played), giveUp: () => {}, remember: () => {} }
   const app = { items: new Map(), playback } as unknown as ReturnType<typeof useApp>
   const playing = {
-    item: { id: 'film', name: 'Film.mp4' }, source: { read, length: film.length, publicPath }, subtitles: [], start: 0,
+    item: { id: 'film', name: 'Film.mp4' }, source: { read, length: film.length, publicPath: playerAssets.publicPath }, subtitles: [], start: 0,
   } as unknown as Playing
   const ended = new Promise(done => document.addEventListener('ended', () => setTimeout(done), true))
   // or it may not start by itself

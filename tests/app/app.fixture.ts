@@ -11,7 +11,7 @@ import { afterAll, beforeAll, expect } from 'vite-plus/test'
 
 import { findChrome } from '../find-chrome'
 
-const root = join(import.meta.dirname, '../..')
+export const root = join(import.meta.dirname, '../..')
 /** A folder of the test file that imports this, gone once it is done. */
 export const work = mkdtempSync(join(tmpdir(), 'fkn-player-'))
 export const fixture = (name: string) => join(root, 'public', name)
@@ -37,14 +37,14 @@ afterAll(async () => {
 })
 
 export const withPage = async (check: (page: Page) => Promise<void>, suffix = '', hasTouch = false) => {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch })
+  const context = await browser.newContext({ baseURL: server.resolvedUrls!.local[0], viewport: { width: 1280, height: 800 }, hasTouch })
   // no FKN here: an empty page never answers, which is what a person offline has
   await context.route('https://fkn.app/**', route => route.fulfill({ contentType: 'text/html', body: '' }))
   const page = await context.newPage()
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   try {
-    await page.goto(server.resolvedUrls!.local[0] + suffix)
+    await page.goto('/' + suffix)
     await page.locator('.player-app').waitFor()
     await check(page)
     expect(errors).toEqual([])
@@ -75,9 +75,9 @@ export const stored = (page: Page, name: 'library' | 'history') => expect.poll((
   try { return await (await (await dir.getFileHandle(name + '-v1.json')).getFile()).text() } catch { return '' }
 }, name))
 
-/** Paths, each with a file of the app's public folder, or with what is in it. */
 type Contents = Record<string, string | Buffer>
-/** Writes a folder where the page has one it can read by its handle, as Chrome gives for a folder on the disk. */
+
+/** Files by path. A string starting with a slash names a fixture to copy, any other one is the content. */
 export const writeFolder = (page: Page, name: string, contents: Contents) => page.evaluate(async ([name, files]) => {
   const root = await (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true })
   for (const [path, encoded] of files) {
@@ -93,6 +93,7 @@ export const writeFolder = (page: Page, name: string, contents: Contents) => pag
 }, [name, Object.entries(contents).map(([path, data]): [string, string] =>
   [path, typeof data === 'string' && data.startsWith('/') ? data : '=' + Buffer.from(data).toString('base64')])] as const)
 
+/** Supply the chosen directory only. Enumeration, reads and permissions still use browser handles. */
 export const chooseFolder = async (page: Page, name: string, contents: Contents) => {
   await writeFolder(page, name, contents)
   await page.evaluate(async name => {
@@ -107,8 +108,8 @@ export const chooseFolder = async (page: Page, name: string, contents: Contents)
   await click(page, 'Add folder', '.welcome')
 }
 
-/** A second of silence as a WAV file with these tags. */
-export const wave = (tags: Record<string, string>) => {
+/** The smallest WAV that carries tags: an INFO list and silence, 8000 samples a second. */
+export const wave = (tags: Record<string, string>, samples = 8000) => {
   const chunk = (id: string, body: Buffer) => {
     const head = Buffer.alloc(8)
     head.write(id)
@@ -124,6 +125,6 @@ export const wave = (tags: Record<string, string>) => {
   format.writeUInt16LE(8, 14)
   const info = Object.entries(tags).map(([id, value]) => chunk(id, Buffer.from(value + '\0')))
   return chunk('RIFF', Buffer.concat([
-    Buffer.from('WAVE'), chunk('fmt ', format), chunk('LIST', Buffer.concat([Buffer.from('INFO'), ...info])), chunk('data', Buffer.alloc(8000, 128)),
+    Buffer.from('WAVE'), chunk('fmt ', format), chunk('LIST', Buffer.concat([Buffer.from('INFO'), ...info])), chunk('data', Buffer.alloc(samples, 128)),
   ]))
 }

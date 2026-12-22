@@ -1,92 +1,33 @@
 /// <reference types="node" />
-import type { Browser, Page, Request } from 'playwright'
-import type { ViteDevServer } from 'vite-plus'
+import type { Page, Request } from 'playwright'
 
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { chromium } from 'playwright'
-import { createServer } from 'vite-plus'
-import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
+import { beforeAll, expect, it } from 'vite-plus/test'
 
-import { findChrome } from '../find-chrome'
+import { chooseFolder, click, fixture, playing, root, stored, titles, wake, wave, withPage, work, writeFolder } from './app.fixture'
 
-const root = join(import.meta.dirname, '../..')
-const work = mkdtempSync(join(tmpdir(), 'fkn-player-'))
 const folder = join(work, 'Shows')
-const fixture = (name: string) => join(root, 'public', name)
 const subtitle = '1\n00:00:00,000 --> 00:00:03,000\nHello there\n'
-let server: ViteDevServer
-let browser: Browser
 
-beforeAll(async () => {
+beforeAll(() => {
   const season = join(folder, 'Season 1')
   mkdirSync(season, { recursive: true })
   copyFileSync(fixture('normalizer-aac.mp4'), join(season, 'Episode 2.mp4'))
   copyFileSync(fixture('test-video.mp4'), join(season, 'Episode 10.mp4'))
   writeFileSync(join(season, 'Episode 2.en.srt'), subtitle)
   writeFileSync(join(season, 'Notes.txt'), 'Notes')
-  server = await createServer({
-    root, configFile: join(root, 'vite.config.ts'), cacheDir: join(work, 'cache'),
-    server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'silent',
-  })
-  await server.listen()
-  browser = await chromium.launch({
-    executablePath: findChrome(), headless: true, chromiumSandbox: true,
-    args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required'],
-  })
-}, 60_000)
-
-afterAll(async () => {
-  await browser?.close()
-  await server?.close()
-  rmSync(work, { recursive: true, force: true })
 })
-
-const withPage = async (check: (page: Page) => Promise<void>, suffix = '', hasTouch = false) => {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch })
-  // no FKN here: an empty page never answers, which is what a person offline has
-  await context.route('https://fkn.app/**', route => route.fulfill({ contentType: 'text/html', body: '' }))
-  const page = await context.newPage()
-  const errors: string[] = []
-  page.on('pageerror', error => errors.push(error.message))
-  try {
-    await page.goto(server.resolvedUrls!.local[0] + suffix)
-    await page.locator('.player-app').waitFor()
-    await check(page)
-    expect(errors).toEqual([])
-  } finally {
-    await context.close()
-  }
-}
-
-const click = async (page: Page, name: string, root = 'body') =>
-  page.locator(root).getByRole('button', { name, exact: true }).click()
-
-const wake = async (page: Page) => {
-  await page.mouse.move(80, 100)
-  await page.mouse.move(145, 130)
-}
 
 const pickFolder = async (page: Page, button: string, container: string, path = folder) => {
   const [picker] = await Promise.all([page.waitForEvent('filechooser'), click(page, button, container)])
   await picker.setFiles(path)
 }
 
-/** What the app has on disk. Poll it: waitForFunction takes the promise of an async check for a pass. */
-const stored = (page: Page, name: 'library' | 'history') => expect.poll(() => page.evaluate(async name => {
-  const dir = await navigator.storage.getDirectory()
-  try { return await (await (await dir.getFileHandle(name + '-v1.json')).getFile()).text() } catch { return '' }
-}, name))
 const saved = (page: Page, text: string) => stored(page, 'library').toContain(text)
 
 /** The player settings this browser remembers. */
 const kept = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('player-settings') ?? '{}').device)
-
-const playing = (page: Page) => page.waitForFunction(() => {
-  const video = document.querySelector('video')
-  return !!video && !video.paused && video.currentTime > 0
-})
 
 it('restores a playlist, its order and the playback position after reconnecting a snapshot folder', () => withPage(async page => {
   await page.addInitScript(() => Object.defineProperty(window, 'showDirectoryPicker', { value: undefined }))
@@ -154,39 +95,6 @@ it('keeps one video alive while browsing, even beside the queue, then advances b
   await page.locator('.queued[data-current=true] strong').getByText('test-video').waitFor()
 }))
 
-type Contents = Record<string, string | Buffer>
-
-/** Files by path. A string starting with a slash names a fixture to copy, any other one is the content. */
-const writeFolder = (page: Page, name: string, contents: Contents) => page.evaluate(async ([name, files]) => {
-  const root = await (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true })
-  for (const [path, encoded] of files) {
-    const parts = path.split('/')
-    const file = parts.pop()!
-    let dir = root
-    for (const part of parts) dir = await dir.getDirectoryHandle(part, { create: true })
-    const stream = await (await dir.getFileHandle(file, { create: true })).createWritable()
-    await stream.write(encoded.startsWith('/') ? await (await fetch(encoded)).blob()
-      : Uint8Array.from(atob(encoded.slice(1)), char => char.charCodeAt(0)))
-    await stream.close()
-  }
-}, [name, Object.entries(contents).map(([path, data]): [string, string] =>
-  [path, typeof data === 'string' && data.startsWith('/') ? data : '=' + Buffer.from(data).toString('base64')])] as const)
-
-/** Supply the chosen directory only. Enumeration, reads and permissions still use browser handles. */
-const chooseFolder = async (page: Page, name: string, contents: Contents) => {
-  await writeFolder(page, name, contents)
-  await page.evaluate(async name => {
-    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle(name)
-    Object.assign(window, {
-      showDirectoryPicker: ({ mode }: { mode: string }) => {
-        if (mode !== 'read') throw new Error('Expected read-only access')
-        return Promise.resolve(root)
-      },
-    })
-  }, name)
-  await click(page, 'Add folder', '.welcome')
-}
-
 const removeFiles = (page: Page, folder: string, names: string[]) => page.evaluate(async ([folder, names]) => {
   const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder)
   for (const name of names) await dir.removeEntry(name)
@@ -194,7 +102,6 @@ const removeFiles = (page: Page, folder: string, names: string[]) => page.evalua
 
 const said = (page: Page) => expect.poll(() => page.locator('.notifications').innerText(), { timeout: 20_000 })
 const heading = (page: Page, name: string) => page.locator('h1').getByText(name, { exact: true }).waitFor()
-const titles = (page: Page, root = '.browser') => page.locator(root + ' .title-block strong').allTextContents()
 
 it('browses a real directory handle after reload and refreshes it without writing to the originals', () => withPage(async page => {
   await chooseFolder(page, 'Videos on disk', { 'Short.mp4': '/test-video.mp4' })
@@ -337,7 +244,7 @@ it('keeps direct source links playable without writing their URLs into saved his
   await playing(page)
   await wake(page)
   await click(page, 'Close player')
-  await page.goto(server.resolvedUrls!.local[0])
+  await page.goto('/')
   await page.locator('.welcome').waitFor()
   expect(await page.locator('.media-item').count()).toBe(0)
 }, '?src=/test-video.mp4?temporary=yes'))
@@ -1557,27 +1464,6 @@ it('selects a range with Shift, plays it in the order shown, and moves by row an
   expect(await titles(page, '.queue')).toEqual(['3', '4', '5'])
 }))
 
-/** The smallest WAV that carries tags: an INFO list and silence, 8000 samples a second. */
-const wave = (tags: Record<string, string>, samples = 8000) => {
-  const chunk = (id: string, body: Buffer) => {
-    const head = Buffer.alloc(8)
-    head.write(id)
-    head.writeUInt32LE(body.length, 4)
-    return Buffer.concat([head, body, Buffer.alloc(body.length % 2)])
-  }
-  const format = Buffer.alloc(16)
-  format.writeUInt16LE(1, 0)
-  format.writeUInt16LE(1, 2)
-  format.writeUInt32LE(8000, 4)
-  format.writeUInt32LE(8000, 8)
-  format.writeUInt16LE(1, 12)
-  format.writeUInt16LE(8, 14)
-  const info = Object.entries(tags).map(([id, value]) => chunk(id, Buffer.from(value + '\0')))
-  return chunk('RIFF', Buffer.concat([
-    Buffer.from('WAVE'), chunk('fmt ', format), chunk('LIST', Buffer.concat([Buffer.from('INFO'), ...info])), chunk('data', Buffer.alloc(samples, 128)),
-  ]))
-}
-
 it('drops what was selected in a search along with the search', () => withPage(async page => {
   await chooseFolder(page, 'Films', { 'A/Apple.mp4': '/test-video.mp4', 'B/Berry.mp4': '/test-video.mp4' })
   await click(page, 'A')
@@ -1676,7 +1562,7 @@ it('goes on from a folder chosen again, however its accents are stored now', () 
 it('fetches the decoder while a file is still being chosen', () => withPage(async page => {
   await page.addInitScript(() => Object.defineProperty(window, 'showOpenFilePicker', { value: undefined }))
   await page.reload()
-  const decoder = page.waitForResponse(response => /libav(?:-jspi)?\.wasm$/.test(response.url()))
+  const decoder = page.waitForResponse(response => /libav(?:-jspi)?\.wasm/.test(response.url()))
   const [picker] = await Promise.all([page.waitForEvent('filechooser'), click(page, 'Open files', '.welcome')])
   expect((await decoder).ok()).toBe(true)
   await picker.setFiles(fixture('test-video.mkv'))
