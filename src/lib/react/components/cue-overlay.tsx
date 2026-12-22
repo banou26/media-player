@@ -28,6 +28,7 @@ const containerStyle = css`
   inset: 0;
   z-index: 1;
   pointer-events: none;
+  container-type: inline-size;
 
   .subtitle-cues-stage {
     position: absolute;
@@ -41,6 +42,7 @@ const containerStyle = css`
     flex-direction: column;
     align-items: center;
     gap: 4px;
+    width: max-content;
     max-width: 100%;
     padding: 2px;
     border-radius: 4px;
@@ -65,7 +67,8 @@ const containerStyle = css`
     border-radius: 4px;
     background: rgba(0, 0, 0, var(--mp-sub-bg-opacity, 0.75));
     color: #fff;
-    font-size: calc(clamp(14px, 2.4cqw, 28px) * var(--mp-sub-scale, 1));
+    /* about what the renderer draws in a 16:9 player, 14px at least, and less only in one the size of a thumbnail */
+    font-size: calc(clamp(2.4cqw, 14px, 4.5cqw) * var(--mp-sub-scale, 1));
     line-height: 1.35;
     text-align: center;
     white-space: pre-line;

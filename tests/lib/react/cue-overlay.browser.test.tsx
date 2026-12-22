@@ -30,9 +30,10 @@ const mountOverlay = async (
   cues: readonly SubtitleCue[],
   media: FakeCueMedia,
   onPositionChange?: (position: SubtitlePosition | null) => void,
+  [width, height] = [640, 360],
 ) => {
   const container = document.createElement('div')
-  container.style.cssText = 'position: relative; width: 640px; height: 360px;'
+  container.style.cssText = `position: relative; width: ${width}px; height: ${height}px;`
   document.body.append(container)
   restores.push(() => container.remove())
   await render(
@@ -58,6 +59,18 @@ it('takes the old line away with its track, when the new one has none at that mo
 
   await screen.rerender(<SubtitleCueOverlay cues={[{ start: 30, end: 33, text: 'New track' }]} media={media} />)
   await expect.poll(() => screen.container.textContent, { timeout: 2000 }).toBe('')
+})
+
+it.each([
+  [2560, 1440, 0.12],
+  [330, 186, 0.25],
+  [80, 68, 0.26],
+])('is as large as a player of %i by %i needs it, whatever the window', async (width, height, share) => {
+  const cues = [{ start: 1, end: 3, text: 'Nobody would have guessed\nthat he had the key.' }]
+  const container = await mountOverlay(cues, makeMedia({ currentTime: 2 }), undefined, [width, height])
+  const box = () => container.querySelector('.subtitle-cues-box')!.getBoundingClientRect()
+  // in the smaller two, one line more would add a tenth
+  await expect.poll(() => box().height / height, { timeout: 2000 }).toBeCloseTo(share, 1)
 })
 
 describe('SubtitleCueOverlay drag lifecycle and stall extrapolation', () => {
