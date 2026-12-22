@@ -14,6 +14,7 @@ import { Sidebar, Toolbar } from '../app/navigation'
 import { PlayerView, useTheater } from '../app/player'
 import { Queue } from '../app/queue'
 import { openLibrary } from '../app/storage'
+import { useOutdated } from '../app/version'
 import { useApp, useWorkspace, Workspace } from '../app/workspace'
 import { keyOf } from '../lib/react/shortcuts'
 import { followAccount, settings } from '../settings'
@@ -115,6 +116,7 @@ const Desk = () => {
   const { playing, expanded, showQueue, pending, beside } = playback
   const theater = useTheater()
   const dragging = usePageEvents()
+  const { outdated, ignore } = useOutdated(playing)
   useSteadyFocus()
   const { scanning } = imports
 
@@ -142,6 +144,12 @@ const Desk = () => {
         {message && <div>{message}</div>}
         {pending && <div>Opening {pending.name}<Button icon={X} label="Cancel opening" onClick={playback.cancel} /></div>}
         {scanning && <div>Scanning {scanning.name} · {scanning.count}<Button icon={X} label="Stop scanning" onClick={imports.stop} /></div>}
+        {outdated && (
+          <div>
+            New version available<Button onClick={() => location.reload()}>Reload</Button>
+            <Button icon={X} label="Not now" onClick={ignore} />
+          </div>
+        )}
       </div>
       {dragging && <div className="dropping"><FilePlus2 size={32} />Drop media here</div>}
     </div>

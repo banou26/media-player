@@ -152,7 +152,7 @@ describe('a storyboard the caller supplies', () => {
     vi.stubGlobal('Worker', class extends Native {
       constructor(url: string | URL, options?: WorkerOptions) {
         super(url, options)
-        if (String(url).includes('libav-worker')) libavWorkers.push(String(url))
+        if (url === playerAssets.libavWorkerUrl) libavWorkers.push(String(url))
       }
     })
     const source = await httpSource()

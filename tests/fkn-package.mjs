@@ -5,6 +5,8 @@ import { join, resolve } from 'node:path'
 
 import { chromium } from 'playwright'
 
+/** Which of the two the browser takes, the bundler names after its content. */
+const wasm = /\/libav(-jspi)?-[\w-]+\.wasm$/
 const launch = () => chromium.launch({
   headless: true,
   executablePath: process.env.MEDIA_PLAYER_CHROME,
@@ -59,7 +61,7 @@ export const playWidget = async (root, { entry, protocol }, contents) => {
   let decoder = Promise.withResolvers()
   const app = await serve('127.0.0.1', async path => {
     if (!path) return { type: 'text/html', headers: { 'content-security-policy': POLICY }, body: `<!doctype html><body><script type="module" src="/${entry}"></script>` }
-    if (/libav(-jspi)?\.wasm$/.test(path) && !await decoder.promise) return
+    if (wasm.test(path) && !await decoder.promise) return
     if (Object.hasOwn(contents.files, path)) return { type: contents.types[path], body: readFileSync(join(root, path)) }
     missing.push(path)
   })
@@ -149,7 +151,7 @@ export const playPackage = async (root, entry, contents) => {
         return route.abort()
       }
       requests.add(path)
-      if (path === 'app/libav.wasm' || path === 'app/libav-jspi.wasm') {
+      if (wasm.test(path)) {
         // In the WebKit FKN frame the page can read the signed file while libav's worker gets a 404.
         const referrer = await request.headerValue('referer')
         decoderReads.push(referrer)
@@ -166,7 +168,7 @@ export const playPackage = async (root, entry, contents) => {
     await frame.waitForFunction(() => getComputedStyle(document.querySelector('.player-app')).display === 'grid')
     const button = name => frame.getByRole('button', { name, exact: true })
     assert.deepEqual(decoderReads, [])
-    const decoderRead = () => page.waitForResponse(response => /\/libav(-jspi)?\.wasm$/.test(response.url()))
+    const decoderRead = () => page.waitForResponse(response => wasm.test(response.url()))
     const ahead = decoderRead()
     const [first] = await Promise.all([page.waitForEvent('filechooser'), button('Open files').click()])
     assert.equal((await ahead).status(), 503, 'the page should request the decoder while a file is being chosen')
@@ -201,8 +203,6 @@ export const playPackage = async (root, entry, contents) => {
     await frame.locator('#playlist-name').fill('Package check')
     await frame.locator('dialog').getByRole('button', { name: 'Create playlist' }).click()
     await frame.locator('h1').getByText('Package check', { exact: true }).waitFor()
-    assert.ok(requests.has('app/libav-worker.js'))
-    assert.ok(requests.has('app/libav.wasm') || requests.has('app/libav-jspi.wasm'))
     assert.deepEqual(decoderReads, [app, app, app])
     assert.ok([...requests].some(path => path.endsWith('.css')))
     assert.deepEqual(failures, [])

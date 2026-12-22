@@ -33,12 +33,16 @@ const check = async () => {
   // FKN drops a widget whose entry is missing without a word
   const { widgets } = pkg.fkn
   const required = [
-    pkg.main, ...widgets.map(widget => widget.entry), 'app/libav-worker.js', 'app/libav.wasm', 'app/libav-jspi.wasm',
+    pkg.main, ...widgets.map(widget => widget.entry),
     ...json('app/player.webmanifest').icons.map(icon => 'app/' + icon.src),
     ...Object.values(pkg.exports).flatMap(entry => typeof entry === 'string' ? entry : Object.values(entry))
       .map(path => path.replace(/^\.\//, '')),
   ]
   for (const path of required) assert.ok(paths.includes(path), 'Missing ' + path)
+  // Chrome reads the second, so the test below would not miss the first, which Safari reads.
+  for (const name of ['libav', 'libav-jspi']) {
+    assert.ok(paths.some(path => new RegExp(`^app/assets/${name}-[\\w-]{8}\\.wasm$`).test(path)), 'Missing ' + name)
+  }
   for (const path of paths) {
     assert.doesNotMatch(path, /(^|\/)(?:\.fkn|\.vitest-attachments|__screenshots__|public|tests|zzharness)\/|\.(?:key|mkv|mp[34]|webm|wav|mov|tar\.xz)$/i)
   }

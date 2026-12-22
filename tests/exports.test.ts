@@ -17,7 +17,7 @@ describe('the package exports', () => {
     try {
       writeFileSync(join(dir, 'package.json'), readFileSync(join(ROOT, 'package.json')))
       const included = [
-        'app/index.js', 'app/assets/player.js', 'app/libav.wasm', 'app/player.webmanifest', 'store/cover.webp', 'fkn.json',
+        'app/index.js', 'app/assets/player.js', 'app/assets/libav.wasm', 'app/player.webmanifest', 'store/cover.webp', 'fkn.json',
         'dist/index.js', 'dist/cadence/index.js', 'dist/cadence-worker.js', 'src/lib/react/components/video-layer.tsx',
         'src/lib/assets/noto-sans-jp.otf',
       ]

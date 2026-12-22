@@ -37,7 +37,7 @@ const watchBoots = () => {
   vi.stubGlobal('Worker', new Proxy(Worker, {
     construct(Target, [url, options]: ConstructorParameters<typeof Worker>) {
       const worker = new Target(url, options)
-      if (!String(url).includes('libav-worker')) return worker
+      if (url !== playerAssets.libavWorkerUrl) return worker
       boots.push(performance.now())
       live.add(worker)
       const terminate = worker.terminate.bind(worker)

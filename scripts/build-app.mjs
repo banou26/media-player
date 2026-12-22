@@ -40,10 +40,6 @@ await build({
   }],
 })
 
-for (const file of ['libav-worker.js', 'libav.wasm', 'libav-jspi.wasm']) {
-  const name = file === 'libav-worker.js' ? 'worker.js' : file
-  copyFileSync('node_modules/libav-wasm/build/' + name, 'app/' + file)
-}
 const manifest = JSON.parse(readFileSync('public/player.webmanifest', 'utf8'))
 for (const icon of manifest.icons) {
   icon.src = icon.src.replace(/^\//, '')

@@ -20,8 +20,7 @@ const isExternal = (id: string) => externals.some((name) => id === name || id.st
 // The published library, built from src/lib. The app at src/ is built by vite.config.ts.
 export default defineConfig({
   fmt: { semi: false, singleQuote: true },
-  // public/ holds the app's libav worker and wasm, which vite copies into whatever outDir it is
-  // building. Left on, that puts 21 MB of libav and test media into the published package.
+  // public/ holds test media, which vite copies into whatever outDir it is building.
   publicDir: false,
   build: {
     target: 'esnext',

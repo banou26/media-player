@@ -143,9 +143,9 @@ containers carry headers, fonts and attachments that occupy no time at all.
 ### The assets your app has to serve
 
 The workers and the wasm are fetched at runtime from urls you provide, never from anything this
-package resolves for itself. libav's are plain files to copy out of `node_modules`, which is what the
-`copy-assets` script does. jassub's cannot be copied and have to be built by your bundler; see below.
-`src/asset-urls.ts` is the worked example for both.
+package resolves for itself. libav's are plain files, to copy out of `node_modules` or to import as
+urls. jassub's cannot be copied and have to be built by your bundler; see below. `src/asset-urls.ts` is
+the worked example for all of them.
 
 `publicPath` is the directory **libav's two wasm files** are served from, and both have to be there:
 
@@ -160,8 +160,18 @@ reads as a browser bug rather than a missing asset. Serve both.
 
 `libavWorkerUrl` (`libav-wasm/build/worker.js`) is named individually and still copies fine.
 
-Copy all three from the libav-wasm this package depends on. An older worker writes another timeline and reports no
-`timestampOffset`, so playback fails at load.
+Take all three from the libav-wasm this package depends on. An older worker writes another timeline and reports no
+`timestampOffset`, so playback fails at load. Copied under fixed names, they also change under a page that is open while
+you deploy a new version, which then can no longer play. Imported as urls, they carry a hash like the rest of your build.
+libav-wasm appends the file's name to `publicPath`, so pass the url of the one the browser takes with a `#` behind it:
+
+```ts
+import libavWorkerUrl from 'libav-wasm/build/worker.js?no-inline&url'
+import libavWasmUrl from 'libav-wasm/build/libav.wasm?no-inline&url'
+import libavJspiWasmUrl from 'libav-wasm/build/libav-jspi.wasm?no-inline&url'
+
+const publicPath = (typeof WebAssembly.Suspending === 'function' ? libavJspiWasmUrl : libavWasmUrl) + '#'
+```
 
 `cjkFontUrl` is this package's own `noto-sans-jp.otf` (`import cjkFontUrl from
 '@banou/media-player/noto-sans-jp.otf?no-inline&url'`), Noto Sans JP cut to the JIS X 0208 kanji. jassub's libass has no

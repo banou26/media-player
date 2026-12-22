@@ -868,7 +868,8 @@ it('stops at the end of an episode once, whether the next one or the same would 
 
 it('stops a slow thumbnail worker from requesting new file bytes after navigation starts', () => withPage(async page => {
   const resume = Promise.withResolvers<void>()
-  await page.route('**/libav-worker.js', async route => {
+  const decoder = /\/libav-wasm\/build\/worker\.js/
+  await page.route(decoder, async route => {
     await resume.promise
     await route.continue()
   })
@@ -897,7 +898,7 @@ it('stops a slow thumbnail worker from requesting new file bytes after navigatio
   })
   try {
     // Choosing a folder also fetches this file ahead of time. Only the worker's own request counts here.
-    const byWorker = (request: Request) => request.url().endsWith('/libav-worker.js') && request.resourceType() !== 'fetch'
+    const byWorker = (request: Request) => decoder.test(request.url()) && request.resourceType() !== 'fetch'
     const requested = page.waitForRequest(byWorker)
     await click(page, 'Add folder', '.welcome')
     await requested
