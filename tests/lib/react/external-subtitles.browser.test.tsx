@@ -270,6 +270,36 @@ describe('external subtitle tracks', () => {
     await expect.poll(() => compareLines()?.differing ?? 0, { timeout: 30_000 }).toBeGreaterThan(200)
   }, 120_000)
 
+  it('ends a Hebrew line on its left', async () => {
+    const source = await httpSource(NATIVE_FIXTURE)
+    const content = '1\n00:00:00,000 --> 00:00:10,000\nשלום עולם<font color="#ff0000">!</font>\n'
+    const screen = await render(
+      <MediaPlayer
+        {...source}
+        {...playerAssets}
+        externalSubtitles={[{ id: 'he', language: 'he', label: 'Hebrew', format: 'srt', content }]}
+        preferredSubtitleLanguage='he'
+      />,
+      sized(),
+    )
+
+    const sideOfTheMark = () => {
+      const surface = screen.container.querySelector('canvas')
+      const read = surface && readSurface(surface)
+      if (!read) return null
+      let mark = -1
+      let letters = -1
+      for (let index = 0; index < read.data.length; index += 4) {
+        const x = (index / 4) % read.width
+        if (read.data[index]! < 200) continue
+        if (read.data[index + 1]! > 200) letters = Math.max(letters, x)
+        else if (read.data[index + 1]! < 60) mark = Math.max(mark, x)
+      }
+      return mark < 0 || letters < 0 ? null : mark < letters ? 'left' : 'right'
+    }
+    await expect.poll(sideOfTheMark, { timeout: 30_000 }).toBe('left')
+  }, 60_000)
+
   it('auto-selects matching external tracks when muxed tracks miss preference, respects alwaysShowSubtitles, and switches cleanly between muxed and external', async () => {
     const nativeSource = await httpSource(NATIVE_FIXTURE)
     const lateTracks: ExternalSubtitleTrack[] = [

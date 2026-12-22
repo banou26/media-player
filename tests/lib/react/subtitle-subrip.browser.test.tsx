@@ -40,33 +40,57 @@ const httpSource = async () => {
   }
 }
 
+/** The film with another line, as long as its own in bytes, so that nothing else in the file moves. */
+const withLine = async (text: string) => {
+  const film = new Uint8Array(await (await fetch(FIXTURE)).arrayBuffer())
+  const [own, line] = ['HHHHHHHH', text].map((words) => new TextEncoder().encode(words)) as [Uint8Array, Uint8Array]
+  expect(line.length).toBe(own.length)
+  film.set(line, film.findIndex((_, at) => own.every((byte, index) => film[at + index] === byte)))
+  return { size: film.length, read: async (offset: number, length: number) => film.buffer.slice(offset, offset + length) }
+}
+
 const inkOf = (root: ParentNode) => {
   const surface = root.querySelector('canvas')
   const read = surface && readSurface(surface)
   return read ? ink(read) : null
 }
 
+/** Plays into the line, which runs from 1 s to 3 s. */
+const openAtLine = async (source: Awaited<ReturnType<typeof httpSource>>) => {
+  const screen = await render(<MediaPlayer {...source} {...playerAssets} title="SubRip" />, sized())
+  const video = await vi.waitFor(() => {
+    const element = screen.container.querySelector('video')
+    if (!element?.duration) throw new Error('the file never opened')
+    return element
+  }, { timeout: 60_000 })
+  video.muted = true
+  await video.play()
+  await expect.poll(() => video.currentTime, { timeout: 30_000 }).toBeGreaterThanOrEqual(1.5)
+  video.pause()
+  return { screen, video }
+}
+
 describe('a SubRip track', () => {
   it('draws its line inside the cue and takes it off after the cue end', async () => {
-    const screen = await render(
-      <MediaPlayer {...await httpSource()} {...playerAssets} title="SubRip" />,
-      sized(),
-    )
-    const video = await vi.waitFor(() => {
-      const element = screen.container.querySelector('video')
-      if (!element?.duration) throw new Error('the file never opened')
-      return element
-    }, { timeout: 60_000 })
-
-    // the line runs from 1 s to 3 s
-    video.muted = true
-    await video.play()
-    await expect.poll(() => video.currentTime, { timeout: 30_000 }).toBeGreaterThanOrEqual(1.5)
-    video.pause()
+    const { screen, video } = await openAtLine(await httpSource())
     await expect.poll(() => inkOf(screen.container), { timeout: 15_000 }).not.toBeNull()
 
     video.currentTime = 4.5
     await expect.poll(() => inkOf(screen.container), { timeout: 15_000 }).toBeNull()
     expect(screen.container.querySelector('canvas'), 'the surface was removed rather than cleared').not.toBeNull()
+  }, 120_000)
+
+  it('ends a Hebrew line on its left', async () => {
+    const { screen } = await openAtLine(await withLine('לל____'))
+    const sideOfTheUnderscores = () => {
+      const surface = screen.container.querySelector('canvas')
+      const read = surface && readSurface(surface)
+      const box = read && ink(read)
+      if (!box) return null
+      // the first pixel from above is of a letter
+      const letter = read.data.findIndex((value, index) => index % 4 === 3 && value > 16) / 4 % read.width
+      return letter > (box.x1 + box.x2) / 2 ? 'left' : 'right'
+    }
+    await expect.poll(sideOfTheUnderscores, { timeout: 15_000 }).toBe('left')
   }, 120_000)
 })
