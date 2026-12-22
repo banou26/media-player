@@ -2,6 +2,7 @@ import type { AmbientArea, AmbientBarState, AmbientFillMode, AmbientState } from
 
 import { ambientBarOpacity as barOpacity, ambientOpacity as glowOpacity, createAmbientRenderer } from '../ambient'
 
+import { pictureChange, pictures } from './picture'
 import { softwareFrame, softwareSurfaces } from './video-surface'
 
 export type { AmbientArea, AmbientFillMode } from '../ambient'
@@ -36,6 +37,7 @@ export type AmbientModeOptions = {
 export const { computeAmbientGlowVars, formatAmbientFilter, subscribeAmbientVideo } = createAmbientRenderer({
   unit: '--mp-unit',
   canvasSource: { get: video => softwareSurfaces.get(video), frameEvent: softwareFrame },
+  orientation: { get: video => pictures.get(video), changeEvent: pictureChange },
 })
 
 type WindowState<T> = Omit<T, 'docked'> & { inWindow?: boolean }

@@ -24,7 +24,11 @@ const PAGE = 'tests/fixtures/document-picture-in-picture/index.html'
 
 declare global {
   interface Window {
-    documentPictureInPicture?: { window: (Window & typeof globalThis) | null }
+    documentPictureInPicture?: {
+      window: (Window & typeof globalThis) | null
+      requestWindow: (size: { width: number, height: number }) => Promise<Window>
+    }
+    asked?: { width: number, height: number }
     nextEpisode?: () => void
     emotionSheet?: { insert: (rule: string) => void }
     marked?: HTMLVideoElement
@@ -346,6 +350,66 @@ it('pauses ambient lighting while inside Document Picture-in-Picture and resumes
       const bars = document.querySelector<HTMLElement>('[data-ambient-bars]')
       return glow?.dataset.active === 'true' && bars?.dataset.active === 'true'
     }, null, { timeout: 10_000 })
+    expect(problems).toEqual([])
+  } finally {
+    await close()
+  }
+}, 120_000)
+
+it('takes a turned picture along, asks for a window of its shape and brings it back as it was', async () => {
+  const { page, problems, close } = await playing(false, '?file=/picture-wide.mkv')
+  /** How far the video is turned and enlarged, and by how much it has to be for all of a 16:9 picture to be seen on its side. */
+  const shown = (view: Page) => view.evaluate(() => {
+    const video = document.querySelector('video')!
+    const { a, b } = new DOMMatrix(getComputedStyle(video).transform)
+    const [width, height] = [video.clientWidth, video.clientHeight]
+    const whole = Math.min(width / 9, height / 16) / Math.min(width / 16, height / 9)
+    return { turn: Math.round(Math.atan2(b, a) * 180 / Math.PI), offBy: Math.abs(Math.hypot(a, b) - whole) < 0.001 ? 0 : Math.hypot(a, b) - whole, height }
+  })
+  try {
+    // a headless browser opens the window at a size of its own
+    await page.evaluate(() => {
+      const api = window.documentPictureInPicture!
+      const { requestWindow } = api
+      api.requestWindow = (size) => {
+        window.asked = size
+        return requestWindow.call(api, size)
+      }
+    })
+    await wake(page)
+    await page.click('button.settings')
+    await page.click('.popover > div:has-text("Picture")')
+    await page.click('.popover > div:has-text("Rotate")')
+    await expect.poll(() => shown(page)).toEqual({ turn: 90, offBy: 0, height: 540 })
+
+    const pip = await openWindow(page)
+    expect(await page.evaluate(() => window.asked)).toEqual({ width: 560, height: 996 })
+    const height = await pip.evaluate(() => innerHeight)
+    expect(height).not.toBe(540)
+    await expect.poll(() => shown(pip)).toEqual({ turn: 90, offBy: 0, height })
+
+    // red, green, blue and yellow in the file, clockwise from the top left
+    const png = (await pip.screenshot()).toString('base64')
+    const corners = await page.evaluate(async (png) => {
+      const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + png)).blob())
+      const context = Object.assign(document.createElement('canvas'), { width: bitmap.width, height: bitmap.height }).getContext('2d')!
+      context.drawImage(bitmap, 0, 0)
+      const [x, y, away] = [bitmap.width / 2, bitmap.height / 2, bitmap.height / 8]
+      return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([across, down]) =>
+        [...context.getImageData(x + across! * away, y + down! * away, 1, 1).data].slice(0, 3).map((value) => Number(value > 128)).join(''))
+    }, png)
+    expect(corners).toEqual(['110', '100', '010', '001'])
+
+    // and is turned on from the window's own menu
+    await wake(pip)
+    await pip.click('button.settings')
+    await pip.click('.popover > div:has-text("Picture")')
+    for (const _ of [1, 2]) await pip.click('.popover > div:has-text("Rotate")')
+    await expect.poll(() => shown(pip)).toEqual({ turn: -90, offBy: 0, height })
+
+    await page.evaluate(() => window.documentPictureInPicture!.window!.close())
+    await closed(page)
+    await expect.poll(() => shown(page)).toEqual({ turn: -90, offBy: 0, height: 540 })
     expect(problems).toEqual([])
   } finally {
     await close()

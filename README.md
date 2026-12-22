@@ -275,13 +275,14 @@ stop()
 
 Set the canvas CSS size separately from its backing dimensions. Clip the wrapper to the returned insets and mask, and extend the canvas by `layout.bleed` on every edge. Use the same renderer with `'bars'` and `AMBIENT_BARS_FILTER_DEFAULT` to fill letterboxing. Layers on one video share a sampler. The last unsubscribe releases listeners and frame callbacks.
 
-Pass `{ unit: '--player-unit' }` to use a pixel-valued CSS property instead of rem. For software video, pass `canvasSource: { get: video => surfaces.get(video), frameEvent: 'frame' }` in the renderer options and dispatch the event on the video after drawing. The video remains the clock.
+Pass `{ unit: '--player-unit' }` to use a pixel-valued CSS property instead of rem. For software video, pass `canvasSource: { get: video => surfaces.get(video), frameEvent: 'frame' }` in the renderer options and dispatch the event on the video after drawing. The video remains the clock. For a video your page turns or mirrors with a CSS transform, pass `orientation: { get: video => ({ turn: 90, mirror: false }), changeEvent: 'turned' }` and dispatch the event on the video after each change.
 
 ## What it does
 
 Play and pause, seek with a preview thumbnail and a keyframe-accurate scrub, chapters on the seekbar,
 an offer to skip an opening or ending, volume on a log curve, mute, playback speed, audio track
-selection, subtitle track selection, picture in picture, fullscreen, and keyboard shortcuts. The component
+selection, subtitle track selection, turning, mirroring and filling the player with the picture, picture in
+picture, fullscreen, and keyboard shortcuts. The component
 persists nothing: it tells the app [what the viewer chose](#settings-the-app-keeps), and starts from what the app
 passes back.
 
@@ -330,6 +331,16 @@ The settings in the subtitles menu move the timing in steps, or by ear: **Which 
 around the playhead, and pressing the one being spoken makes it start now. The timing belongs to
 the track it was set for, and the tracks of the file itself have one between them, since they share its clock.
 `subtitleCues()` on the player's state is the text of the track that is on, for a chrome you draw yourself.
+
+### Rotate, mirror and fill
+
+The Picture page of the settings menu turns the picture a quarter clockwise at a time, mirrors it, or makes it fill the
+player. It is there for a local file and for a `media` that is a `<video>` of this page. What the viewer chose belongs to
+that file: the next one starts straight, and `onSettingsChange` does not report it. Subtitles and controls stay as they
+are, while the ambient light, the seek previews and picture in picture follow the picture. An app reaches the same
+choices through `usePlayer((state) => state.picture)`.
+
+It is a CSS `transform` on the `<video>`, set only while something is chosen.
 
 ### Skip Opening and Skip Ending
 

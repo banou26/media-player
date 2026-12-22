@@ -1,3 +1,4 @@
+import { drawPicture, pictureChange, pictures, shownSize } from './picture'
 import { softwareFrame, softwareSurfaces, videoSize } from './video-surface'
 /**
  * Picture in picture with the subtitles burned in.
@@ -34,17 +35,17 @@ const STALE_SUBTITLES_S = 2
 /** Long enough for a paused mirror to present one frame of a fresh seek before it stops again. */
 const FLUSH_FRAME_MS = 100
 
-/** Draws simple-mode DOM cue lines onto the composite PiP canvas at their scaled position. */
+type Box = { x: number, y: number, width: number, height: number }
+
+/** Draws simple-mode DOM cue lines onto the composite PiP canvas at their scaled position, their layer filling `box`. */
 const drawSimpleCueBox = (
   context: CanvasRenderingContext2D,
-  composite: HTMLCanvasElement,
-  layer: HTMLElement,
+  box: Box,
+  layerRect: DOMRect,
   cueBox: HTMLElement,
 ) => {
-  const layerRect = layer.getBoundingClientRect()
-  if (layerRect.width <= 0 || layerRect.height <= 0) return
-  const scaleX = composite.width / layerRect.width
-  const scaleY = composite.height / layerRect.height
+  const scaleX = box.width / layerRect.width
+  const scaleY = box.height / layerRect.height
   const lines = cueBox.querySelectorAll('.subtitle-cue-line')
   for (const node of lines) {
     const line = node as HTMLElement
@@ -54,8 +55,8 @@ const drawSimpleCueBox = (
     if (rect.width <= 0 || rect.height <= 0) continue
     const style = getComputedStyle(line)
     const fontSize = Math.max(10, parseFloat(style.fontSize || '16') * scaleY)
-    const x = (rect.left - layerRect.left) * scaleX
-    const y = (rect.top - layerRect.top) * scaleY
+    const x = box.x + (rect.left - layerRect.left) * scaleX
+    const y = box.y + (rect.top - layerRect.top) * scaleY
     const width = rect.width * scaleX
     const height = rect.height * scaleY
     context.save()
@@ -202,6 +203,8 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
   let releaseSync: (() => void) | undefined
   /** Burn-in only: a deliberate play/pause pair to push one frame, which must not reach the video. */
   let flushing = false
+  /** Another frame came meanwhile, and the mirror may have stopped before it. */
+  let flushAgain = false
   // Nothing can tell a session is being built until `enter` resolves, so without this a second click
   // starts a second pipeline whose timer and mirror are then unreachable. It covers EVERY branch of
   // `toggle`, not only the one that builds a session.
@@ -216,7 +219,7 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
       : !!session && document.pictureInPictureElement === session.mirror
 
   const draw = (composite: HTMLCanvasElement, context: CanvasRenderingContext2D) => {
-    context.drawImage(softwareSurfaces.get(video) ?? video, 0, 0, composite.width, composite.height)
+    drawPicture(context, video)
     // Resolved per frame: the renderer replaces this element on every pipeline rebuild. A new
     // canvas keeps HTML's 300 by 150 default while jassub's worker boots, and copying it in Firefox
     // then blocks the page for 10 s on OffscreenCanvasDisplayHelper::GetSurfaceSnapshot, so the
@@ -230,17 +233,35 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
       surface.height > 0 &&
       Math.abs(video.currentTime - frameTime) <= STALE_SUBTITLES_S
     ) {
-      context.drawImage(surface, 0, 0, composite.width, composite.height)
+      const { x, y, width, height } = subtitleBox(composite, surface)
+      context.drawImage(surface, x, y, width, height)
       return
     }
     const cueBox = subtitles.querySelector('.subtitle-cues-box') as HTMLElement | null
-    if (cueBox) drawSimpleCueBox(context, composite, subtitles, cueBox)
+    if (!cueBox) return
+    const layer = subtitles.getBoundingClientRect()
+    if (layer.width > 0 && layer.height > 0) drawSimpleCueBox(context, subtitleBox(composite, layer), layer, cueBox)
+  }
+
+  /**
+   * Where subtitles laid out at a size go. They have the shape of the file's picture, so they are not stretched over one
+   * that is shown another way: burned in they are in the middle, as the page has them, and in a window at the bottom.
+   */
+  const subtitleBox = (composite: HTMLCanvasElement, { width, height }: { width: number, height: number }): Box => {
+    if (!pictures.has(video)) return { x: 0, y: 0, width: composite.width, height: composite.height }
+    const scale = Math.min(composite.width / width, composite.height / height)
+    const [left, over] = [composite.width - width * scale, composite.height - height * scale]
+    return { x: left / 2, y: mode === 'burn-in' ? over / 2 : over, width: width * scale, height: height * scale }
   }
 
   // Sized off the intrinsic dimensions, never the layout, so only a video of another size resizes a
   // canvas that a MediaStream is capturing. A window taken over starts at the size of the video before.
+  // Burned in, a picture that is not straight takes the player's own pixels: the composite is what the page shows, and
+  // subtitles as wide as a picture on its side would be too small to read.
   const compositeSize = () => {
-    const size = videoSize(video)
+    const size = mode === 'burn-in' && pictures.has(video)
+      ? { width: Math.round(video.clientWidth * devicePixelRatio), height: Math.round(video.clientHeight * devicePixelRatio) }
+      : shownSize(video)
     const width = Math.min(size.width || maxWidth, maxWidth)
     return { width, height: Math.round(width * ((size.height || 9) / (size.width || 16))) }
   }
@@ -358,7 +379,9 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
     // Subtitles repaint on `seeked` without waiting for a frame callback, so a seek while paused
     // stays fresh even when no requestVideoFrameCallback fires after it.
     frameTime = video.currentTime
-    if (mode !== 'burn-in' || !session || !video.paused || flushing) return
+    if (mode !== 'burn-in' || !session || !video.paused) return
+    flushAgain = flushing
+    if (flushing) return
     flushing = true
     const { mirror } = session
     paint()
@@ -368,7 +391,10 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
       .finally(() => {
         mirror.pause()
         // the pause event is queued, so the guard has to outlive this tick
-        setTimeout(() => { flushing = false }, FLUSH_FRAME_MS)
+        setTimeout(() => {
+          flushing = false
+          if (flushAgain) onVideoSeeked()
+        }, FLUSH_FRAME_MS)
       })
   }
 
@@ -398,7 +424,8 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
     }, REPAINT_TICK_MS)
   }
 
-  const onSoftwareFrame = () => {
+  /** A frame that no frame callback tells of: a software decoder's, or the same one shown another way. */
+  const onOtherFrame = () => {
     lastFrame = performance.now()
     frameTime = video.currentTime
     paint()
@@ -412,7 +439,8 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
     video.addEventListener('play', onVideoPlay)
     video.addEventListener('pause', onVideoPause)
     video.addEventListener('seeked', onVideoSeeked)
-    video.addEventListener(softwareFrame, onSoftwareFrame)
+    video.addEventListener(softwareFrame, onOtherFrame)
+    video.addEventListener(pictureChange, onOtherFrame)
     bindMediaSession(true)
     publishState()
   }
@@ -425,7 +453,8 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
     video.removeEventListener('play', onVideoPlay)
     video.removeEventListener('pause', onVideoPause)
     video.removeEventListener('seeked', onVideoSeeked)
-    video.removeEventListener(softwareFrame, onSoftwareFrame)
+    video.removeEventListener(softwareFrame, onOtherFrame)
+    video.removeEventListener(pictureChange, onOtherFrame)
     const held = session
     session = undefined
     held?.mirror.removeEventListener('play', onMirrorPlay)
@@ -501,6 +530,7 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
     if (!context) throw new Error('the picture in picture composite has no 2d context')
 
     const mirror = document.createElement('video')
+    mirror.dataset.composite = ''
     mirror.muted = true
     mirror.playsInline = true
     // Burn-in gets its real size from `present`. Firefox will not offer its own control below 140px

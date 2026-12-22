@@ -5,6 +5,7 @@ import { render } from 'vitest-browser-react'
 import MediaPlayer from '../../../src/lib/react/video-player'
 import { HAND_OVER_MS } from '../../../src/lib/engine/picture-in-picture'
 import { playerAssets } from '../../../src/asset-urls'
+import { FILE, mistakes, photoOf, turned } from './picture.fixture'
 
 /**
  * Every test that opens a real window lives in this file: the browser has one window, and test files run in
@@ -39,16 +40,16 @@ const sample = (video: HTMLVideoElement) => {
   return context.getImageData(0, 0, 32, 24).data.join()
 }
 
-const openWindow = async () => {
-  const [first, next] = await Promise.all([httpSource(FIRST), httpSource(NEXT)])
+const openWindow = async (firstFile = FIRST, nextFile = NEXT, options = {}) => {
+  const [first, next] = await Promise.all([httpSource(firstFile), httpSource(nextFile)])
   if (!first || !next) return null
   const container = document.createElement('div')
   container.style.cssText = 'width: 960px; height: 540px;'
   document.body.append(container)
   const player = (file: string, source: typeof first) =>
-    <MediaPlayer key={file} {...source} {...playerAssets} autoplay />
+    <MediaPlayer key={file} {...source} {...playerAssets} {...options} autoplay />
 
-  const screen = await render(player(FIRST, first), { container })
+  const screen = await render(player(firstFile, first), { container })
   const video = container.querySelector('video')!
   await expect.poll(() => video.readyState, { timeout: 30_000 }).toBeGreaterThanOrEqual(2)
   await expect.poll(() => container.querySelector('button.picture-in-picture'), { timeout: 30_000 }).not.toBeNull()
@@ -68,7 +69,7 @@ const openWindow = async () => {
     await screen.unmount()
     container.remove()
   }
-  const playNext = () => screen.rerender(player(NEXT, next))
+  const playNext = () => screen.rerender(player(nextFile, next))
   return { screen, playNext, container, first: video, opened, pipWindow, closed, done }
 }
 
@@ -134,6 +135,37 @@ describe('picture in picture across the next episode', () => {
       await expect.poll(() => document.pictureInPictureElement, { timeout: HAND_OVER_MS + 2000 }).toBeNull()
       expect(closed.at! - unmounted).toBeGreaterThanOrEqual(HAND_OVER_MS - 50)
       expect(opened.isConnected).toBe(false)
+    } finally {
+      await done()
+    }
+  }, 90_000)
+})
+
+describe('a picture turned in the page', () => {
+  it('is turned in the window, which takes its shape, and the next episode is straight again', async () => {
+    const open = await openWindow('/picture-wide.mkv', '/picture-tall.mkv', { preferredSubtitleLanguage: null })
+    if (!open) return
+    const { playNext, container, opened, done } = open
+    const press = async (label: string) => {
+      const find = () => [...container.querySelectorAll<HTMLElement>('.popover > div')].find((row) => row.textContent?.startsWith(label))
+      await expect.poll(find).toBeTruthy()
+      find()!.click()
+    }
+    const windowShows = (corners: typeof FILE, shape: number) => expect.poll(() => [
+      opened.videoWidth / opened.videoHeight,
+      mistakes(photoOf(opened, 10 * opened.videoWidth, 10 * opened.videoHeight), corners, shape),
+    ], { timeout: 10_000 }).toEqual([shape, []])
+    try {
+      await windowShows(FILE, 16 / 9)
+      container.querySelector<HTMLElement>('button.settings')!.click()
+      await press('Picture')
+      await press('Rotate')
+      await windowShows(turned(FILE), 9 / 16)
+      await press('Rotate')
+      await windowShows(turned(turned(FILE)), 16 / 9)
+      await playNext()
+      await windowShows(FILE, 9 / 16)
+      expect(document.pictureInPictureElement).toBe(opened)
     } finally {
       await done()
     }

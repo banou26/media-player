@@ -1,4 +1,5 @@
 import type { MediaChapter, MediaIndex, PictureInPictureMode, SubtitleCue, ThumbnailImage } from '../engine'
+import type { Picture } from '../engine/picture'
 import type { SubtitlePosition } from '../utils/external-subtitles'
 import type { SleepTimer } from './hooks/use-sleep-timer'
 import type { DelegatedSelection, PlayerMedia } from './media'
@@ -166,6 +167,17 @@ export type AmbientModeControl = {
   setEnabled: (enabled: boolean) => void
 }
 
+/** The settings menu's Picture page, whose choices last until the next media and are not saved. */
+export type PictureControl = Picture & {
+  /** Turns the picture a quarter clockwise. */
+  rotate: () => void
+  /** Swaps left and right as they are on screen, so a `turn` of 90 becomes 270 and the other way round. */
+  toggleMirror: () => void
+  setFill: (fill: boolean) => void
+  /** null while the picture is as the file has it. */
+  reset: (() => void) | null
+}
+
 /**
  * Everything about the source that the chrome reads, carried on the player store next to the built-in
  * playback state so a component never has to know which of two channels owns a field.
@@ -307,6 +319,9 @@ export type SourceState = {
   /** null when `ambientMode={null}` or when the player has no readable `<video>` element. */
   ambientMode: AmbientModeControl | null
 
+  /** null when the player has no `<video>` element to turn: a media in another document, or one that is not a video. */
+  picture: PictureControl | null
+
   /** Subtitle timing offset, simple mode, and appearance controls. */
   subtitleSettings: SubtitleSettingsControl | null
 
@@ -427,6 +442,7 @@ const initialState: SourceState = {
   autoplayNext: null,
   sleepTimer: null,
   ambientMode: null,
+  picture: null,
   subtitleSettings: null,
   keepSettings: () => {},
   playbackError: null,

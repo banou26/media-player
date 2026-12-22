@@ -20,6 +20,7 @@ import { PlayerWindowContext } from './player-window'
 import { usePlayback } from './hooks/use-playback'
 import { useFrameStep } from './hooks/use-frame-step'
 import { useSeekThumbnails } from './hooks/use-thumbnails'
+import { usePicture } from './hooks/use-picture'
 import { usePictureInPicture } from './hooks/use-picture-in-picture'
 import { usePassThroughPictureInPicture } from './hooks/use-pass-through-picture-in-picture'
 import { useVolumeNormalizer } from './hooks/use-volume-normalizer'
@@ -771,6 +772,8 @@ const PlayerRoot = ({
   } = usePictureInPicture(video, subtitleLayer, remote ? undefined : stage)
   const inPictureInPictureWindow = !!pictureInPictureWindow
   const playerWindow = pictureInPictureWindow ?? stage.ownerDocument.defaultView
+  // `ambientVideo` is null in that window, whose own `HTMLVideoElement` the player's video is not an instance of
+  const picture = usePicture(video ?? ambientVideo, mediaIdentity, playerWindow)
 
   // jassub sizes its canvas from a ResizeObserver of the page's, which does not run while the page is hidden, as it
   // mostly is while the player is in its own window
@@ -847,6 +850,10 @@ const PlayerRoot = ({
         : null,
     })
   }, [setSourceState, ambient.configured, ambientVideo, ambient.enabled, ambient.setEnabled])
+
+  useEffect(() => {
+    setSourceState({ picture })
+  }, [setSourceState, picture])
 
   // its own effect: it changes on every hover of the control, and nothing else here does
   useEffect(() => {

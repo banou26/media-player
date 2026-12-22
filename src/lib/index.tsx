@@ -39,8 +39,8 @@ export type { PlayerStore } from './react/player'
 // only hook the chrome needs.
 export { sourceFeature } from './react/source-feature'
 export type {
-  AmbientModeControl, AutoplayNextControl, BookmarksControl, DownloadedRange, PassThroughControl, PlaybackErrorEntry, SourceState,
-  SleepTimerControl, SubtitleSettingsControl, ViewportBox, VolumeNormalizerControl,
+  AmbientModeControl, AutoplayNextControl, BookmarksControl, DownloadedRange, PassThroughControl, PictureControl,
+  PlaybackErrorEntry, SleepTimerControl, SourceState, SubtitleSettingsControl, ViewportBox, VolumeNormalizerControl,
 } from './react/source-feature'
 
 export { useSeekThumbnails } from './react/hooks/use-thumbnails'

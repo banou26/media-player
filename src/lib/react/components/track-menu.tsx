@@ -113,6 +113,10 @@ export const popoverStyle = css`
       .secondary {
         color: #eee;
         ${fonts.bSmall.regular}
+        /* ends where a switch does */
+        &:last-child {
+          margin-right: 6px;
+        }
       }
     }
   }

@@ -14,6 +14,7 @@ import { TooltipDisplay } from './tooltip-display'
 import PlaybackSlider from './playback-slider'
 import { ChaptersMenu } from './chapters'
 import { MenuPage, MenuRow, MenuSwitch, pressable } from './menu'
+import { PicturePage } from './picture'
 import { ShortcutList } from './shortcut-list'
 import { SleepTimerLeft, SleepTimerPage } from './sleep-timer'
 import { TrackMenu, popoverStyle, useMenu } from './track-menu'
@@ -133,7 +134,7 @@ ${popoverStyle}
 
 const SPEEDS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4]
 
-type Page = 'settings' | 'speed' | 'audio' | SubtitlePage | 'quality' | 'chapters' | 'sleep' | 'layer' | 'shortcuts'
+type Page = 'settings' | 'speed' | 'audio' | SubtitlePage | 'quality' | 'chapters' | 'sleep' | 'layer' | 'picture' | 'shortcuts'
 
 export const SettingsAction = ({ toggleShortcutList }: {
   /** Set to what the control bar calls for the `?` key. */
@@ -155,6 +156,7 @@ export const SettingsAction = ({ toggleShortcutList }: {
   const autoplayNext = usePlayer((state) => state.autoplayNext)
   const sleepTimer = usePlayer((state) => state.sleepTimer)
   const ambientMode = usePlayer((state) => state.ambientMode)
+  const picture = usePlayer((state) => state.picture)
 
   const menu = useMenu<Page>('settings')
   const { open, toggle, togglePage, page, go, back, containerRef, pending, failed, runSelect } = menu
@@ -238,6 +240,7 @@ export const SettingsAction = ({ toggleShortcutList }: {
               onPress={() => go('sleep')}
             />
           ) : null}
+          {picture ? <MenuRow label={format(LABELS.picture)} opens onPress={() => go('picture')} /> : null}
           {layer?.settings ? (
             <div className='layer-controls no-hover' onKeyDown={(event) => event.stopPropagation()}>
               <button
@@ -298,6 +301,7 @@ export const SettingsAction = ({ toggleShortcutList }: {
           </div>
         </MenuPage>
       ) : null}
+      {open && page === 'picture' && picture ? <PicturePage picture={picture} onBack={back} /> : null}
       {open && page === 'audio' ? (
         <TrackMenu
           title={format(LABELS.audio)}

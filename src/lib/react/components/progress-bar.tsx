@@ -1,5 +1,5 @@
 /// <reference types="@emotion/react/types/css-prop" />
-import type { DOMAttributes } from 'react'
+import type { CSSProperties, DOMAttributes } from 'react'
 import type { PlayerMedia } from '../media'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -213,6 +213,14 @@ const style = css`
       height: 100%;
       object-fit: cover;
     }
+
+    /* On its side, its width is what stands upright in the box. */
+    &.quarter :is(img, canvas) {
+      align-self: center;
+      width: calc(var(--thumbnail-width) * 9/16);
+      height: auto;
+      max-height: var(--thumbnail-width);
+    }
   }
 
   /* a thumb is far wider than a cursor, so the hit strip grows to 44px and the track thickens */
@@ -264,7 +272,7 @@ const SCRUB_THRESHOLD_PX = 4
 const MOMENT_REACH_PX = 8
 
 /** Paints the image itself, because an `<img>` would need a `blob:` url a strict `img-src` refuses. */
-const BlobThumbnail = ({ blob }: { blob: Blob }) => {
+const BlobThumbnail = ({ blob, style }: { blob: Blob, style?: CSSProperties }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const canvas = canvasRef.current
@@ -290,7 +298,7 @@ const BlobThumbnail = ({ blob }: { blob: Blob }) => {
       .catch(() => { if (current) clear() })
     return () => { current = false }
   }, [blob])
-  return <canvas ref={canvasRef}/>
+  return <canvas ref={canvasRef} style={style}/>
 }
 
 export const ProgressBar = () => {
@@ -313,6 +321,7 @@ export const ProgressBar = () => {
   const seekingTo = usePlayer((state) => state.seekingTo)
   const setSourceState = usePlayer((state) => state.setSourceState)
   const hideUI = usePlayer((state) => state.hideUI)
+  const picture = usePlayer((state) => state.picture)
 
   const liveWindow = useMemo(
     () => (isLive ? seekWindowFromRanges(Number.POSITIVE_INFINITY, liveSeekable).window : null),
@@ -620,6 +629,10 @@ export const ProgressBar = () => {
         )
     )
   }, [thumbnails, thumbnailAt, progressBarHoverTime])
+  // as the picture is shown
+  const thumbnailStyle = picture && (picture.turn || picture.mirror)
+    ? { transform: `rotate(${picture.turn}deg) scaleX(${picture.mirror ? -1 : 1})` }
+    : undefined
 
   /*
    * The whole track, drawn once per mask.
@@ -702,14 +715,14 @@ export const ProgressBar = () => {
         onPointerCancel={onDragEnd}
       ></div>
       <div
-        className="thumbnail"
+        className={picture && picture.turn % 180 ? 'thumbnail quarter' : 'thumbnail'}
         style={{ left: `clamp(var(--thumbnail-half), ${timePercentage(progressBarHoverTime ?? 1)}%, calc(100% - var(--thumbnail-half)))` }}
       >
         {
           thumbnail?.url
-            ? <img src={thumbnail.url}/>
+            ? <img src={thumbnail.url} style={thumbnailStyle}/>
             : thumbnail && 'blob' in thumbnail
-              ? <BlobThumbnail blob={thumbnail.blob}/>
+              ? <BlobThumbnail blob={thumbnail.blob} style={thumbnailStyle}/>
               : undefined
         }
       </div>
