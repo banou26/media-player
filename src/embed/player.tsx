@@ -79,13 +79,13 @@ const Embedded = ({ port, publicPath }: { port: MessagePort, publicPath: string 
     ? { size: blob.size, read: (offset: number, size: number) => blob.slice(offset, offset + size).arrayBuffer() }
     : { size: sent.size, read: sent.read }
 
-  // The app plays the next episode, so it has to know what the viewer chose before.
+  // The app plays the next episode, so it has to know what the viewer chose before or on another device.
   const { autoplayNext, onAutoplayNextChange } = sent
   useEffect(() => {
     if (chosen.autoplayNext !== undefined && autoplayNext !== undefined && chosen.autoplayNext !== autoplayNext) {
       onAutoplayNextChange?.(chosen.autoplayNext)
     }
-  }, [number, autoplayNext === undefined])
+  }, [number, autoplayNext === undefined, chosen.autoplayNext])
 
   return (
     <div ref={ref} style={{ height: '100%' }}>

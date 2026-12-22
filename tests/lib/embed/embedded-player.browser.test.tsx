@@ -1,4 +1,5 @@
 import type { EmbeddedPlayerProps, MountPackage } from '../../../src/lib/embed'
+import type { PlayerSettings } from '../../../src/lib/react/settings'
 import type { MediaPlayerHandle } from '../../../src/lib/remote'
 
 import { userEvent } from 'vitest/browser'
@@ -99,21 +100,26 @@ describe('the viewer\'s player in an app\'s page', () => {
   }, 60_000)
 
   it('keeps what the viewer chose over what the app asks for, in this video and the next', async () => {
-    localStorage.setItem('player-settings', JSON.stringify({ device: { normalizeVolume: false, autoplayNext: false } }))
+    const choose = (device: PlayerSettings) => localStorage.setItem('player-settings', JSON.stringify({ device }))
+    choose({ normalizeVolume: false })
     const autoplay = vi.fn()
-    const props = { ...await reader('/languages.mkv'), normalizeVolume: true, autoplayNext: true, onAutoplayNextChange: autoplay }
+    const props = { ...await reader('/languages.mkv'), normalizeVolume: true, autoplayNext: false, onAutoplayNextChange: autoplay }
     const { page, player, update } = await open({ video: 'a', ...props })
-    // the app plays the next one, so it hears of a choice made before it asked
-    await expect.poll(() => autoplay.mock.calls, wait).toEqual([[false]])
     const row = (name: string) => [...page().querySelectorAll('.popover [role=switch]')].find((element) => element.textContent === name)?.getAttribute('aria-checked')
     await expect.poll(() => player().duration, wait).toBeGreaterThan(5)
+    // the app plays the next one, so it hears of a choice that comes from the account or another tab
+    expect(autoplay).not.toHaveBeenCalled()
+    choose({ normalizeVolume: false, autoplayNext: true })
+    await expect.poll(() => autoplay.mock.calls).toEqual([[true]])
     await press(page, 'button.settings')
     await expect.poll(() => row('Normalize volume'), wait).toBe('false')
     await press(page, '.popover [role=switch]', 'Normalize volume')
     await expect.poll(() => row('Normalize volume')).toBe('true')
-    expect(JSON.parse(localStorage.getItem('player-settings')!).device).toEqual({ normalizeVolume: true, autoplayNext: false })
+    expect(JSON.parse(localStorage.getItem('player-settings')!).device).toEqual({ normalizeVolume: true, autoplayNext: true })
     await update({ video: 'b', ...props, normalizeVolume: false, title: 'Other' })
     await expect.poll(() => page().body.textContent, wait).toContain('Other')
+    // and once more for a video it asks something else for
+    await expect.poll(() => autoplay.mock.calls).toEqual([[true], [true]])
     await press(page, 'button.settings')
     await expect.poll(() => row('Normalize volume'), wait).toBe('true')
   }, 60_000)
