@@ -402,7 +402,7 @@ it('renders a bounded part of a long queue and reorders by the absolute index at
   expect(await page.locator('.queued').count()).toBeLessThan(40)
 }))
 
-it('selects existing library items for a playlist and clears all saved references on request', () => withPage(async page => {
+it('selects existing library items for a playlist and clears all saved references on request, but no choice of settings', () => withPage(async page => {
   await page.locator('input[type=file]').setInputFiles([fixture('normalizer-aac.mp4'), fixture('test-video.mkv')])
   await playing(page)
   await wake(page)
@@ -418,7 +418,9 @@ it('selects existing library items for a playlist and clears all saved reference
   await page.getByRole('checkbox').check()
   await click(page, 'Add selected (1)')
   expect(await page.locator('.browser .media-link strong').allTextContents()).toEqual(['normalizer-aac', 'test-video'])
+  await click(page, 'List view')
   await click(page, 'Settings', 'nav')
+  await page.getByRole('switch', { name: 'Remember playback progress' }).uncheck()
   await click(page, 'Storage and privacy', 'dialog')
   await click(page, 'Clear library', 'dialog')
   await click(page, 'Cancel', 'dialog')
@@ -428,7 +430,7 @@ it('selects existing library items for a playlist and clears all saved reference
   await click(page, 'Clear library', 'dialog')
   await click(page, 'Clear library', 'dialog')
   await page.locator('.welcome').waitFor()
-  await saved(page, '"media":[],"folders":[],"playlists":[],"queue":[]')
+  await saved(page, '"media":[],"folders":[],"playlists":[],"queue":[],"favorites":[],"grid":false,"keepHistory":false')
   await stored(page, 'history').toBe('{}')
   await page.reload()
   await page.locator('.welcome').waitFor()

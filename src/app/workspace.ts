@@ -219,7 +219,7 @@ export const useWorkspace = (store: Collection) => {
       playback.close()
       playback.setRepeat('off')
       navigation.clearTrail()
-      update(emptyLibrary())
+      update(({ grid, sort, keepHistory }) => ({ ...emptyLibrary(), grid, sort, keepHistory }))
       setHistory({})
       void forgetAccess(store.access, [...store.access.keys()]).catch(saveError)
     },
