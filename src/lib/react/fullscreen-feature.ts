@@ -26,10 +26,14 @@ type RemoteFullscreenLike = {
 const docOf = (container: HTMLElement | null, media: EventTarget | null): Document =>
   container?.ownerDocument ?? (media instanceof Node ? media.ownerDocument : null) ?? document
 
-const isFullscreenEnabled = (container: HTMLElement | null, media: EventTarget | null) =>
-  media !== null && (media instanceof Element
-    ? checkFullscreenEnabled(docOf(container, media), media)
-    : checkFullscreenEnabled(docOf(container, media)) || typeof (media as RemoteFullscreenLike).requestFullscreen === 'function')
+const isFullscreenEnabled = (container: HTMLElement | null, media: EventTarget | null) => {
+  if (!media) return false
+  const element = media instanceof Element ? media : null
+  return checkFullscreenEnabled(docOf(container, media), element)
+    // for a player attached while in a picture in picture window, which it leaves again
+    || checkFullscreenEnabled(document)
+    || (!element && typeof (media as RemoteFullscreenLike).requestFullscreen === 'function')
+}
 
 const matchesFullscreen = (element: EventTarget | null) => {
   if (!(element instanceof Element)) return false
