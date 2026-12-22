@@ -84,6 +84,20 @@ describe('the viewer\'s player in an app\'s page', () => {
     expect(unhandled).not.toHaveBeenCalled()
   }, 60_000)
 
+  it('plays for an app that answers more than once from one buffer', async () => {
+    const { size, read } = await reader('/test-video.mp4')
+    const kept = new Map<number, Promise<ArrayBuffer>>()
+    const cached = (offset: number, length: number) => {
+      if (!kept.has(offset)) kept.set(offset, read(offset, length))
+      return kept.get(offset)!
+    }
+    const { page, player, update } = await open({ video: 1, size, read: cached })
+    await expect.poll(() => player().duration, wait).toBeGreaterThan(4)
+    await update({ video: 2, size, read: cached, title: 'Again' })
+    await expect.poll(() => page().body.textContent, wait).toContain('Again')
+    await expect.poll(() => page().querySelector('video')!.duration, { timeout: 8_000 }).toBeGreaterThan(4)
+  }, 60_000)
+
   it('keeps what the viewer chose over what the app asks for, in this video and the next', async () => {
     localStorage.setItem('player-settings', JSON.stringify({ device: { normalizeVolume: false, autoplayNext: false } }))
     const autoplay = vi.fn()
