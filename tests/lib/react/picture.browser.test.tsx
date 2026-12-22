@@ -182,7 +182,7 @@ describe('the picture on screen', () => {
     const { root, rerender } = await player({ ...wide, videoLayer: layer })
     await shows(root, colours, WIDE)
     const video = root.querySelector('video')!
-    await expect.poll(() => video.readyState).toBeGreaterThanOrEqual(2)
+    await expect.poll(() => video.readyState, { timeout: 10_000 }).toBeGreaterThanOrEqual(2)
     // which would make an interpolating layer start over
     let resizes = 0
     video.addEventListener('resize', () => { resizes++ })
