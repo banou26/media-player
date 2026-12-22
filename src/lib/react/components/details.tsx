@@ -11,8 +11,7 @@ import { MenuPage } from './menu'
 /** The names people know the formats by, from FFmpeg's. */
 const FORMATS: Readonly<Record<string, string>> = {
   h264: 'H.264', hevc: 'HEVC', av1: 'AV1', vp9: 'VP9', vp8: 'VP8', mpeg2video: 'MPEG-2', mpeg4: 'MPEG-4',
-  aac: 'AAC', opus: 'Opus', flac: 'FLAC', mp3: 'MP3', ac3: 'Dolby Digital', eac3: 'Dolby Digital Plus', dts: 'DTS',
-  truehd: 'TrueHD', vorbis: 'Vorbis', pcm: 'PCM',
+  aac: 'AAC', opus: 'Opus', flac: 'FLAC', ac3: 'Dolby Digital', eac3: 'Dolby Digital Plus',
 }
 
 /** What the media holds and who decodes it, a row for each thing that is known. */

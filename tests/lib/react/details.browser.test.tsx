@@ -233,9 +233,9 @@ describe('the names on the page', () => {
       await expect.poll(() => [videoCodec, facts(root)['Video format']]).toEqual([videoCodec, name])
     }
     for (const [codec, channels, name] of [
-      ['aac', 1, 'AAC, mono'], ['opus', 2, 'Opus, stereo'], ['flac', 6, 'FLAC, 5.1'], ['mp3', 2, 'MP3, stereo'],
-      ['ac3', 6, 'Dolby Digital, 5.1'], ['eac3', 8, 'Dolby Digital Plus, 7.1'], ['dts', 7, 'DTS, 7 channels'], ['truehd', 8, 'TrueHD, 7.1'],
-      ['vorbis', 3, 'Vorbis, 3 channels'], ['pcm', 2, 'PCM, stereo'], ['wmav2', 2, 'stereo'],
+      ['aac', 1, 'AAC, mono'], ['opus', 2, 'Opus, stereo'], ['flac', 6, 'FLAC, 5.1'],
+      ['ac3', 6, 'Dolby Digital, 5.1'], ['eac3', 8, 'Dolby Digital Plus, 7.1'], ['flac', 7, 'FLAC, 7 channels'],
+      ['wmav2', 2, 'stereo'],
     ] as const) {
       say({ sound: { codec, channels } })
       await expect.poll(() => [codec, facts(root)['Sound']]).toEqual([codec, name])
