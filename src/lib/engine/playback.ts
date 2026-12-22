@@ -642,6 +642,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     const pictures = software ? createSoftwareVideo(
       videoElement, subtitleContainer, metadata.videoInfo, { readVideo },
       () => { void pump().catch(error => reportError(error, destroyed)) },
+      () => { finished = false; void seekTo(videoElement.currentTime) },
       error => {
         if (readFailed()) return
         pictureFailed = true
@@ -1131,7 +1132,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         if (destroyed || generation !== seekGeneration) return
         // what libav says of a read that gave up, when it says anything
         if (readFailed()) throw new Error('Cancelled')
-        pictures?.start(id, backpressure, preparedVideoTime === time)
+        pictures?.start(id, backpressure, preparedVideoTime === time ? time : undefined)
         if (silent) return
         readDone = done
         if (done && overAt(pts + duration)) finished = true
