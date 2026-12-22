@@ -40,11 +40,14 @@ export const estimateCadenceBuffer = (bufferMs: number): { frames: number, mib: 
   return { frames, mib }
 }
 
+const stored = () => {
+  try { return JSON.parse(localStorage.getItem(key) ?? 'null') } catch { return null /* Storage may be unavailable in a frame. */ }
+}
+
 /** Ignore unknown keys and out-of-range values from older versions or damaged storage. */
-export const readPreferences = (): Preferences => {
+export const readPreferences = (saved = stored()): Preferences => {
   const result: Preferences = { preset: 'auto', checks: {} }
   try {
-    const saved = JSON.parse(localStorage.getItem(key) ?? 'null')
     if (typeof saved?.anime === 'boolean') result.anime = saved.anime
     if (['auto', 'strict', 'original', 'keep', 'custom'].includes(saved?.preset)) result.preset = saved.preset
     if (isValidBufferMs(saved?.bufferMs)) result.bufferMs = saved.bufferMs
@@ -55,7 +58,7 @@ export const readPreferences = (): Preferences => {
       if (name === 'edgeDepth') return Number.isInteger(value) && value >= 1 && value <= 32
       return percentages.includes(name) && value >= 0 && value <= 100
     }))
-  } catch { /* Storage may be unavailable in a frame. */ }
+  } catch { /* Damaged. */ }
   return result
 }
 

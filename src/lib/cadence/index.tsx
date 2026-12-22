@@ -1,8 +1,9 @@
 import type { Cadence, CadenceDecision } from '@banou/cadence'
 import type { FlyHighAssets, FlyHighStatus } from '../flyhigh'
 import type { SwitchableLayer, VideoLayer } from '../react/components/video-layer'
+import type { MediaPlayerOptions } from '../react/video-player'
 
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { attachCadence } from '@banou/cadence'
 import { attachFlyHigh } from '../flyhigh'
 import { animeProfile, preference, readPreferences, resolveBufferMs, savePreferences } from './preferences'
@@ -19,9 +20,19 @@ const labels: Record<FlyHighStatus, string> = {
 }
 
 /** A local player's opt-in videoLayer. Pass the current title's anime hint, or omit it for unknown media.
- * A viewer override takes precedence until reset. Profile changes replace only the canvas and renderer. */
-export const useCadence = ({ workerUrl, decoderUrl, flyHigh }: CadenceAssets, anime?: boolean): SwitchableLayer => {
-  const [settings, setSettings] = useState(readPreferences)
+ * A viewer override takes precedence until reset. Profile changes replace only the canvas and renderer.
+ * An app that keeps the player's settings passes them here too, or the profile is remembered in this browser. */
+export const useCadence = (
+  { workerUrl, decoderUrl, flyHigh }: CadenceAssets, anime?: boolean, kept: Pick<MediaPlayerOptions, 'settings' | 'onSettingsChange'> = {},
+): SwitchableLayer => {
+  const profile = kept.settings?.cadence
+  const [settings, setSettings] = useState(() => readPreferences(profile))
+  useEffect(() => {
+    if (!profile) return
+    const next = readPreferences(profile)
+    // what comes back from the app is mostly what was just chosen here, and the same profile must not start the analysis again
+    setSettings((now) => JSON.stringify(readPreferences(now)) === JSON.stringify(next) ? now : next)
+  }, [JSON.stringify(profile)])
   const isAnime = animeProfile(settings, anime)
   const mode = settings.preset === 'custom' ? settings.checks : settings.preset
   const bufferMs = resolveBufferMs(settings)
@@ -87,6 +98,6 @@ export const useCadence = ({ workerUrl, decoderUrl, flyHigh }: CadenceAssets, an
     label: 'Cadence', preference, mount, renderer: isAnime ? 'cadence' : 'flyhigh',
     available: typeof navigator !== 'undefined' && !!navigator.gpu && typeof OffscreenCanvas !== 'undefined',
     settings: <CadenceSettings settings={settings} anime={isAnime} status={status} timeline={timeline}
-      update={(next) => { setSettings(next); savePreferences(next) }} />,
+      update={(next) => { setSettings(next); savePreferences(next); kept.onSettingsChange?.({ cadence: next }) }} />,
   }
 }
