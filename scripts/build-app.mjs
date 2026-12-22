@@ -16,7 +16,14 @@ const libraryAssets = new Map([
 await build({
   mode: 'package',
   base: '/app/',
-  build: { outDir: 'app', emptyOutDir: true, copyPublicDir: false, chunkImportMap: false },
+  build: {
+    outDir: 'app', emptyOutDir: true, copyPublicDir: false, chunkImportMap: false,
+    rollupOptions: {
+      // The widget is named in package.json, so it keeps its name. It shares the player's chunks with the app.
+      input: { index: 'index.html', embed: 'src/embed.ts' },
+      output: { entryFileNames: ({ name }) => name === 'embed' ? 'embed.js' : 'assets/[name]-[hash].js' },
+    },
+  },
   plugins: [{
     name: 'reuse-library-assets',
     enforce: 'pre',

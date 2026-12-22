@@ -30,8 +30,10 @@ const check = async () => {
   assert.equal(pkg.fkn.signed, true)
   assert.equal(pkg.fkn.url, 'https://player.fkn.app/')
 
+  // FKN drops a widget whose entry is missing without a word
+  const widgets = pkg.fkn.widgets.map(widget => widget.entry)
   const required = [
-    pkg.main, 'app/libav-worker.js', 'app/libav.wasm', 'app/libav-jspi.wasm',
+    pkg.main, ...widgets, 'app/libav-worker.js', 'app/libav.wasm', 'app/libav-jspi.wasm',
     ...json('app/player.webmanifest').icons.map(icon => 'app/' + icon.src),
     ...Object.values(pkg.exports).flatMap(entry => typeof entry === 'string' ? entry : Object.values(entry))
       .map(path => path.replace(/^\.\//, '')),
@@ -39,6 +41,16 @@ const check = async () => {
   for (const path of required) assert.ok(paths.includes(path), 'Missing ' + path)
   for (const path of paths) {
     assert.doesNotMatch(path, /(^|\/)(?:\.fkn|\.vitest-attachments|__screenshots__|public|tests|zzharness)\/|\.(?:key|mkv|mp[34]|webm|wav|mov|tar\.xz)$/i)
+  }
+
+  // The library's own entry draws the whole app as soon as it runs, so no widget may load it.
+  const [app] = /\/app\/assets\/[\w.-]+\.js/.exec(bytes(pkg.main).toString())
+  const loaded = path => [...bytes(path).toString().matchAll(/\bfrom\s*["'](\.[^"']+)["']|\bimport\s*\(?\s*["'](\.[^"']+)["']/g)]
+    .map(match => join(path, '..', match[1] ?? match[2]))
+  for (const widget of widgets) {
+    const seen = new Set([widget])
+    for (const path of seen) for (const next of loaded(path)) seen.add(next)
+    assert.ok(seen.size > 3 && !seen.has(app.slice(1)), widget + ' loads ' + [...seen])
   }
 
   const hashes = paths.filter(path => path !== 'fkn.json').map(path => ({
@@ -84,8 +96,9 @@ const check = async () => {
     import { classifyChapters } from '@banou/media-player/chapters'
     import { createAmbientRenderer } from '@banou/media-player/ambient'
     import { useCadence } from '@banou/media-player/cadence'
+    import { EmbeddedPlayer } from '@banou/media-player/embed'
     assert.equal(Player, MediaPlayer)
-    for (const value of [Player, startPlayback, mediaPlayer, languageOf, classifyChapters, createAmbientRenderer, useCadence]) {
+    for (const value of [Player, startPlayback, mediaPlayer, languageOf, classifyChapters, createAmbientRenderer, useCadence, EmbeddedPlayer]) {
       assert.equal(typeof value, 'function')
     }
     const input = await inputToRemuxerInput({ blob: new Blob(['media']) })
@@ -94,8 +107,9 @@ const check = async () => {
   execFileSync(process.execPath, ['smoke.mjs'], { cwd: consumer, stdio: 'inherit', timeout: 20_000 })
 
   if (process.argv.includes('--browser')) {
-    const { playPackage } = await import('../tests/fkn-package.mjs')
+    const { playPackage, playWidget } = await import('../tests/fkn-package.mjs')
     await playPackage(root, pkg.main, contents)
+    for (const widget of widgets) await playWidget(root, widget, contents)
   }
   console.log(pkg.name, pkg.version, signed ? 'signed' : 'unsigned', paths.length, 'files,', report.size, 'bytes packed')
 }

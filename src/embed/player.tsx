@@ -1,0 +1,125 @@
+import type { Remote } from 'osra'
+import type { MediaPlayerLocalOptions } from '@banou/media-player'
+import type { EmbeddedOptions, EmbeddingApp, WireOption } from '../lib/embed/protocol'
+
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createRoot } from 'react-dom/client'
+import { exitFullscreen, fullscreenElement, fullscreenEnabled, requestFullscreen } from '@banou/ponyfill/fullscreen'
+import MediaPlayer, { usePlayer } from '@banou/media-player'
+
+import { libavPath, playerAssets } from '../asset-urls'
+import { usePlayerCadence } from '../cadence'
+import { unpack } from '../lib/embed/protocol'
+import { followAccount, settings, useSettings } from '../settings'
+
+type Video = { number: number, options: EmbeddedOptions }
+
+let video: Video = { number: 0, options: {} }
+let app: Remote<EmbeddingApp> | undefined
+const listeners = new Set<() => void>()
+const subscribe = (listener: () => void) => {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+
+export const show = (number: number, sent: WireOption[]) => {
+  const call = (path: string, args: unknown[]) => app!.call(number, path, args)
+  const changed = Object.fromEntries(sent.map(option => [option[0], unpack(option, call)]))
+  video = { number, options: { ...number === video.number ? video.options : {}, ...changed } }
+  for (const listener of listeners) listener()
+}
+
+/** Full screen on this page's own element, so it lasts from one video to the next. */
+const useStage = () => {
+  const ref = useRef<HTMLDivElement>(null)
+  const [active, setActive] = useState(false)
+  useEffect(() => {
+    const events = ['fullscreenchange', 'webkitfullscreenchange']
+    const sync = () => setActive(!!ref.current && fullscreenElement(document) === ref.current)
+    for (const event of events) document.addEventListener(event, sync)
+    return () => { for (const event of events) document.removeEventListener(event, sync) }
+  }, [])
+  const request = () => {
+    void (active ? exitFullscreen(document) : requestFullscreen(ref.current!)).catch(() => {})
+  }
+  return { ref, fullscreen: fullscreenEnabled(document) ? { active, request } : undefined }
+}
+
+/** Starts where the app asks, and without sound where the browser allows no other start. */
+const Start = ({ at, autoplay }: { at?: number, autoplay?: boolean }) => {
+  const player = usePlayer()
+  const ready = usePlayer(state => state.ready && state.duration > 0)
+  useEffect(() => {
+    if (!ready) return
+    if (at) player.state.requestSeek?.(at)
+    const media = player.target?.media as HTMLVideoElement | undefined
+    if (!autoplay || !media?.paused) return
+    media.play().catch((cause: DOMException) => {
+      if (cause.name !== 'NotAllowedError') return
+      media.muted = true
+      void media.play().catch(() => {})
+    })
+  }, [ready])
+  return null
+}
+
+const Embedded = ({ port, publicPath }: { port: MessagePort, publicPath: string }) => {
+  const { number, options } = useSyncExternalStore(subscribe, () => video)
+  const chosen = useSettings()
+  const cadence = usePlayerCadence(options.anime)
+  const { ref, fullscreen } = useStage()
+  const { blob, thumbnails, startAt, anime, ...sent } = options
+  const source = blob
+    ? { size: blob.size, read: (offset: number, size: number) => blob.slice(offset, offset + size).arrayBuffer() }
+    : { size: sent.size, read: sent.read }
+
+  // The app plays the next episode, so it has to know what the viewer chose before.
+  const { autoplayNext, onAutoplayNextChange } = sent
+  useEffect(() => {
+    if (chosen.autoplayNext !== undefined && autoplayNext !== undefined && chosen.autoplayNext !== autoplayNext) {
+      onAutoplayNextChange?.(chosen.autoplayNext)
+    }
+  }, [number, autoplayNext === undefined])
+
+  return (
+    <div ref={ref} style={{ height: '100%' }}>
+      <MediaPlayer
+        key={number}
+        {...sent as MediaPlayerLocalOptions}
+        {...source as { size: number, read: (offset: number, size: number) => Promise<ArrayBuffer> }}
+        {...playerAssets}
+        publicPath={publicPath}
+        thumbnails={thumbnails && {
+          all: [...thumbnails],
+          at: time => thumbnails.find(({ startTime, endTime }) => time >= startTime && time < endTime),
+        }}
+        fullscreen={sent.fullscreen ?? fullscreen}
+        settings={chosen}
+        onSettingsChange={settings.change}
+        videoLayer={cadence}
+        expose={{ transport: port }}
+      >
+        <Start at={startAt} autoplay={sent.autoplay} />
+      </MediaPlayer>
+    </div>
+  )
+}
+
+/** Keys the player has no use for go on to the app's page, as they would if the player were part of it. */
+const forwardKeys = (host: Remote<EmbeddingApp>) => window.addEventListener('keydown', event => {
+  const { key, code, repeat, altKey, ctrlKey, metaKey, shiftKey, target } = event
+  if (target instanceof Element && target.closest('input, textarea, select')) return
+  // once the player's own listeners have had it
+  setTimeout(() => {
+    if (!event.defaultPrevented) void host.key({ key, code, repeat, altKey, ctrlKey, metaKey, shiftKey }).catch(() => {})
+  })
+})
+
+export const open = async (host: Remote<EmbeddingApp>, port: MessagePort) => {
+  app = host
+  forwardKeys(host)
+  void followAccount().catch(() => {})
+  const publicPath = await libavPath().catch(libavPath)
+  createRoot(document.body.appendChild(Object.assign(document.createElement('div'), { style: 'height: 100%' })))
+    .render(<Embedded port={port} publicPath={publicPath} />)
+}

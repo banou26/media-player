@@ -9,7 +9,7 @@ import graphUrl from '../vendor/flyhigh/graph.json?no-inline&url'
 const assets = { workerUrl, decoderUrl, flyHigh: { wasmUrl, weightsUrl, manifestUrl, graphUrl } }
 
 /** A link can suggest the same profile as an embedded title. Missing or invalid hints use the local default. */
-export const usePlayerCadence = () => {
+export const usePlayerCadence = (anime?: boolean) => {
   const hint = new URLSearchParams(window.location.search).get('anime')
-  return useCadence(assets, hint === '1' ? true : hint === '0' ? false : undefined)
+  return useCadence(assets, anime ?? (hint === '1' ? true : hint === '0' ? false : undefined))
 }

@@ -42,7 +42,7 @@ describe('the package exports', () => {
 
   it('names, for each subpath, a script the lib build writes and the declarations tsc emits beside it', () => {
     const scripts = Object.entries(exports).filter((entry): entry is [string, { types: string, import: string }] => typeof entry[1] === 'object')
-    expect(scripts.map(([path]) => path)).toEqual(['.', './engine', './remote', './language', './chapters', './ambient', './cadence'])
+    expect(scripts.map(([path]) => path)).toEqual(['.', './engine', './remote', './language', './chapters', './ambient', './embed', './cadence'])
     for (const [path, { types, import: script }] of scripts) {
       const name = /^\.\/dist\/(.+)\.js$/.exec(script)?.[1]
       expect(name, path).toBeDefined()
@@ -97,6 +97,14 @@ describe('the ambient subpath', () => {
     const modules = [...loads(join(ROOT, 'src/lib/ambient/index.ts'))]
     expect(modules).toContain('src/lib/ambient/sampler.ts')
     expect(modules.filter(path => !path.startsWith('src/lib/ambient/'))).toEqual([])
+  })
+})
+
+describe('the embed subpath', () => {
+  it('leaves the player itself to the frame it opens', () => {
+    const modules = [...loads(join(ROOT, 'src/lib/embed/index.tsx'))]
+    expect(modules).toContain('src/lib/remote/index.ts')
+    expect(modules.filter(path => /react\/|engine\/index|libav|jassub|videojs|formatjs/.test(path))).toEqual([])
   })
 })
 
