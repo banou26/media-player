@@ -91,6 +91,18 @@ describe('the menus of the control bar', () => {
     }
   })
 
+  it('open a page at a double click, and leave what comes under the pointer there alone', async () => {
+    const picked: (string | null)[] = []
+    const { root } = await mount((id) => { picked.push(id) })
+    ;(root.querySelector('button.settings') as HTMLElement).click()
+    await expect.poll(() => !!row(root, 'Quality')).toBe(true)
+    await userEvent.dblClick(row(root, 'Quality')!)
+    await expect.poll(() => !!row(root, 'French')).toBe(true)
+    expect(picked).toEqual([])
+    await userEvent.click(row(root, 'French')!)
+    await expect.poll(() => picked).toEqual(['fr'])
+  })
+
   it('press the focused button of a page with Space, and leave playback alone', async () => {
     const { root, toggles } = await mount()
     ;(root.querySelector('button.subtitles') as HTMLElement).click()

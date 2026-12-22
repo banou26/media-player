@@ -507,6 +507,17 @@ export const useMenu = <Page extends string>(first: Page, asks?: Page) => {
   // its button has gone, as with the tracks of a file, and must not come back with the menu open
   useEffect(() => { if (open && !containerRef.current) close() })
 
+  // The second half of the double click that opened a page finds that page under the pointer, and is not meant for it.
+  useEffect(() => {
+    const popover = containerRef.current?.querySelector<HTMLElement>('.popover')
+    const skip = (event: MouseEvent) => {
+      if (event.detail > 1) event.stopPropagation()
+      else popover?.removeEventListener('click', skip, true)
+    }
+    popover?.addEventListener('click', skip, true)
+    return () => popover?.removeEventListener('click', skip, true)
+  }, [open, trail])
+
   useEffect(() => {
     if (open && focus.current) containerRef.current?.querySelector<HTMLElement>(focus.current)?.focus()
   }, [open, trail])
