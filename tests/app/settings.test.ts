@@ -311,6 +311,27 @@ describe('player settings in an account', () => {
     expect([settings.place(), account.cards]).toEqual(['locked', 0])
   })
 
+  it('try again by themselves when the account could not be reached', async () => {
+    vi.useFakeTimers()
+    try {
+      const account = createAccount({})
+      const settings = createBrowser().open()
+      await settings.connect(account.fs)
+      account.failure = new Error('FKN: the broker was replaced while this call was pending; retry it')
+      settings.change({ subtitleSize: 2 })
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect([settings.place(), account.values()]).toEqual(['unreachable', {}])
+      account.failure = undefined
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect([settings.place(), account.values()]).toEqual(['account', { subtitleSize: 2 }])
+      const { reads } = account
+      await vi.advanceTimersByTimeAsync(600_000)
+      expect(account.reads).toBe(reads)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('read nothing from a locked account, which would raise its unlock card', async () => {
     const account = createAccount({ muted: true })
     account.unlocked = false
