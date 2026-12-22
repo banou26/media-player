@@ -1990,6 +1990,23 @@ describe('a page that is loaded anew', () => {
     await expect.poll(() => player.currentTime).toBe(40)
   })
 
+  it('is told of a timer for the end of its episode, set once the one before had ended', async () => {
+    const { port1, port2 } = new MessageChannel()
+    const old = pageOn(port1)
+    const { media } = old.serve()
+    const player = mediaPlayer(port2)
+    open.push(player.destroy)
+    await player.ready
+    media.ended = true
+    media.dispatchEvent(new Event('ended'))
+    await expect.poll(() => player.ended).toBe(true)
+    player.sleepTimer = 'episode'
+
+    old.go()
+    const { sleep } = pageOn(port1).serve()
+    await expect.poll(() => sleep).toEqual(['episode'])
+  })
+
   it('is told it too after its player was taken down, save a timer for the end of an episode that ended', async () => {
     const { port1, port2 } = new MessageChannel()
     const old = pageOn(port1)

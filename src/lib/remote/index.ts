@@ -827,8 +827,6 @@ export const mediaPlayer = (
       answered = true
       const before = { ...state }
       Object.assign(state, snapshot)
-      // over with the one that ended, or the next one would stop at its own end
-      if (before.ended && !state.ended && kept.get('sleepTimer') === 'episode') kept.set('sleepTimer', null)
       // read as it is sent again below, where the last page's player showed it
       if (loadedAnew) for (const name of SAID) {
         if (kept.has(name) && before[name] !== EMPTY_SNAPSHOT[name]) pending.set(name, kept.get(name))
@@ -842,6 +840,8 @@ export const mediaPlayer = (
         const gone = name !== 'endingOffered' && state[name] === EMPTY_SNAPSHOT[name]
         if (kept.has(name) && state[name] !== before[name] && !gone) kept.set(name, state[name])
       }
+      // over with the episode, or the next one would stop at its own end: one set after this is for that one
+      if (!first && !before.ended && state.ended && kept.get('sleepTimer') === 'episode') kept.set('sleepTimer', null)
       if (loadedAnew) for (const [name, value] of new Map([...pending, ...kept])) player[name] = value
       // told as an element would tell it on load, so a store attached before this catches up
       const events = first ? syncEventsFor(state) : [event]
