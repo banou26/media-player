@@ -1312,14 +1312,16 @@ it('takes names for the same however their accents are stored', () => withPage(a
   const [one, two] = ['NFC', 'NFD'].map(form => 'Amélie'.normalize(form))
   await chooseFolder(page, two, { [two + '.mp4']: '/test-video.mp4', 'Other.mp4': '/test-video.mp4' })
   await heading(page, two)
-  for (const typed of [two, one]) {
+  for (const typed of [two, one, 'amelie']) {
+    await page.fill('#library-search', '')
+    await expect.poll(() => titles(page)).toHaveLength(2)
     await page.fill('#library-search', typed + '.mp4')
     await expect.poll(() => titles(page)).toEqual([two])
   }
   await click(page, 'New playlist', 'nav')
   await page.locator('#playlist-name').fill('Best of ' + two)
   await page.locator('summary').click()
-  await page.getByLabel('Find media').fill(one + '.mp4')
+  await page.getByLabel('Find media').fill('amelie.mp4')
   await page.getByRole('checkbox').check()
   await click(page, 'Create playlist', 'dialog')
   await click(page, 'Create playlist', 'nav')

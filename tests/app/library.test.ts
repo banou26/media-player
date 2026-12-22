@@ -5,7 +5,8 @@ import type { Media } from '../../src/app/library'
 import type { Song } from '../../src/app/music'
 import { importFiles, requestRead, scanFolder } from '../../src/app/files'
 import {
-  adopt, append, emptyLibrary, mergeMedia, move, ordered, playNext, removeMedia, resumable, selectThrough, shuffled, siblings, step, upNext,
+  adopt, append, emptyLibrary, mergeMedia, move, ordered, playNext, removeMedia, resumable, searchable, selectThrough, shuffled,
+  siblings, step, upNext,
 } from '../../src/app/library'
 import { inAlbumOrder, musicGroups } from '../../src/app/music'
 import { formatPlaylist, parsePlaylist, readPlaylist } from '../../src/app/playlists'
@@ -116,6 +117,12 @@ describe('library', () => {
     expect(upNext(films, { [films[0].id]: { played: 1, duration: 60, time: 60, finished: true } })).toEqual([films[1]])
     const { items } = await importFiles([...films.map(film => film.name), two + ' 1.srt', one + ' 2.srt'].map(file))
     expect(items.map(item => item.subtitles)).toEqual([[two + ' 1.srt'], [one + ' 2.srt']])
+  })
+
+  it.each([
+    ['ÉTÉ', 'ete'], ['Ёлки', 'елки'], ['Άνοιξη', 'ανοιξη'], ['İstanbul', 'istanbul'], ['が', 'か\u3099'], ['Straße', 'straße'],
+  ])('searches %s as %s', (text, plain) => {
+    for (const form of ['NFC', 'NFD']) expect(searchable(text.normalize(form))).toBe(plain)
   })
 
   it('keeps missing slots through refresh, restores them in place and forgets references on removal', () => {

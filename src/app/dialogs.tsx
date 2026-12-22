@@ -5,7 +5,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowRight, Check, FilePlus2, FolderOpen, ListMusic, Plus, Trash2, X } from 'lucide-react'
 
 import { Button } from './controls'
-import { natural, toggle } from './library'
+import { natural, searchable, toggle } from './library'
 import { Preferences } from './preferences'
 import { useApp } from './workspace'
 
@@ -47,7 +47,7 @@ const LibraryChoices = ({ selected, onSelect, exclude = [] }: {
   const roots = new Map(library.folders.map(dir => [dir.id, dir.name]))
   const path = (item: typeof library.media[number]) => item.folder ? roots.get(item.folder) + '/' + item.directory : ''
   const options = library.media.filter(item => !item.missing && !skip.has(item.id)
-    && (path(item) + item.name).normalize().toLowerCase().includes(query.trim().normalize().toLowerCase()))
+    && searchable(path(item) + item.name).includes(searchable(query.trim())))
     .sort((a, b) => natural(path(a) + a.name, path(b) + b.name))
   return (
     <div className="library-choices">

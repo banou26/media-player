@@ -11,7 +11,7 @@ import {
 import { Artwork } from './artwork'
 import { allowMedia, Button, draggedIds, mediaType, Menu, moveFocus } from './controls'
 import {
-  extension, fileTitle, ordered, removable, resumable, selectThrough, shuffled, siblings, timeLabel, toggle, upNext,
+  extension, fileTitle, ordered, removable, resumable, searchable, selectThrough, shuffled, siblings, timeLabel, toggle, upNext,
 } from './library'
 import illustration from './media.svg'
 import { inAlbumOrder, musicGroups } from './music'
@@ -310,7 +310,7 @@ export const Browser = () => {
   const { sort } = library
   useEffect(() => { viewport.current?.scrollTo(0, 0) }, [search])
   useEffect(() => { viewport.current?.scrollTo(0, top) }, [page])
-  const query = search.trim().normalize().toLowerCase()
+  const query = searchable(search.trim())
   const home = page === 'home' && !query
   const all = library.media
   const empty = home && !all.length && !library.folders.length && !library.playlists.length
@@ -320,9 +320,9 @@ export const Browser = () => {
     const found = all.filter(item => {
       if (query) {
         const tags = songs.get(item)
-        // An accent can be stored with its letter or as a character of its own, as on many a Mac.
-        return [item.name, item.folder && roots.get(item.folder), item.directory, tags?.title, tags?.artist, tags?.album, tags?.genre]
-          .join(' ').normalize().toLowerCase().includes(query)
+        return searchable([
+          item.name, item.folder && roots.get(item.folder), item.directory, tags?.title, tags?.artist, tags?.album, tags?.genre,
+        ].join(' ')).includes(query)
       }
       if (folder) return item.folder === folder.id && item.directory === directory && !item.missing
       if (page === 'recent') return !!history[item.id]

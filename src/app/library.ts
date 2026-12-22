@@ -55,6 +55,8 @@ export type Repeat = 'off' | 'all' | 'one'
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 export const natural = (a: string, b: string) => collator.compare(a, b)
+/** A text as a search compares it: without case or accents, however these are stored. */
+export const searchable = (text: string) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 export const fileTitle = (name: string) => name.replace(/\.[a-z\d]{2,5}$/i, '') || name
 export const extension = (name: string) => /\.([a-z\d]{2,5})$/i.exec(name)?.[1]?.toUpperCase()
 export const timeLabel = (value: number) => {
