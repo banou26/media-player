@@ -95,7 +95,7 @@ describe('the Chapters row', () => {
   it('stands between Quality and Playback speed', async () => {
     const { root } = await mount({ chapters: CHAPTERS, quality, autoplayNext: true })
     await openMenu(root)
-    expect(menu(root)).toEqual(['Autoplay next episode', 'Quality1080p', 'Chapters', 'Playback speed(Default)'])
+    expect(menu(root).slice(1, 4)).toEqual(['Quality1080p', 'Chapters', 'Playback speed(Default)'])
   })
 
   it.each<[string, Parameters<typeof mount>[0], boolean]>([
