@@ -463,6 +463,130 @@ it('names the player\'s keys on a touch screen only once one is pressed', () => 
   await page.locator('.popover').getByText('Play or pause').waitFor()
 }, '', true))
 
+const setSleepTimer = async (page: Page, choice: string) => {
+  await wake(page)
+  await page.locator('.control-bar button.settings').click()
+  await page.locator('.popover > div').getByText('Sleep timer').click()
+  await page.locator('.popover > div').getByText(choice).click()
+  await page.keyboard.press('Escape')
+}
+/** Moves the clock on, at once or as the video ends, for all that reads it. */
+const later = (page: Page, when: 'now' | 'ended') => page.evaluate(when => {
+  const shift = () => {
+    const now = Date.now
+    Date.now = () => now() + 15 * 60_000
+  }
+  if (when === 'now') shift()
+  else document.querySelector('video')!.addEventListener('ended', shift, { once: true })
+}, when)
+const nearEnd = (page: Page) => page.evaluate(() => {
+  const video = document.querySelector('video')!
+  video.currentTime = video.duration - 0.25
+})
+const current = (page: Page) => page.title().then(title => title.replace(' - FKN Player', ''))
+
+it('does not start the next video once the time to sleep has come in between, and plays on by hand', () => withPage(async page => {
+  await page.route('**/night.m3u', route => route.fulfill({
+    status: 200, body: '#EXTM3U\n#EXTINF:5,One\n/test-video.mp4\n#EXTINF:60,Two\n/normalizer-aac.mp4\n#EXTINF:5,Three\n/normalizer-dialogue.wav',
+  }))
+  // slow to answer, with the player of the one before still there
+  await page.route('**/normalizer-aac.mp4', async route => {
+    await new Promise(resolve => setTimeout(resolve, 2500))
+    await route.continue()
+  }, { times: 1 })
+  await click(page, 'Open link', '.welcome')
+  await page.fill('#media-url', new URL('/night.m3u', page.url()).href)
+  await click(page, 'Open', 'dialog')
+  await click(page, 'Play One')
+  await playing(page)
+  await setSleepTimer(page, '15 minutes')
+  await later(page, 'ended')
+  await nearEnd(page)
+  await expect.poll(() => current(page), { timeout: 8000 }).toBe('Two')
+  const media = () => page.evaluate(() => {
+    const { paused, currentTime, readyState } = document.querySelector<HTMLMediaElement>('.stage video, .stage audio')!
+    return { ready: readyState > 2, paused, started: currentTime > 0 }
+  })
+  await expect.poll(media).toEqual({ ready: true, paused: true, started: false })
+  await wake(page)
+  await click(page, 'Play', '.stage')
+  await playing(page)
+
+  // the same for one the browser plays by itself, whose start is the app's
+  await setSleepTimer(page, '15 minutes')
+  await later(page, 'ended')
+  await nearEnd(page)
+  await expect.poll(() => current(page)).toBe('Three')
+  await expect.poll(media).toEqual({ ready: true, paused: true, started: false })
+  await wake(page)
+  await click(page, 'Play', '.stage')
+  await expect.poll(media).toEqual({ ready: true, paused: false, started: true })
+}), 45_000)
+
+it('pauses in the middle of a video when it is time to sleep, once, and has forgotten a time that came with nothing open', () => withPage(async page => {
+  await page.locator('input[type=file]').setInputFiles([fixture('normalizer-aac.mp4'), fixture('test-video.mp4')])
+  await playing(page)
+  await page.evaluate(() => { document.querySelector('video')!.addEventListener('pause', () => { document.body.dataset.pauses = (document.body.dataset.pauses ?? '') + 'x' }) })
+  await setSleepTimer(page, '15 minutes')
+  await later(page, 'now')
+  await expect.poll(() => page.evaluate(() => document.querySelector('video')!.paused)).toBe(true)
+  await wake(page)
+  await click(page, 'Play', '.stage')
+  const from = await page.evaluate(() => document.querySelector('video')!.currentTime)
+  await page.waitForFunction(from => document.querySelector('video')!.currentTime > from + 1.5, from)
+  expect(await page.evaluate(() => document.body.dataset.pauses)).toBe('x')
+  await nearEnd(page)
+  await expect.poll(() => current(page)).toBe('test-video')
+  await playing(page)
+
+  await setSleepTimer(page, '30 minutes')
+  await click(page, 'Close player')
+  await later(page, 'now')
+  await later(page, 'now')
+  await click(page, 'Videos', 'nav')
+  await click(page, 'Play normalizer-aac.mp4')
+  await playing(page)
+}), 45_000)
+
+it('stops at the end of an episode once, whether the next one or the same would follow', () => withPage(async page => {
+  await page.locator('input[type=file]').setInputFiles([fixture('test-video.mp4'), join(folder, 'Season 1', 'Episode 10.mp4'), fixture('normalizer-aac.mp4')])
+  await playing(page)
+  const atItsEnd = async (name: string) => {
+    await page.waitForFunction(() => document.querySelector('video')!.ended)
+    // long enough for another one to have come
+    await page.waitForTimeout(700)
+    expect([await current(page), await page.evaluate(() => document.querySelector('video')!.ended)]).toEqual([name, true])
+  }
+  await setSleepTimer(page, 'End of this episode')
+  await nearEnd(page)
+  await atItsEnd('test-video')
+
+  // the next one ends as usual
+  await wake(page)
+  await click(page, 'Next', '.stage')
+  await expect.poll(() => current(page)).toBe('Episode 10')
+  await playing(page)
+  await nearEnd(page)
+  await expect.poll(() => current(page)).toBe('normalizer-aac')
+  await playing(page)
+
+  await wake(page)
+  await click(page, 'Show queue')
+  await click(page, 'Repeat off')
+  await click(page, 'Repeat all')
+  await setSleepTimer(page, 'End of this episode')
+  await nearEnd(page)
+  await atItsEnd('normalizer-aac')
+  await page.evaluate(() => document.querySelector('video')!.setAttribute('data-original', ''))
+  await wake(page)
+  await click(page, 'Replay', '.stage')
+  await playing(page)
+  await nearEnd(page)
+  await page.waitForFunction(() => !document.querySelector('video[data-original]'))
+  await playing(page)
+  expect(await current(page)).toBe('normalizer-aac')
+}), 45_000)
+
 it('stops a slow thumbnail worker from requesting new file bytes after navigation starts', () => withPage(async page => {
   const resume = Promise.withResolvers<void>()
   await page.route('**/libav-worker.js', async route => {

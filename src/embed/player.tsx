@@ -1,5 +1,5 @@
 import type { Remote } from 'osra'
-import type { MediaPlayerLocalOptions, MediaPlayerSource } from '@banou/media-player'
+import type { MediaPlayerLocalOptions, MediaPlayerSource, SleepTimer } from '@banou/media-player'
 import type { EmbeddedOptions, EmbeddingApp, WireOption } from '../lib/embed/protocol'
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
@@ -53,16 +53,20 @@ const useStage = () => {
  * Starts where the app asks, and without sound where the browser allows no other start. Once, since the player gets
  * ready again for another audio track.
  */
-const Start = ({ at, autoplay }: { at?: number, autoplay?: boolean }) => {
+const Start = ({ at, autoplay, sleepTimer }: { at?: number, autoplay?: boolean, sleepTimer: SleepTimer | null }) => {
   const player = usePlayer()
   const ready = usePlayer(state => state.ready && state.duration > 0)
   const started = useRef(false)
+  // it is null again once the time has passed
+  const timer = useRef(sleepTimer)
+  timer.current = sleepTimer ?? timer.current
   useEffect(() => {
     if (!ready || started.current) return
     started.current = true
     if (at) player.state.requestSeek?.(at)
     const media = player.target?.media as HTMLVideoElement | undefined
-    if (!autoplay || !media?.paused) return
+    const asleep = typeof timer.current === 'number' && timer.current <= Date.now()
+    if (!autoplay || asleep || !media?.paused) return
     media.play().catch((cause: DOMException) => {
       if (cause.name !== 'NotAllowedError') return
       media.muted = true
@@ -80,6 +84,9 @@ const Embedded = ({ port }: { port: MessagePort }) => {
   const cadence = usePlayerCadence(options.anime)
   const { ref, fullscreen } = useStage()
   const { blob, thumbnails, startAt, anime, ...sent } = options
+  // kept here from one video to the next, unless the app keeps it
+  const [ownTimer, setOwnTimer] = useState<SleepTimer | null>(null)
+  const { sleepTimer = ownTimer } = sent
   const read = blob ? (offset: number, size: number) => blob.slice(offset, offset + size).arrayBuffer() : sent.read
   // with a size and nothing to read the player shows that it is loading
   const source = { size: blob?.size ?? sent.size, read: publicPath ? read : undefined } as MediaPlayerSource
@@ -105,12 +112,17 @@ const Embedded = ({ port }: { port: MessagePort }) => {
           at: time => thumbnails.find(({ startTime, endTime }) => time >= startTime && time < endTime),
         }}
         fullscreen={sent.fullscreen ?? fullscreen}
+        sleepTimer={sleepTimer}
+        onSleepTimerChange={value => {
+          setOwnTimer(value)
+          sent.onSleepTimerChange?.(value)
+        }}
         settings={chosen}
         onSettingsChange={settings.change}
         videoLayer={cadence}
         expose={{ transport: port }}
       >
-        <Start at={startAt} autoplay={sent.autoplay} />
+        <Start at={startAt} autoplay={sent.autoplay} sleepTimer={sleepTimer} />
       </MediaPlayer>
     </div>
   )

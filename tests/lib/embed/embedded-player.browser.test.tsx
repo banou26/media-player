@@ -143,6 +143,60 @@ describe('the viewer\'s player in an app\'s page', () => {
     await expect.poll(marks).toBe(2)
   }, 60_000)
 
+  it('keeps a sleep timer from one video to the next, which keeps one from starting once it has passed', async () => {
+    const video = await reader('/test-video.mp4')
+    const props = { ...video, autoplay: true, autoplayNext: true }
+    const { frame, page, player, update } = await open({ video: 1, ...props })
+    const row = () => [...page().querySelectorAll('.popover > div')].find((element) => element.textContent?.startsWith('Sleep timer'))?.textContent
+    await press(page, 'button.settings')
+    await press(page, '.popover > div', 'Sleep timer')
+    await press(page, '.popover > div', '15 minutes')
+    await expect.poll(row).toBe('Sleep timer15 min')
+    // what an app that plays the next one looks at
+    await expect.poll(() => player().sleepTimer).toBeGreaterThan(Date.now())
+
+    await update({ video: 2, ...props, title: 'Two' })
+    await expect.poll(() => page().body.textContent, wait).toContain('Two')
+    await press(page, 'button.settings')
+    await expect.poll(row).toBe('Sleep timer15 min')
+    await expect.poll(() => player().currentTime, wait).toBeGreaterThan(0)
+    player().currentTime = player().duration - 0.2
+    await expect.poll(() => player().ended, wait).toBe(true)
+    const { Date: clock } = frame.contentWindow as Window & typeof globalThis
+    const now = clock.now
+    clock.now = () => now() + 15 * 60_000
+    await update({ video: 3, ...props, title: 'Three' })
+    await expect.poll(() => page().body.textContent, wait).toContain('Three')
+    await expect.poll(() => player().sleepTimer).toBeNull()
+    await expect.poll(() => player().readyState, wait).toBeGreaterThan(2)
+    await press(page, 'button.settings')
+    await expect.poll(row).toBe('Sleep timer')
+    expect([player().paused, player().currentTime]).toEqual([true, 0])
+    // nobody has pressed anything here either
+    page().querySelector('video')!.muted = true
+    await press(page, 'button.play')
+    await expect.poll(() => player().currentTime, wait).toBeGreaterThan(0.5)
+  }, 90_000)
+
+  it('leaves the sleep timer to an app that keeps it, off as well', async () => {
+    const props = { ...await reader('/test-video.mp4'), autoplayNext: true }
+    const { page, update } = await open({ video: 1, ...props })
+    const row = () => [...page().querySelectorAll('.popover > div')].find((element) => element.textContent?.startsWith('Sleep timer'))?.textContent
+    await press(page, 'button.settings')
+    await press(page, '.popover > div', 'Sleep timer')
+    await press(page, '.popover > div', '15 minutes')
+    await expect.poll(row).toBe('Sleep timer15 min')
+
+    const chosen = vi.fn()
+    await update({ video: 2, ...props, title: 'Two', sleepTimer: null, onSleepTimerChange: chosen })
+    await expect.poll(() => page().body.textContent, wait).toContain('Two')
+    await press(page, 'button.settings')
+    await expect.poll(row).toBe('Sleep timer')
+    await press(page, '.popover > div', 'Sleep timer')
+    await press(page, '.popover > div', 'End of this episode')
+    await expect.poll(() => chosen.mock.calls).toEqual([['episode']])
+  }, 60_000)
+
   it('starts where the app asks, and gives it the keys the player does not use', async () => {
     const keys: string[] = []
     const heard = (event: KeyboardEvent) => { keys.push(event.key) }

@@ -3,6 +3,7 @@ import type { ExternalSubtitleFormat, MediaChapter } from '../../engine'
 import type { ExposePlayerOptions, RemoteExternalSubtitleTrack, ServedPlayer } from '../../remote'
 import type { PlayerMedia } from '../media'
 import type { BrowseSubtitles } from '../source-feature'
+import type { SleepTimer } from './use-sleep-timer'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 
@@ -48,6 +49,7 @@ export type UseServedPlayerOptions = {
   playerChapters: MediaChapter[]
   chaptersKey: string
   autoplayNextProp?: boolean
+  sleepTimerProp?: SleepTimer | null
   fullscreen?: { active: boolean, request: () => void }
   episodeNavigation?: { previous?: ServedStep | null, next?: ServedStep | null }
   sourceSwitch?: ServedStep
@@ -64,6 +66,7 @@ export const useServedPlayer = ({
   playerChapters,
   chaptersKey,
   autoplayNextProp,
+  sleepTimerProp,
   fullscreen: fullscreenProp,
   episodeNavigation: episodeNavigationProp,
   sourceSwitch: sourceSwitchProp,
@@ -76,6 +79,8 @@ export const useServedPlayer = ({
   const [endingOffered, setEndingOffered] = useState(true)
   const [embedderAutoplayNext, setEmbedderAutoplayNext] = useState<boolean | null>(null)
   const [autoplayNext, setAutoplayNext] = useState(autoplayNextProp)
+  const [embedderSleepTimer, setEmbedderSleepTimer] = useState<SleepTimer | null | undefined>(undefined)
+  const [sleepTimer, setSleepTimer] = useState(sleepTimerProp)
   const [embedderPrevious, setEmbedderPrevious] = useState<boolean | string | null | undefined>(undefined)
   const [embedderNext, setEmbedderNext] = useState<boolean | string | null | undefined>(undefined)
   const [embedderSourceSwitch, setEmbedderSourceSwitch] = useState<boolean | string | null | undefined>(undefined)
@@ -86,7 +91,12 @@ export const useServedPlayer = ({
   const subtitleTimeoutRef = useRef(subtitleLoadTimeoutMs)
   subtitleTimeoutRef.current = subtitleLoadTimeoutMs
 
-  const [served] = useState<ServedPlayer & { chapters: MediaChapter[], endingOffered: boolean, autoplayNext: boolean | null }>(
+  const [served] = useState<ServedPlayer & {
+    chapters: MediaChapter[]
+    endingOffered: boolean
+    autoplayNext: boolean | null
+    sleepTimer?: SleepTimer | null
+  }>(
     () => Object.assign(new EventTarget(), {
       chapters: [],
       endingOffered: true,
@@ -97,6 +107,10 @@ export const useServedPlayer = ({
       onAutoplayNext: (on: boolean | null) => {
         setEmbedderAutoplayNext(on)
         if (on !== null) setAutoplayNext(on)
+      },
+      onSleepTimer: (value: SleepTimer | null | undefined) => {
+        setEmbedderSleepTimer(value)
+        if (value !== undefined) setSleepTimer(value)
       },
       onPreviousEpisode: (step: boolean | string | null | undefined) => setEmbedderPrevious(step),
       onNextEpisode: (step: boolean | string | null | undefined) => setEmbedderNext(step),
@@ -180,6 +194,15 @@ export const useServedPlayer = ({
     served.dispatchEvent(new Event('autoplaynextchange'))
   }, [autoplayNext, served])
 
+  useEffect(() => {
+    if (embedderSleepTimer === undefined) setSleepTimer(sleepTimerProp)
+  }, [sleepTimerProp, embedderSleepTimer])
+
+  useEffect(() => {
+    served.sleepTimer = sleepTimer
+    served.dispatchEvent(new Event('sleeptimerchange'))
+  }, [sleepTimer, served])
+
   const fullscreen = fullscreenProp ?? (embedderFullscreen === null ? undefined : {
     active: embedderFullscreen,
     request: () => served.dispatchEvent(new Event('fullscreenrequest')),
@@ -233,6 +256,8 @@ export const useServedPlayer = ({
     endingOffered,
     autoplayNext,
     setAutoplayNext,
+    sleepTimer,
+    setSleepTimer,
     fullscreen,
     episodeNavigation,
     sourceSwitch,

@@ -15,6 +15,7 @@ import PlaybackSlider from './playback-slider'
 import { ChaptersMenu } from './chapters'
 import { MenuPage, MenuRow, MenuSwitch, pressable } from './menu'
 import { ShortcutList } from './shortcut-list'
+import { SleepTimerLeft, SleepTimerPage } from './sleep-timer'
 import { TrackMenu, popoverStyle, useMenu } from './track-menu'
 import { SubtitlePages, useSubtitlesOffered } from './subtitles'
 
@@ -132,7 +133,7 @@ ${popoverStyle}
 
 const SPEEDS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4]
 
-type Page = 'settings' | 'speed' | 'audio' | SubtitlePage | 'quality' | 'chapters' | 'layer' | 'shortcuts'
+type Page = 'settings' | 'speed' | 'audio' | SubtitlePage | 'quality' | 'chapters' | 'sleep' | 'layer' | 'shortcuts'
 
 export const SettingsAction = ({ toggleShortcutList }: {
   /** Set to what the control bar calls for the `?` key. */
@@ -152,6 +153,7 @@ export const SettingsAction = ({ toggleShortcutList }: {
   const layer = useContext(LayerContext)
   const volumeNormalizer = usePlayer((state) => state.volumeNormalizer)
   const autoplayNext = usePlayer((state) => state.autoplayNext)
+  const sleepTimer = usePlayer((state) => state.sleepTimer)
   const ambientMode = usePlayer((state) => state.ambientMode)
 
   const menu = useMenu<Page>('settings')
@@ -228,6 +230,14 @@ export const SettingsAction = ({ toggleShortcutList }: {
             opens
             onPress={() => go('speed')}
           />
+          {sleepTimer ? (
+            <MenuRow
+              label={format(LABELS.sleepTimer)}
+              value={sleepTimer.value && <SleepTimerLeft value={sleepTimer.value} />}
+              opens
+              onPress={() => go('sleep')}
+            />
+          ) : null}
           {layer?.settings ? (
             <div className='layer-controls no-hover' onKeyDown={(event) => event.stopPropagation()}>
               <button
@@ -313,6 +323,7 @@ export const SettingsAction = ({ toggleShortcutList }: {
         />
       ) : null}
       {open && page === 'chapters' ? <ChaptersMenu onBack={back} /> : null}
+      {open && page === 'sleep' && sleepTimer ? <SleepTimerPage timer={sleepTimer} onBack={back} /> : null}
       {open && page === 'shortcuts' ? <ShortcutList onBack={back} /> : null}
     </div>
   )

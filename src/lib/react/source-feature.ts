@@ -1,5 +1,6 @@
 import type { MediaChapter, MediaIndex, PictureInPictureMode, SubtitleCue, ThumbnailImage } from '../engine'
 import type { SubtitlePosition } from '../utils/external-subtitles'
+import type { SleepTimer } from './hooks/use-sleep-timer'
 import type { DelegatedSelection, PlayerMedia } from './media'
 import type { PlayerSettings } from './settings'
 
@@ -152,6 +153,13 @@ export type AutoplayNextControl = {
   setEnabled: (enabled: boolean) => void
 }
 
+/** The settings menu's sleep timer, for a host or an embedder that offers one (see `sleepTimer`). */
+export type SleepTimerControl = {
+  /** null while it is off. */
+  value: SleepTimer | null
+  setValue: (value: SleepTimer | null) => void
+}
+
 /** The settings menu's ambient mode switch, shown when `ambientMode` is not `null` and a readable `<video>` exists. */
 export type AmbientModeControl = {
   enabled: boolean
@@ -293,6 +301,9 @@ export type SourceState = {
   /** null when neither the host nor an embedder offers the switch. */
   autoplayNext: AutoplayNextControl | null
 
+  /** null when neither the host nor an embedder offers one. */
+  sleepTimer: SleepTimerControl | null
+
   /** null when `ambientMode={null}` or when the player has no readable `<video>` element. */
   ambientMode: AmbientModeControl | null
 
@@ -414,6 +425,7 @@ const initialState: SourceState = {
   inPictureInPictureWindow: false,
   volumeNormalizer: null,
   autoplayNext: null,
+  sleepTimer: null,
   ambientMode: null,
   subtitleSettings: null,
   keepSettings: () => {},

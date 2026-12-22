@@ -13,7 +13,7 @@ export const EMBEDDED_OPTIONS = [
   'read', 'size', 'readsDownload', 'downloadedRanges', 'thumbnailRead', 'thumbnailsEnabled', 'onSeek', 'onPlaybackError',
   'title', 'autoplay', 'chapters', 'bookmarks', 'onBookmarksChange', 'controls', 'language', 'originalLanguage', 'fullscreen',
   'externalSubtitles', 'externalSubtitleSelection', 'onExternalSubtitleDrop', 'browseSubtitles',
-  'episodeNavigation', 'sourceSwitch', 'autoplayNext', 'onAutoplayNextChange',
+  'episodeNavigation', 'sourceSwitch', 'autoplayNext', 'onAutoplayNextChange', 'sleepTimer', 'onSleepTimerChange',
   'preferredAudioLanguage', 'preferredSubtitleLanguage', 'alwaysShowSubtitles', 'normalizeVolume', 'ambientMode',
 ] as const satisfies readonly (keyof MediaPlayerLocalOptions)[]
 

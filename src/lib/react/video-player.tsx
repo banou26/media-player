@@ -7,6 +7,7 @@ import type { DelegatedTracks, ExternalThumbnails, PassThroughPictureInPicture, 
 import type { ExposePlayerOptions } from '../remote'
 import type { SwitchableLayer, VideoLayer } from './components/video-layer'
 import type { PlayerSettings } from './settings'
+import type { SleepTimer } from './hooks/use-sleep-timer'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -23,6 +24,7 @@ import { usePictureInPicture } from './hooks/use-picture-in-picture'
 import { usePassThroughPictureInPicture } from './hooks/use-pass-through-picture-in-picture'
 import { useVolumeNormalizer } from './hooks/use-volume-normalizer'
 import { useServedPlayer } from './hooks/use-served-player'
+import { useSleepTimer } from './hooks/use-sleep-timer'
 import { useRemoteTracks } from './hooks/use-remote-tracks'
 import { createPlaybackTap } from '../audio/playback-tap'
 import { LayerContext, useVideoLayer, VideoLayerCanvas } from './components/video-layer'
@@ -144,6 +146,21 @@ type CommonOptions = {
   autoplayNext?: boolean
   /** The viewer flipped the switch, to `autoplayNext`: what a host saves to pass back as `autoplayNext`. */
   onAutoplayNextChange?: (autoplayNext: boolean) => void
+
+  /**
+   * The settings menu's sleep timer, for a host that keeps it from one episode to the next: a wall clock time in ms, as
+   * `Date.now()` counts, to pause at, `'episode'` to stop at the end of this one, or null while it is off. Without it,
+   * and with no embedder setting it through `expose`, there is no timer.
+   *
+   * Pass the kept value to the next player too. Given a time that has passed, a player does not start its file. With
+   * `'episode'` the media ends as ever: read the value on `ended`, and play nothing next.
+   */
+  sleepTimer?: SleepTimer | null
+  /**
+   * The viewer chose another, or it is over, which is null: once the time has passed, or once the media that ended
+   * with `'episode'` plays again or goes away.
+   */
+  onSleepTimerChange?: (sleepTimer: SleepTimer | null) => void
 
   /**
    * Soft ambient lighting sampled from the video around the player and inside letterbox/pillarbox margins.
@@ -611,6 +628,8 @@ const PlayerRoot = ({
     endingOffered,
     autoplayNext,
     setAutoplayNext,
+    sleepTimer,
+    setSleepTimer,
     fullscreen,
     episodeNavigation,
     sourceSwitch,
@@ -623,6 +642,7 @@ const PlayerRoot = ({
     playerChapters,
     chaptersKey,
     autoplayNextProp: options.autoplayNext,
+    sleepTimerProp: options.sleepTimer,
     fullscreen: options.fullscreen,
     episodeNavigation: options.episodeNavigation,
     sourceSwitch: options.sourceSwitch,
@@ -632,6 +652,10 @@ const PlayerRoot = ({
   })
   const onAutoplayNextChange = useRef(options.onAutoplayNextChange)
   onAutoplayNextChange.current = options.onAutoplayNextChange
+  const changeSleepTimer = useCallback((value: SleepTimer | null) => {
+    setSleepTimer(value)
+    latestOptions.current.onSleepTimerChange?.(value)
+  }, [setSleepTimer])
 
   const baseExternal = remoteExternalSubtitles ?? options.externalSubtitles
   const allExternalSubtitles = useMemo(() => {
@@ -677,6 +701,8 @@ const PlayerRoot = ({
     embedderSubtitlesRevision,
     subtitleControls,
   )
+  // after playback, which remembers a pause that comes before its file has loaded
+  useSleepTimer(media, sleepTimer, () => changeSleepTimer(null))
 
   const layer = useVideoLayer(option, !softwareVideo && local?.videoDecode !== 'software')
   const normalizeVolumeProp = local?.normalizeVolume ?? true
@@ -809,6 +835,10 @@ const PlayerRoot = ({
       },
     })
   }, [setSourceState, autoplayNext])
+
+  useEffect(() => {
+    setSourceState({ sleepTimer: sleepTimer === undefined ? null : { value: sleepTimer, setValue: changeSleepTimer } })
+  }, [setSourceState, sleepTimer, changeSleepTimer])
 
   useEffect(() => {
     setSourceState({

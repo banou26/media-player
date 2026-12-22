@@ -3,6 +3,7 @@ import { videoSize } from '../engine/video-surface'
 // mirror's arithmetic can be tested on values; ./index.ts is the half that talks.
 
 import type { ExternalSubtitleFormat, MediaChapter } from '../engine'
+import type { SleepTimer } from '../react/hooks/use-sleep-timer'
 import type { PlayerMedia, TimeRangesLike } from '../react/media'
 
 /** External subtitle track description passed from an embedder to a framed player. */
@@ -45,6 +46,8 @@ export type PlayerSnapshot = {
   endingOffered: boolean
   /** The state of a `<MediaPlayer expose>`'s "Autoplay next episode" switch, null while it shows none or for a bare element. */
   autoplayNext: boolean | null
+  /** The state of a `<MediaPlayer expose>`'s sleep timer, null while it is off, and absent while it offers none or for a bare element. */
+  sleepTimer?: SleepTimer | null
 }
 
 /**
@@ -60,13 +63,14 @@ export const PLAYER_EVENTS = [
 ] as const
 /**
  * The events a `<MediaPlayer expose>` raises beside its media's: its chapters changed, its viewer pressed
- * fullscreen while a mirror made with `fullscreen: true` has it, its autoplay switch changed, the viewer
+ * fullscreen while a mirror made with `fullscreen: true` has it, its autoplay switch or its sleep timer changed, the viewer
  * clicked previous or next episode, clicked switch source, or the player needs external subtitle content for a track id.
  */
 export const SERVED_EVENTS = [
   'chapterschange',
   'fullscreenrequest',
   'autoplaynextchange',
+  'sleeptimerchange',
   'previousrequest',
   'nextrequest',
   'sourceswitchrequest',
@@ -118,11 +122,11 @@ export type PlayerService = {
   subscribe: (id: string, port: MessagePort, options?: { fullscreen?: boolean }) => void
   /**
    * `fullscreen` is the state shown by a player whose fullscreen a mirror has taken over, and is ignored otherwise.
-   * `autoplayNext`, `previousEpisode`, `nextEpisode`, `sourceSwitch` and `browseSubtitles` are kept for the id while a mirror listens to it, and told to each player served under it.
+   * `autoplayNext`, `sleepTimer`, `previousEpisode`, `nextEpisode`, `sourceSwitch` and `browseSubtitles` are kept for the id while a mirror listens to it, and told to each player served under it.
    */
   set: (
     id: string,
-    name: Writable | 'fullscreen' | 'endingOffered' | 'autoplayNext' | 'previousEpisode' | 'nextEpisode' | 'sourceSwitch' | 'browseSubtitles',
+    name: Writable | 'fullscreen' | 'endingOffered' | 'autoplayNext' | 'sleepTimer' | 'previousEpisode' | 'nextEpisode' | 'sourceSwitch' | 'browseSubtitles',
     value: number | boolean | string | null,
   ) => void
   call: (id: string, name: Callable) => Promise<void>
@@ -168,6 +172,7 @@ export const snapshotOf = (
   chapters: MediaChapter[] = [],
   endingOffered = true,
   autoplayNext: boolean | null = null,
+  sleepTimer?: SleepTimer | null,
 ): PlayerSnapshot => ({
   currentTime: finite(media.currentTime),
   duration: finite(media.duration),
@@ -188,6 +193,7 @@ export const snapshotOf = (
   chapters,
   endingOffered,
   autoplayNext,
+  sleepTimer,
 })
 
 // NaN only. A live media reports `duration: Infinity` and means it, so sending 0 for it would mirror
@@ -199,7 +205,7 @@ export const EMPTY_SNAPSHOT: PlayerSnapshot = {
   currentTime: 0, duration: 0, paused: true, ended: false, seeking: false, readyState: 0,
   volume: 1, muted: false, playbackRate: 1, src: '', currentSrc: '',
   buffered: [], seekable: [], error: null, videoWidth: 0, videoHeight: 0, chapters: [], endingOffered: true,
-  autoplayNext: null,
+  autoplayNext: null, sleepTimer: undefined,
 }
 
 /** Plain pairs back into the structural `TimeRanges` the player reads. */

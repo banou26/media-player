@@ -579,6 +579,22 @@ row of the settings menu. The player plays nothing next and saves nothing: save 
 and pass it back, as for the volume normalizer. Without the prop there is no switch, unless a page framing the player
 sets one through [`<MediaPlayer expose>`](#layout).
 
+### Sleep timer
+
+```tsx
+const [sleepTimer, setSleepTimer] = useState<SleepTimer | null>(null)
+
+<MediaPlayer key={episode.id} {...source} sleepTimer={sleepTimer} onSleepTimerChange={setSleepTimer} />
+```
+
+An app that keeps the timer from one episode to the next passes `sleepTimer`, null while it is off, to offer a "Sleep
+timer" in the settings menu. It is a wall clock time in ms: the player pauses once it has come, and reports null. A player
+given a time that has passed does not start its file, so an episode that was loading meanwhile stays paused. A `media` is
+started by the app, which looks at the time itself.
+
+Beside `autoplayNext` there is "End of this episode", which is `'episode'`. The media then ends as ever: play nothing next
+when `ended` finds that value. It is reported null once the ended media plays again or goes away.
+
 ### Settings the app keeps
 
 ```tsx
@@ -621,16 +637,18 @@ import { EmbeddedPlayer } from '@banou/media-player/embed'
 ```
 
 It fills its parent and takes the options of `MediaPlayer` that can cross to another page: the source and what is known
-about it, `bookmarks`, `episodeNavigation`, `sourceSwitch`, `externalSubtitles`, `fullscreen` and the callbacks. `read` runs in the app's
-page, so a source only the app can open stays there. Pass `blob` in its place when the app has the whole file,
-`thumbnails` as pictures (`{ blob, startTime, endTime }`), and `startAt` to resume. `overlay` and `children` cannot
-cross: draw over the player's parent instead.
+about it, `bookmarks`, `episodeNavigation`, `sourceSwitch`, `externalSubtitles`, `sleepTimer`, `fullscreen` and the
+callbacks. `read` runs in the app's page, so a source only the app can open stays there. Pass `blob` in its place when the
+app has the whole file, `thumbnails` as pictures (`{ blob, startTime, endTime }`), and `startAt` to resume. `overlay` and
+`children` cannot cross: draw over the player's parent instead.
 
 - Keep it mounted. Another `video` opens in the same player, which keeps its full screen. Opening the player takes a
   moment, and FKN tells the viewer each time.
 - `fallback` is shown when it does not open within twelve seconds: offline, refused, or an FKN too old for it.
 - The app hears of the viewer's autoplay choice, through `onAutoplayNextChange`, and of no other.
 - `onPlayer` hands over a [media to read and drive](#layout), with `play()`, `currentTime` and the events of an element.
+- The player keeps a [sleep timer](#sleep-timer) of its own from one `video` to the next when the app passes none. An app
+  that plays the next one looks at the `sleepTimer` of that media on `ended`, and plays nothing on `'episode'`.
 - A key the player has no use for is dispatched on its frame, so Escape still reaches the page around it, and closes the
   modal dialog it is in. The player's own shortcuts work once its frame has the focus.
 - The page's `frame-src` has to allow `https://*.sdbx.app`. The app needs `@fkn/lib` 0.9.100 or later.
@@ -784,6 +802,10 @@ One package. The standalone app imports `src/lib` by its published name.
   it is open, so every player it serves under that id shows it, and a viewer's flip there is kept the same way. Reads
   are the far player's own word, with an `autoplaynextchange` event after each change, so a page saves the viewer's
   flip from there; a bare element or an older version reads null.
+
+  `player.sleepTimer` is the far player's [sleep timer](#sleep-timer), set and kept the same way, with a `sleeptimerchange`
+  event after each change. It reads undefined while the far player offers none, and null while it is off. A page that
+  plays the next episode itself plays none when `ended` finds `'episode'` there.
 
   Clicking outside an embedded iframe in the parent document automatically dismisses any open control-bar menu in a
   connected remote player (`mediaPlayer(iframe)`). Hosts can also call `player.blurMenus()` on the handle, call

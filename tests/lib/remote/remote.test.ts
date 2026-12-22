@@ -9,6 +9,7 @@ import { expose } from 'osra'
 
 import { exposePlayer, mediaPlayer, PLAYER_CHANNEL } from '../../../src/lib/remote/index'
 import { MAX_EXTERNAL_SUBTITLE_BYTES, MAX_EXTERNAL_SUBTITLE_TRACKS } from '../../../src/lib/utils/external-subtitles'
+import type { SleepTimer } from '../../../src/lib/react/hooks/use-sleep-timer'
 import type { RemoteExternalSubtitleTrack, ServedPlayer } from '../../../src/lib/remote/index'
 import type { PlayerService, PlayerUpdate } from '../../../src/lib/remote/protocol'
 import { EMPTY_SNAPSHOT, snapshotOf } from '../../../src/lib/remote/protocol'
@@ -889,6 +890,7 @@ const servedPlayer = (chapters: MediaChapter[] = []) => {
   const told: (boolean | null)[] = []
   const asked: boolean[] = []
   const autoplay: (boolean | null)[] = []
+  const sleep: (SleepTimer | null | undefined)[] = []
   const previous: (boolean | string | null | undefined)[] = []
   const next: (boolean | string | null | undefined)[] = []
   const sourceSwitch: (boolean | string | null | undefined)[] = []
@@ -903,6 +905,8 @@ const servedPlayer = (chapters: MediaChapter[] = []) => {
     onHostFullscreen: (active: boolean | null) => { told.push(active) },
     onEndingOffered: (offered: boolean) => { asked.push(offered) },
     onAutoplayNext: (on: boolean | null) => { autoplay.push(on) },
+    sleepTimer: undefined as SleepTimer | null | undefined,
+    onSleepTimer: (sleepTimer: SleepTimer | null | undefined) => { sleep.push(sleepTimer) },
     onPreviousEpisode: (step: boolean | string | null | undefined) => { previous.push(step) },
     onNextEpisode: (step: boolean | string | null | undefined) => { next.push(step) },
     onSourceSwitch: (value: boolean | string | null | undefined) => { sourceSwitch.push(value) },
@@ -912,10 +916,13 @@ const servedPlayer = (chapters: MediaChapter[] = []) => {
     onSelectExternalSubtitle: (trackId: string) => { selectedExternal.push(trackId) },
   })
   return {
-    served: served as ServedPlayer & { chapters: MediaChapter[], endingOffered: boolean, autoplayNext: boolean | null },
+    served: served as ServedPlayer & {
+      chapters: MediaChapter[], endingOffered: boolean, autoplayNext: boolean | null, sleepTimer: SleepTimer | null | undefined
+    },
     told,
     asked,
     autoplay,
+    sleep,
     previous,
     next,
     sourceSwitch,
@@ -1409,6 +1416,146 @@ describe('the autoplay switch a mirror sets', () => {
   })
 })
 
+describe('the sleep timer a mirror sets', () => {
+  const say = (served: ReturnType<typeof servedPlayer>['served'], sleepTimer: SleepTimer | null) => {
+    served.sleepTimer = sleepTimer
+    served.dispatchEvent(new Event('sleeptimerchange'))
+  }
+  const served = () => {
+    const { port1, port2 } = new MessageChannel()
+    const serve = () => {
+      const player = servedPlayer()
+      const media = fakeMedia()
+      return { ...player, media, stop: exposePlayer(media, { transport: port1, player: player.served }) }
+    }
+    const player = mediaPlayer(port2)
+    open.push(player.destroy)
+    return { serve, player, port2 }
+  }
+
+  it('reaches the player, off included, and the mirror reads only what the player then says', async () => {
+    const { serve, player } = served()
+    const far = serve()
+    await player.ready
+    expect(player.sleepTimer).toBeUndefined()
+    const heard: unknown[] = []
+    player.addEventListener('sleeptimerchange', () => heard.push(player.sleepTimer))
+
+    player.sleepTimer = null
+    player.sleepTimer = 1_800_000_000_000
+    await settled()
+    expect(far.sleep).toEqual([null, 1_800_000_000_000])
+    expect(player.sleepTimer, 'before the player said so').toBeUndefined()
+    say(far.served, 1_800_000_000_000)
+    say(far.served, 'episode')
+    say(far.served, null)
+    await settled()
+    expect(heard).toEqual([1_800_000_000_000, 'episode', null])
+
+    // told too by an update that changes it with no word of it, as a player going away does
+    far.stop()
+    await settled()
+    expect(heard.slice(3)).toEqual([undefined])
+  })
+
+  it('is told to the next player under the id as the viewer has left it, until the last mirror goes', async () => {
+    const { serve, player, port2 } = served()
+    const first = serve()
+    const other = mediaPlayer(port2)
+    await Promise.all([player.ready, other.ready])
+    player.sleepTimer = 'episode'
+    await settled()
+    first.stop()
+    const second = serve()
+    expect(second.sleep).toEqual(['episode'])
+    say(second.served, null)
+    second.stop()
+    const third = serve()
+    open.push(third.stop)
+    expect(third.sleep).toEqual([null])
+
+    player.destroy()
+    await settled()
+    expect(third.sleep, 'a mirror of the id is still open').toEqual([null])
+    other.destroy()
+    await settled()
+    expect(third.sleep).toEqual([null, undefined])
+  })
+
+  it('the end of an episode goes with the one that ended, not with one left before that', async () => {
+    const { serve, player } = served()
+    const first = serve()
+    await player.ready
+    player.sleepTimer = 'episode'
+    await settled()
+    first.stop()
+    const second = serve()
+    expect(second.sleep).toEqual(['episode'])
+    second.media.ended = true
+    second.stop()
+    const third = serve()
+    open.push(third.stop)
+    expect(third.sleep).toEqual([null])
+  })
+
+  it('a choice no mirror made is the player\'s own, and the next one is told nothing', async () => {
+    const { serve, player } = served()
+    const first = serve()
+    await player.ready
+    say(first.served, 'episode')
+    await settled()
+    expect(player.sleepTimer).toBe('episode')
+    first.stop()
+    const second = serve()
+    open.push(second.stop)
+    expect(second.sleep).toEqual([])
+  })
+
+  it('is undefined for a bare element, and for a player older than this, which ignores the write', async () => {
+    expect(snapshotOf(fakeMedia()).sleepTimer).toBeUndefined()
+    const { player: bare, stop } = pair()
+    open.push(stop, bare.destroy)
+    await bare.ready
+    bare.sleepTimer = 'episode'
+    await settled()
+    expect(bare.sleepTimer).toBeUndefined()
+
+    const { port1, port2 } = new MessageChannel()
+    const { sleepTimer: _, ...older } = EMPTY_SNAPSHOT
+    const set = vi.fn()
+    const signal = new AbortController()
+    open.push(() => signal.abort())
+    void expose<unknown>({
+      subscribe: (_: string, port: MessagePort) => { port.postMessage({ event: 'loadstart', snapshot: older }) },
+      set,
+      call: async () => {},
+    }, { transport: port1, key: PLAYER_CHANNEL, unregisterSignal: signal.signal })
+    const player = mediaPlayer(port2)
+    open.push(player.destroy)
+    await player.ready
+    player.sleepTimer = 'episode'
+    await expect.poll(() => set.mock.calls.length).toBe(1)
+    expect(player.sleepTimer).toBeUndefined()
+  })
+
+  it('the peer\'s word is taken only as a time, the end of an episode or off, and only for an id a mirror listens to', async () => {
+    const { served: far, sleep } = servedPlayer()
+    const { port1, port2 } = new MessageChannel()
+    open.push(exposePlayer(fakeMedia(), { transport: port1, player: far }))
+    const service = await expose<PlayerService>({}, { transport: port2, key: PLAYER_CHANNEL })
+    await service.set('default', 'sleepTimer', 'episode')
+    expect(sleep, 'nobody listens to the id').toEqual([])
+
+    const { port1: mine, port2: theirs } = new MessageChannel()
+    await service.subscribe('default', theirs)
+    open.push(() => mine.close())
+    for (const value of ['tomorrow', true, Number.NaN, Number.POSITIVE_INFINITY]) await service.set('default', 'sleepTimer', value)
+    await service.set('elsewhere', 'sleepTimer', 'episode')
+    expect(sleep).toEqual([])
+    await service.set('default', 'sleepTimer', 'episode')
+    expect(sleep).toEqual(['episode'])
+  })
+})
 
 describe('episode navigation a mirror sets', () => {
   it('reaches the player, persists across replacements, emits request events, and clears when the last mirror closes', async () => {
