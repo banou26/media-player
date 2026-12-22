@@ -74,6 +74,12 @@ const style = css`
     visibility: visible;
   }
 
+  /* an open menu covers this corner, and is seen through */
+  .control-bar:has(.popover) ~ & button {
+    opacity: 0;
+    visibility: hidden;
+  }
+
   @media (pointer: coarse) {
     button {
       /* a finger needs a target, and the control row below is already 44px */

@@ -20,6 +20,9 @@ export const tap = async (x: number, y: number) => {
 
 export const mouseTo = (x: number, y: number) => cdp().send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
 
+/** A move with the button down. Without `buttons` the browser takes the button for released and ends the pointer capture. */
+export const dragTo = (x: number, y: number) => cdp().send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'left', buttons: 1 })
+
 export const press = (type: 'mousePressed' | 'mouseReleased', x: number, y: number, clickCount = 1) =>
   cdp().send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount })
 

@@ -37,6 +37,12 @@ import Sound from './sound'
 const REFOCUS_POLL = 50
 const REFOCUS_AFTER = 1_000
 
+/** The key as the shortcuts name it, also with Caps Lock on or on a keyboard without Latin letters. */
+const keyOf = ({ key, code, shiftKey }: KeyboardEvent) =>
+  key.length > 1 || shiftKey ? key
+    : key > '~' && code.startsWith('Key') ? code.slice(3).toLowerCase()
+      : key.toLowerCase()
+
 const style = css`
   position: absolute;
   bottom: 0;
@@ -47,7 +53,17 @@ const style = css`
 
   .actions {
     display: flex;
-    justify-content: space-between;
+    align-items: center;
+    /* a second row in a player too narrow for one, rather than buttons outside the picture */
+    flex-wrap: wrap;
+    @media (pointer: coarse) and (max-width: 430px) {
+      &:has(.next, .previous) > :is(.left, .right) {
+        display: flex;
+        flex-wrap: wrap;
+        flex-basis: 100%;
+        justify-content: space-evenly;
+      }
+    }
 
     /* repeated per breakpoint: nested at-rules are hoisted after the rule, so a shorthand inside a
        media query would override a longhand above it and silently drop the safe-area inset */
@@ -144,6 +160,8 @@ const style = css`
     }
 
     .left {
+      display: contents;
+
       .time {
         ${fonts.bMedium.regular}
         text-shadow: 0 0 4px rgba(0, 0, 0, 1);
@@ -179,6 +197,8 @@ const style = css`
       }
     }
     .right {
+      margin-inline-start: auto;
+
       .picture-in-picture {
         img {
           width: 22px;
@@ -291,10 +311,11 @@ export const ControlBar = (
       const fullscreen = latestHost.current ? latestHost.current.active : player.fullscreen
       if (shortcuts === 'player' && !fullscreen && !fromPlayer) return
 
-      const shortcut = SHORTCUTS.find(({ keys }) => keys.includes(ev.key))
+      const key = keyOf(ev)
+      const shortcut = SHORTCUTS.find(({ keys }) => keys.includes(key))
       if (!shortcut?.available(player)) return
       if (shortcut.repeats || !ev.repeat) {
-        shortcut.run({ player, toggleFullscreen, toggleShortcutList: () => toggleShortcutList.current(target) }, ev.key)
+        shortcut.run({ player, toggleFullscreen, toggleShortcutList: () => toggleShortcutList.current(target) }, key)
       }
       ev.preventDefault()
     }

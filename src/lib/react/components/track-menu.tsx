@@ -535,7 +535,8 @@ export const useMenu = <Page extends string>(first: Page, asks?: Page) => {
       leave()
     }
     const closeOutside = (ev: Event) => {
-      if (containerRef.current && !containerRef.current.contains(ev.target as Node)) close()
+      // the path, not ev.target, which a shadow root around the player retargets to its host
+      if (containerRef.current && !containerRef.current.contains(ev.composedPath()[0] as Node)) close()
     }
     const handleBlur = () => { if (trail.at(-1) !== asks) close() }
     document.addEventListener('keydown', handleKey, true)

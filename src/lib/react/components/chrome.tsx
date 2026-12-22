@@ -374,15 +374,15 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
    * excluded here because resting on them is exactly when hiding is right, unless a button is held
    * on the bar or one of its menus is open, which are still in use.
    *
-   * The mouse only. A finger has no resting position, and `elementFromPoint` on the last tap would
-   * keep the controls up forever after one press.
+   * A finger has no resting position, and `elementFromPoint` on the last tap would keep the controls up
+   * forever after one press, so it counts only while it is down, as on the seek bar in a drag.
    *
    * Armed, the pointer is on the picture in picture control by definition, and `elementFromPoint`
    * answers with whatever the host put under it, since that is what takes the pointer meanwhile.
    */
   const pointerRestsOnAControl = () => {
     if (player.passThroughPictureInPicture?.armed) return true
-    if (lastPointerType.current !== 'mouse') return false
+    if (lastPointerType.current !== 'mouse') return pressed.current
     const { x, y } = pointer.current
     if (!root.current || x < 0) return false
     const hit = root.current.ownerDocument.elementFromPoint(x, y)
@@ -412,6 +412,8 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
     lastPointerType.current = event.pointerType
     if (event.pointerType !== 'mouse') return
     pointer.current = { x: event.clientX, y: event.clientY }
+    // let go outside the player
+    if (!event.buttons) pressed.current = false
     reveal()
   }
 
@@ -421,10 +423,10 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
     if (!(event.target as Element).closest('.video')) pausedBeforeClick.current = undefined
   }
 
-  // a key opens a menu while the controls are hidden too
+  // a key opens a menu, or reaches a control, while they are hidden too
   const onFocus = (event: React.FocusEvent<HTMLDivElement>) => {
     keyed.current = !pressed.current
-    if (event.target.closest('.popover')) reveal()
+    if (event.target.closest(keyed.current ? '.control-bar' : '.popover')) reveal()
   }
 
   const onPointerUp = () => {

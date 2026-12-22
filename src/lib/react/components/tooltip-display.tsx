@@ -274,8 +274,12 @@ export const TooltipDisplay = ({
     return () => view.removeEventListener('resize', syncPosition)
   }, [shown, tooltipLayer, tooltipPlace, offset, toolTipText, view])
 
+  // a browser follows a tap with a mouseover, and no mouse ever leaves to close what that opens
+  const tapped = useRef(false)
+  const onPointerOver = (event: React.PointerEvent<HTMLDivElement>) => { tapped.current = event.pointerType === 'touch' }
+
   const onMouseOver = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (disabled) return
+    if (disabled || tapped.current) return
     const related = event.relatedTarget as Node | null
     if (related && event.currentTarget.contains(related)) return
     clearTimeout(closeTimer.current)
@@ -312,6 +316,7 @@ export const TooltipDisplay = ({
       <div
         ref={anchor}
         data-tooltip-id={id}
+        onPointerOver={onPointerOver}
         onMouseOver={onMouseOver}
         onMouseOut={onMouseOut}
       >

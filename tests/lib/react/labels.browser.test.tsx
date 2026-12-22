@@ -491,10 +491,8 @@ const overflowing = (root: HTMLElement) => {
   const scrolls = (element: Element) => element.scrollWidth > element.clientWidth + 1
   const named = (element: Element) => `${element.className || element.tagName} "${element.textContent}"`
   const bar = root.querySelector('.control-bar .actions')!
-  const [left, right] = [bar.querySelector('.left')!, bar.querySelector('.right')!]
   return [
     ...scrolls(bar) ? [`the bar's row: ${named(bar)}`] : [],
-    ...left.getBoundingClientRect().right > right.getBoundingClientRect().left ? ['the two ends of the bar meet'] : [],
     // a menu scrolls what does not fit in it
     ...[...root.querySelectorAll('.control-bar button:not(.popover *), .popover, .skip-chapter, [role="tooltip"]')].filter(outside).map((element) => `outside the player: ${named(element)}`),
     ...[...root.querySelectorAll('.popover > div')].filter(scrolls).map((element) => `scrolls: ${named(element)}`),
