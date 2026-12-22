@@ -94,10 +94,7 @@ export const Sound = ({ ref }: SoundProps) => {
 
   // linearToLogVolume floors its input, so the slider never produces a zero and the store's own
   // unmute-above-zero is enough
-  const setVolume = (newLinearVolume: number) => {
-    player.setVolume(linearToLogVolume(newLinearVolume))
-    keepVolume(player)
-  }
+  const setVolume = (newLinearVolume: number) => keepVolume(player, () => player.setVolume(linearToLogVolume(newLinearVolume)))
 
   return (
     <div css={style}>
@@ -107,10 +104,7 @@ export const Sound = ({ ref }: SoundProps) => {
           <button
             className='sound'
             type='button'
-            onClick={() => {
-              player.toggleMuted()
-              keepVolume(player)
-            }}
+            onClick={() => keepVolume(player, player.toggleMuted)}
             ref={ref}
             // A static name with the state on `aria-pressed`. Renaming a control when it is activated
             // announces the state twice and breaks the expectation that a control keeps its name.
