@@ -1,5 +1,5 @@
 import { drawPicture, pictureChange, pictures, scaleIn, shownSize } from './picture'
-import { softwareFrame, softwareSurfaces, videoSize } from './video-surface'
+import { softwareFrame, videoSize } from './video-surface'
 /**
  * Picture in picture with the subtitles burned in.
  *
@@ -37,6 +37,22 @@ const FLUSH_FRAME_MS = 100
 
 type Box = { x: number, y: number, width: number, height: number }
 
+/** The text as the page breaks it into lines, at a line break or where it wraps. A canvas breaks none. */
+const shownLines = (text: Text) => {
+  const range = text.ownerDocument.createRange()
+  const starts = [0]
+  let top = Infinity
+  for (let at = 0; at < text.length; at++) {
+    range.setStart(text, at)
+    range.setEnd(text, at + 1)
+    const rect = range.getClientRects()[0]
+    if (!rect) continue
+    if (rect.top - top > rect.height / 2) starts.push(at)
+    top = rect.top
+  }
+  return starts.map((start, index) => text.data.slice(start, starts[index + 1]).trim())
+}
+
 /** Draws simple-mode DOM cue lines onto the composite PiP canvas at their scaled position, their layer filling `box`. */
 const drawSimpleCueBox = (
   context: CanvasRenderingContext2D,
@@ -46,15 +62,13 @@ const drawSimpleCueBox = (
 ) => {
   const scaleX = box.width / layerRect.width
   const scaleY = box.height / layerRect.height
-  const lines = cueBox.querySelectorAll('.subtitle-cue-line')
-  for (const node of lines) {
-    const line = node as HTMLElement
-    const text = line.textContent?.trim()
-    if (!text) continue
-    const rect = line.getBoundingClientRect()
+  for (const cue of cueBox.querySelectorAll<HTMLElement>('.subtitle-cue-line')) {
+    if (!cue.textContent?.trim()) continue
+    const rect = cue.getBoundingClientRect()
     if (rect.width <= 0 || rect.height <= 0) continue
-    const style = getComputedStyle(line)
-    const fontSize = Math.max(10, parseFloat(style.fontSize || '16') * scaleY)
+    const style = getComputedStyle(cue)
+    // the smaller scale: a line fits its box in a film of any shape
+    const fontSize = Math.max(10, parseFloat(style.fontSize || '16') * Math.min(scaleX, scaleY))
     const x = box.x + (rect.left - layerRect.left) * scaleX
     const y = box.y + (rect.top - layerRect.top) * scaleY
     const width = rect.width * scaleX
@@ -64,11 +78,15 @@ const drawSimpleCueBox = (
     context.fillRect(x, y, width, height)
     context.font = `${fontSize}px ${style.fontFamily || 'sans-serif'}`
     context.fillStyle = style.color || '#ffffff'
+    context.direction = style.direction as CanvasDirection
     context.textAlign = 'center'
     context.textBaseline = 'middle'
     context.shadowColor = 'rgba(0, 0, 0, 0.9)'
     context.shadowBlur = Math.max(1, 2 * scaleY)
-    context.fillText(text, x + width / 2, y + height / 2, Math.max(1, width - 8 * scaleX))
+    const lines = shownLines(cue.firstChild as Text)
+    lines.forEach((line, index) => {
+      context.fillText(line, x + width / 2, y + height * (index + 0.5) / lines.length, Math.max(1, width - 8 * scaleX))
+    })
     context.restore()
   }
 }
@@ -513,23 +531,20 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
    *
    * The LAYER is what gets hidden, rather than the canvas inside it. The canvas is replaced whenever
    * the pipeline is rebuilt, so hiding that would leave the replacement visible over the composite
-   * (doubled subtitles) and would restore `display` onto an element that is no longer in the tree
-   * (subtitles gone for the rest of the session). The layer outlives both.
+   * (doubled subtitles) and would restore `visibility` onto an element that is no longer in the tree
+   * (subtitles gone for the rest of the session). The layer outlives both. It keeps its box too:
+   * simple-mode lines, and a canvas-only JASSUB, are measured in it.
    */
   const present = (mirror: HTMLVideoElement) => {
-    const videoOpacity = video.style.opacity
-    const subtitlesDisplay = subtitles.style.display
+    const { opacity } = video.style
+    const { visibility } = subtitles.style
     mirror.style.cssText =
       'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;z-index:1'
     video.style.opacity = '0'
-    // A canvas-only JASSUB measures its own box, including in burn-in.
-    const visibility = subtitles.style.visibility
-    if (softwareSurfaces.has(video)) subtitles.style.visibility = 'hidden'
-    else subtitles.style.display = 'none'
+    subtitles.style.visibility = 'hidden'
     restore = () => {
       restore = undefined
-      video.style.opacity = videoOpacity
-      subtitles.style.display = subtitlesDisplay
+      video.style.opacity = opacity
       subtitles.style.visibility = visibility
     }
   }

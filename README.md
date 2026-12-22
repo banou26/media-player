@@ -391,9 +391,9 @@ subtitle LAYER and the engine mounts one canvas inside it per pipeline build. An
 the surface has to look it up through the layer each time rather than hold it.
 
 So the player composites them itself. Every presented frame is drawn to an offscreen canvas with the
-subtitle canvas on top, and `captureStream()` turns that into a MediaStream backing a hidden video
-element, which is the one that enters the window. The original element keeps playing and stays the
-only audio source, since a canvas stream carries no audio track.
+subtitle canvas, or the lines of page text, on top, and `captureStream()` turns that into a
+MediaStream backing a hidden video element, which is the one that enters the window. The original
+element keeps playing and stays the only audio source, since a canvas stream carries no audio track.
 
 The mirror element is never paused. A paused video stops rendering its MediaStream, so pausing it to
 reflect the real element froze the window: seeking while paused left the old scene on screen. The

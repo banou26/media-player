@@ -105,5 +105,5 @@ it('leaves the subtitles it burns in where the page had them', async () => {
   const before = await letters()
   await burnIn()
   await expect.poll(async () => (await letters()).every((edge, i) => Math.abs(edge - before[i]!) <= 2), { timeout: 10_000 }).toBe(true)
-  expect(getComputedStyle(root.querySelector('.subtitles')!).display).toBe('none')
+  expect(getComputedStyle(root.querySelector('.subtitles')!).visibility).toBe('hidden')
 }, 60_000)

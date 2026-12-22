@@ -152,7 +152,7 @@ describe('burn-in picture in picture', () => {
     expect(video.style.display).not.toBe('none')
     expect(video.offsetWidth).toBeGreaterThan(0)
     expect(video.style.opacity).toBe('0')
-    expect(subtitles.style.display).toBe('none')
+    expect(getComputedStyle(subtitles).visibility).toBe('hidden')
   })
 
   it('puts the real picture back, and only after the composite is gone', async () => {
@@ -167,7 +167,7 @@ describe('burn-in picture in picture', () => {
     await pip.toggle()
     expect(host.querySelectorAll('video')).toHaveLength(1)
     expect(video.style.opacity).toBe('0.9')
-    expect(subtitles.style.display).not.toBe('none')
+    expect(getComputedStyle(subtitles).visibility).toBe('visible')
   })
 
   /**
@@ -176,11 +176,11 @@ describe('burn-in picture in picture', () => {
    *
    * Hiding the CANVAS rather than the layer survives neither half of that. The replacement is never
    * hidden, so it paints the live line on top of the composite's burned-in one, which is the doubled
-   * subtitles this mode exists to avoid; and `restore` then writes `display` back onto an element
+   * subtitles this mode exists to avoid; and `restore` then writes `visibility` back onto an element
    * that has left the tree, so the live surface would stay hidden for the rest of the session.
    *
-   * `offsetWidth` is the probe rather than `style.display`, because it is what actually distinguishes
-   * the two: a canvas inside a hidden layer has no box, whatever its own display says.
+   * The computed `visibility` is the probe rather than `style`, because it is what actually distinguishes
+   * the two: a canvas inside a hidden layer is hidden, whatever its own style says.
    */
   it('keeps a replaced surface out of the composite, and gives it back afterwards', async () => {
     const { video, subtitles, surface, host } = await playingVideo()
@@ -195,12 +195,40 @@ describe('burn-in picture in picture', () => {
     const replacement = paintedSurface()
     subtitles.append(replacement)
 
-    expect(replacement.offsetWidth, 'the replaced surface paints over the composite').toBe(0)
+    expect(getComputedStyle(replacement).visibility, 'the replaced surface paints over the composite').toBe('hidden')
 
     await pip.toggle()
     expect(host.querySelectorAll('video')).toHaveLength(1)
-    expect(subtitles.style.display).not.toBe('none')
-    expect(replacement.offsetWidth, 'the replaced surface never came back').toBeGreaterThan(0)
+    expect(getComputedStyle(replacement).visibility, 'the replaced surface never came back').toBe('visible')
+  })
+
+  it('burns page text in line by line, as the page breaks it, and squeezes none', async () => {
+    const { video, subtitles, surface } = await playingVideo()
+    surface.style.display = 'none'
+    // a player wider than its film, and a cue as wide as its longest word, so that the second line wraps
+    subtitles.style.cssText = 'position:absolute;width:960px;height:360px'
+    const [box, cue] = [document.createElement('div'), document.createElement('div')]
+    box.className = 'subtitle-cues-box'
+    box.dir = 'rtl'
+    box.style.cssText = 'width:min-content;font:40px/54px sans-serif;white-space:pre-line'
+    cue.className = 'subtitle-cue-line'
+    cue.style.padding = '2px 10px'
+    cue.textContent = 'Unbelievable\nsurely unbreakable'
+    box.append(cue)
+    subtitles.append(box)
+
+    const drawn: { text: string, line: number, squeezed: boolean, direction: string }[] = []
+    stub(CanvasRenderingContext2D.prototype, 'fillText', function (this: CanvasRenderingContext2D, text: string, _x: number, y: number, most: number) {
+      // the film is half as high as the layer, and so are the lines
+      drawn.push({ text, line: Math.floor(y / 27), squeezed: this.measureText(text).width > most, direction: this.direction })
+    })
+    const pip = createPictureInPicture({ video, subtitles, mode: 'burn-in' })
+    cleanups.push(() => pip.destroy())
+    await pip.toggle()
+
+    expect(drawn.slice(0, 3)).toEqual(['Unbelievable', 'surely', 'unbreakable'].map((text, line) => (
+      { text, line, squeezed: false, direction: 'rtl' }
+    )))
   })
 
   it('gives the media session back once it is off, and leaves it alone from then on', async () => {
