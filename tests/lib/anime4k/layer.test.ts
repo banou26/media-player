@@ -178,6 +178,24 @@ it('goes on from a paused picture without a blink, and draws one paused before t
   await expect.poll(() => canvas(page), { timeout: 20_000 }).toMatchObject({ hidden: false })
 }), 90_000)
 
+it('waits for a film that has no picture to give yet', () => withVideo(async page => {
+  await settings(page)
+  await row(page, 'Anime4K').waitFor()
+  await page.evaluate(() => {
+    const { copyExternalImageToTexture } = GPUQueue.prototype
+    GPUQueue.prototype.copyExternalImageToTexture = () => {
+      GPUQueue.prototype.copyExternalImageToTexture = copyExternalImageToTexture
+      document.body.dataset.refused = ''
+      throw new DOMException('Failed to import texture from video element that does not have back resource.', 'OperationError')
+    }
+  })
+  await row(page, 'Anime4K').click()
+  await page.locator('body[data-refused]').waitFor({ timeout: 20_000 })
+  expect(await canvas(page)).toMatchObject({ hidden: true })
+  await page.evaluate(() => { document.querySelector('video')!.currentTime = 2 })
+  await expect.poll(() => canvas(page), { timeout: 20_000 }).toMatchObject({ hidden: false })
+}), 90_000)
+
 it('leaves a film of 60 pictures a second alone, which it would make less smooth, on a busy computer too', async () => {
   // Such a film whatever this computer makes of it, of which every third picture never reaches the screen. The browser
   // says so in the time of the next one, not in its count.

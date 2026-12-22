@@ -131,7 +131,12 @@ export const attachAnime4K: VideoLayer = ({ video, canvas }) => {
       if (!waiting) return
       waiting = false
       present()
-    }, (cause) => { if (engine === used) fail(cause) })
+    }, (cause) => {
+      if (engine !== used) return
+      // a film that has just loaded may have no picture to take yet, and tells when it does
+      if (last) return fail(cause)
+      busy = waiting = false
+    })
   }
   const pace = (time: number) => {
     if (signal.aborted || video.paused || took.push(time) < SAMPLE) return
