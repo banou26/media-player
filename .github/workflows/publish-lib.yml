@@ -46,6 +46,7 @@ jobs:
         github.event.workflow_run.head_sha == github.sha
       )
     runs-on: ubuntu-24.04
+    environment: release
     timeout-minutes: 75
     permissions:
       # the OIDC token npm exchanges for short-lived publish credentials. Without it the job has no
