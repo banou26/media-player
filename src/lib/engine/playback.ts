@@ -537,7 +537,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       throw labelledError('The MediaSource closed before a SourceBuffer could be created')
     }
 
-    const { appendBuffer, unbufferRange, endOfStream } = updateSourceBuffer(sourceBuffer, mediaSource)
+    const { appendBuffer, unbufferRange, endOfStream, newRun } = updateSourceBuffer(sourceBuffer, mediaSource)
     if (!elementFailed && !videoElement.error && !destroyed) {
       try {
         await appendBuffer(silent ? silentInit() : metadata.data)
@@ -685,6 +685,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
        * to 1.0s, then 0.5s, then 0.3s, and wedged: the island left out at ~760s was past
        * `target + POST_EVICT` for every one of them.
        */
+      // a run that starts after the playhead leaves a hole to read first, however much it holds itself
+      if (range && range.start > Math.max(ct + 0.05, BOUNDARY_SLACK)) return true
       if (range && range.end >= ct + POST_EVICT) return false
       return !range || range.end < ct + BUFFER_TARGET
     }
@@ -782,6 +784,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         if (done) onOutput?.({ type: 'end' })
         if (data.byteLength) {
           pending = { data, pts, duration }
+          await newRun()
           await flushPending()
         }
       } catch (error) {

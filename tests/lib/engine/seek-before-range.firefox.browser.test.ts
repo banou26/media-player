@@ -112,3 +112,41 @@ it('stops reading while paused at 0, before the first frame', async () => {
   // reading stops 30 s ahead, and reading on to the end of the file leaves the 60 s eviction keeps
   expect(end, `buffered ${JSON.stringify(ranges(video))}`).toBeLessThan(45)
 })
+
+it('plays from a seek that lands half a second before a long stretch', async () => {
+  const { video } = await open('/picture-time.mkv')
+  await seek(video, 32)
+  await expect.poll(() => covers(video, 59), { timeout: 30_000 }).toBe(true)
+  // the keyframe at 30.03 starts the stretch, 30 s of film follow it
+  const start = ranges(video).find(([, end]) => end > 59)![0]
+  expect(start).toBeGreaterThan(29)
+  await video.play()
+  const target = start - 0.5
+  video.currentTime = target
+  await expect.poll(() => video.currentTime, { timeout: 8_000 }).toBeGreaterThan(target + 1)
+}, 60_000)
+
+/**
+ * The film is loaded up to a keyframe and the viewer goes a second or two past it, so the picture goes on right where the
+ * last run ended and the sound, here at the second keyframe, does not. Firefox then dropped the picture up to the next
+ * keyframe, 9 s of it here, and playback stood still in that hole for good (measured in 153, 2026-12-22). With a
+ * keyframe every 2 s it failed the element instead.
+ */
+it('loads the whole group of pictures a seek lands in, right after what was loaded', async () => {
+  const { appendBuffer } = SourceBuffer.prototype
+  let full = true
+  SourceBuffer.prototype.appendBuffer = function (data) {
+    if (full && this.buffered.length && this.buffered.end(this.buffered.length - 1) > 19.9) throw new DOMException('The SourceBuffer is full', 'QuotaExceededError')
+    return appendBuffer.call(this, data)
+  }
+  cleanups.push(() => { SourceBuffer.prototype.appendBuffer = appendBuffer })
+  const { video } = await open('/picture-time.mkv')
+  await expect.poll(() => covers(video, 19.9), { timeout: 30_000 }).toBe(true)
+  await new Promise((done) => setTimeout(done, 500))
+  expect(ranges(video).at(-1)![1]).toBeLessThan(20.1)
+  full = false
+  video.currentTime = 21.8
+  await video.play()
+  await expect.poll(() => video.currentTime, { timeout: 10_000 }).toBeGreaterThan(24)
+  expect(covers(video, 29), `buffered ${JSON.stringify(ranges(video))}`).toBe(true)
+}, 60_000)
