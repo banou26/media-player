@@ -111,10 +111,14 @@ const Embedded = ({ port, publicPath }: { port: MessagePort, publicPath: string 
   )
 }
 
-/** Keys the player has no use for go on to the app's page, as they would if the player were part of it. */
+/**
+ * Keys the player has no use for go on to the app's page, as they would if the player were part of it. The browser's own
+ * stay: what is typed, Tab, and Enter or Space on a button.
+ */
 const forwardKeys = (host: Remote<EmbeddingApp>) => window.addEventListener('keydown', event => {
   const { key, code, repeat, altKey, ctrlKey, metaKey, shiftKey, target } = event
-  if (target instanceof Element && target.closest('input, textarea, select')) return
+  const takers = 'input, textarea, select' + (key === 'Enter' || key === ' ' ? ', button' : '')
+  if (key === 'Tab' || target instanceof Element && target.closest(takers)) return
   // once the player's own listeners have had it
   setTimeout(() => {
     if (!event.defaultPrevented) void host.key({ key, code, repeat, altKey, ctrlKey, metaKey, shiftKey }).catch(() => {})
