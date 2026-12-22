@@ -51,6 +51,15 @@ afterEach(() => {
   while (restores.length > 0) restores.pop()!()
 })
 
+it('takes the old line away with its track, when the new one has none at that moment', async () => {
+  const media = makeMedia({ currentTime: 2 })
+  const screen = await render(<SubtitleCueOverlay cues={[{ start: 1, end: 3, text: 'Old track' }]} media={media} />)
+  await expect.poll(() => screen.container.textContent, { timeout: 2000 }).toBe('Old track')
+
+  await screen.rerender(<SubtitleCueOverlay cues={[{ start: 30, end: 33, text: 'New track' }]} media={media} />)
+  await expect.poll(() => screen.container.textContent, { timeout: 2000 }).toBe('')
+})
+
 describe('SubtitleCueOverlay drag lifecycle and stall extrapolation', () => {
   it('ends active drag when the active cue unmounts mid-drag so later cues do not inherit dragging state', async () => {
     const media = makeMedia({ currentTime: 2, paused: true })

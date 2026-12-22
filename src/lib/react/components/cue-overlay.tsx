@@ -128,7 +128,7 @@ export const SubtitleCueOverlay = ({
     let rate = media.playbackRate || 1
     let paused = (media.paused ?? true) || (media.ended ?? false)
     let stalled = false
-    let lastKey = ''
+    let lastKey: string | undefined
     let frame = 0
 
     const isStopped = () => paused || stalled || (media.ended ?? false)
