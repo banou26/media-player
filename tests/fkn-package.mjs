@@ -16,23 +16,7 @@ const launch = () => chromium.launch({
 const POLICY = "default-src 'self' data: blob:; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; "
   + "worker-src 'self'; frame-src 'self' https://fkn.app; form-action 'self'; object-src 'none'; base-uri 'self'"
 
-/** FKN's frame with someone signed in, as `@fkn/lib` speaks to it, holding the one file the player keeps in their account. */
-const fknPage = `<!doctype html><script type="module">
-  import { expose } from '/osra/index.js'
-  window.file = JSON.stringify({ file: 'theirs', values: { subtitleSize: 1.5 } })
-  let stamp = 1
-  expose({
-    account: { onChange: async () => () => {} },
-    cloud: { fs: {
-      availability: async () => 'connected',
-      encryption: async () => ({ unlocked: true, enrolled: true, keyEpoch: 1 }),
-      accountPin: async () => 'pin',
-      readFileSealed: async () => ({ bytes: new TextEncoder().encode(window.file), sealedAt: null, updatedAt: String(stamp) }),
-      writeFileIf: async (path, bytes) => { window.file = new TextDecoder().decode(bytes); return String(++stamp) },
-    } },
-  }, { transport: { emit: parent, receive: window }, key: 'fkn-api' })
-</script>`
-const osra = path => readFileSync('node_modules/osra/build/' + path.split('osra/')[1])
+const osra = path => ({ type: 'text/javascript', body: readFileSync('node_modules/osra/build/' + path.split('osra/')[1]) })
 
 /** An app that mounts the widget, doing by hand what `packages.mount` does once FKN has allowed it. */
 const hostPage = (app, protocol) => `<!doctype html><script type="module">
@@ -82,7 +66,7 @@ export const playWidget = async (root, { entry, protocol }, contents) => {
   const host = await serve('localhost', path => {
     if (!path) return { type: 'text/html', body: hostPage(app.origin, protocol) }
     if (path === 'film.mkv') return { type: 'video/x-matroska', body: readFileSync('public/test-video.mkv') }
-    if (path.startsWith('osra/')) return { type: 'text/javascript', body: osra(path) }
+    if (path.startsWith('osra/')) return osra(path)
   })
   const browser = await launch()
   try {
@@ -91,9 +75,11 @@ export const playWidget = async (root, { entry, protocol }, contents) => {
     const failures = []
     page.on('pageerror', error => failures.push(error.message))
     page.on('console', message => { if (/Content Security Policy|unavailable/.test(message.text())) failures.push(message.text()) })
-    await page.route('https://fkn.app/**', route => route.request().url().includes('osra/')
-      ? route.fulfill({ contentType: 'text/javascript', body: osra(route.request().url()) })
-      : route.fulfill({ contentType: 'text/html', body: fknPage }))
+    await page.route('https://fkn.app/api', route => route.fulfill({ contentType: 'text/html', body: readFileSync('tests/fkn-account.html') }))
+    await page.route('https://fkn.app/osra/**', route => {
+      const { type, body } = osra(route.request().url())
+      return route.fulfill({ contentType: type, body })
+    })
     await page.goto(host.origin)
     await page.waitForFunction(() => document.querySelector('iframe'))
     const frame = await (await page.locator('iframe').elementHandle()).contentFrame()
