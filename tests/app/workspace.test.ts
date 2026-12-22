@@ -735,6 +735,7 @@ const moments = (page: Page) => expect.poll(() => page.locator('.popover .moment
 
 it('keeps the moments saved in a file through a new scan and a reload, and forgets them with the file', () => withPage(async page => {
   await chooseFolder(page, 'Films', { 'Film.mp4': '/normalizer-aac.mp4' })
+  await page.locator('.art img').evaluate(preview => Object.assign(preview, { decoded: 'once' }))
   await click(page, 'Play Film.mp4')
   await playing(page)
   await openMoments(page)
@@ -746,6 +747,7 @@ it('keeps the moments saved in a file through a new scan and a reload, and forge
   await moments(page).toEqual(['Film / fog q0:21'])
   expect(await page.evaluate(() => document.fullscreenElement)).toBeNull()
   await saved(page, '"bookmarks":[{"time":21,"title":"Film / fog q"}]')
+  expect(await page.evaluate(() => 'decoded' in (document.querySelector('.art img') ?? {})), 'the preview was decoded again').toBe(true)
 
   await writeFolder(page, 'Films', { 'Added.mp4': '/test-video.mp4' })
   await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')) })

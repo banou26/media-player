@@ -11,7 +11,7 @@ import MediaPlayer from '../../../src/lib/react/video-player'
 import { usePlayer } from '../../../src/lib/react/player'
 import { mediaPlayer } from '../../../src/lib/remote'
 import { playerAssets } from '../../../src/asset-urls'
-import { click as clickAt, doubleClick, mouseTo, press, tap } from './cdp-input'
+import { click as clickAt, doubleClick, mouseTo, press, tap, touch } from './cdp-input'
 import { createFakeRemoteMedia } from './remote-media.fixture'
 
 /** The Chapters page, the moments a viewer saves among them, and their marks on the seek bar. */
@@ -408,6 +408,9 @@ describe('on the seek bar', () => {
     await expect.poll(() => pill(root)).toBe('15:00Saved moment')
     await mouseTo(...onBar(root, 900, -20))
     await expect.poll(() => pill(root)).toMatch(/^14:3\dEnding$/)
+    await touch('touchStart', onBar(root, 300, 6))
+    await expect.poll(() => pill(root)).toBe('5:00The bridge')
+    await touch('touchEnd')
   })
 
   it('catch a click close by exactly, and neither one further off nor a drag', async () => {
