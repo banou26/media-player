@@ -95,8 +95,8 @@ export const createSettings = (storage: Storage | undefined, together: (work: ()
   // read again before every change, or one tab would undo another's
   const load = (): Saved => {
     try {
-      const saved = JSON.parse(storage?.getItem(KEY) ?? 'null')
-      if (isRecord(saved?.device)) memory = saved
+      const { device, account } = JSON.parse(storage?.getItem(KEY) ?? '{}')
+      if (isRecord(device)) memory = { device, account: isRecord(account?.base) && isRecord(account.values) ? account : undefined }
     } catch { /* A private window or a blocked frame keeps the settings until it closes. */ }
     return memory
   }
@@ -113,7 +113,7 @@ export const createSettings = (storage: Storage | undefined, together: (work: ()
   }
   const keep = (saved: Saved) => {
     memory = saved
-    try { storage?.setItem(KEY, JSON.stringify(saved)) } catch { /* As above. */ }
+    try { storage?.setItem(KEY, JSON.stringify(saved)) } catch { storage = undefined }
     show()
   }
 
