@@ -56,8 +56,74 @@ export const withPage = async (check: (page: Page) => Promise<void>, suffix = ''
 export const click = async (page: Page, name: string, root = 'body') =>
   page.locator(root).getByRole('button', { name, exact: true }).click()
 
+/** Shows the controls again, over the player's title and then its picture. */
+export const wake = async (page: Page) => {
+  await page.mouse.move(80, 100)
+  await page.mouse.move(145, 130)
+}
+
+export const playing = (page: Page) => page.waitForFunction(() => {
+  const media = document.querySelector<HTMLMediaElement>('video, audio')
+  return !!media && !media.paused && media.currentTime > 0
+})
+
+export const titles = (page: Page, root = '.browser') => page.locator(root + ' .title-block strong').allTextContents()
+
 /** What the app has on disk. Poll it: waitForFunction takes the promise of an async check for a pass. */
 export const stored = (page: Page, name: 'library' | 'history') => expect.poll(() => page.evaluate(async name => {
   const dir = await navigator.storage.getDirectory()
   try { return await (await (await dir.getFileHandle(name + '-v1.json')).getFile()).text() } catch { return '' }
 }, name))
+
+/** Paths, each with a file of the app's public folder, or with what is in it. */
+type Contents = Record<string, string | Buffer>
+/** Writes a folder where the page has one it can read by its handle, as Chrome gives for a folder on the disk. */
+export const writeFolder = (page: Page, name: string, contents: Contents) => page.evaluate(async ([name, files]) => {
+  const root = await (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true })
+  for (const [path, encoded] of files) {
+    const parts = path.split('/')
+    const file = parts.pop()!
+    let dir = root
+    for (const part of parts) dir = await dir.getDirectoryHandle(part, { create: true })
+    const stream = await (await dir.getFileHandle(file, { create: true })).createWritable()
+    await stream.write(encoded.startsWith('/') ? await (await fetch(encoded)).blob()
+      : Uint8Array.from(atob(encoded.slice(1)), char => char.charCodeAt(0)))
+    await stream.close()
+  }
+}, [name, Object.entries(contents).map(([path, data]): [string, string] =>
+  [path, typeof data === 'string' && data.startsWith('/') ? data : '=' + Buffer.from(data).toString('base64')])] as const)
+
+export const chooseFolder = async (page: Page, name: string, contents: Contents) => {
+  await writeFolder(page, name, contents)
+  await page.evaluate(async name => {
+    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle(name)
+    Object.assign(window, {
+      showDirectoryPicker: ({ mode }: { mode: string }) => {
+        if (mode !== 'read') throw new Error('Expected read-only access')
+        return Promise.resolve(root)
+      },
+    })
+  }, name)
+  await click(page, 'Add folder', '.welcome')
+}
+
+/** A second of silence as a WAV file with these tags. */
+export const wave = (tags: Record<string, string>) => {
+  const chunk = (id: string, body: Buffer) => {
+    const head = Buffer.alloc(8)
+    head.write(id)
+    head.writeUInt32LE(body.length, 4)
+    return Buffer.concat([head, body, Buffer.alloc(body.length % 2)])
+  }
+  const format = Buffer.alloc(16)
+  format.writeUInt16LE(1, 0)
+  format.writeUInt16LE(1, 2)
+  format.writeUInt32LE(8000, 4)
+  format.writeUInt32LE(8000, 8)
+  format.writeUInt16LE(1, 12)
+  format.writeUInt16LE(8, 14)
+  const info = Object.entries(tags).map(([id, value]) => chunk(id, Buffer.from(value + '\0')))
+  return chunk('RIFF', Buffer.concat([
+    Buffer.from('WAVE'), chunk('fmt ', format), chunk('LIST', Buffer.concat([Buffer.from('INFO'), ...info])), chunk('data', Buffer.alloc(8000, 128)),
+  ]))
+}

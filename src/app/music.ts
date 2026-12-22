@@ -1,4 +1,4 @@
-import type { AccessMap } from './files'
+import type { Access, AccessMap } from './files'
 import type { Media } from './library'
 
 import { useEffect, useState } from 'react'
@@ -35,8 +35,11 @@ export const readTags = async (file: File, withCover: boolean) => {
 
 const tagCache = new WeakMap<Media, Song>()
 
-/** Read a bounded batch at a time, only while browsing music or searching. Never probe saved links in the background. */
-export const useSongs = (media: Media[], access: AccessMap, active: boolean) => {
+/**
+ * Read a bounded batch at a time, only while browsing music or searching. Never probe saved links in the background.
+ * `opened` is the access to what is playing. It is a new one once a person has allowed the folder again.
+ */
+export const useSongs = (media: Media[], access: AccessMap, active: boolean, opened?: Access) => {
   const [songs, setSongs] = useState(() => new Map<Media, Song>())
   useEffect(() => {
     if (!active) return
@@ -64,7 +67,7 @@ export const useSongs = (media: Media[], access: AccessMap, active: boolean) => 
     }
     void read()
     return () => { stopped = true }
-  }, [media, access, active])
+  }, [media, access, active, opened])
   return songs
 }
 

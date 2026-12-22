@@ -1,0 +1,120 @@
+import type { Page } from 'playwright'
+
+import { copyFileSync, mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, it } from 'vite-plus/test'
+
+import { chooseFolder, click, fixture, playing, stored, titles, wake, wave, withPage, work } from './app.fixture'
+
+const open = async (page: Page) => {
+  await page.reload()
+  await page.locator('.player-app').waitFor()
+}
+const inSidebar = (page: Page, name: string) => page.locator('nav').getByRole('button', { name, exact: true })
+
+it('knows a folder that is added again, where the browser keeps no handle of it, but not another one of its name', () => withPage(async page => {
+  const add = async (parent: string, names: string[], container: string) => {
+    const folder = join(work, parent, 'Season 1')
+    mkdirSync(folder, { recursive: true })
+    for (const name of names) copyFileSync(fixture('test-video.mp4'), join(folder, name))
+    const [picker] = await Promise.all([page.waitForEvent('filechooser'), click(page, 'Add folder', container)])
+    await picker.setFiles(folder)
+    await page.locator('h1').getByText('Season 1', { exact: true }).waitFor()
+    await page.locator('.notifications').getByText('Scanning').waitFor({ state: 'detached' })
+  }
+  await page.addInitScript(() => Object.defineProperty(window, 'showDirectoryPicker', { value: undefined }))
+  await open(page)
+  await add('One show', ['Pilot.mp4', 'Storm.mp4', 'Coast.mp4'], '.welcome')
+  await stored(page, 'library').toContain('Coast.mp4')
+  await open(page)
+  // one file more and one less than before
+  await add('One show, later', ['Pilot.mp4', 'Storm.mp4', 'Harbor.mp4'], 'nav')
+  expect(await inSidebar(page, 'Season 1').count()).toBe(1)
+  expect(await titles(page)).toEqual(['Harbor', 'Pilot', 'Storm'])
+  await stored(page, 'library').toContain('Harbor.mp4')
+  await open(page)
+  await add('Another show', ['Pilot.mp4', 'Night.mp4', 'Lights.mp4'], 'nav')
+  expect(await inSidebar(page, 'Season 1').count()).toBe(2)
+  expect(await titles(page)).toEqual(['Lights', 'Night', 'Pilot'])
+}))
+
+it('keeps a folder away that was removed while it was being scanned', () => withPage(async page => {
+  await chooseFolder(page, 'Films', { 'One.mp4': '/test-video.mp4' })
+  await inSidebar(page, 'Films').waitFor()
+  await page.evaluate(() => {
+    // a slow drive
+    const { values } = FileSystemDirectoryHandle.prototype
+    const ready = Promise.withResolvers<void>()
+    FileSystemDirectoryHandle.prototype.values = async function* (this: FileSystemDirectoryHandle) {
+      await ready.promise
+      yield* values.call(this)
+    } as typeof values
+    Object.assign(window, { ready: ready.resolve })
+  })
+  await click(page, 'Refresh folder')
+  const scanning = page.locator('.notifications').getByText('Scanning Films')
+  await scanning.waitFor()
+  await click(page, 'Folder options')
+  await click(page, 'Remove folder')
+  await click(page, 'Remove', 'dialog')
+  await inSidebar(page, 'Films').waitFor({ state: 'detached' })
+  await page.evaluate(() => { (Reflect.get(window, 'ready') as () => void)() })
+  await scanning.waitFor({ state: 'detached' })
+  expect(await inSidebar(page, 'Films').count()).toBe(0)
+  await stored(page, 'library').not.toContain('One.mp4')
+}))
+
+it('deletes a playlist without the one that was made in another tab meanwhile', () => withPage(async page => {
+  const create = async (tab: Page, name: string) => {
+    await tab.locator('nav').getByRole('button', { name: /^(New|Create) playlist$/ }).click()
+    await tab.locator('#playlist-name').fill(name)
+    await click(tab, 'Create playlist', 'dialog')
+  }
+  const other = await page.context().newPage()
+  await other.goto(page.url())
+  await other.locator('.welcome').waitFor()
+  await create(page, 'Weekend')
+  await inSidebar(other, 'Weekend').waitFor()
+  await click(page, 'Playlist options')
+  await click(page, 'Delete playlist')
+  await create(other, 'Monday')
+  await inSidebar(page, 'Monday').waitFor()
+  await click(page, 'Delete playlist', 'dialog')
+  await inSidebar(other, 'Weekend').waitFor({ state: 'detached' })
+  expect(await inSidebar(page, 'Monday').count()).toBe(1)
+  expect(await inSidebar(other, 'Monday').count()).toBe(1)
+}))
+
+it('names the artists of a folder once it may be read again', () => withPage(async page => {
+  await chooseFolder(page, 'Album', {
+    'Track 1.wav': wave({ IART: 'Nadia Wells', INAM: 'Harbor' }), 'Track 2.wav': wave({ IART: 'Oslo Trio', INAM: 'Night' }),
+  })
+  await stored(page, 'library').toContain('Track 2.wav')
+  // Chrome after a restart: a kept handle reads nothing until the person allows it again
+  await page.addInitScript(() => {
+    let allowed = false
+    Object.assign(FileSystemHandle.prototype, {
+      queryPermission: () => Promise.resolve(allowed ? 'granted' : 'prompt'),
+      requestPermission: () => {
+        allowed = true
+        return Promise.resolve('granted')
+      },
+    })
+    const { getFileHandle } = FileSystemDirectoryHandle.prototype
+    FileSystemDirectoryHandle.prototype.getFileHandle = function (...args) {
+      return this.name === 'Album' && !allowed ? Promise.reject(new DOMException('Not allowed', 'NotAllowedError')) : getFileHandle.apply(this, args)
+    }
+  })
+  await open(page)
+  await click(page, 'Music', 'nav')
+  await click(page, 'Artists')
+  const artists = () => page.locator('.music-browser .collections strong').allTextContents()
+  await expect.poll(artists).toEqual(['Unknown artist'])
+  await click(page, 'Tracks')
+  await click(page, 'Play Track 1.wav')
+  await playing(page)
+  await wake(page)
+  await click(page, 'Back to library')
+  await click(page, 'Artists')
+  await expect.poll(artists).toEqual(['Nadia Wells', 'Oslo Trio'])
+}))

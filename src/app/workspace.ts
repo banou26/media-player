@@ -159,14 +159,16 @@ export const useWorkspace = (store: Collection) => {
     ? library.folders.find(dir => dir.id === visited.folder) : undefined
   const directory = typeof visited === 'object' && 'directory' in visited ? visited.directory : ''
   const page = typeof visited === 'object' && !playlist && !folder ? 'home' : visited
-  const songs = useSongs(library.media, store.access, page === 'music' || !!navigation.search)
-
   const playback = usePlayback({
     library, items, access: store.access, history, setHistory, setQueue, notify,
     view: navigation.view, setView: navigation.setView,
     reconnect: request => show({ type: 'reconnect', request }),
   })
-  const { current } = playback
+  const { current, playing } = playback
+  const songs = useSongs(
+    library.media, store.access, page === 'music' || !!navigation.search,
+    playing && store.access.get(playing.item.folder ?? playing.item.id),
+  )
   navigation.uncover.current = () => {
     const queue = document.querySelector('.queue')
     if (queue && getComputedStyle(queue).position === 'absolute') playback.setShowQueue(false)
@@ -203,7 +205,7 @@ export const useWorkspace = (store: Collection) => {
   const removeList = (list: Playlist) => show({
     type: 'confirm', title: 'Delete “' + list.name + '”?', action: 'Delete playlist',
     accept: () => {
-      patch({ playlists: library.playlists.filter(p => p.id !== list.id) })
+      update(lib => ({ ...lib, playlists: lib.playlists.filter(p => p.id !== list.id) }))
       navigation.clearTrail()
     },
   })

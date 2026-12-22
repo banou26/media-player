@@ -23,6 +23,17 @@ type Options = {
   add: (ids: string[], destination: 'queue' | { playlist: string }) => void
 }
 
+/** The folder a chosen one was before, for a browser that keeps no handle: it has the same name and most of the files. */
+const formerly = (library: Library, access: AccessMap, chosen: Folder, items: Media[]) => {
+  const pathIn = (root: Folder, item: Media) => item.id.slice(root.id.length).normalize()
+  const paths = new Set(items.map(item => pathIn(chosen, item)))
+  return library.folders.find(folder => {
+    if (access.has(folder.id) || folder.name.normalize() !== chosen.name.normalize()) return false
+    const files = library.media.filter(item => item.folder === folder.id && !item.missing)
+    return files.filter(item => paths.has(pathIn(folder, item))).length > files.length / 2
+  })
+}
+
 const cancelled = (cause: unknown) => cause instanceof DOMException && cause.name === 'AbortError'
 const subtitleTypes = [{ description: 'Subtitles', accept: { 'text/plain': ['.srt', '.vtt', '.ass', '.ssa'] } }]
 
@@ -31,6 +42,8 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
   const { folders } = library
   const [scanning, setScanning] = useState<{ name: string, count: number }>()
   const scanningRef = useRef<AbortController | null>(null)
+  const now = useRef(library)
+  now.current = library
   useEffect(() => () => scanningRef.current?.abort(), [])
   const stop = () => scanningRef.current?.abort()
   const save = (id: string, ref: Parameters<typeof rememberAccess>[2]) => {
@@ -54,9 +67,15 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
           }
         }
       }
-      const result = await scanFolder(root, id ?? crypto.randomUUID(), controller.signal, report)
+      const scan = (id: string) => scanFolder(root, id, controller.signal, report)
+      let { folder, items } = await scan(id ?? crypto.randomUUID())
+      if (!id) {
+        id = formerly(now.current, access, folder, items)?.id
+        if (id) ({ folder, items } = await scan(id))
+      }
       controller.signal.throwIfAborted()
-      const { folder, items } = result
+      // removed in the meantime
+      if (id && !now.current.folders.some(known => known.id === id)) return
       if (!folder.name) return notify('Choose a folder that contains media.')
       const found = request && mergeMedia(library, items, folder).media.find(item => item.id === request.item.id && !item.missing)
       if (request && !found) return notify('File missing. Select the folder that contains it.')
