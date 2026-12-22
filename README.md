@@ -492,6 +492,20 @@ or 128 compressed fragments from the current run when enabled. Only the enabled 
 starts a worker. When the player has already buffered more, a seek can supply a fresh run.
 The optional [decoder](decoder/README.md) supplies the original video planes for analysis.
 
+### Anime4K
+
+On a screen larger than the file, the settings menu offers **Anime4K**: line art restored and doubled in size on the
+graphics card, drawn over the picture and under the subtitles. It is off until the viewer turns it on, and only one
+enhancement is on at a time, so it gives way to Cadence and the other way round. There is nothing to pass or to serve.
+
+It needs WebGPU on a real graphics card. The row is not shown without one, for a media the player does not own, or for a
+picture the player decodes itself. While the picture is not enlarged by a fifth or more it rests. A card that takes more than 60 % of
+a frame's time gets a lighter version, and the plain video when that is too slow as well.
+
+The shaders are upstream's "Mode A (Fast)" by [bloc97](https://github.com/bloc97/Anime4K), MIT licensed
+(`src/lib/anime4k/LICENSE`). `node scripts/anime4k.mjs vendor/anime4k src/lib/anime4k/networks.ts` converts the original files in
+`vendor/anime4k`, and a test compares the result with pictures the originals drew in mpv.
+
 ### A video layer for local playback
 
 A local player can hand its fragmented MP4 output to a canvas renderer. Use a stable `videoLayer` function

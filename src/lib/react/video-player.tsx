@@ -34,7 +34,7 @@ import { useRemoteTracks } from './hooks/use-remote-tracks'
 import { createPlaybackTap } from '../audio/playback-tap'
 import { canSwitchRouted } from '../audio/sound-output'
 import { SOUND_PRESETS } from '../audio/sound-presets'
-import { LayerContext, useVideoLayer, VideoLayerCanvas } from './components/video-layer'
+import { LayersContext, useVideoLayer, VideoLayerCanvas } from './components/video-layer'
 import { AmbientGlow, useReducedMotion, useVideoHasFrame } from './components/ambient-glow'
 import Chrome from './components/chrome'
 import { SubtitleCueOverlay } from './components/cue-overlay'
@@ -712,7 +712,7 @@ const PlayerRoot = ({
   // after playback, which remembers a pause that comes before its file has loaded
   useSleepTimer(media, sleepTimer, () => changeSleepTimer(null))
 
-  const layer = useVideoLayer(option, !softwareVideo && local?.videoDecode !== 'software')
+  const layer = useVideoLayer(options, !softwareVideo && local?.videoDecode !== 'software')
   const normalizeVolumeProp = local?.normalizeVolume ?? true
   const [normalizeVolume, setNormalizeVolume] = useState(normalizeVolumeProp)
   useEffect(() => { setNormalizeVolume(normalizeVolumeProp) }, [normalizeVolumeProp])
@@ -1009,7 +1009,7 @@ const PlayerRoot = ({
 
   return (
     <PlayerWindowContext.Provider value={playerWindow}>
-      <LayerContext.Provider value={layer.control}>
+      <LayersContext.Provider value={layer}>
         <Chrome
           ref={setContainer}
           // No element in the remote arm: the media is somebody else's, and whatever renders it is
@@ -1043,7 +1043,7 @@ const PlayerRoot = ({
           ) : null}
           {children}
         </Chrome>
-      </LayerContext.Provider>
+      </LayersContext.Provider>
     </PlayerWindowContext.Provider>
   )
 }

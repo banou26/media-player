@@ -6,7 +6,7 @@ import { useContext } from 'react'
 import { css } from '@emotion/react'
 import { ChevronLeft, ChevronRight, Settings } from 'lucide-react'
 
-import { LayerContext } from './video-layer'
+import { LayersContext } from './video-layer'
 import { usePlayer } from '../player'
 import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
@@ -175,7 +175,7 @@ export const SettingsAction = ({ toggleShortcutList }: {
   const chapters = usePlayer((state) => state.chapters)
   const bookmarks = usePlayer((state) => state.bookmarks)
   const isLive = usePlayer((state) => state.isLive)
-  const layer = useContext(LayerContext)
+  const { layers, ask } = useContext(LayersContext)
   const volumeNormalizer = usePlayer((state) => state.volumeNormalizer)
   const soundPresets = usePlayer((state) => state.soundPresets)
   const soundOutput = usePlayer((state) => state.soundOutput)
@@ -209,7 +209,7 @@ export const SettingsAction = ({ toggleShortcutList }: {
     : quality.options.find(({ id }) => id === quality.selectedId)?.label
 
   return (
-    <div css={style} ref={containerRef}>
+    <div css={style} ref={containerRef} onPointerEnter={ask} onFocus={ask}>
       <TooltipDisplay
         id='settings'
         disabled={open}
@@ -267,8 +267,8 @@ export const SettingsAction = ({ toggleShortcutList }: {
             />
           ) : null}
           {picture ? <MenuRow label={format(LABELS.picture)} opens onPress={() => go('picture')} /> : null}
-          {layer?.settings ? (
-            <div className='layer-controls no-hover' onKeyDown={(event) => event.stopPropagation()}>
+          {layers.map((layer) => layer.settings ? (
+            <div key={layer.label} className='layer-controls no-hover' onKeyDown={(event) => event.stopPropagation()}>
               <button
                 type='button'
                 role='switch'
@@ -287,9 +287,7 @@ export const SettingsAction = ({ toggleShortcutList }: {
                 <ChevronRight />
               </button>
             </div>
-          ) : layer ? (
-            <MenuSwitch label={layer.label} on={layer.enabled} available={layer.available} onChange={layer.toggle} />
-          ) : null}
+          ) : <MenuSwitch key={layer.label} label={layer.label} on={layer.enabled} available={layer.available} onChange={layer.toggle} />)}
           {volumeNormalizer ? (
             <MenuSwitch
               label={format(LABELS.normalizeVolume)}
@@ -324,15 +322,15 @@ export const SettingsAction = ({ toggleShortcutList }: {
           <MenuRow className='keyboard-shortcuts' label={format(LABELS.keyboardShortcuts)} opens onPress={() => go('shortcuts')} />
         </div>
       ) : null}
-      {open && page === 'layer' && layer ? (
-        <div className='popover layer-settings' onKeyDown={(event) => event.stopPropagation()}>
+      {open && page === 'layer' ? layers.filter((layer) => layer.settings).map((layer) => (
+        <div key={layer.label} className='popover layer-settings' onKeyDown={(event) => event.stopPropagation()}>
           <button type='button' className='back' onClick={back}>
             <ChevronLeft />
             <span>{layer.label}</span>
           </button>
           {layer.settings}
         </div>
-      ) : null}
+      )) : null}
       {open && page === 'speed' ? (
         <MenuPage title={format(LABELS.playbackSpeed)} className='playback-rate' onBack={back}>
           <div className='slider no-hover'>

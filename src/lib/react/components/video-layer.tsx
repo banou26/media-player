@@ -1,10 +1,13 @@
 import type { ReactNode } from 'react'
 import type { PlaybackTap } from '../../audio/playback-tap'
 import type { CorePlaybackOutput, PlaybackOutput } from '../../engine'
+import type { MediaPlayerOptions } from '../video-player'
 
-import { createContext, useLayoutEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
+import { attachAnime4K, canUpscale } from '../../anime4k'
 import { softwareSurfaces } from '../../engine/video-surface'
+import { useSetting } from '../settings'
 
 /**
  * Mounted video layer controller returned by {@link VideoLayer}. Pass `bufferedEnd: true` to opt into
@@ -21,9 +24,10 @@ export type VideoLayerInstance =
  */
 export type VideoLayer = (surface: { video: HTMLVideoElement, canvas: HTMLCanvasElement }) => VideoLayerInstance
 
-/** A named enhancement with a stored on/off switch and optional profile controls. */
+/** A named enhancement with an on/off switch and optional profile controls. */
 export type SwitchableLayer = {
   label: string
+  /** What the viewer's choice is remembered as: `videoLayer` in the settings an app keeps, else a key of localStorage. */
   preference: string
   available: boolean
   mount: VideoLayer
@@ -34,26 +38,53 @@ export type SwitchableLayer = {
 }
 
 type LayerControl = { settings?: ReactNode, label: string, available: boolean, enabled: boolean, toggle: () => void }
-export const LayerContext = createContext<LayerControl | undefined>(undefined)
+/** The layers in the settings menu. `ask` looks for the ones that take a moment to find, before the menu shows. */
+export const LayersContext = createContext<{ layers: LayerControl[], ask: () => void }>({ layers: [], ask: () => {} })
 
-export const useVideoLayer = (option: VideoLayer | SwitchableLayer | undefined, native: boolean) => {
-  const choice = typeof option === 'object' ? option : undefined
-  const key = choice?.preference
-  const [saved, setSaved] = useState(() => {
-    try { return key && localStorage.getItem(key) === 'on' ? key : undefined } catch { return undefined }
+const ANIME4K: SwitchableLayer = {
+  label: 'Anime4K', preference: 'media-player.anime4k', available: true, renderer: 'anime4k', mount: attachAnime4K,
+}
+
+/**
+ * The app's named layer and the player's own upscaler, of which the viewer has one on at most. A plain function is always
+ * on, and then nothing is offered. `native` is false for a picture the player decodes itself.
+ */
+export const useVideoLayer = (options: MediaPlayerOptions, native: boolean) => {
+  const option = 'media' in options ? undefined : options.videoLayer
+  const own = typeof option === 'object' ? option : undefined
+  const offered = !('media' in options) && typeof option !== 'function'
+  // an app that keeps no settings has the choice remembered here, a key per layer
+  const [remembered] = useState(() => {
+    try {
+      return [own, ANIME4K].find((layer) => layer && localStorage.getItem(layer.preference) === 'on')?.preference ?? null
+    } catch { return null }
   })
-  const enabled = !!key && saved === key
-  const available = native && !!choice?.available
-  const control = choice && {
-    label: choice.label, settings: choice.settings, available, enabled: available && enabled,
-    toggle: () => {
-      if (!available) return
-      setSaved(enabled ? undefined : choice.preference)
-      try { localStorage.setItem(choice.preference, enabled ? 'off' : 'on') } catch { /* Storage may be blocked in a frame. */ }
-    },
-  }
-  const mount = typeof option === 'function' ? option : enabled && available ? choice?.mount : undefined
-  return { control, renderer: choice?.renderer, mount: native ? mount : undefined }
+  const [chosen, choose] = useSetting(options, 'videoLayer', remembered)
+  const [upscales, setUpscales] = useState(false)
+  const ask = useCallback(() => {
+    if (offered) void canUpscale().then(setUpscales)
+  }, [offered])
+  const upscaling = chosen === ANIME4K.preference
+  useEffect(() => { if (upscaling) ask() }, [upscaling, ask])
+
+  const named = offered ? [...own ? [own] : [], ...upscales && native ? [ANIME4K] : []] : []
+  const layers = named.map(({ label, settings, preference, available: usable }): LayerControl => {
+    const available = native && usable
+    const enabled = available && chosen === preference
+    return {
+      label, settings, available, enabled,
+      toggle: () => {
+        if (!available) return
+        choose(enabled ? null : preference)
+        try {
+          for (const layer of named) localStorage.setItem(layer.preference, layer.preference === preference && !enabled ? 'on' : 'off')
+        } catch { /* Storage may be blocked in a frame. */ }
+      },
+    }
+  })
+  const active = named.find((_, index) => layers[index]!.enabled)
+  const mount = typeof option === 'function' ? option : active?.mount
+  return { layers, ask, renderer: active?.renderer, mount: native ? mount : undefined }
 }
 
 export const VideoLayerCanvas = ({ video, tap, mount }: { video: HTMLVideoElement, tap: PlaybackTap, mount: VideoLayer }) => {
