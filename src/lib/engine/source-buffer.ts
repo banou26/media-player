@@ -59,8 +59,9 @@ export const updateSourceBuffer = (sourceBuffer: SourceBuffer, mediaSource: Medi
     })
 
   /**
-   * Has the browser forget where the last fragment ended, before the first one of a new run. Firefox drops what follows a
-   * jump up to the next keyframe, also when that first fragment brought its own (measured in 151 to 159, 2026-12-22).
+   * Has the browser forget where the last fragment ended, before the first one of a new run. Firefox and Chrome drop what
+   * follows a jump up to the next keyframe, also when that first fragment brought its own (measured in Firefox 151 to 159
+   * and Chrome 151, 2026-12-22).
    */
   const newRun = () =>
     enqueue(async () => {

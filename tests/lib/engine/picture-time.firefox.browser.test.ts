@@ -80,6 +80,29 @@ it('shows the frame of the time it is at, from load and from a remuxer seek', as
   for (const frame of [1092, 1150, 1190]) expect(await frameAt(video, frame)).toBe(frame)
 }, 120_000)
 
+/**
+ * The film is loaded up to a keyframe and the viewer jumps into the group after it, so the picture goes on right where the
+ * last run ended and the sound does not. Chrome then kept the first picture of that group and dropped the rest, with no
+ * gap in `buffered`: a paused film showed a picture from the next group (measured in 151, 2026-12-22).
+ */
+it('shows each frame of the group a seek lands in, right after what was loaded', async () => {
+  const { appendBuffer } = SourceBuffer.prototype
+  let full = true
+  SourceBuffer.prototype.appendBuffer = function (data) {
+    if (full && this.buffered.length && this.buffered.end(this.buffered.length - 1) > 19.9) throw new DOMException('The SourceBuffer is full', 'QuotaExceededError')
+    return appendBuffer.call(this, data)
+  }
+  cleanups.push(() => { SourceBuffer.prototype.appendBuffer = appendBuffer })
+  const video = await open()
+  await expect.poll(() => covers(video, 19.9), { timeout: 30_000 }).toBe(true)
+  await sleep(500)
+  expect(covers(video, 20.1), 'nothing past the keyframe at 20.02 s may be loaded or this proves nothing').toBe(false)
+  full = false
+  video.currentTime = 21.8
+  await expect.poll(() => covers(video, 31), { timeout: 30_000 }).toBe(true)
+  for (const frame of [500, 600, 700]) expect(await frameAt(video, frame)).toBe(frame)
+}, 60_000)
+
 // the first sample over 0.2 after 0.3 s of quiet
 const ONSET = `registerProcessor('onset', class extends AudioWorkletProcessor {
   last = -1e9
