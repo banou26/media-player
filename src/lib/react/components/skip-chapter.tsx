@@ -101,6 +101,7 @@ const style = css`
  */
 export const SkipChapter = ({ endingOffered }: { endingOffered: boolean }) => {
   const chapters = usePlayer((state) => state.chapters)
+  const duration = usePlayer((state) => state.duration)
   const currentTime = usePlayer((state) => state.currentTime)
   const requestSeek = usePlayer((state) => state.requestSeek)
   /*
@@ -113,10 +114,10 @@ export const SkipChapter = ({ endingOffered }: { endingOffered: boolean }) => {
   const { format } = useLabels()
 
   const kinds = useMemo(() => {
-    const all = classifyChapters(chapters)
+    const all = classifyChapters(chapters, duration)
     const left = endingOffered ? -1 : all.lastIndexOf('ending')
     return all.map((kind, index) => index === left ? undefined : kind)
-  }, [chapters, endingOffered])
+  }, [chapters, duration, endingOffered])
 
   /**
    * The chapter worth offering to skip, from a second before it starts until it ends.

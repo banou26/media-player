@@ -361,8 +361,9 @@ fifteen seconds is ever offered, and a disc that is mostly themes offers nothing
 themes are what is being watched.
 
 The same guess is published on its own, for a page that has to know what a chapter is without loading the player:
-`classifyChapters(chapters)` from `@banou/media-player/chapters`, which imports nothing else of the player, gives
-`'opening'`, `'ending'` or undefined for each chapter.
+`classifyChapters(chapters, duration)` from `@banou/media-player/chapters`, which imports nothing else of the player,
+gives `'opening'`, `'ending'` or undefined for each chapter. `duration` is the length of the film in seconds, for
+chapters that do not cover it.
 
 ### Picture in picture keeps the subtitles
 

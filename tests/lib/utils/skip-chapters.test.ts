@@ -150,6 +150,14 @@ describe('a disc of nothing but themes', () => {
     expect(kinds).toEqual([undefined, undefined, undefined, undefined])
   })
 
+  it('is told from a list of only the themes by the length of the film', () => {
+    // skip ranges from a metadata API: the last one's end stands in for a length nobody knows
+    expect(classifyChapters(chapters(['Opening', 90, 180], ['Ending', 1300, 1390]))).toEqual(['opening', 'ending'])
+    const opening = chapters(['Opening', 0, 88])
+    expect(classifyChapters(opening, 1440)).toEqual(['opening'])
+    expect(classifyChapters(opening, 90)).toEqual([undefined])
+  })
+
   it('still offers on an ordinary episode, which is never half themes', () => {
     const kinds = classifyChapters(chapters(
       ['OP', 0, 90], ['Episode', 90, 1300], ['ED', 1300, 1390],

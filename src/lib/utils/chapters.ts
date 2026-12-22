@@ -246,12 +246,8 @@ const THEME_MAX = 93
  * Ambiguity is resolved by abstaining, never by picking. Two candidates in a half means neither is
  * offered, because guessing between them is how a viewer gets thrown out of the episode.
  */
-const guessFromShape = (chapters: MediaChapter[]): (ChapterKind | undefined)[] => {
+const guessFromShape = (chapters: MediaChapter[], runtime: number): (ChapterKind | undefined)[] => {
   const blank: (ChapterKind | undefined)[] = chapters.map(() => undefined)
-  // the last chapter's end stands in for the runtime, which is all these files ever have
-  const runtime = chapters.at(-1)?.end ?? 0
-  if (!runtime) return blank
-
   const candidates = chapters
     .map((chapter, index) => ({ index, start: chapter.start, length: chapter.end - chapter.start }))
     .filter(({ length }) => length >= THEME_MIN && length <= THEME_MAX)
@@ -271,8 +267,12 @@ const guessFromShape = (chapters: MediaChapter[]): (ChapterKind | undefined)[] =
  * Preview has already said which one the theme is, so its Intro is left alone; one that reads
  * Episode, Intro, Episode, Credits has not, so its Intro is offered. Both shapes are in the sample,
  * 13 files and 24 files.
+ *
+ * `duration` is the length of the film in seconds. Chapters need not cover it, and while it is unknown
+ * the last one's end stands in for it.
  */
-export const classifyChapters = (chapters: MediaChapter[]): (ChapterKind | undefined)[] => {
+export const classifyChapters = (chapters: MediaChapter[], duration?: number): (ChapterKind | undefined)[] => {
+  const runtime = duration || (chapters.at(-1)?.end ?? 0)
   const plain = chapters.map(({ title }) => kindOf(title, false))
 
   /*
@@ -286,8 +286,7 @@ export const classifyChapters = (chapters: MediaChapter[]): (ChapterKind | undef
    * 13% theme and a creditless disc is all of it.
    */
   const themed = chapters.reduce((sum, c, i) => sum + (plain[i] ? c.end - c.start : 0), 0)
-  const total = chapters.reduce((sum, c) => sum + (c.end - c.start), 0)
-  if (total > 0 && themed * 2 > total) return chapters.map(() => undefined)
+  if (themed * 2 > runtime) return chapters.map(() => undefined)
 
   const named = chapters.map((chapter, i) => {
     if (chapter.end - chapter.start < SHORTEST_WORTH_SKIPPING) return undefined
@@ -302,5 +301,5 @@ export const classifyChapters = (chapters: MediaChapter[]): (ChapterKind | undef
    * a theme still answers for its chapter: a theme-length Recap in the first half would otherwise be
    * offered as the opening, and a Preview in the second as the ending.
    */
-  return chapters.every(({ title }) => isPlaceholder(title)) ? guessFromShape(chapters) : named
+  return chapters.every(({ title }) => isPlaceholder(title)) ? guessFromShape(chapters, runtime) : named
 }

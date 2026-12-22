@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-react'
 
 import MediaPlayer from '../../../src/lib/react/video-player'
 import { playerAssets } from '../../../src/asset-urls'
+import { createFakeRemoteMedia } from './remote-media.fixture'
 
 /**
  * The offer to skip an opening, driven through the real player against a real file.
@@ -106,6 +107,13 @@ describe('the offer to skip an opening', () => {
     expect(video().currentTime, 'the playhead had already reached the opening').toBeLessThan(OPENING.start)
     expect(skipButton(screen.container)!.textContent).toBe('Skip Opening')
   }, 180_000)
+
+  it('appears when the app names nothing but the opening', async () => {
+    const media = createFakeRemoteMedia()
+    const { container } = await render(<MediaPlayer media={media} chapters={[{ start: 0, end: 88, title: 'Opening' }]} />, sized())
+    media.advanceTo(30)
+    await expect.poll(() => offered(container)).toBe(true)
+  })
 
   it('takes itself away after a few seconds even if it is never pressed', async () => {
     const source = await httpSource()
