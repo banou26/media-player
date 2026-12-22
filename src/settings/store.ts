@@ -141,8 +141,8 @@ export const createSettings = (storage: Storage | undefined, together: (work: ()
         : remote.lost ? known.values
           : { ...remote.values, ...changesSince(known.base, known.values) }
       const file = remote.file ?? crypto.randomUUID()
-      // a switch of account since the read would send this one's settings to the other
-      if (account !== accounts) return step(fs)
+      // whoever is signed in now has a sync of their own waiting
+      if (account !== accounts) return place
       if (!remote.file || Object.keys(changesSince(remote.values, values)).length) {
         const text = JSON.stringify({ ...remote.rest, file, values })
         const written: Promise<unknown> = remote.lost
@@ -153,6 +153,7 @@ export const createSettings = (storage: Storage | undefined, together: (work: ()
           if (fs.isConflict(cause) && attempt < 3) continue
           throw cause
         }
+        if (account !== accounts) return place
       }
       const now = load()
       const since = changesSince(valuesOf(saved), valuesOf(now))
@@ -203,9 +204,13 @@ export const createSettings = (storage: Storage | undefined, together: (work: ()
       return sync()
     },
     sync,
-    /** Another account may be signed in now, or none. */
-    accountChanged: () => {
+    /** Another account may be signed in now, or none. One this page has met takes its settings along. */
+    accountChanged: ({ switched }: { switched: boolean }) => {
       accounts++
+      if (switched && (place === 'account' || place === 'locked')) {
+        found = load().device
+        keep({ device: found })
+      }
       return sync()
     },
     /** The page is going away: what waits to be sent goes now. */
