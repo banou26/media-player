@@ -34,7 +34,7 @@ export type AmbientCanvasSource = {
 
 /** For a page that turns or mirrors its video with a CSS transform, so the glow has the colors where the viewer sees them. */
 export type AmbientOrientation = {
-  /** `turn` is 90, 180 or 270 degrees clockwise on screen. Undefined for a video that is shown straight. */
+  /** `turn` is 0, 90, 180 or 270 degrees clockwise on screen. Undefined for a video that is shown straight. */
   get: (video: HTMLVideoElement) => { turn: number, mirror: boolean } | undefined
   /** Event dispatched on the video after its transform changed. */
   changeEvent: string

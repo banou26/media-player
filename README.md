@@ -281,7 +281,7 @@ Pass `{ unit: '--player-unit' }` to use a pixel-valued CSS property instead of r
 
 Play and pause, seek with a preview thumbnail and a keyframe-accurate scrub, chapters on the seekbar,
 an offer to skip an opening or ending, volume on a log curve, mute, playback speed, audio track
-selection, subtitle track selection, turning, mirroring and filling the player with the picture, picture in
+selection, subtitle track selection, a picture that turns, mirrors and fills the player, picture in
 picture, fullscreen, and keyboard shortcuts. The component
 persists nothing: it tells the app [what the viewer chose](#settings-the-app-keeps), and starts from what the app
 passes back.
@@ -335,10 +335,10 @@ the track it was set for, and the tracks of the file itself have one between the
 ### Rotate, mirror and fill
 
 The Picture page of the settings menu turns the picture a quarter clockwise at a time, mirrors it, or makes it fill the
-player. It is there for a local file and for a `media` that is a `<video>` of this page. What the viewer chose belongs to
-that file: the next one starts straight, and `onSettingsChange` does not report it. Subtitles and controls stay as they
-are, while the ambient light, the seek previews and picture in picture follow the picture. An app reaches the same
-choices through `usePlayer((state) => state.picture)`.
+player. It is there for a local file and for a `media` that is a `<video>` of this page, not of a frame in it. What the
+viewer chose lasts until the player is given another file or another `media`, and `onSettingsChange` does not report it.
+Subtitles and controls stay as they are, while the ambient light, the seek previews and picture in picture follow the
+picture. An app reaches the same choices through `usePlayer((state) => state.picture)`.
 
 It is a CSS `transform` on the `<video>`, set only while something is chosen.
 
