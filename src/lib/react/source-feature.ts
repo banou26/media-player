@@ -1,6 +1,7 @@
 import type { MediaChapter, MediaIndex, PictureInPictureMode, ThumbnailImage } from '../engine'
 import type { SubtitlePosition } from '../utils/external-subtitles'
 import type { DelegatedSelection, PlayerMedia } from './media'
+import type { PlayerSettings } from './settings'
 
 import { definePlayerFeature } from '@videojs/core/dom'
 import { normalizeSeekRanges } from '../utils/seek-window'
@@ -280,6 +281,9 @@ export type SourceState = {
   /** Subtitle timing offset, simple mode, and appearance controls. */
   subtitleSettings: SubtitleSettingsControl | null
 
+  /** Tells the app what the viewer chose, for a control whose value lives on the media rather than in here. */
+  keepSettings: (change: PlayerSettings) => void
+
   /**
    * Move the playhead, letting the pipeline get the data there first.
    *
@@ -392,6 +396,7 @@ const initialState: SourceState = {
   autoplayNext: null,
   ambientMode: null,
   subtitleSettings: null,
+  keepSettings: () => {},
   playbackError: null,
   playbackErrors: [],
   ready: false,

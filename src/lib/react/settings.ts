@@ -1,0 +1,85 @@
+import type { SubtitlePosition } from '../utils/external-subtitles'
+import type { MediaPlayerLocalOptions, MediaPlayerOptions } from './video-player'
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+
+/**
+ * What a viewer chose in the player's own menus, by name. Plain data, so an app can store it or send it to another
+ * document. What they never touched is absent, and there the app's own options apply, then the player's defaults.
+ */
+export type PlayerSettings = {
+  /** 0 to 1, as `HTMLMediaElement.volume`. */
+  volume?: number
+  muted?: boolean
+  normalizeVolume?: boolean
+  ambientMode?: boolean
+  autoplayNext?: boolean
+  /** As `preferredAudioLanguage`. */
+  audioLanguage?: string
+  /** As `preferredSubtitleLanguage`, null for off. */
+  subtitleLanguage?: string | null
+  alwaysShowSubtitles?: boolean
+  /** The look of plain subtitles, and of styled ones while `simpleSubtitles` is on. The text's size, 0.5 to 2. */
+  subtitleSize?: number
+  /** Opacity of the box behind the text, 0 to 1. */
+  subtitleBackground?: number
+  /** Where the text was dragged to, null for the bottom. */
+  subtitlePosition?: SubtitlePosition | null
+  simpleSubtitles?: boolean
+}
+
+/**
+ * `options` with the viewer's settings in the place of the app's, and each change they make reported once more, under
+ * its name, to `onSettingsChange`.
+ */
+export const withSettings = <T extends MediaPlayerOptions>(options: T): T => {
+  const { settings = {}, onSettingsChange } = options
+  if (!options.settings && !onSettingsChange) return options
+  // the local arm's options are absent from the remote one, where nothing reads what is added here
+  const app = options as MediaPlayerLocalOptions
+  const report = <K extends keyof PlayerSettings, V extends PlayerSettings[K]>(name: K, listener?: (value: V) => void) =>
+    (value: V) => {
+      listener?.(value)
+      onSettingsChange?.({ [name]: value })
+    }
+  const { ambientMode } = settings
+  return {
+    ...options,
+    ambientMode: ambientMode === undefined || app.ambientMode === null ? app.ambientMode
+      : typeof app.ambientMode === 'object' ? { ...app.ambientMode, enabled: ambientMode } : ambientMode,
+    onAmbientModeChange: report('ambientMode', app.onAmbientModeChange),
+    // without the app's there is no switch to set
+    autoplayNext: app.autoplayNext === undefined ? undefined : settings.autoplayNext ?? app.autoplayNext,
+    onAutoplayNextChange: report('autoplayNext', app.onAutoplayNextChange),
+    normalizeVolume: settings.normalizeVolume ?? app.normalizeVolume,
+    onNormalizeVolumeChange: report('normalizeVolume', app.onNormalizeVolumeChange),
+    preferredAudioLanguage: settings.audioLanguage ?? app.preferredAudioLanguage,
+    onPreferredAudioLanguageChange: report('audioLanguage', app.onPreferredAudioLanguageChange),
+    preferredSubtitleLanguage: settings.subtitleLanguage === undefined ? app.preferredSubtitleLanguage : settings.subtitleLanguage,
+    onPreferredSubtitleLanguageChange: report('subtitleLanguage', app.onPreferredSubtitleLanguageChange),
+    alwaysShowSubtitles: settings.alwaysShowSubtitles ?? app.alwaysShowSubtitles,
+    onAlwaysShowSubtitlesChange: report('alwaysShowSubtitles', app.onAlwaysShowSubtitlesChange),
+  }
+}
+
+type Kept<K extends keyof PlayerSettings> = Exclude<PlayerSettings[K], undefined>
+
+/** A setting with no option of its own: what the app kept, else `initial`, and from then on what the viewer makes of it. */
+export const useSetting = <K extends keyof PlayerSettings>(
+  { settings, onSettingsChange }: MediaPlayerOptions,
+  name: K,
+  initial: Kept<K>,
+  clamp: (value: Kept<K>) => Kept<K> = (value) => value,
+) => {
+  const kept = settings?.[name] as Kept<K> | undefined
+  const [value, setValue] = useState(() => kept === undefined ? initial : clamp(kept))
+  // by value, since an app may parse its settings anew for every render
+  useEffect(() => { if (kept !== undefined) setValue(clamp(kept)) }, [JSON.stringify(kept)])
+  const report = useRef(onSettingsChange)
+  report.current = onSettingsChange
+  const change = useCallback((next: Kept<K>) => {
+    setValue(clamp(next))
+    report.current?.({ [name]: clamp(next) })
+  }, [name])
+  return [value, change] as const
+}

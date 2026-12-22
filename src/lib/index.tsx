@@ -29,6 +29,7 @@ export type {
   TimeRangesLike,
 } from './react/media'
 
+export type { PlayerSettings } from './react/settings'
 export { Player, usePlayer } from './react/player'
 export type { PlayerStore } from './react/player'
 

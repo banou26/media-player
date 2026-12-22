@@ -6,6 +6,7 @@ import type { BrowseSubtitles, DownloadedRange, TrackChoice, VolumeNormalizerCon
 import type { DelegatedTracks, ExternalThumbnails, PassThroughPictureInPicture, PlayerMedia } from './media'
 import type { ExposePlayerOptions } from '../remote'
 import type { SwitchableLayer, VideoLayer } from './components/video-layer'
+import type { PlayerSettings } from './settings'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -29,12 +30,14 @@ import { AmbientGlow, useReducedMotion, useVideoHasFrame } from './components/am
 import Chrome from './components/chrome'
 import { SubtitleCueOverlay } from './components/cue-overlay'
 import { LabelsProvider, useLabels } from './labels'
+import { useSetting, withSettings } from './settings'
 import { LABELS } from '../labels'
 import { fonts } from '../utils/fonts'
 import {
   clampSubtitleBackgroundOpacity,
   clampSubtitleFontScale,
   clampSubtitleOffset,
+  clampSubtitlePosition,
   readDroppedSubtitleFiles,
   toExternalTrackId,
 } from '../utils/external-subtitles'
@@ -117,6 +120,19 @@ type CommonOptions = {
    */
   title?: string
   autoplay?: boolean
+
+  /**
+   * What the viewer chose before, as `onSettingsChange` reported it. Each one wins over the option of the same purpose
+   * (`normalizeVolume`, `preferredAudioLanguage` and the like), which is then what the app asks for until the viewer
+   * chooses. A later change applies at once, except the volume, which is set when a media starts, and the languages,
+   * from the next file.
+   */
+  settings?: PlayerSettings
+  /**
+   * The viewer changed a setting: only what changed, for the app to merge into what it saves and passes back in
+   * `settings`. The player saves none of these. The options' own callbacks are called as well.
+   */
+  onSettingsChange?: (change: PlayerSettings) => void
 
   /**
    * The settings menu's "Autoplay next episode" switch, for a host that plays the next episode itself: the player plays
@@ -505,10 +521,10 @@ const PlayerRoot = ({
   const player = usePlayer()
   const [droppedSubtitles, setDroppedSubtitles] = useState<ExternalSubtitleTrack[]>([])
   const [subtitleOffset, setSubtitleOffset] = useState(0)
-  const [simpleMode, setSimpleMode] = useState(false)
-  const [fontScale, setFontScale] = useState(1)
-  const [backgroundOpacity, setBackgroundOpacity] = useState(0.75)
-  const [subtitlePosition, setSubtitlePosition] = useState<SubtitlePosition | null>(null)
+  const [simpleMode, setSimpleMode] = useSetting(options, 'simpleSubtitles', false)
+  const [fontScale, setFontScale] = useSetting(options, 'subtitleSize', 1, clampSubtitleFontScale)
+  const [backgroundOpacity, setBackgroundOpacity] = useSetting(options, 'subtitleBackground', 0.75, clampSubtitleBackgroundOpacity)
+  const [subtitlePosition, setSubtitlePosition] = useSetting(options, 'subtitlePosition', null, (at) => at && clampSubtitlePosition(at))
   const [localSimpleCues, setLocalSimpleCues] = useState<SubtitleCue[]>([])
   const pendingExternalSelectRef = useRef<string | null>(null)
   const lastExternalSelectSeqRef = useRef<number | undefined>(undefined)
@@ -540,6 +556,15 @@ const PlayerRoot = ({
   // permanent no-op.
   const media = remote?.media ?? video
   useEffect(() => { setMedia?.(media); return () => setMedia?.(null) }, [media, setMedia])
+  // Once per media, as it starts: a value that changes later comes from another tab or device.
+  const latestOptions = useRef(options)
+  latestOptions.current = options
+  useEffect(() => {
+    const { volume, muted } = latestOptions.current.settings ?? {}
+    if (!media) return
+    if (volume !== undefined) media.volume = Math.max(0, Math.min(1, volume))
+    if (muted !== undefined) media.muted = muted
+  }, [media])
   useFrameStep(media, remote?.stepFrame)
 
   const ambientVideo = asVideoElement(media)
@@ -746,6 +771,10 @@ const PlayerRoot = ({
   ])
 
   useEffect(() => {
+    setSourceState({ keepSettings: (change) => latestOptions.current.onSettingsChange?.(change) })
+  }, [setSourceState])
+
+  useEffect(() => {
     setSourceState({ volumeNormalizer })
   }, [setSourceState, volumeNormalizer])
 
@@ -811,9 +840,9 @@ const PlayerRoot = ({
         simpleModeAvailable: !remote,
         setSimpleMode,
         fontScale,
-        setFontScale: (next) => setFontScale(clampSubtitleFontScale(next)),
+        setFontScale,
         backgroundOpacity,
-        setBackgroundOpacity: (next) => setBackgroundOpacity(clampSubtitleBackgroundOpacity(next)),
+        setBackgroundOpacity,
         position: subtitlePosition,
         resetPosition: () => setSubtitlePosition(null),
       },
@@ -1131,7 +1160,8 @@ const MediaPlayerSurface = ({
   )
 }
 
-export const MediaPlayer = (options: MediaPlayerOptions & { children?: ReactNode }) => {
+export const MediaPlayer = (props: MediaPlayerOptions & { children?: ReactNode }) => {
+  const options = withSettings(props)
   const ambientConfig = typeof options.ambientMode === 'object' && options.ambientMode !== null
     ? options.ambientMode
     : undefined
