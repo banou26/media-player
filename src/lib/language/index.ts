@@ -3,7 +3,7 @@ import type { DelegatedSelection } from '../react/media'
 /** A track as far as its language goes: a tag (`jpn`, `en-US`) or a name (`Japanese`, `English (US)`), and its title. */
 export type LanguageTrack = { language?: string, title?: string }
 
-type Language = { language: string, variant?: string }
+type Language = { language: string, variant?: string, script?: string }
 
 // ISO 639-1, Filipino and Cantonese, then the regional and script forms a label names in words
 const CODES = (
@@ -32,7 +32,7 @@ const fromTag = (tag: string): Language | undefined => {
   try {
     const locale = new Intl.Locale(tag.replace(/_/g, '-'))
     if (NOT_LANGUAGES.has(locale.language) || !english.of(locale.language)) return undefined
-    return { language: locale.language, variant: locale.region ?? locale.script }
+    return { language: locale.language, variant: locale.region ?? locale.script, script: locale.maximize().script }
   } catch {
     return undefined
   }
@@ -129,7 +129,7 @@ const spokenIn = ({ language, title }: LanguageTrack) => {
  * The index of the track to play for a preferred language (a tag or a name, as `languageOf` gives it), else of the
  * track titled exactly as the preference, or -1 when there is neither. A full track wins over a signs, songs, forced
  * or commentary one, then the track named exactly as the preference, then the one in the same region or script, then
- * the first.
+ * the one whose region or script goes with it (`zh-TW` and `zh-Hant`), then the first.
  */
 export const preferredTrack = (preference: string, tracks: readonly LanguageTrack[]): number => {
   const wanted = parseLanguage(preference)
@@ -140,9 +140,9 @@ export const preferredTrack = (preference: string, tracks: readonly LanguageTrac
     if (found?.language !== wanted.language) return
     const named = languageOf(track)
     const score = 1
-      + (found.variant === wanted.variant ? 1 : 0)
-      + (named && key(named) === key(preference) ? 2 : 0)
-      + (isPartial(track) ? 0 : 4)
+      + (found.variant === wanted.variant ? 2 : wanted.variant && found.script === wanted.script ? 1 : 0)
+      + (named && key(named) === key(preference) ? 4 : 0)
+      + (isPartial(track) ? 0 : 8)
     if (score > bestScore) {
       best = index
       bestScore = score

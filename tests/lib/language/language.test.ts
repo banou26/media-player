@@ -46,6 +46,17 @@ describe('preferredTrack', () => {
     expect(preferredTrack('es-419', [{ language: 'spa', title: 'Spanish (Spain)' }, { language: 'spa', title: 'Spanish (Latin America)' }])).toBe(1)
   })
 
+  it('takes the script of a region, after the region itself', () => {
+    const chinese = [{ language: 'chi', title: 'Chinese (Simplified)' }, { language: 'chi', title: 'Chinese (Traditional)' }]
+    expect(preferredTrack('zh-Hant', tags('zh-CN', 'zh-TW'))).toBe(1)
+    expect(preferredTrack('zh-HK', tags('zh-Hans', 'zh-Hant'))).toBe(1)
+    expect(preferredTrack('zh-TW', chinese)).toBe(1)
+    expect(preferredTrack('zh-CN', chinese.toReversed())).toBe(1)
+    expect(preferredTrack('zh-HK', tags('zh-TW', 'zh-HK'))).toBe(1)
+    // one that names neither says nothing of the script
+    expect(preferredTrack('chi', chinese.toReversed())).toBe(0)
+  })
+
   it('takes a partial track when it is the only one in the language', () => {
     expect(preferredTrack('en', [{ language: 'jpn' }, { language: 'eng', title: 'Signs & Songs' }])).toBe(1)
   })
