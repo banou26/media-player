@@ -640,6 +640,9 @@ timer" in the settings menu. It is a wall clock time in ms: the player pauses on
 given a time that has passed does not start its file, so an episode that was loading meanwhile stays paused. A `media` is
 started by the app, which looks at the time itself.
 
+A time that passes while no player is open is reported by none. Drop it when the viewer opens an episode, which would
+not start otherwise.
+
 Beside `autoplayNext` there is "End of this episode", which is `'episode'`. The media then ends as ever: play nothing next
 when `ended` finds that value. It is reported null once the ended media plays again or goes away.
 
