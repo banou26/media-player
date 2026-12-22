@@ -16,7 +16,7 @@ import { Button } from './controls'
 import { fileTitle } from './library'
 import { readTags } from './music'
 import { isStream } from './playlists'
-import { seekBudget } from './use-playback'
+import { isOver, seekBudget } from './use-playback'
 import { useApp } from './workspace'
 
 const mediaSession = navigator.mediaSession as MediaSession | undefined
@@ -200,7 +200,7 @@ const NativePlayer = ({ item, source, options, children }: {
         stream.loadSource(url)
         stream.attachMedia(element)
       } else element.src = url
-      void element.play().catch(() => {})
+      if (!isOver(options.sleepTimer)) void element.play().catch(() => {})
     }
     element.onerror = fail
     void start().catch(fail)
@@ -247,6 +247,7 @@ export const PlayerView = ({ playing, fullscreen, leave }: {
     // from the library, since what is playing is the item as it was when it was opened
     bookmarks: items.get(item.id)?.bookmarks,
     onBookmarksChange: (bookmarks: Bookmark[]) => bookmark(item.id, bookmarks),
+    sleepTimer: playback.sleepTimer, onSleepTimerChange: playback.setSleepTimer,
   } as const
 
   const observer = <>

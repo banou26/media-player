@@ -31,6 +31,7 @@ export type {
 } from './react/media'
 
 export type { PlayerSettings } from './react/settings'
+export type { SleepTimer } from './react/hooks/use-sleep-timer'
 export { Player, usePlayer } from './react/player'
 export type { PlayerStore } from './react/player'
 
@@ -39,7 +40,7 @@ export type { PlayerStore } from './react/player'
 export { sourceFeature } from './react/source-feature'
 export type {
   AmbientModeControl, AutoplayNextControl, BookmarksControl, DownloadedRange, PassThroughControl, PlaybackErrorEntry, SourceState,
-  SubtitleSettingsControl, ViewportBox, VolumeNormalizerControl,
+  SleepTimerControl, SubtitleSettingsControl, ViewportBox, VolumeNormalizerControl,
 } from './react/source-feature'
 
 export { useSeekThumbnails } from './react/hooks/use-thumbnails'

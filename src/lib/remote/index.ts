@@ -12,6 +12,7 @@
 
 import type { Message, ReceiveHandler, Remote, Transport } from 'osra'
 import type { MediaChapter } from '../engine'
+import type { SleepTimer } from '../react/hooks/use-sleep-timer'
 import type { PlayerMedia } from '../react/media'
 import type { Callable, PlayerEvent, PlayerService, PlayerSnapshot, PlayerUpdate, RemoteExternalSubtitleTrack, Writable } from './protocol'
 
@@ -104,15 +105,18 @@ export type ExposePlayerOptions = {
  *
  * `autoplayNext` is the state of its "Autoplay next episode" switch, null while it shows none, and it raises
  * `autoplaynextchange` after each change. `onAutoplayNext` is told the state a mirror last set for its id, at serve
- * and on each write, and null once no mirror listens to the id any more.
+ * and on each write, and null once no mirror listens to the id any more. `sleepTimer`, `sleeptimerchange` and
+ * `onSleepTimer` are the same for its sleep timer, with undefined for none, since null is a timer that is off.
  */
 export type ServedPlayer = EventTarget & {
   readonly chapters: MediaChapter[]
   readonly endingOffered: boolean
   readonly autoplayNext: boolean | null
+  readonly sleepTimer?: SleepTimer | null
   onHostFullscreen: (active: boolean | null) => void
   onEndingOffered: (offered: boolean) => void
   onAutoplayNext: (on: boolean | null) => void
+  onSleepTimer?: (sleepTimer: SleepTimer | null | undefined) => void
   onPreviousEpisode?: (step: boolean | string | null | undefined) => void
   onNextEpisode?: (step: boolean | string | null | undefined) => void
   onSourceSwitch?: (sourceSwitch: boolean | string | null | undefined) => void
@@ -193,6 +197,8 @@ const channelFor = (options: ExposePlayerOptions): Channel => {
   // id, and the next one has to show the switch without the embedder writing it again.
   const autoplayNext = new Map<string, boolean>()
   const tellAutoplayNext = (id: string) => players.get(id)?.onAutoplayNext(autoplayNext.get(id) ?? null)
+  const sleepTimers = new Map<string, SleepTimer | null>()
+  const tellSleepTimer = (id: string) => players.get(id)?.onSleepTimer?.(sleepTimers.get(id))
   const stepSettings = new Map<StepSettingName, Map<string, StepSettingValue>>(
     STEP_SETTINGS.map(([name]) => [name, new Map()]),
   )
@@ -207,6 +213,7 @@ const channelFor = (options: ExposePlayerOptions): Channel => {
     if (hosts.get(id)?.delete(port)) tellHost(id)
     if (!ports.get(id)?.size) {
       if (autoplayNext.delete(id)) tellAutoplayNext(id)
+      if (sleepTimers.delete(id)) tellSleepTimer(id)
       for (const [name, map] of stepSettings) {
         if (map.delete(id)) tellStep(id, name)
       }
@@ -224,7 +231,7 @@ const channelFor = (options: ExposePlayerOptions): Channel => {
   const snapshotAt = (id: string) => {
     const media = medias.get(id)
     const around = players.get(id)
-    return media ? snapshotOf(media, around?.chapters, around?.endingOffered, around?.autoplayNext) : undefined
+    return media ? snapshotOf(media, around?.chapters, around?.endingOffered, around?.autoplayNext, around?.sleepTimer) : undefined
   }
   const announce = (id: string, event: PlayerEvent, detail?: { trackId: string }) => {
     // a press of the fullscreen is for the mirrors that took it over: another one toggling too would undo it
@@ -283,6 +290,12 @@ const channelFor = (options: ExposePlayerOptions): Channel => {
         if (typeof value !== 'boolean' || !ports.get(id)?.size) return
         autoplayNext.set(id, value)
         tellAutoplayNext(id)
+        return
+      }
+      if (name === 'sleepTimer') {
+        if (!isSleepTimer(value) || !ports.get(id)?.size) return
+        sleepTimers.set(id, value)
+        tellSleepTimer(id)
         return
       }
       if (isStepSetting(name)) {
@@ -387,6 +400,9 @@ const channelFor = (options: ExposePlayerOptions): Channel => {
         if (event === 'autoplaynextchange' && autoplayNext.has(player) && typeof around?.autoplayNext === 'boolean') {
           autoplayNext.set(player, around.autoplayNext)
         }
+        if (event === 'sleeptimerchange' && sleepTimers.has(player) && around?.sleepTimer !== undefined) {
+          sleepTimers.set(player, around.sleepTimer)
+        }
         const rawDetail = event === 'subtitleloadrequest' ? (ev as { detail?: unknown }).detail : undefined
         const detail = rawDetail && typeof rawDetail === 'object' && typeof (rawDetail as { trackId?: unknown }).trackId === 'string'
           ? { trackId: (rawDetail as { trackId: string }).trackId }
@@ -406,6 +422,7 @@ const channelFor = (options: ExposePlayerOptions): Channel => {
       else players.delete(player)
       tellHost(player)
       if (autoplayNext.has(player)) tellAutoplayNext(player)
+      if (sleepTimers.has(player)) tellSleepTimer(player)
       for (const [name, map] of stepSettings) {
         if (map.has(player)) tellStep(player, name)
       }
@@ -417,6 +434,8 @@ const channelFor = (options: ExposePlayerOptions): Channel => {
       const stop = () => {
         for (const [target, event, handler] of handlers) target.removeEventListener(event, handler)
         if (medias.get(player) !== media) return
+        // over with the one that ended, or the next one under the id would stop at its own end
+        if (media.ended && sleepTimers.get(player) === 'episode') sleepTimers.set(player, null)
         medias.delete(player)
         if (around && players.get(player) === around) {
           players.delete(player)
@@ -484,6 +503,15 @@ export type MediaPlayerHandle =
      * this. Nothing but a boolean is sent.
      */
     autoplayNext: boolean | null
+    /**
+     * The far `<MediaPlayer expose>`'s sleep timer, as it last said: when it pauses, `'episode'` for the end of this
+     * one, null while it is off, and undefined while it offers none, as for a bare element or a version older than this.
+     * A page that plays the next episode itself reads it on `ended`, and plays none on `'episode'`.
+     *
+     * Set and kept as `autoplayNext` is, with a `sleeptimerchange` event following each change: null offers a timer that
+     * is off, and it stays offered while a mirror of this player's id is open.
+     */
+    sleepTimer: SleepTimer | null | undefined
     /**
      * Previous episode control shown by the far `<MediaPlayer expose>`. `true` shows with default label,
      * a string shows with that tooltip title, and `false` or `null` hides it. Clicking emits `previousrequest`.
@@ -603,7 +631,7 @@ type Link = {
   attach: (subscriber: Subscriber) => () => void
   set: (
     id: string,
-    name: Writable | 'fullscreen' | 'endingOffered' | 'autoplayNext' | 'previousEpisode' | 'nextEpisode' | 'sourceSwitch' | 'browseSubtitles',
+    name: Writable | 'fullscreen' | 'endingOffered' | 'autoplayNext' | 'sleepTimer' | 'previousEpisode' | 'nextEpisode' | 'sourceSwitch' | 'browseSubtitles',
     value: number | boolean | string | null,
   ) => Promise<unknown> | undefined
   setExternalSubtitles: (id: string, tracks: RemoteExternalSubtitleTrack[]) => Promise<unknown> | undefined
@@ -789,7 +817,7 @@ export const mediaPlayer = (
       const first = !answered
       answered = true
       const chapters = JSON.stringify(state.chapters)
-      const autoplayNext = state.autoplayNext
+      const { autoplayNext, sleepTimer } = state
       Object.assign(state, snapshot)
       // a write the far side has not taken yet is the caller's intent, and outranks what the far
       // side is still reporting, first snapshot or any later one
@@ -799,6 +827,7 @@ export const mediaPlayer = (
       // told for any update that changes them: a catch-up or a switch's `emptied` brings chapters with no word of them
       if (!events.includes('chapterschange') && JSON.stringify(state.chapters) !== chapters) events.push('chapterschange')
       if (!events.includes('autoplaynextchange') && state.autoplayNext !== autoplayNext) events.push('autoplaynextchange')
+      if (!events.includes('sleeptimerchange') && state.sleepTimer !== sleepTimer) events.push('sleeptimerchange')
       if (!first && event === 'pause') notePause()
       for (const each of events) dispatch(each, each === event ? detail : undefined)
       if (first) settleReady()
@@ -868,6 +897,11 @@ export const mediaPlayer = (
   Object.defineProperty(player, 'autoplayNext', {
     get: () => state.autoplayNext,
     set: (value: boolean | null) => { if (typeof value === 'boolean') void after(() => link.set(playerId, 'autoplayNext', value)) },
+    enumerable: true,
+  })
+  Object.defineProperty(player, 'sleepTimer', {
+    get: () => state.sleepTimer,
+    set: (value: unknown) => { if (isSleepTimer(value)) void after(() => link.set(playerId, 'sleepTimer', value)) },
     enumerable: true,
   })
   for (const [name] of STEP_SETTINGS) {
@@ -992,6 +1026,9 @@ export const mediaPlayer = (
 
   return player as unknown as MediaPlayerHandle
 }
+
+const isSleepTimer = (value: unknown): value is SleepTimer | null =>
+  value === null || value === 'episode' || Number.isFinite(value)
 
 const withDeadline = async <T>(work: () => Promise<T>): Promise<T> => {
   let timer: ReturnType<typeof setTimeout> | undefined

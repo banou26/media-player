@@ -1,4 +1,4 @@
-import type { ExternalSubtitleTrack, RemuxerInput } from '@banou/media-player'
+import type { ExternalSubtitleTrack, RemuxerInput, SleepTimer } from '@banou/media-player'
 import type { Dispatch, SetStateAction } from 'react'
 
 import { inputToRemuxerInput, readDroppedSubtitleFiles } from '@banou/media-player'
@@ -28,6 +28,9 @@ const params = new URLSearchParams(location.search)
 const readDelay = Number(params.get('readDelay'))
 if (params.has('seekDebug')) Object.assign(window, { __mediaPlayerSeekDebug: true })
 export const seekBudget = params.has('seekBudget') ? Number(params.get('seekBudget')) : undefined
+
+/** Whether a sleep timer has run out. */
+export const isOver = (timer?: SleepTimer | null) => typeof timer === 'number' && timer <= Date.now()
 
 const tracksFor = async (files: LocalFile[]) => {
   const loaded = await Promise.all(files.slice(0, 32).map(file => asFile(file).catch(() => null)))
@@ -96,6 +99,8 @@ export const usePlayback = ({ access, library, items, history, setHistory, setQu
   const setBeside = (open: boolean) => setView(open ? 'beside' : 'theater')
   const [showQueue, setShowQueue] = useState(false)
   const [repeat, setRepeat] = useState<Repeat>('off')
+  // for this visit, from one item to the next
+  const [sleepTimer, setSleepTimer] = useState<SleepTimer | null>(null)
   const ticket = useRef(0)
   const current = playing?.item.id
   const next = current && step(library.queue, current, 1, repeat)
@@ -108,6 +113,8 @@ export const usePlayback = ({ access, library, items, history, setHistory, setQu
 
   const play = async (item: Media, queue?: string[], resume = true, gesture = true) => {
     const sequence = ++ticket.current
+    // it ran out with nothing playing, and now someone opens this
+    if (gesture && isOver(sleepTimer)) setSleepTimer(null)
     if (!item.url && !access.has(item.folder ?? item.id)) {
       setPending(undefined)
       reconnect({ item, queue, resume })
@@ -162,7 +169,7 @@ export const usePlayback = ({ access, library, items, history, setHistory, setQu
   }
 
   const ended = () => {
-    if (pending || !current) return
+    if (pending || !current || sleepTimer === 'episode') return
     if (repeat === 'one') select(current, false)
     else if (next && settings.get().autoplayNext !== false) select(next, false)
   }
@@ -175,7 +182,7 @@ export const usePlayback = ({ access, library, items, history, setHistory, setQu
   }
 
   return {
-    playing, pending, current, previous, next, repeat, setRepeat, expanded, setExpanded, beside, setBeside, showQueue, setShowQueue,
+    playing, pending, current, previous, next, repeat, setRepeat, sleepTimer, setSleepTimer, expanded, setExpanded, beside, setBeside, showQueue, setShowQueue,
     play, cancel, select, ended, close, remember, addSubtitles,
   }
 }
