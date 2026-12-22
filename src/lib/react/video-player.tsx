@@ -777,10 +777,16 @@ const PlayerRoot = ({
     [hasSoundPresets, soundPreset, setSoundPreset],
   )
 
+  // The film goes first, on a slow line and at a server that answers one request at a time. Once it is open the
+  // previews stay, also while it is opened again for another audio track.
+  const ready = usePlayer((state) => state.ready)
+  const [openedSize, setOpenedSize] = useState<number>()
+  useEffect(() => { if (player.state.ready) setOpenedSize(size) }, [ready, size])
+
   const { thumbnails: generatedThumbnails, requestThumbnail } = useSeekThumbnails({
     publicPath,
     workerUrl: libavWorkerUrl,
-    length: thumbnailsEnabled === false || externalThumbnails ? undefined : size,
+    length: thumbnailsEnabled === false || externalThumbnails || openedSize !== size ? undefined : size,
     read: thumbnailRead ?? read,
     downloadedRanges,
   })
