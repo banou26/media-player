@@ -1,4 +1,4 @@
-import type { VideoLayer } from '../../../src/lib'
+import type { PlayerSettings, VideoLayer } from '../../../src/lib'
 
 import { useCallback, useRef } from 'react'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
@@ -153,6 +153,46 @@ it('switches profiles without restarting, restores the live hint and adjusts che
   expect(mocks.stopAnime).toHaveBeenCalledTimes(2)
   expect(mocks.stopOther).toHaveBeenCalledTimes(2)
 }, 20000)
+
+it('keeps the profile with the settings of an app that keeps them, and goes on when it comes back', async () => {
+  clear()
+  localStorage.setItem(preference + '.settings', JSON.stringify({ preset: 'strict', checks: {} }))
+  const source = await input()
+  const changes: PlayerSettings[] = []
+  const Kept = ({ settings }: { settings: PlayerSettings }) => {
+    const kept = { settings, onSettingsChange: (change: PlayerSettings) => changes.push(change) }
+    const layer = useCadence(assets, true, kept)
+    return <MediaPlayer {...source} {...playerAssets} {...kept} thumbnailsEnabled={false} readsDownload videoLayer={layer} />
+  }
+  const view = await render(<Kept settings={{ videoLayer: preference }} />)
+  try {
+    // what this browser had is where it starts
+    await expect.poll(() => mocks.anime.mock.calls.length, { timeout: 10_000 }).toBe(1)
+    expect(mocks.anime).toHaveBeenCalledWith(expect.objectContaining({ mode: 'strict' }))
+    await click('.settings')
+    await click('.layer-open')
+    await expect.poll(() => !!get('select[aria-label=Interpolation]')).toBe(true)
+    const select = get<HTMLSelectElement>('select[aria-label=Interpolation]')
+    select.value = 'custom'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    await expect.poll(() => mocks.mode.mock.lastCall).toEqual([{}])
+    expect(changes).toEqual([{ cadence: { preset: 'custom', checks: {} } }])
+    expect(JSON.parse(localStorage.getItem(preference + '.settings')!).preset).toBe('strict')
+
+    // it comes back as another object each time, and the analysis goes on
+    const settled = mocks.mode.mock.calls.length
+    const back = () => JSON.parse(JSON.stringify({ videoLayer: preference, ...changes[0] })) as PlayerSettings
+    await view.rerender(<Kept settings={back()} />)
+    await view.rerender(<Kept settings={back()} />)
+    expect(mocks.mode.mock.calls.length).toBe(settled)
+    // chosen on another device
+    await view.rerender(<Kept settings={{ ...back(), cadence: { preset: 'original' } }} />)
+    await expect.poll(() => mocks.mode.mock.lastCall).toEqual(['original'])
+    expect(changes).toHaveLength(1)
+    expect(mocks.anime).toHaveBeenCalledOnce()
+    expect(mocks.stopAnime).not.toHaveBeenCalled()
+  } finally { await view.unmount() }
+}, 20_000)
 
 it('selects Keep interpolation with a per-title Anime hint, clarifies the warning, and opts Cadence into bufferedEnd', async () => {
   clear()

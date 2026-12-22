@@ -54,13 +54,11 @@ const HDR = ['smpte2084', 'arib-std-b67']
  */
 export const useVideoLayer = (options: MediaPlayerOptions, native: boolean, colorTransfer: string | undefined) => {
   const option = 'media' in options ? undefined : options.videoLayer
-  const own = typeof option === 'object' ? option : undefined
+  const known = typeof option === 'object' ? [option, ANIME4K] : [ANIME4K]
   const offered = !('media' in options) && typeof option !== 'function'
   // an app that keeps no settings has the choice remembered here, a key per layer
   const [remembered] = useState(() => {
-    try {
-      return [own, ANIME4K].find((layer) => layer && localStorage.getItem(layer.preference) === 'on')?.preference ?? null
-    } catch { return null }
+    try { return known.find((layer) => localStorage.getItem(layer.preference) === 'on')?.preference ?? null } catch { return null }
   })
   const [chosen, choose] = useSetting(options, 'videoLayer', remembered)
   const [upscales, setUpscales] = useState(false)
@@ -71,7 +69,7 @@ export const useVideoLayer = (options: MediaPlayerOptions, native: boolean, colo
   useEffect(() => { if (upscaling) ask() }, [upscaling, ask])
 
   const upscalable = upscales && native && colorTransfer !== undefined && !HDR.includes(colorTransfer)
-  const named = offered ? [...own ? [own] : [], ...upscalable ? [ANIME4K] : []] : []
+  const named = offered ? known.filter((layer) => layer !== ANIME4K || upscalable) : []
   const layers = named.map(({ label, settings, preference, available: usable }): LayerControl => {
     const available = native && usable
     const enabled = available && chosen === preference
@@ -80,8 +78,9 @@ export const useVideoLayer = (options: MediaPlayerOptions, native: boolean, colo
       toggle: () => {
         if (!available) return
         choose(enabled ? null : preference)
+        if (options.onSettingsChange) return
         try {
-          for (const layer of named) localStorage.setItem(layer.preference, layer.preference === preference && !enabled ? 'on' : 'off')
+          for (const layer of known) localStorage.setItem(layer.preference, layer.preference === preference && !enabled ? 'on' : 'off')
         } catch { /* Storage may be blocked in a frame. */ }
       },
     }

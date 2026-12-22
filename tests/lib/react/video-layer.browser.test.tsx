@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { render } from 'vitest-browser-react'
 
-import type { VideoLayer } from '../../../src/lib'
+import type { PlayerSettings, VideoLayer } from '../../../src/lib'
 import { MediaPlayer } from '../../../src/lib'
 import { playerAssets } from '../../../src/asset-urls'
 import { createPlaybackTap } from '../../../src/lib/audio/playback-tap'
@@ -199,6 +199,71 @@ it('enables a named layer from Settings without restarting the video and remembe
     await second.unmount()
   } finally {
     localStorage.removeItem(option.preference)
+  }
+})
+
+it('keeps the choice with the settings of an app that keeps them, starting from what this browser remembered', async () => {
+  const input = await source()
+  const destroy = vi.fn()
+  const mount = vi.fn(() => ({ onOutput: () => {}, destroy }))
+  const option = { label: 'Cadence', preference: 'test.layer.kept', available: true, mount }
+  const changes: PlayerSettings[] = []
+  const player = (settings: PlayerSettings, videoLayer: typeof option | VideoLayer = option) => (
+    <MediaPlayer
+      {...input} {...playerAssets} thumbnailsEnabled={false} videoLayer={videoLayer}
+      settings={settings} onSettingsChange={(change) => changes.push(change)}
+    />
+  )
+  const layer = () => document.querySelector('canvas[data-video-layer]')
+  // switched on in this browser before the app kept anything
+  localStorage.setItem(option.preference, 'on')
+  const view = await render(player({}))
+  try {
+    await expect.poll(() => mount.mock.calls.length).toBe(1)
+    expect(changes).toEqual([])
+    document.querySelector<HTMLElement>('.settings')!.click()
+    const row = () => [...document.querySelectorAll<HTMLElement>('[role=switch]')].find((row) => row.textContent === 'Cadence')
+    await expect.poll(() => row()?.getAttribute('aria-checked')).toBe('true')
+    row()!.click()
+    await expect.poll(layer).toBeNull()
+    // reported once, and nothing more when it comes back, as often as the app renders
+    await view.rerender(player({ videoLayer: null }))
+    await view.rerender(player({ videoLayer: null }))
+    expect(layer()).toBeNull()
+    expect(changes).toEqual([{ videoLayer: null }])
+    expect(localStorage.getItem(option.preference)).toBe('on')
+    // chosen on another device, and switched off there
+    await view.rerender(player({ videoLayer: option.preference }))
+    await expect.poll(layer).not.toBeNull()
+    await view.rerender(player({ videoLayer: null }))
+    await expect.poll(layer).toBeNull()
+    expect(changes).toHaveLength(1)
+    // a layer without a name has no switch, so no choice turns it off
+    await view.rerender(player({ videoLayer: null }, mount))
+    await expect.poll(layer).not.toBeNull()
+    expect(row()).toBeUndefined()
+  } finally {
+    await view.unmount()
+    localStorage.removeItem(option.preference)
+  }
+})
+
+it('remembers none as none, whichever layers were on in this browser before', async () => {
+  const input = await source()
+  const option = { label: 'Cadence', preference: 'test.layer.none', available: true, mount: () => ({ onOutput: () => {}, destroy: () => {} }) }
+  const keys = [option.preference, 'media-player.anime4k']
+  for (const key of keys) localStorage.setItem(key, 'on')
+  const view = await render(<MediaPlayer {...input} {...playerAssets} thumbnailsEnabled={false} videoLayer={option} />)
+  try {
+    document.querySelector<HTMLElement>('.settings')!.click()
+    const row = () => [...document.querySelectorAll<HTMLElement>('[role=switch]')].find((row) => row.textContent === 'Cadence')
+    await expect.poll(() => row()?.getAttribute('aria-checked')).toBe('true')
+    row()!.click()
+    await expect.poll(() => row()?.getAttribute('aria-checked')).toBe('false')
+    expect(keys.map((key) => localStorage.getItem(key))).toEqual(['off', 'off'])
+  } finally {
+    await view.unmount()
+    for (const key of keys) localStorage.removeItem(key)
   }
 })
 

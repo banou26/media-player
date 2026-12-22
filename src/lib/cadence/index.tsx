@@ -98,6 +98,10 @@ export const useCadence = (
     label: 'Cadence', preference, mount, renderer: isAnime ? 'cadence' : 'flyhigh',
     available: typeof navigator !== 'undefined' && !!navigator.gpu && typeof OffscreenCanvas !== 'undefined',
     settings: <CadenceSettings settings={settings} anime={isAnime} status={status} timeline={timeline}
-      update={(next) => { setSettings(next); savePreferences(next); kept.onSettingsChange?.({ cadence: next }) }} />,
+      update={(next) => {
+        setSettings(next)
+        if (kept.onSettingsChange) kept.onSettingsChange({ cadence: next })
+        else savePreferences(next)
+      }} />,
   }
 }
