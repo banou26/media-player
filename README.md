@@ -83,6 +83,8 @@ import MediaPlayer from '@banou/media-player'
 `read` and `size` travel together: pass both or neither. With neither, the player renders its chrome
 over a black frame and waits, which is the empty state.
 
+The package's types need `"moduleResolution": "bundler"` in your `tsconfig.json`.
+
 Local playback and `startPlayback` accept `videoDecode`. The default, `'auto'`, uses native MSE
 when the video can be muxed and decoded. Otherwise libav decodes supported 8-bit and 10-bit
 planar video and draws it on a canvas via WebGL2 or 2D. Use `'passthrough'` to require native
@@ -94,15 +96,17 @@ video-only files. Its intrinsic video dimensions are zero. Engine users should m
 in a positioned box that it fills, with the subtitle layer above it. Playback inserts and removes
 the picture canvas next to the video. The React player handles this layout automatically.
 
-`inputToRemuxerInput` builds the pair from a `Blob`/`File`, a URL (probed for its length over a range
-request), or your own reader:
+`inputToRemuxerInput` gives a `read` and a `length`, which the player takes as `size`, for a `Blob`/`File`, a URL
+(probed for its length over a range request), or your own reader:
 
-```ts
-import { inputToRemuxerInput } from '@banou/media-player'
+```tsx
+import MediaPlayer, { inputToRemuxerInput } from '@banou/media-player'
 
-const source = await inputToRemuxerInput({ blob: file })
-const source = await inputToRemuxerInput({ url: 'https://example.com/episode.mkv' })
-const source = await inputToRemuxerInput({ length, read })
+const { read, length, readsDownload } = await inputToRemuxerInput({ blob: file })
+// or { url: 'https://example.com/episode.mkv' }, or { length, read }
+const source = { read, size: length, readsDownload }
+
+<MediaPlayer {...source} {...playerAssets} />
 ```
 
 A URL's source comes back with `readsDownload: true`, which the player takes beside `read` and `size`: each read of
@@ -154,8 +158,8 @@ reads as a browser bug rather than a missing asset. Serve both.
 
 `libavWorkerUrl` (`libav-wasm/build/worker.js`) is named individually and still copies fine.
 
-Copy all three from the libav-wasm this package depends on. A worker from before libav-wasm 0.9.0 writes another
-timeline and reports no `timestampOffset`, so playback fails at load.
+Copy all three from the libav-wasm this package depends on. An older worker writes another timeline and reports no
+`timestampOffset`, so playback fails at load.
 
 `cjkFontUrl` is this package's own `noto-sans-jp.otf` (`import cjkFontUrl from
 '@banou/media-player/noto-sans-jp.otf?no-inline&url'`), Noto Sans JP cut to the JIS X 0208 kanji. jassub's libass has no
