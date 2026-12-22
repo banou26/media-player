@@ -418,6 +418,7 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     lastPointerType.current = event.pointerType
     pressed.current = true
+    if (!(event.target as Element).closest('.video')) pausedBeforeClick.current = undefined
   }
 
   // a key opens a menu while the controls are hidden too
@@ -430,7 +431,8 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
     pressed.current = false
   }
 
-  const pausedBeforeClick = useRef(true)
+  // undefined once a press is elsewhere, since the second half of a double click on a menu can land on the picture
+  const pausedBeforeClick = useRef<boolean | undefined>(true)
 
   // play/pause with a mouse, show or hide the controls with a finger, which has no other way back
   const onVideoClick = (event: React.MouseEvent) => {
@@ -450,7 +452,7 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
   // The first click toggled playback, so it is put back rather than toggled again: a remote media
   // reports its pause late, and a second toggle would read it as still playing and pause it twice.
   const onVideoDoubleClick = () => {
-    if (lastPointerType.current !== 'mouse') return
+    if (lastPointerType.current !== 'mouse' || pausedBeforeClick.current === undefined) return
     if (pausedBeforeClick.current) player.pause()
     else void player.play().catch(() => {})
     if (inWindow) return

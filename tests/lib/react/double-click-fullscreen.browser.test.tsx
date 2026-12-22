@@ -78,6 +78,24 @@ describe('a double click on the picture', () => {
     expect(document.fullscreenElement).toBeNull()
   })
 
+  it('only counts when it began there, and not on a menu row whose page is too short to stay under the pointer', async () => {
+    const media = createFakeRemoteMedia()
+    const container = await mount(media)
+    const [x, y] = await onThePicture(container)
+    // the control: one click there, some time before
+    await click(x, y)
+    const gear = container.querySelector('button.settings')!.getBoundingClientRect()
+    await click(gear.left + gear.width / 2, gear.top + gear.height / 2)
+    await expect.poll(() => !!container.querySelector('.popover')).toBe(true)
+    const menu = container.querySelector('.popover')!.getBoundingClientRect()
+    await click(menu.left + menu.width / 2, menu.top + menu.height / 2)
+    // where the second half of a double click on a row further up would land
+    await click(menu.left + menu.width / 2, menu.top - 150, 2)
+    await settle(300)
+    expect(document.fullscreenElement).toBeNull()
+    expect(toggles(media.calls)).toEqual(['play'])
+  })
+
   /**
    * Stub's Crunchyroll and Netflix media live in another frame: `pause()` is sent, and `paused` only
    * changes when the far side's event comes back. Toggled by both clicks, the second still reads
