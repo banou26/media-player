@@ -50,6 +50,7 @@ export type UseServedPlayerOptions = {
   chaptersKey: string
   autoplayNextProp?: boolean
   sleepTimerProp?: SleepTimer | null
+  controlsVisible?: boolean
   fullscreen?: { active: boolean, request: () => void }
   episodeNavigation?: { previous?: ServedStep | null, next?: ServedStep | null }
   sourceSwitch?: ServedStep
@@ -67,6 +68,7 @@ export const useServedPlayer = ({
   chaptersKey,
   autoplayNextProp,
   sleepTimerProp,
+  controlsVisible,
   fullscreen: fullscreenProp,
   episodeNavigation: episodeNavigationProp,
   sourceSwitch: sourceSwitchProp,
@@ -96,6 +98,7 @@ export const useServedPlayer = ({
     endingOffered: boolean
     autoplayNext: boolean | null
     sleepTimer?: SleepTimer | null
+    controlsVisible?: boolean
   }>(
     () => Object.assign(new EventTarget(), {
       chapters: [],
@@ -202,6 +205,11 @@ export const useServedPlayer = ({
     served.sleepTimer = sleepTimer
     served.dispatchEvent(new Event('sleeptimerchange'))
   }, [sleepTimer, served])
+
+  useEffect(() => {
+    served.controlsVisible = controlsVisible
+    served.dispatchEvent(new Event('controlsvisiblechange'))
+  }, [controlsVisible, served])
 
   const fullscreen = fullscreenProp ?? (embedderFullscreen === null ? undefined : {
     active: embedderFullscreen,

@@ -107,12 +107,14 @@ export type ExposePlayerOptions = {
  * `autoplaynextchange` after each change. `onAutoplayNext` is told the state a mirror last set for its id, at serve
  * and on each write, and null once no mirror listens to the id any more. `sleepTimer`, `sleeptimerchange` and
  * `onSleepTimer` are the same for its sleep timer, with undefined for none, since null is a timer that is off.
+ * `controlsVisible` is only told, on `controlsvisiblechange`.
  */
 export type ServedPlayer = EventTarget & {
   readonly chapters: MediaChapter[]
   readonly endingOffered: boolean
   readonly autoplayNext: boolean | null
   readonly sleepTimer?: SleepTimer | null
+  readonly controlsVisible?: boolean
   onHostFullscreen: (active: boolean | null) => void
   onEndingOffered: (offered: boolean) => void
   onAutoplayNext: (on: boolean | null) => void
@@ -231,7 +233,7 @@ const channelFor = (options: ExposePlayerOptions): Channel => {
   const snapshotAt = (id: string) => {
     const media = medias.get(id)
     const around = players.get(id)
-    return media ? snapshotOf(media, around?.chapters, around?.endingOffered, around?.autoplayNext, around?.sleepTimer) : undefined
+    return media ? snapshotOf(media, around) : undefined
   }
   const announce = (id: string, event: PlayerEvent, detail?: { trackId: string }) => {
     // a press of the fullscreen is for the mirrors that took it over: another one toggling too would undo it
@@ -512,6 +514,12 @@ export type MediaPlayerHandle =
      * is off, and it stays offered while a mirror of this player's id is open.
      */
     sleepTimer: SleepTimer | null | undefined
+    /**
+     * Whether the far `<MediaPlayer expose>`'s controls and title are on the screen, with a `controlsvisiblechange` event
+     * following each change, for a page that draws something of its own over the player and hides it along with them. True
+     * for a bare element or a version older than this.
+     */
+    readonly controlsVisible: boolean
     /**
      * Previous episode control shown by the far `<MediaPlayer expose>`. `true` shows with default label,
      * a string shows with that tooltip title, and `false` or `null` hides it. Clicking emits `previousrequest`.
@@ -817,7 +825,7 @@ export const mediaPlayer = (
       const first = !answered
       answered = true
       const chapters = JSON.stringify(state.chapters)
-      const { autoplayNext, sleepTimer } = state
+      const { autoplayNext, sleepTimer, controlsVisible } = state
       Object.assign(state, snapshot)
       // a write the far side has not taken yet is the caller's intent, and outranks what the far
       // side is still reporting, first snapshot or any later one
@@ -828,6 +836,7 @@ export const mediaPlayer = (
       if (!events.includes('chapterschange') && JSON.stringify(state.chapters) !== chapters) events.push('chapterschange')
       if (!events.includes('autoplaynextchange') && state.autoplayNext !== autoplayNext) events.push('autoplaynextchange')
       if (!events.includes('sleeptimerchange') && state.sleepTimer !== sleepTimer) events.push('sleeptimerchange')
+      if (!events.includes('controlsvisiblechange') && state.controlsVisible !== controlsVisible) events.push('controlsvisiblechange')
       if (!first && event === 'pause') notePause()
       for (const each of events) dispatch(each, each === event ? detail : undefined)
       if (first) settleReady()
@@ -904,6 +913,7 @@ export const mediaPlayer = (
     set: (value: unknown) => { if (isSleepTimer(value)) void after(() => link.set(playerId, 'sleepTimer', value)) },
     enumerable: true,
   })
+  Object.defineProperty(player, 'controlsVisible', { get: () => state.controlsVisible, enumerable: true })
   for (const [name] of STEP_SETTINGS) {
     Object.defineProperty(player, name, {
       get: () => stepState[name],

@@ -651,7 +651,8 @@ It fills its parent and takes the options of `MediaPlayer` that can cross to ano
 about it, `bookmarks`, `episodeNavigation`, `sourceSwitch`, `externalSubtitles`, `sleepTimer`, `fullscreen` and the
 callbacks. `read` runs in the app's page, so a source only the app can open stays there. Pass `blob` in its place when the
 app has the whole file, `thumbnails` as pictures (`{ blob, startTime, endTime }`), and `startAt` to resume. `overlay` and
-`children` cannot cross: draw over the player's parent instead.
+`children` cannot cross: draw over the player's parent instead, and hide it along with the controls by the
+`controlsVisible` of what `onPlayer` hands over.
 
 - Keep it mounted. Another `video` opens in the same player, which keeps its full screen. Opening the player takes a
   moment, and FKN tells the viewer each time.
@@ -807,6 +808,9 @@ One package. The standalone app imports `src/lib` by its published name.
   take the offer of the last ending away. The read is the far player's own word, from after its render, with a
   `chapterschange` event following each change: wait for the false before drawing over that corner, and a player that
   cannot take it (a bare element, an older version) stays true.
+
+  A page that draws something of its own over the player hides it with the controls: `player.controlsVisible` says whether
+  they are on the screen, with a `controlsvisiblechange` event after each change.
 
   A page that plays the next episode itself sets `player.autoplayNext` to a boolean to have the far player show its
   "Autoplay next episode" switch in that state. The far document keeps the value for the player's id while a mirror of
