@@ -102,7 +102,7 @@ export const createSettings = (storage: Storage | undefined, together: (work: ()
     return memory
   }
   /** The device's own values as this visit found them. The account outranks those, and what is chosen since outranks it. */
-  let found = load().device
+  let older = load().device
   let shown = understood(valuesOf(load()))
   /** Unknown until FKN has answered once. */
   let place: Place | undefined
@@ -141,7 +141,7 @@ export const createSettings = (storage: Storage | undefined, together: (work: ()
       if (remote.lost && !await isOpen()) return 'locked'
       const saved = load()
       const known = saved.account && (remote.lost || saved.account.file === remote.file) ? saved.account : undefined
-      const values = !known ? { ...saved.device, ...remote.values, ...changesSince(found, saved.device) }
+      const values = !known ? { ...saved.device, ...remote.values, ...changesSince(older, saved.device) }
         : remote.lost ? known.values
           : { ...remote.values, ...changesSince(known.base, known.values) }
       const file = remote.file ?? crypto.randomUUID()
@@ -161,7 +161,7 @@ export const createSettings = (storage: Storage | undefined, together: (work: ()
       }
       const now = load()
       const since = changesSince(valuesOf(saved), valuesOf(now))
-      found = now.device
+      older = now.device
       keep({ device: now.device, account: { file, base: values, values: { ...values, ...since } } })
       if (Object.keys(since).length) send()
       return 'account'
@@ -200,8 +200,8 @@ export const createSettings = (storage: Storage | undefined, together: (work: ()
     /** What an earlier version kept elsewhere, for the names this device has nothing for. */
     adopt: (former: PlayerSettings) => {
       const { device, account } = load()
-      found = { ...tagged(former), ...device }
-      keep({ device: found, account })
+      older = { ...tagged(former), ...device }
+      keep({ device: older, account })
     },
     /** From here on the account is read and written, first of all now. */
     connect: (fs: Cloud) => {
@@ -213,8 +213,8 @@ export const createSettings = (storage: Storage | undefined, together: (work: ()
     accountChanged: ({ switched }: { switched: boolean }) => {
       accounts++
       if (switched && (place === 'account' || place === 'locked')) {
-        found = load().device
-        keep({ device: found })
+        older = load().device
+        keep({ device: older })
       }
       return sync()
     },
