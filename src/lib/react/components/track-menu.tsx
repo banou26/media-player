@@ -484,6 +484,9 @@ export const useMenu = <Page extends string>(first: Page) => {
     if (open) close()
   }, [menuBlurSeq, open])
 
+  // its button has gone, as with the tracks of a file, and must not come back with the menu open
+  useEffect(() => { if (open && !containerRef.current) close() })
+
   useEffect(() => {
     if (open && focus.current) containerRef.current?.querySelector<HTMLElement>(focus.current)?.focus()
   }, [open, trail])
