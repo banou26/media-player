@@ -74,6 +74,9 @@ const style = css`
 export const EmbeddedPlayer = ({ mount, video, fallback = null, onPlayer, ...options }: EmbeddedPlayerProps) => {
   const frame = useRef<HTMLIFrameElement>(null)
   const [state, setState] = useState<'opening' | 'open' | 'failed'>('opening')
+  // FKN updates its pages under the player, which then opens once more where it was. In a frame of its own, since another
+  // address in the same one would add to the app's history.
+  const [left, setLeft] = useState<{ number: number, resume?: Resume }>()
   const latest = useRef({ video, options, number: 1 })
   if (latest.current.video !== video) latest.current = { video, options, number: latest.current.number + 1 }
   latest.current.options = options
@@ -101,8 +104,9 @@ export const EmbeddedPlayer = ({ mount, video, fallback = null, onPlayer, ...opt
   useEffect(show)
 
   useEffect(() => {
-    const lifetime = new AbortController()
-    const { signal } = lifetime
+    let unmounted = false
+    const session = new AbortController()
+    const { signal } = session
     const payload: EmbeddingApp = {
       call: async (number, path, args) => {
         const { options, number: current } = latest.current
@@ -120,49 +124,43 @@ export const EmbeddedPlayer = ({ mount, video, fallback = null, onPlayer, ...opt
         if (unused && key.key === 'Escape') frame.current?.closest<HTMLDialogElement>('dialog:modal')?.requestClose?.()
       },
     }
-    const open = async (resume?: Resume) => {
-      const session = new AbortController()
-      const end = () => session.abort()
-      signal.addEventListener('abort', end, { once: true })
-      const late = setTimeout(end, OPEN_MS)
-      const mounted = await app.current.mount(PLAYER_PACKAGE, {
-        iframe: frame.current!, widget: PLAYER_WIDGET, protocol: PLAYER_PROTOCOL, payload, signal: session.signal,
+    const open = async () => {
+      const late = setTimeout(() => session.abort(), OPEN_MS)
+      const { remote, port, closed } = await app.current.mount(PLAYER_PACKAGE, {
+        iframe: frame.current!, widget: PLAYER_WIDGET, protocol: PLAYER_PROTOCOL, payload, signal,
       }).finally(() => clearTimeout(late))
-      if (signal.aborted) return
-      const player = mediaPlayer(mounted.port, { signal: session.signal })
-      const opened = { api: mounted.remote as Remote<EmbeddedPlayerApi>, number: latest.current.number, sent: new Map(), resume }
+      if (unmounted) return
+      const player = mediaPlayer(port, { signal })
+      const { number } = latest.current
+      const opened = { api: remote as Remote<EmbeddedPlayerApi>, number, sent: new Map(), resume: left?.number === number ? left.resume : undefined }
       link.current = opened
       setState('open')
       show()
       app.current.onPlayer?.(player)
-      await mounted.closed
+      await closed
       const { duration, currentTime: startAt, paused } = player
-      const left = { number: opened.number, resume: duration ? { startAt, autoplay: !paused } : undefined }
       link.current = undefined
-      end()
+      session.abort()
       app.current.onPlayer?.(null)
-      return signal.aborted ? undefined : left
+      if (unmounted) return
+      setState(left ? 'failed' : 'opening')
+      if (!left) setLeft({ number: opened.number, resume: duration ? { startAt, autoplay: !paused } : undefined })
     }
-    const run = async () => {
-      // FKN updates its pages under the player, which then opens once more where it was
-      const left = await open()
-      if (!left || signal.aborted) return
-      setState('opening')
-      await open(left.number === latest.current.number ? left.resume : undefined)
-      if (!signal.aborted) setState('failed')
-    }
-    void run().catch((cause: unknown) => {
-      if (signal.aborted) return
+    void open().catch((cause: unknown) => {
+      if (unmounted) return
       console.warn('[media-player] the viewer\'s player did not open', cause)
       setState('failed')
     })
-    return () => lifetime.abort()
-  }, [])
+    return () => {
+      unmounted = true
+      session.abort()
+    }
+  }, [left])
 
   if (state === 'failed') return fallback
   return (
     <div css={style} data-opening={state === 'opening' ? '' : undefined}>
-      <iframe ref={frame} title={options.title ?? 'Video'} allow={ALLOW} referrerPolicy='origin' style={{ opacity: state === 'open' ? 1 : 0 }} />
+      <iframe key={left ? 'again' : 'first'} ref={frame} title={options.title ?? 'Video'} allow={ALLOW} referrerPolicy='origin' style={{ opacity: state === 'open' ? 1 : 0 }} />
     </div>
   )
 }

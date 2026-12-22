@@ -235,7 +235,11 @@ describe('the viewer\'s player in an app\'s page', () => {
     const { container } = box()
     const seen: (MediaPlayerHandle | null)[] = []
     const file = await reader('/normalizer-aac.mkv')
-    await render(<EmbeddedPlayer mount={mountPage(PAGE)} video={1} {...file} autoplay fallback={<b>Own player</b>} onPlayer={(player) => seen.push(player)} />, { container })
+    // FKN gives each opening an address of its own
+    let openings = 0
+    const mount: MountPackage = (...args) => mountPage(PAGE + '?' + ++openings)(...args)
+    const { length } = history
+    await render(<EmbeddedPlayer mount={mount} video={1} {...file} autoplay fallback={<b>Own player</b>} onPlayer={(player) => seen.push(player)} />, { container })
     await expect.poll(() => seen[0]?.currentTime ?? 0, wait).toBeGreaterThan(0)
     seen[0]!.pause()
     const arrived = new Promise((resolve) => seen[0]!.addEventListener('seeked', resolve, { once: true }))
@@ -245,6 +249,8 @@ describe('the viewer\'s player in an app\'s page', () => {
     reload()
     await expect.poll(() => seen[2]?.currentTime ?? 0, wait).toBeCloseTo(33, 0)
     expect([seen[1], seen[2]!.paused]).toEqual([null, true])
+    // or Back would step the frame instead of the app
+    expect(history.length).toBe(length)
     reload()
     await expect.poll(() => container.textContent, wait).toBe('Own player')
     expect(container.querySelector('iframe')).toBeNull()
