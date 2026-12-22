@@ -144,16 +144,18 @@ describe('dropped subtitle file helpers', () => {
   })
 
   it.each([
-    ['nothing', ''],
-    ['an SRT', '1\n00:00:01,000 --> 00:00:03,000\nHello\n'],
-    ['a web page', '<!doctype html><title>Not found</title>'],
-  ])('leaves out an .ass file with %s in it', async (_, content) => {
-    expect(await readDroppedSubtitleFiles([new File([content], 'Film.ass')])).toEqual([])
+    ['an empty file', 'Film.ass', ''],
+    ['an SRT named .ass', 'Film.ass', '1\n00:00:01,000 --> 00:00:03,000\nHello\n'],
+    ['an ASS without a line', 'Film.ass', '[Script Info]\nScriptType: v4.00+\n\n[Events]\nFormat: Layer, Start, End, Text\n'],
+    ['a web page named .srt', 'Film.srt', '<!doctype html><title>Not found</title>'],
+    ['a VTT without a line', 'Film.vtt', 'WEBVTT\n\nNOTE nothing yet\n'],
+  ])('leaves out %s', async (_, name, content) => {
+    expect(await readDroppedSubtitleFiles([new File([content], name)])).toEqual([])
   })
 
   it('reads a file from before UTF-8 in the language of its name', async () => {
     const hello = Uint8Array.of(0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2)
-    const [track] = await readDroppedSubtitleFiles([new File([hello], 'Film.ru.srt')])
-    expect(track!.content).toBe('Привет')
+    const [track] = await readDroppedSubtitleFiles([new File(['1\n00:00:01,000 --> 00:00:03,000\n', hello], 'Film.ru.srt')])
+    expect(track!.content).toContain('Привет')
   })
 })

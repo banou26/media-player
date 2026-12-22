@@ -239,7 +239,9 @@ describe('external subtitle tracks', () => {
         {...playerAssets}
         externalSubtitles={[
           { id: 'good', language: 'en', label: 'Good', format: 'srt', content: BAND_SRT('#ff0000', 'Hello') },
-          { id: 'page', language: 'de', label: 'Page', format: 'ass', content: page },
+          { id: 'ass', language: 'de', label: 'Page (ASS)', format: 'ass', content: page },
+          { id: 'srt', language: 'de', label: 'Page (SRT)', format: 'srt', content: page },
+          { id: 'vtt', language: 'de', label: 'Empty (VTT)', format: 'vtt', content: 'WEBVTT\n' },
           { id: 'loaded', language: 'fr', label: 'Loaded page', format: 'ass', load },
         ]}
         preferredSubtitleLanguage='en'
@@ -248,7 +250,7 @@ describe('external subtitle tracks', () => {
     )
     await expect.poll(() => colourOf(screen.container), { timeout: 30_000 }).toBe('red')
 
-    for (const label of ['Page', 'Loaded page']) {
+    for (const label of ['Page (ASS)', 'Page (SRT)', 'Empty (VTT)', 'Loaded page']) {
       await openSubtitles(screen.container)
       selectRow(screen.container, label)
       await expect.poll(() => screen.container.querySelector('.track-list .failed')?.textContent ?? '', { timeout: 5_000 })
