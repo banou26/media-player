@@ -12,6 +12,9 @@ it('translates raw still and timing verdicts to concise viewer descriptions', ()
   expect(describeCadenceReason({ reason: 'not enough time' })).toBe('checks did not finish before playback')
   expect(describeCadenceReason({ reason: 'partial shot' })).toBe('missing start of scene')
   expect(describeCadenceReason({ reason: 'long shot' })).toBe('scene too long')
+  expect(describeCadenceReason({ reason: 'long-shot analysis off' })).toBe('scene too long')
+  expect(describeCadenceReason({ reason: 'incomplete long-shot plan' })).toBe('checks did not finish before playback')
+  expect(describeCadenceReason({ reason: 'piece frames missing' })).toBe('missing part of scene')
 })
 
 it('summarizes disabled-layer reasons using decision independentPercent or parsed percent without mentioning layers', () => {
