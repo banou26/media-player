@@ -94,7 +94,9 @@ export const EmbeddedPlayer = ({ mount, video, fallback = null, onPlayer, ...opt
         open.sent.set(option[0], key)
         return key !== known
       })
-    if (changed.length) void open.api.show(number, changed).catch(() => {})
+    if (changed.length) void open.api.show(number, changed).catch((cause: unknown) => {
+      if (link.current === open) console.warn('[media-player] an option could not cross to the viewer\'s player', cause)
+    })
   }
   useEffect(show)
 

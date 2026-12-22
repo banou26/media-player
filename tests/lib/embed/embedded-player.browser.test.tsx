@@ -169,13 +169,26 @@ describe('the viewer\'s player in an app\'s page', () => {
       expect(page().body.textContent).not.toContain('Drawn by the app')
 
       const element = { $$typeof: Symbol.for('react.transitional.element'), type: 'form', key: null, props: { children: 'Your password' }, _store: {} }
-      await show(1, [['title', element, []]])
+      await expect(show(1, [['title', element, []]])).rejects.toThrow('could not be cloned')
       await show(1, [['episodeNavigation', { next: { title: 'Two' } }, ['episodeNavigation.next.request']]])
       await expect.poll(() => !!page().querySelector('button.next'), wait).toBe(true)
       expect(page().querySelector('form')).toBeNull()
       expect(heard).toEqual([])
     } finally {
       end.abort()
+    }
+  }, 60_000)
+
+  it('tells the app of an option that cannot cross, which would leave it a player with none', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const { update, player } = await open({ video: 1, title: Symbol.for('one') as never })
+      await expect.poll(() => warn.mock.calls.length).toBe(1)
+      await update({ video: 2, ...await reader('/test-video.mp4') })
+      await expect.poll(() => player().duration, wait).toBeGreaterThan(4)
+      expect(warn).toHaveBeenCalledTimes(1)
+    } finally {
+      warn.mockRestore()
     }
   }, 60_000)
 
