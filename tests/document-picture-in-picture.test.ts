@@ -282,6 +282,25 @@ it('moves the whole player into a Document Picture-in-Picture window, and back w
   }
 }, 120_000)
 
+it('lists the keys that work in the window, where f does nothing', async () => {
+  const { page, problems, close } = await playing()
+  try {
+    const pip = await openWindow(page)
+    await pip.keyboard.press('?')
+    const list = () => pip.locator('.shortcut').evaluateAll((rows) => rows.map((row) => row.firstElementChild!.textContent))
+    await expect.poll(list).toEqual(['Play or pause', 'Mute', 'Skip', 'Volume', 'One frame'])
+    await pip.keyboard.press('f')
+    await pip.keyboard.press('k')
+    await expect.poll(() => paused(page)).toBe(true)
+    expect(await page.evaluate(() => [document, window.documentPictureInPicture!.window!.document].map((owner) => !!owner.fullscreenElement))).toEqual([false, false])
+    await pip.keyboard.press('Escape')
+    await expect.poll(list).toEqual([])
+    expect(problems).toEqual([])
+  } finally {
+    await close()
+  }
+}, 120_000)
+
 it('composites the subtitles into an element window where Document Picture-in-Picture is missing', async () => {
   const { page, problems, close } = await playing(true)
   try {

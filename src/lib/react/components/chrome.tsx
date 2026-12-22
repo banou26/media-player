@@ -335,6 +335,11 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
   /** The single door to hiding, so no path can bypass the empty-player case. */
   const hide = () => {
     if (!hasMedia) return
+    // a menu used with the keyboard, wherever the mouse is
+    if (root.current?.querySelector(':focus-visible')?.closest('.popover')) {
+      autoHide.current = setTimeout(hide, AUTO_HIDE_DELAY)
+      return
+    }
     setHideUI(true)
   }
 
@@ -407,6 +412,11 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
     pressed.current = true
   }
 
+  // a key opens a menu while the controls are hidden too
+  const onFocus = (event: React.FocusEvent<HTMLDivElement>) => {
+    if (event.target.closest('.popover')) reveal()
+  }
+
   const onPointerUp = () => {
     pressed.current = false
   }
@@ -459,6 +469,7 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
       onPointerDown={onPointerDown}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
+      onFocus={onFocus}
       onMouseOut={onMouseOut}
       className={hideUI ? 'hide' : ''}
       data-chromium={chromium ? '' : undefined}

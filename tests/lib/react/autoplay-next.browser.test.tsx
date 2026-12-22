@@ -34,7 +34,7 @@ describe('the autoplay switch a host passes', () => {
     const screen = await render(<MediaPlayer media={createFakeRemoteMedia()} />, sized())
     await openSettings(screen.container)
     expect(autoplaySwitch(screen.container)).toBeUndefined()
-    expect(rows(screen.container).map((row) => row.textContent)).toEqual(['Playback speed(Default)'])
+    expect(rows(screen.container).map((row) => row.textContent)).toEqual(['Playback speed(Default)', 'Keyboard shortcuts'])
   })
 
   it('is the first row, follows the viewer\'s click and the prop, and reports each click', async () => {

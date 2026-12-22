@@ -286,7 +286,8 @@ persists nothing: it tells the app [what the viewer chose](#settings-the-app-kee
 passes back.
 
 The shortcuts (Space or `k`, `f`, `m`, the arrow keys, and `<` and `>` to pause and step one frame back or forward)
-listen on the whole page, and leave Ctrl, Cmd and Alt combinations to the browser. The frame steps need a media
+listen on the whole page, and leave Ctrl, Cmd and Alt combinations to the browser. `?` lists the ones that do something
+on the current media, as the settings menu's "Keyboard shortcuts" does. The frame steps need a media
 with `requestVideoFrameCallback`, which a `media` playing in another document does not have; its host can pass
 `stepFrame` to make the step inside that document instead. Pass `shortcuts="player"`
 for a player among other content: a key then acts only from inside the player (a click on the picture puts the focus

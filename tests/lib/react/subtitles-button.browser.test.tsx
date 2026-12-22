@@ -127,7 +127,7 @@ describe('the subtitles button', () => {
       find()!.click()
     }
     const page = () => [...container.querySelectorAll('.popover > div')].map((row) => row.textContent)
-    const menu = ['Audio', 'Subtitles', 'Playback speed(Default)']
+    const menu = ['Audio', 'Subtitles', 'Playback speed(Default)', 'Keyboard shortcuts']
 
     await press('button.settings')
     await expect.poll(page).toEqual(menu)
@@ -153,6 +153,6 @@ describe('the subtitles button', () => {
     await expect.poll(() => !!container.querySelector('button.settings'), { timeout: 5000 }).toBe(true)
     ;(container.querySelector('button.settings') as HTMLElement).click()
     await expect.poll(() => [...container.querySelectorAll('.popover > div')].map((row) => row.textContent))
-      .toEqual(['Playback speed(Default)'])
+      .toEqual(['Playback speed(Default)', 'Keyboard shortcuts'])
   })
 })
