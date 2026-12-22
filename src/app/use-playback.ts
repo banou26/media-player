@@ -113,8 +113,11 @@ export const usePlayback = ({ access, library, items, history, setHistory, setQu
 
   const play = async (item: Media, queue?: string[], resume = true, gesture = true) => {
     const sequence = ++ticket.current
-    // it ran out with nothing playing, and now someone opens this
-    if (gesture && isOver(sleepTimer)) setSleepTimer(null)
+    if (gesture) {
+      notify('')
+      // it ran out with nothing playing, and now someone opens this
+      if (isOver(sleepTimer)) setSleepTimer(null)
+    }
     if (!item.url && !access.has(item.folder ?? item.id)) {
       setPending(undefined)
       reconnect({ item, queue, resume })
@@ -126,7 +129,6 @@ export const usePlayback = ({ access, library, items, history, setHistory, setQu
       if (sequence !== ticket.current) return
       const progress = history[item.id]
       const start = resume && library.keepHistory && resumable(item, progress) ? progress.time : 0
-      notify('')
       setPlaying({ item, sequence, ...content, start })
       if (queue) setQueue(queue)
       if ((queue || !playing) && !beside) {

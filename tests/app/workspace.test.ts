@@ -125,6 +125,12 @@ it('restores a playlist, its order and the playback position after reconnecting 
   expect(await page.locator('.queued strong').allTextContents()).toEqual(['Episode 10', 'Episode 2'])
 }))
 
+it('still says what it skipped once the rest plays', () => withPage(async page => {
+  await page.locator('input[type=file]').setInputFiles([fixture('test-video.mp4'), join(folder, 'Season 1', 'Notes.txt')])
+  await page.waitForFunction(() => !!document.querySelector('.stage video')
+    && document.querySelector('.notifications')!.textContent === 'Skipped 1 unsupported file')
+}))
+
 it('keeps one video alive while browsing, even beside the queue, then advances between same-size files', () => withPage(async page => {
   await page.locator('input[type=file]').setInputFiles([fixture('test-video.mp4'), join(folder, 'Season 1', 'Episode 10.mp4')])
   await playing(page)
