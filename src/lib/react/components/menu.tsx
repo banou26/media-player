@@ -20,6 +20,11 @@ export const pressable = (press: (() => void) | undefined) => press ? {
   },
 } : {}
 
+/** Pressing Reset takes its row away, and a keyboard's focus with it, so that goes to the title of the page instead. */
+const keepFocus = (row: HTMLElement | null) => () => {
+  if (row?.matches(':focus-visible')) row.closest('.popover')?.querySelector<HTMLElement>('.back')?.focus()
+}
+
 /** A row that does one thing, or opens a page of its own with `opens`. */
 export const MenuRow = ({ label, value, opens, current, className, onPress }: {
   label: ReactNode
@@ -31,7 +36,7 @@ export const MenuRow = ({ label, value, opens, current, className, onPress }: {
   className?: string
   onPress: () => void
 }) => (
-  <div role='button' className={className} aria-current={current || undefined} {...pressable(onPress)}>
+  <div role='button' ref={keepFocus} className={className} aria-current={current || undefined} {...pressable(onPress)}>
     <div>{label}</div>
     <div>
       {value ? <span className='secondary'>{value}</span> : null}

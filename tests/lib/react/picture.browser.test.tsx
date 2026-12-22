@@ -271,6 +271,11 @@ describe('the Picture page', () => {
     expect(document.activeElement?.textContent).toBe('Reset')
     await userEvent.keyboard('{Enter}')
     await shows(root, FILE, WIDE)
+    // Reset has gone, and the focus is still in the menu
+    expect(document.activeElement?.textContent).toBe('Picture')
+    await userEvent.tab()
+    await userEvent.keyboard(' ')
+    await expect.poll(() => document.activeElement?.textContent).toBe('Rotate90°')
     expect(video.paused).toBe(true)
 
     await userEvent.keyboard('{Escape}')
