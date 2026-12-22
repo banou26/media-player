@@ -53,6 +53,7 @@ const PlaybackEvents = ({ playing }: { playing: Playing }) => {
   const latest = useRef(playback)
   latest.current = playback
   const resumed = useRef(false)
+  const played = useRef(false)
   // A failed read is tried again while what is loaded plays. After that a file is lost, but the server of a link can come back.
   // A failed element is rebuilt without end, and with damaged sound or pictures it fails again at the same place. Firefox names
   // the one or the other in turn, so every failure counts (Chromium 151 and Firefox 153, 2026-12-23).
@@ -62,6 +63,9 @@ const PlaybackEvents = ({ playing }: { playing: Playing }) => {
     return playbackErrors.reduce((sum, { recovered, at, count }) => recovered && at > since ? sum + count : sum, 0) > 4
   })
   useEffect(() => { if (over) playback.giveUp() }, [over])
+  // A sound file without any sound has no length, so it is never `ready` (Chromium 151).
+  const empty = usePlayer(({ ended, duration }) => ended && !duration)
+  useEffect(() => { if (empty) playback.ended(false) }, [empty])
 
   useEffect(() => {
     const media = player.target?.media as HTMLMediaElement | undefined
@@ -82,7 +86,9 @@ const PlaybackEvents = ({ playing }: { playing: Playing }) => {
       latest.current.remember({ duration, time, played: Date.now(), finished: media.ended || isWatched(playing.item, time, duration) })
     }
     const tick = () => {
-      if (media.ended) return
+      // after a failure the time is told once more, still at 0 (Chromium 151)
+      if (media.ended || !media.currentTime) return
+      played.current = true
       completed = false
       if (savedAt < 0 || Math.abs(media.currentTime - savedAt) >= 5) record()
     }
@@ -90,7 +96,8 @@ const PlaybackEvents = ({ playing }: { playing: Playing }) => {
       if (completed) return
       completed = true
       record()
-      latest.current.ended()
+      // The time is told four times a second, and a short sound ends before that, one of 0.8 s at the highest speed (Chromium 151).
+      latest.current.ended(played.current || (media.duration > 0 && media.duration < 2))
     }
     resume()
     media.addEventListener('loadedmetadata', resume)

@@ -1152,6 +1152,8 @@ it('goes on past files that are gone, empty, refused or broken, and stops once n
   await chooseFolder(page, 'Songs', {
     '1.mp4': film, '2.mp4': film, '3.mp4': '', '4.wma': 'not a song', '5.mkv': 'not a film',
     '6.mp4': Buffer.from(film).fill(0, 40_000), '7.mkv': '/normalizer-flac.mkv', '8.mp4': film,
+    // nothing came after their headers
+    '9.wav': wave({}, 0), '10.mp4': film.subarray(0, film.indexOf('mdat') + 4),
   })
   await click(page, 'Play 1.mp4')
   await playing(page)
@@ -1176,6 +1178,11 @@ it('goes on past files that are gone, empty, refused or broken, and stops once n
   expect(await page.locator('dialog').count()).toBe(0)
 }), 90_000)
 
+it('goes on from a sound that ends before the browser has once told its time', () => withPage(async page => {
+  await page.locator('input[type=file]').setInputFiles(['1.wav', '2.wav'].map(name => ({ name, mimeType: 'audio/wav', buffer: wave({}, 400) })))
+  await expect.poll(() => current(page), { timeout: 8000 }).toBe('2')
+}))
+
 it('waits for a link whose server is away, though the queue came to it by itself', () => withPage(async page => {
   let away = false
   await page.route('**/normalizer-flac.mkv', route => away ? route.abort() : route.continue())
@@ -1199,7 +1206,17 @@ it('waits for a link whose server is away, though the queue came to it by itself
 }))
 
 it('says what is wrong with a file that was pressed, and asks for its folder only when that is gone', () => withPage(async page => {
-  await chooseFolder(page, 'Songs', { '1.mp4': '/test-video.mp4', '2.mp4': '', '3.mp4': '/test-video.mp4', '4.mp4': '/test-video.mp4' })
+  const film = readFileSync(fixture('test-video.mp4'))
+  await chooseFolder(page, 'Songs', {
+    '0.mp4': film.subarray(0, film.indexOf('mdat') + 4), '1.mp4': film, '2.mp4': '', '3.mp4': film, '4.mp4': film,
+  })
+  await click(page, 'Play 0.mp4')
+  await said(page).toBe('Could not play “0.mp4”.')
+  // long enough for the next one to have come
+  await page.waitForTimeout(700)
+  expect(await current(page)).toBe('0')
+  await wake(page)
+  await click(page, 'Close player')
   await click(page, 'Play 2.mp4')
   await said(page).toBe('Empty file: “2.mp4”')
   await click(page, 'Play 1.mp4')
@@ -1503,8 +1520,8 @@ it('selects a range with Shift, plays it in the order shown, and moves by row an
   expect(await titles(page, '.queue')).toEqual(['3', '4', '5'])
 }))
 
-/** The smallest WAV that carries tags: one silent second and an INFO list. */
-const wave = (tags: Record<string, string>) => {
+/** The smallest WAV that carries tags: an INFO list and silence, 8000 samples a second. */
+const wave = (tags: Record<string, string>, samples = 8000) => {
   const chunk = (id: string, body: Buffer) => {
     const head = Buffer.alloc(8)
     head.write(id)
@@ -1520,7 +1537,7 @@ const wave = (tags: Record<string, string>) => {
   format.writeUInt16LE(8, 14)
   const info = Object.entries(tags).map(([id, value]) => chunk(id, Buffer.from(value + '\0')))
   return chunk('RIFF', Buffer.concat([
-    Buffer.from('WAVE'), chunk('fmt ', format), chunk('LIST', Buffer.concat([Buffer.from('INFO'), ...info])), chunk('data', Buffer.alloc(8000, 128)),
+    Buffer.from('WAVE'), chunk('fmt ', format), chunk('LIST', Buffer.concat([Buffer.from('INFO'), ...info])), chunk('data', Buffer.alloc(samples, 128)),
   ]))
 }
 

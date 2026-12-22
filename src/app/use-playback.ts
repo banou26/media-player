@@ -193,19 +193,22 @@ export const usePlayback = ({ access, library, items, history, setHistory, setQu
     if (id && !failed.has(id)) select(id, false)
   }
 
-  const ended = () => {
-    if (pending) return
-    failed.clear()
-    goOn()
-  }
-
-  const passOver = (item: Media) => {
+  /** An item that a person asked for stays. */
+  const passOver = (item: Media, stay = false) => {
     failed.add(item.id)
     notify('Could not play “' + item.name + '”.')
-    goOn()
+    if (!stay) goOn()
   }
   const latest = useRef(passOver)
   latest.current = passOver
+
+  /** A file that stopped after its header comes to its end as well, but without having played. */
+  const ended = (played: boolean) => {
+    if (pending || !playing) return
+    if (!played) return passOver(playing.item, playing.gesture)
+    failed.clear()
+    goOn()
+  }
 
   /** What is playing cannot go on. An item that a person asked for stays, with the player's own message. */
   const giveUp = () => { if (playing && !playing.gesture && !pending) passOver(playing.item) }
