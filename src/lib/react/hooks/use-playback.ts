@@ -288,7 +288,7 @@ export const usePlayback = (
     if (audio.length) player.setSourceState({ audioTracks: toNamedTracks(audio, labels) })
   }, [player, labels, buildSubtitleTracks])
 
-  const selectSubtitleTrack = useCallback((id: string | number | undefined): void | Promise<void> => {
+  const selectSubtitleTrack = useCallback((id: string | number | undefined, byApp?: boolean): void | Promise<void> => {
     onSubtitleSelectRef.current?.()
     const mediaSize = sizeRef.current
     const gen = ++subtitleSelectionGen.current
@@ -315,8 +315,8 @@ export const usePlayback = (
         controllerRef.current?.setExternalSubtitleTrack(ass)
         const language = languageOf({ language: track.language, title: track.label })
           ?? (wasOff ? track.label.trim() || 'und' : undefined)
-        if (language !== undefined) onSubtitleLanguageRef.current?.(language)
-        if (language && playsIn(playingAudio(), language)) onAlwaysSubtitlesRef.current?.(true)
+        if (language !== undefined) onSubtitleLanguageRef.current?.(language, byApp)
+        if (language && playsIn(playingAudio(), language)) onAlwaysSubtitlesRef.current?.(true, byApp)
       }
 
       const cacheKey = `${mediaSize}:${track.id}`

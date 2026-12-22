@@ -37,10 +37,10 @@ export const withSettings = <T extends MediaPlayerOptions>(options: T): T => {
   if (!options.settings && !onSettingsChange) return options
   // the local arm's options are absent from the remote one, where nothing reads what is added here
   const app = options as MediaPlayerLocalOptions
-  const report = <K extends keyof PlayerSettings, V extends PlayerSettings[K]>(name: K, listener?: (value: V) => void) =>
-    (value: V) => {
-      listener?.(value)
-      onSettingsChange?.({ [name]: value })
+  const report = <K extends keyof PlayerSettings, V extends PlayerSettings[K]>(name: K, listener?: (value: V, byApp?: boolean) => void) =>
+    (value: V, byApp?: boolean) => {
+      listener?.(value, byApp)
+      if (!byApp) onSettingsChange?.({ [name]: value })
     }
   const { ambientMode } = settings
   return {

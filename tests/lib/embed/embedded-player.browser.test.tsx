@@ -188,6 +188,13 @@ describe('the viewer\'s player in an app\'s page', () => {
       await show(1, [['read', undefined, ['read']], ['size', size, []], ['title', 'One', []], ['overlay', 'Drawn by the app', []], [picks, undefined, [picks]]])
       const page = () => iframe.contentDocument!
       const row = (text: string) => [...page().querySelectorAll('.track-list > div')].find((element) => element.textContent?.startsWith(text))
+      // a track the app turns on is not the viewer's choice of language, for all their videos everywhere
+      const german = { id: 'de', language: 'de', label: 'Deutsch', format: 'srt', content: '1\n00:00:00,000 --> 00:00:04,000\nHallo\n' }
+      await show(1, [['externalSubtitles', [german], []], ['externalSubtitleSelection', { id: 'de', seq: 1 }, []]])
+      await press(page, 'button.subtitles')
+      await expect.poll(() => row('Deutsch')?.getAttribute('aria-pressed'), wait).toBe('true')
+      expect(localStorage.getItem('player-settings')).toBeNull()
+      await press(page, 'button.subtitles')
       await press(page, 'button.subtitles')
       await press(page, '.track-list > div', 'Japanese')
       await press(page, 'button.subtitles')
@@ -200,6 +207,7 @@ describe('the viewer\'s player in an app\'s page', () => {
       await expect.poll(() => !!page().querySelector('button.next'), wait).toBe(true)
       expect(page().querySelector('form')).toBeNull()
       expect(heard).toEqual([])
+      expect(JSON.parse(localStorage.getItem('player-settings')!).device).toEqual({ subtitleLanguage: 'ja' })
     } finally {
       end.abort()
     }

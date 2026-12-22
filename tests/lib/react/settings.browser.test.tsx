@@ -104,6 +104,26 @@ describe('settings an app keeps for the viewer', () => {
     expect(media.volume).toBeGreaterThan(0.4)
   })
 
+  it('hear of the subtitles the viewer picks, not of those the app selects itself', async () => {
+    const changes: PlayerSettings[] = []
+    const languages: (string | null)[] = []
+    const media = createFakeRemoteMedia()
+    const { container: root } = await render(
+      <MediaPlayer
+        media={media} externalSubtitles={subtitles} externalSubtitleSelection={{ id: 'en', seq: 1 }}
+        onPreferredSubtitleLanguageChange={(language) => languages.push(language)} onSettingsChange={(change) => changes.push(change)}
+      />, box(),
+    )
+    await expect.poll(() => languages, { timeout: 5_000 }).toEqual(['en'])
+    expect(changes).toEqual([])
+    await press(root, 'button.subtitles')
+    await press(root, '.track-list > div', 'Disable')
+    await press(root, 'button.subtitles')
+    await press(root, '.track-list > div', 'English')
+    expect(changes).toEqual([{ subtitleLanguage: null }, { subtitleLanguage: 'en' }])
+    expect(languages).toEqual(['en', null, 'en'])
+  })
+
   it('go back to the app\'s own when they are taken away, as at a sign out', async () => {
     const media = createFakeRemoteMedia()
     const player = (settings: PlayerSettings) => <MediaPlayer media={media} externalSubtitles={subtitles} settings={settings} />

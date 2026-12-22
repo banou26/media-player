@@ -570,7 +570,8 @@ sets one through [`<MediaPlayer expose>`](#layout).
 mute, the volume normalizer, ambient mode, autoplay, languages, and the size, background and position of plain
 subtitles. `PlayerSettings` is plain data, so save it as it is and pass it back in `settings`. A name that is absent was
 never touched, and there the player's other options (`normalizeVolume` above) are what the app asks for. A name that is
-present wins over them. The timing of the subtitles is not part of it, since it belongs to one file.
+present wins over them. The timing of the subtitles is not part of it, since it belongs to one file, nor is a track the
+app selects itself through `externalSubtitleSelection`, which is no choice of the viewer's.
 
 The volume is set as each media starts, and languages are read then. Everything else follows `settings` at once.
 

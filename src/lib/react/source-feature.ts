@@ -210,7 +210,7 @@ export type SourceState = {
   subtitleTracks: TrackChoice[]
   /** undefined means subtitles are off. */
   selectedSubtitleTrack: string | number | undefined
-  selectSubtitleTrack: (id: string | number | undefined) => void | Promise<void>
+  selectSubtitleTrack: (id: string | number | undefined, byApp?: boolean) => void | Promise<void>
   /** What the row that turns subtitles off is called, when the source would rather name it itself. */
   subtitleOffLabel?: string
   browseSubtitles: BrowseSubtitles | null

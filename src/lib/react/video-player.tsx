@@ -258,14 +258,14 @@ type CommonOptions = {
   /**
    * As `onPreferredAudioLanguageChange`, for the subtitles menu, with null for subtitles turned off. A track that names
    * no language reports only when it turns subtitles on, by its title or label (else `und`), so the next media starts
-   * with them on too.
+   * with them on too. `byApp` is set for a track the app selected, which `onSettingsChange` does not report.
    */
-  onPreferredSubtitleLanguageChange?: (language: string | null) => void
+  onPreferredSubtitleLanguageChange?: (language: string | null, byApp?: boolean) => void
   /**
    * True when the viewer picked subtitles in the language the audio plays in: what an app saves to pass back as
    * `alwaysShowSubtitles`, so the next media in it starts with them on too.
    */
-  onAlwaysShowSubtitlesChange?: (always: boolean) => void
+  onAlwaysShowSubtitlesChange?: (always: boolean, byApp?: boolean) => void
   /**
    * Sidecar subtitle tracks offered in the CC menu (`SubtitleRenderer` locally, DOM cue overlay
    * remotely). An embedder setting tracks via `expose` wins while connected.
@@ -526,7 +526,7 @@ const PlayerRoot = ({
   const [backgroundOpacity, setBackgroundOpacity] = useSetting(options, 'subtitleBackground', 0.75, clampSubtitleBackgroundOpacity)
   const [subtitlePosition, setSubtitlePosition] = useSetting(options, 'subtitlePosition', null, (at) => at && clampSubtitlePosition(at))
   const [localSimpleCues, setLocalSimpleCues] = useState<SubtitleCue[]>([])
-  const pendingExternalSelectRef = useRef<string | null>(null)
+  const pendingExternalSelectRef = useRef<{ id: string, byApp?: boolean } | null>(null)
   const lastExternalSelectSeqRef = useRef<number | undefined>(undefined)
   const staleTracksRef = useRef<readonly TrackChoice[] | null>(null)
   const flushingExternalSelectRef = useRef(false)
@@ -851,18 +851,18 @@ const PlayerRoot = ({
 
   const subtitleTracksState = usePlayer((state) => state.subtitleTracks)
   const flushPendingExternalSelect = useCallback(() => {
-    const pendingId = pendingExternalSelectRef.current
-    if (!pendingId) return
+    const pending = pendingExternalSelectRef.current
+    if (!pending) return
     if (staleTracksRef.current !== null) {
       if (player.subtitleTracks === staleTracksRef.current) return
       staleTracksRef.current = null
     }
-    if (!player.subtitleTracks.some((track) => track.id === pendingId)) return
+    if (!player.subtitleTracks.some((track) => track.id === pending.id)) return
     pendingExternalSelectRef.current = null
     flushingExternalSelectRef.current = true
     try {
       Promise.resolve()
-        .then(() => player.selectSubtitleTrack(pendingId))
+        .then(() => player.selectSubtitleTrack(pending.id, pending.byApp))
         .catch((err) => { console.warn('[media-player] external subtitle selection failed:', err) })
     } finally {
       flushingExternalSelectRef.current = false
@@ -870,7 +870,7 @@ const PlayerRoot = ({
   }, [player])
 
   onSelectExternalSubtitleRef.current = (trackId: string) => {
-    pendingExternalSelectRef.current = toExternalTrackId(trackId)
+    pendingExternalSelectRef.current = { id: toExternalTrackId(trackId), byApp: true }
     flushPendingExternalSelect()
   }
 
@@ -880,7 +880,7 @@ const PlayerRoot = ({
     if (externalSelectId === undefined || externalSelectSeq === undefined) return
     if (lastExternalSelectSeqRef.current === externalSelectSeq) return
     lastExternalSelectSeqRef.current = externalSelectSeq
-    pendingExternalSelectRef.current = toExternalTrackId(externalSelectId)
+    pendingExternalSelectRef.current = { id: toExternalTrackId(externalSelectId), byApp: true }
     flushPendingExternalSelect()
   }, [externalSelectId, externalSelectSeq, flushPendingExternalSelect])
 
@@ -894,7 +894,7 @@ const PlayerRoot = ({
     const identity = prevMediaIdentityRef.current
     const added = await readDroppedSubtitleFiles(files)
     if (!added.length || prevMediaIdentityRef.current !== identity) return
-    pendingExternalSelectRef.current = toExternalTrackId(added[0]!.id)
+    pendingExternalSelectRef.current = { id: toExternalTrackId(added[0]!.id) }
     setDroppedSubtitles((prev) => [...prev, ...added])
     onExternalSubtitleDropRef.current?.(added)
   }, [])
