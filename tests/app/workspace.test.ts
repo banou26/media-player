@@ -1306,6 +1306,8 @@ it('takes a subtitle file the viewer opens for their choice of language, but not
     const [picker] = await Promise.all([page.waitForEvent('filechooser'), click(page, 'Open subtitles', '.popover')])
     await picker.setFiles([{ name, mimeType: 'application/x-subrip', buffer: Buffer.from(subtitle) }])
   }
+  await openSubtitles('Holiday 2018.srt')
+  await expect.poll(() => kept(page)).toEqual({ subtitleLanguage: '' })
   await openSubtitles('Holiday.fr.srt')
   await expect.poll(() => kept(page)).toEqual({ subtitleLanguage: 'fr' })
   await page.locator('.subtitle-cue-line, canvas').first().waitFor()

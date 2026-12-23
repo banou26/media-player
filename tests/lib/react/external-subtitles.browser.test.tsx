@@ -518,6 +518,25 @@ describe('external subtitle tracks', () => {
     expect(ticked(hiddenScreen.container)).toBe('Disable')
   }, 120_000)
 
+  it.each([
+    ['a preference without a name', '', NATIVE_FIXTURE, 'green'],
+    ['the name of the file that was on before', 'Show 1', NATIVE_FIXTURE, 'green'],
+    ['a video that has tracks of its own', '', LANGUAGES_FIXTURE, 'red'],
+  ])('starts a viewer of subtitles that name no language on the full ones of the next video: %s', async (_, preferred, video, colour) => {
+    const track = (label: string, language: string, color: string): ExternalSubtitleTrack =>
+      ({ id: label, language, label, format: 'srt', content: BAND_SRT(color, label) })
+    const { container } = await render(
+      <MediaPlayer
+        {...await httpSource(video)}
+        {...playerAssets}
+        externalSubtitles={[track('Show 2.fr', 'fr', '#0000ff'), track('Show 2.forced', 'und', '#ffffff'), track('Show 2', 'und', '#00ff00')]}
+        preferredSubtitleLanguage={preferred}
+      />,
+      sized(),
+    )
+    await expect.poll(() => colourOf(container), { timeout: 30_000 }).toBe(colour)
+  }, 60_000)
+
   it('loads and renders remote external subtitles over the MessagePort protocol', async () => {
     const source = await httpSource(NATIVE_FIXTURE)
     const { port1, port2 } = new MessageChannel()

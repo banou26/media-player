@@ -427,7 +427,8 @@ export type MediaPlayerLocalOptions =
     /**
      * As `preferredAudioLanguage`, for subtitles, where signs and songs or forced tracks count as partial and a file
      * with none starts on its first track. null starts every file with subtitles off, and a preference that names no
-     * language starts on the track titled as it is.
+     * language starts on the track titled as it is, else on the file's default, else on an external track that names
+     * none either.
      */
     preferredSubtitleLanguage?: string | null
     /**

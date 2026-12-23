@@ -10,9 +10,9 @@ import { hasLines } from '../../engine/subtitle-convert'
 import { softwareSurfaces } from '../../engine/video-surface'
 import { usePlayer } from '../player'
 import { useLabels } from '../labels'
-import { externalTrackLabel, isExternalTrackId, rawExternalTrackId, toExternalTrackId } from '../../utils/external-subtitles'
+import { externalTrackLabel, isExternalTrackId, rawExternalTrackId, SUBTITLE_NOTE, toExternalTrackId } from '../../utils/external-subtitles'
 import { toNamedTracks } from '../../utils/track-label'
-import { languageOf, playsIn, startingTracks } from '../../language'
+import { languageOf, languageTag, playsIn, startingTracks } from '../../language'
 
 /**
  * A wedged element is rebuilt, however many times it takes.
@@ -368,13 +368,16 @@ export const usePlayback = (
 
     const ext = externalSubtitlesRef.current
     if (!ext.length) return
-    const extStart = startingTracks(
-      audioList,
-      ext.map((track) => ({ language: track.language, title: track.label })),
-      preferencesRef.current,
-    ).subtitles
-    if (extStart === null || extStart < 0) return
-    const match = ext[extStart]
+    const tracks = ext.map((track) => ({ language: track.language, title: track.label }))
+    const extStart = startingTracks(audioList, tracks, preferencesRef.current).subtitles
+    if (extStart === null) return
+    let match = ext[extStart]
+    // A preference that names no language stands for a track that named none, as a file called like its video does. The
+    // media's own first track is on already, if it has one.
+    if (!match && !languageTag(pref) && !streams.current.subtitles.length) {
+      const unnamed = ext.filter((_, index) => !languageOf(tracks[index]))
+      match = unnamed.find(({ label }) => !SUBTITLE_NOTE.test(label)) ?? unnamed[0]
+    }
     if (!match) return
     const storeId = toExternalTrackId(match.id)
     if (player.selectedSubtitleTrack === storeId) return

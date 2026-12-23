@@ -198,7 +198,7 @@ export const usePlayback = ({
       } : active)
       // the player takes this for the app's doing, but it is the viewer's choice, for the next videos too
       const { language } = tracks[0]
-      if (language !== 'und' || settings.get().subtitleLanguage === null) settings.change({ subtitleLanguage: language })
+      if (language !== 'und' || settings.get().subtitleLanguage == null) settings.change({ subtitleLanguage: language })
     } catch { notify('Could not read the subtitles. Choose another file.') }
   }
 

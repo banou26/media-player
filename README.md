@@ -785,8 +785,8 @@ track names its language, its tag or else its title, or null for subtitles off. 
 the preferred language, else on its default: a commentary or an audio description in it does not count. Subtitles start
 on the full track in the language, else on a signs and songs one in it, else on the default. What the viewer picks wins
 for that file. A subtitle track that names no language is reported
-by its title, and only when it turns subtitles on, so the next file starts with them on, on the track of that title if
-it has one.
+by its title, and only when it turns subtitles on, so the next file starts with them on: on the track of that title if
+it has one, else on its default, else on an external track that names no language either.
 
 To start in the viewer's own language, pass it as both preferences with `alwaysShowSubtitles={false}`: a file with audio
 in it plays that audio with subtitles off, and any other plays its original audio with subtitles in it. Subtitles are
