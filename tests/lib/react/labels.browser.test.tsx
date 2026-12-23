@@ -427,7 +427,7 @@ describe('a player given a language', () => {
     await translated(player.root)
     const seen = await walk(player)
     expect(Object.fromEntries(seen)['settings menu']).toBe(settings)
-    // these three are numbers alone, written in the digits the engine's own data gives each language
+    // these three are numbers alone
     expect(unchanged(seen).filter((where) => !['volume-slider tooltip', 'speed presets', 'speed readout'].includes(where))).toEqual([])
   }, 60_000)
 
@@ -470,6 +470,20 @@ describe('a player given a language', () => {
     await settle()
     // es-419 itself writes 0.5
     expect([...root.querySelectorAll('.playback-rate .options > div')].map((preset) => preset.textContent?.trim())).toEqual(['0,5x', '1x', '1,5x', '2x', '2,5x', '3x', '3,5x', '4x'])
+  }, 30_000)
+
+  it('of a region with digits of its own is shown with 0 to 9', async () => {
+    const { root } = await mount({ language: 'ar-EG' })
+    await translated(root)
+    store.set!({ playbackErrors: ERRORS })
+    button(root, 'settings').click()
+    await settle()
+    setting(root, 'Playback speed').click()
+    await settle()
+    expect([...root.querySelectorAll('.playback-rate .options > div')].map((preset) => preset.textContent?.trim()).join(' ')).toMatch(/^0.5x 1x /)
+    button(root, 'errors').click()
+    await settle()
+    expect(root.querySelector('.error-list .when')!.textContent).toMatch(/\d:49:24/)
   }, 30_000)
 })
 

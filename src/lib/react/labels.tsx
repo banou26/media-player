@@ -112,7 +112,7 @@ const labelsOf = (intl: IntlShape | undefined, language: string | undefined): La
   const locale = language ? readable(language) ?? 'en' : undefined
   return {
     format: (label, ...[values]) => intl ? intl.formatMessage({ id: label, defaultMessage: label }, values) : fill(label, values),
-    number: (value, options) => new Intl.NumberFormat(locale ?? 'en', options).format(value),
+    number: (value, options) => new Intl.NumberFormat(locale ?? 'en', { numberingSystem: 'latn', ...options }).format(value),
     locale,
   }
 }
