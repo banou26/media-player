@@ -25,6 +25,7 @@ const fromUrl = async (
   }
 ) => {
   const length = _length ?? await probeLength(url, credentials)
+  let caching: RequestCache = 'default'
   const read = async (offset: number, size: number) => {
     /*
      * A read that starts at or past the end answers empty, the way slicing a Blob does.
@@ -37,12 +38,18 @@ const fromUrl = async (
      */
     const end = Math.min(offset + size, length) - 1
     if (end < offset) return new ArrayBuffer(0)
-    const response = await fetch(url, {
-      headers: { Range: `bytes=${offset}-${end}` },
-      credentials,
-    })
-    if (!response.ok) throw new Error(`The source could not be read: HTTP ${response.status}`)
-    return response.arrayBuffer()
+    /** The part, or nothing where the server sends the whole file instead, which can be gigabytes. */
+    const ask = async (cache: RequestCache) => {
+      const response = await fetch(url, { headers: { Range: `bytes=${offset}-${end}` }, credentials, cache })
+      if (!response.ok) throw new Error(`The source could not be read: HTTP ${response.status}`)
+      if (response.status === 206 || end - offset + 1 === length) return response.arrayBuffer()
+      void response.body?.cancel()
+    }
+    // With one part in its cache, Chromium 151 asks for the next one only `If-Range` the file is still the same. A server
+    // that does not know its own tag again then sends all of it, as Wikimedia's, whose tags have no quotes.
+    const part = await ask(caching) ?? await ask(caching = 'no-store')
+    if (!part) throw new Error('The source does not support range requests')
+    return part
   }
   return { length, name, read, readsDownload: true }
 }

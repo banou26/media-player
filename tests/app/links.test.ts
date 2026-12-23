@@ -126,6 +126,23 @@ it('plays a song that was saved as a film', () => withPage(async page => {
   expect(await page.locator('.stage audio').count()).toBe(1)
 }))
 
+it('loads no more than it needs of a film whose server does not know its own tag again', () => withPage(async page => {
+  // With a part of the film in its cache Chromium asks `If-Range` for the next one. A page with a route has no cache.
+  await page.context().unrouteAll()
+  const whole: ServerResponse[] = []
+  handlers.forgetful = (request, response, name) => {
+    if (request.headers['if-range']) {
+      delete request.headers.range
+      whole.push(response)
+    }
+    give(request, response, contents(name), { ...cors, etag: 'without-quotes', 'last-modified': 'Fri, 03 Apr 2026 09:51:49 GMT' })
+  }
+  await openLink(page, '/forgetful/long-gop.mkv')
+  await reaches(page, 1)
+  expect(whole.map(response => response.writableFinished)).toEqual(whole.map(() => false))
+  if (!process.env.MEDIA_PLAYER_APP_ENGINE) expect(whole.length).toBeGreaterThan(0)
+}))
+
 it('goes on where a song was once its server is back, playing or paused', () => withPage(async page => {
   // the first answer ends early, and with the server away nothing comes after it
   let cut = true

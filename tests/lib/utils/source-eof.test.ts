@@ -68,3 +68,27 @@ it('lets go of a server that answers its first question with the whole file', as
   await expect(inputToRemuxerInput({ url: 'https://example.test/radio' })).rejects.toThrow('length')
   expect(cancel).toHaveBeenCalledOnce()
 })
+
+describe('a server that sends the whole file for a part of it', () => {
+  it('is asked past the cache from then on', async () => {
+    const asked: unknown[] = []
+    const parts = server([])
+    const cancel = vi.fn()
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      asked.push(init?.cache)
+      return init?.cache === 'no-store' ? parts(url, init) : new Response(new ReadableStream({ cancel }))
+    })
+    const source = await inputToRemuxerInput({ url: 'https://example.test/video.mkv', length: LENGTH })
+    expect((await source.read(80, 10)).byteLength).toBe(10)
+    expect((await source.read(0, 10)).byteLength).toBe(10)
+    expect(asked).toEqual(['default', 'no-store', 'no-store'])
+    expect(cancel).toHaveBeenCalledOnce()
+  })
+
+  it('is refused when it does so again, but not when all of it was asked for', async () => {
+    vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(LENGTH)))
+    const source = await inputToRemuxerInput({ url: 'https://example.test/video.mkv', length: LENGTH })
+    await expect(source.read(80, 10)).rejects.toThrow('range')
+    expect((await source.read(0, 200)).byteLength).toBe(LENGTH)
+  })
+})
