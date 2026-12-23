@@ -1118,6 +1118,7 @@ const softwareFixtures = [
   softwareFixture('software-hi10', 'libx264', 'yuv420p10le'),
   softwareFixture('software-mpeg4', 'mpeg4', 'yuv420p'),
   softwareFixture('software-silent', 'libx264', 'yuv420p', false),
+  softwareFixture('software-rgb', 'libx264rgb', 'rgb24'),
   hdrPqFixture('software-hdr-pq.mkv', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '4'),
   hdrPqFixture('native-hdr-pq.webm', '-c:v', 'libvpx-vp9', '-profile:v', '2', '-deadline', 'realtime', '-cpu-used', '8', '-crf', '4', '-b:v', '0'),
 ]

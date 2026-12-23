@@ -22,14 +22,17 @@ const open = async (fixture: string, videoDecode?: PlaybackOptions['videoDecode'
   stage.append(video, subtitles)
   document.body.append(stage)
   cleanups.push(() => stage.remove())
+  const told: string[] = []
   const controller = await startPlayback({
     ...playerAssets, videoElement: video, subtitleContainer: subtitles, videoDecode,
     read: async (offset, size) => bytes.slice(offset, offset + size), length: bytes.byteLength,
+    onError: (error) => told.push((error as Error).message),
+    onRecovered: () => told.push('recovered'),
   })
   cleanups.push(controller.destroy)
   await expect.poll(() => video.readyState, { timeout: 8000 }).toBeGreaterThanOrEqual(2)
   const canvas = stage.querySelector<HTMLCanvasElement>('[data-software-video]')
-  return { video, stage, subtitles, canvas, controller }
+  return { video, stage, subtitles, canvas, controller, told }
 }
 
 const pixel = (source: HTMLCanvasElement | HTMLVideoElement) => {
@@ -92,6 +95,13 @@ it('keeps a native clock for forced software video without audio through pause, 
   await video.play()
   await expect.poll(() => video.ended, { timeout: 4000 }).toBe(true)
   expect(video.currentTime).toBeCloseTo(4, 1)
+}, 15000)
+
+it('keeps telling that it cannot draw the picture while the sound plays on', async () => {
+  const { video, told } = await open('software-rgb', 'software')
+  await video.play()
+  await expect.poll(() => video.ended, { timeout: 8000 }).toBe(true)
+  expect(told).toEqual([expect.stringContaining('planar')])
 }, 15000)
 
 it('samples the software picture for ambient light and burn-in PiP', async () => {

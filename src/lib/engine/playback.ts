@@ -460,6 +460,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     if (metadata.attachments?.length) subtitles.pushAttachments(metadata.attachments)
 
     let outstandingError = false
+    // whether it is of a picture that could not be drawn, which no read of the sound takes back
+    let pictureFailed = false
     // 'Cancelled' covers both an aborted task and a read that gave up, so it is only noise mid-seek
     const reportError = (error: unknown, aborted: boolean, terminal = false) => {
       const cancelled = (error as Error)?.message === 'Cancelled'
@@ -481,7 +483,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
      */
     let elementFailed = false
     const recovered = () => {
-      if (!outstandingError) return
+      if (!outstandingError || pictureFailed) return
       outstandingError = false
       onRecovered?.()
     }
@@ -500,7 +502,11 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     const pictures = software ? createSoftwareVideo(
       videoElement, subtitleContainer, metadata.videoInfo, remuxer,
       () => { void pump().catch(error => reportError(error, destroyed)) },
-      error => { if (!readFailed()) reportError(error, destroyed) },
+      error => {
+        if (readFailed()) return
+        pictureFailed = true
+        reportError(error, destroyed)
+      },
     ) : undefined
     teardown.push(pictures ? pictures.destroy : showHdrAsSdr(videoElement, metadata.videoInfo))
     onAudioStreams?.(audioStreams, selectedAudio)
