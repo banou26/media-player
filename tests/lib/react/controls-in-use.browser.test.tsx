@@ -383,8 +383,9 @@ describe('the sliders', () => {
     }
   })
 
-  it('leave out the volume where a page cannot set it, as on an iPhone', async () => {
-    vi.spyOn(HTMLMediaElement.prototype, 'volume', 'get').mockReturnValue(1)
+  it('leave out the volume on an iPhone, which takes one from a page and forgets it', async () => {
+    vi.spyOn(Navigator.prototype, 'vendor', 'get').mockReturnValue('Apple Computer, Inc.')
+    vi.spyOn(Navigator.prototype, 'maxTouchPoints', 'get').mockReturnValue(5)
     const { container, one } = await mount()
     expect(one('button.sound')).not.toBeNull()
     expect(slider(container, 'Volume')).toBeNull()

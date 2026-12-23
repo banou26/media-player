@@ -181,6 +181,8 @@ const SOURCE_OPEN_TIMEOUT = 15_000
 // MSE fires SourceBuffer `error` ahead of the media thread's element `error` event.
 const INIT_ERROR_SETTLE_MS = 500
 export const isAppleWebKit = () => globalThis.navigator?.vendor === 'Apple Computer, Inc.'
+/** An iPhone or iPad. A Mac has the same vendor and no touch points. */
+export const isAppleTouch = () => isAppleWebKit() && navigator.maxTouchPoints > 0
 // Measured 2026-11-29 across 20 codecs: decodingInfo agrees with MediaSource.isTypeSupported 20/20
 // in Chromium 151 and Firefox 151, while Safari 27.2's MediaSource.isTypeSupported returns true for
 // VP9 Profiles 1 and 3 (vp09.01/03) and AV1 High/Professional (av01.1/2) before CoreMedia fails

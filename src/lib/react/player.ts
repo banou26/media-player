@@ -8,9 +8,11 @@ import {
   fullscreenFeature as builtInFullscreenFeature,
   pipFeature as builtInPipFeature,
   videoFeatures,
+  volumeFeature as builtInVolumeFeature,
 } from '@videojs/core/dom'
 import { createPlayer } from '@videojs/react'
 
+import { isAppleTouch } from '../engine/playback'
 import { expiredLiveResumeTime, resolveMediaSeekWindow, staysAtStart } from '../utils/seek-window'
 import { isSilent } from '../utils/volume-utils'
 import { fullscreenFeature } from './fullscreen-feature'
@@ -27,10 +29,21 @@ const pipFeature = definePlayerFeature<PipState>({
   attach: (ctx) => builtInPipFeature.attach?.(ctx as Parameters<NonNullable<typeof builtInPipFeature.attach>>[0]),
 })
 
+const volumeFeature = definePlayerFeature<ReturnType<typeof builtInVolumeFeature.state>>({
+  name: builtInVolumeFeature.name,
+  state: (ctx) => builtInVolumeFeature.state(ctx),
+  attach: (ctx) => {
+    builtInVolumeFeature.attach?.(ctx)
+    // It takes a volume and has forgotten it by the next task (iOS 26.5), too late for the built-in check.
+    if (isAppleTouch() && ctx.get().volumeAvailability === 'available') ctx.set({ volumeAvailability: 'unsupported' })
+  },
+})
+
 const features = videoFeatures.map((feature) => (
   feature === builtInFullscreenFeature ? fullscreenFeature
     : feature === builtInPipFeature ? pipFeature
-      : feature
+      : feature === builtInVolumeFeature ? volumeFeature
+        : feature
 )) as unknown as typeof videoFeatures
 
 // The preset plus our own source state, so the chrome reads one store rather than a store and a

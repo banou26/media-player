@@ -1,4 +1,4 @@
-import { isAppleWebKit } from '../engine/playback'
+import { isAppleTouch } from '../engine/playback'
 import { setSoundOutput } from './volume-normalizer'
 
 /** Speakers or headphones, as the browser names them. They tell who someone is, so neither is for storing or logging. */
@@ -66,8 +66,7 @@ export const followSoundOutput = (element: HTMLMediaElement) => {
 export const canSwitchRouted = () => 'setSinkId' in AudioContext.prototype
 
 /** Whether this browser can change the output of an element. An iPhone or iPad claims to and changes nothing. */
-export const canSwitchOutput = () =>
-  'setSinkId' in HTMLMediaElement.prototype && !(isAppleWebKit() && navigator.maxTouchPoints > 0)
+export const canSwitchOutput = () => 'setSinkId' in HTMLMediaElement.prototype && !isAppleTouch()
 
 /**
  * Whether the viewer can be asked for the outputs, which the page around a frame may not allow. Firefox then refuses an
