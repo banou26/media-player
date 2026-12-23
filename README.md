@@ -406,7 +406,8 @@ viewer chose lasts until the player is given another file or another `media`, an
 Subtitles and controls stay as they are, while the ambient light, the seek previews and picture in picture follow the
 picture. An app reaches the same choices through `usePlayer((state) => state.picture)`.
 
-It is a CSS `transform` on the `<video>`, set only while something is chosen.
+It is a CSS `transform` on the `<video>`, set only while something is chosen, or where the player itself has to turn a
+film that a phone took upright.
 
 ### Skip Opening and Skip Ending
 

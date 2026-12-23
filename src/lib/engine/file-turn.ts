@@ -21,7 +21,9 @@ export const turnInFile = async (read: (offset: number, size: number) => Promise
     // the turn of a picture alone, which has a width
     const matrix = start + (view.getUint8(start + 8) ? 60 : 48)
     if (type === TKHD && matrix + 40 <= view.byteLength && view.getUint32(matrix + 36)) {
-      const quarters = Math.round(Math.atan2(view.getInt32(matrix + 4), view.getInt32(matrix)) / (Math.PI / 2))
+      const [a, b, c, d] = [0, 4, 12, 16].map((offset) => view.getInt32(matrix + offset)) as [number, number, number, number]
+      // mirrored as well, it stands upright with the turn alone
+      const quarters = Math.round(Math.atan2(b, a * d < b * c ? -a : a) / (Math.PI / 2))
       return (quarters * 90 + 360) % 360
     }
     at += type === MOOV || type === TRAK ? 8 : size
