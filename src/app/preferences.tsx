@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { Info, Minus, Plus, Trash2 } from 'lucide-react'
 
 import { SOUND_PRESETS } from '../lib/audio/sound-presets'
+import { isAppleWebKit } from '../lib/engine/playback'
 import { LABELS } from '../lib/labels'
 import { languageTag } from '../lib/language'
 import { followAccount, settings, useSettings, useSettingsPlace } from '../settings'
@@ -90,13 +91,15 @@ export const Preferences = () => {
         <Switch label="Play next automatically" on={chosen.autoplayNext ?? true} onChange={autoplayNext => change({ autoplayNext })} />
         <Switch label="Remember playback progress" on={library.keepHistory} onChange={keepHistory => patch({ keepHistory })} />
         <Switch label="Ambient mode" on={chosen.ambientMode ?? true} onChange={ambientMode => change({ ambientMode })} />
-        <Switch label="Normalize volume" on={chosen.normalizeVolume ?? true} onChange={normalizeVolume => change({ normalizeVolume })} />
-        <label className="setting">{LABELS.sound}
-          <select value={chosen.soundPreset ?? ''} onChange={({ target }) => change({ soundPreset: (target.value || null) as SoundPreset | null })}>
-            <option value="">{LABELS.originalSound}</option>
-            {SOUND_PRESETS.map(preset => <option key={preset} value={preset}>{LABELS[preset]}</option>)}
-          </select>
-        </label>
+        {!isAppleWebKit() && <>
+          <Switch label="Normalize volume" on={chosen.normalizeVolume ?? true} onChange={normalizeVolume => change({ normalizeVolume })} />
+          <label className="setting">{LABELS.sound}
+            <select value={chosen.soundPreset ?? ''} onChange={({ target }) => change({ soundPreset: (target.value || null) as SoundPreset | null })}>
+              <option value="">{LABELS.originalSound}</option>
+              {SOUND_PRESETS.map(preset => <option key={preset} value={preset}>{LABELS[preset]}</option>)}
+            </select>
+          </label>
+        </>}
         <Language label="Audio language" value={chosen.audioLanguage} onChange={language => change({ audioLanguage: language ?? '' })} />
       </section>
       <section>

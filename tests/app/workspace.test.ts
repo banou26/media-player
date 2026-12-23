@@ -1385,6 +1385,16 @@ it('names the tab, answers the media keys and comes back at the same volume', ()
   expect(await volume()).toBe(chosen)
 }))
 
+it('offers no sound settings where the browser gives no sound to work on', () => withPage(async page => {
+  // as Safari
+  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'vendor', { value: 'Apple Computer, Inc.' }))
+  await page.reload()
+  await click(page, 'Settings', 'nav')
+  const settings = page.locator('dialog section').first()
+  await settings.getByText('Ambient mode').waitFor()
+  for (const label of ['Normalize volume', 'Sound']) expect(await settings.getByText(label, { exact: true }).count(), label).toBe(0)
+}))
+
 it('shows the same settings in its own panel and in the player, and keeps them when the library is cleared', () => withPage(async page => {
   await click(page, 'Settings', 'nav')
   const panel = page.locator('dialog')
