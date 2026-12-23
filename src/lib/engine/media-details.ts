@@ -1,12 +1,15 @@
 import type { RemuxerInitResult } from 'libav-wasm'
 
 import { isGecko } from './picture-in-picture'
+import { turnedSize } from './video-surface'
 
 /** What is known of a media, for its viewer to read. A field is absent when it is not known. */
 export type MediaDetails = {
-  /** The picture's size in pixels as the file holds it, where one that a phone filmed upright lies on its side. */
+  /** The picture's size in pixels, the right way up. */
   width: number
   height: number
+  /** How far the file's picture is turned for that, in degrees clockwise. One that a phone filmed upright lies on its side. */
+  rotation?: 0 | 90 | 180 | 270
   hdr?: boolean
   /** FFmpeg's name of the format, such as `h264` or `mpeg2video`. */
   videoCodec?: string
@@ -47,8 +50,8 @@ export const soundOf = (init: ArrayBuffer): MediaDetails['sound'] => {
 }
 
 export const detailsOf = ({ videoInfo, info, data }: RemuxerInitResult, software: boolean): MediaDetails => ({
-  width: videoInfo.width,
-  height: videoInfo.height,
+  ...turnedSize(videoInfo, videoInfo.rotation),
+  rotation: videoInfo.rotation,
   hdr: videoInfo.colorTransfer === 'smpte2084' || videoInfo.colorTransfer === 'arib-std-b67',
   videoCodec: videoInfo.codec,
   videoMimeType: info.input.videoMimeType,
@@ -70,9 +73,12 @@ export const decodingInfo = async (codec: string, width: number, height: number,
  * - Firefox says yes to any picture up to 640x480, and no to every one while it hides the machine from pages
  *   (`resistFingerprinting`), which its answer for one of that size gives away.
  */
-export const decoderOf = async ({ width, height, videoCodec, videoMimeType, software }: MediaDetails, frameRate = 30) => {
+export const decoderOf = async (details: MediaDetails, frameRate = 30) => {
+  const { rotation, videoCodec, videoMimeType, software } = details
   if (software) return 'processor'
   if (!videoMimeType) return undefined
+  // a decoder gets the picture as it lies in the file
+  const { width, height } = turnedSize(details, rotation)
   const { supported, powerEfficient } = await decodingInfo(videoMimeType, width, height, frameRate)
   if (!supported) return undefined
   if (isGecko()) {
