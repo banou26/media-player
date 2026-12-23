@@ -77,9 +77,22 @@ const fingerprintFilter = (rate, f = 2000) => {
 }
 
 // as many as the worklet's node takes, so the analysis hears what the worklet does
-const MAX_CHANNELS = 6
+const MAX_CHANNELS = 8
 // BS.1770 channel weights in WAVE order: the LFE counts for nothing, the surrounds for +1.5 dB
-const channelWeight = (index, count) => count === MAX_CHANNELS ? [1, 1, 1, 0, 1.41, 1.41][index] : 1
+const channelWeight = (index, count) => count < 6 || index < 3 ? 1 : index === 3 ? 0 : 1.41
+
+const LEFT = [Math.SQRT1_2, 0], RIGHT = [0, Math.SQRT1_2], BOTH = [Math.SQRT1_2, Math.SQRT1_2], NEITHER = [0, 0]
+/*
+ * How loud the channels behind the front pair are in it, by their number, in WAVE order. Web Audio mixes mono, stereo,
+ * quad and 5.1 for the speakers, and of any other layout it plays the front pair alone, without the voices. So those are
+ * mixed here, as loud as it has them in 5.1.
+ */
+const BEHIND_FRONT = {
+  3: [BOTH],
+  5: [BOTH, LEFT, RIGHT],
+  7: [BOTH, NEITHER, BOTH, LEFT, RIGHT],
+  8: [BOTH, NEITHER, LEFT, RIGHT, LEFT, RIGHT],
+}
 
 /*
  * The cut computed ahead, from 1 ms bins of K-weighted energy. Each stage holds a reading to a headroom over the
@@ -1318,16 +1331,14 @@ const defineProcessor = () => class VolumeNormalizer extends AudioWorkletProcess
       }
       this.lineIndex = (at + 1) % delay
     }
-    // Web Audio mixes mono, stereo, quad and 5.1 for the speakers, and of 3.0 and 5.0 it plays the front pair alone. So
-    // the centre, where the voices are, and the back pair go into that here, as loud as it mixes those of 5.1.
-    if (output.length === 3 || output.length === 5) {
-      for (let c = 2; c < output.length; c++) {
-        for (let i = 0; i < frames; i++) {
-          if (c !== 4) output[0][i] += Math.SQRT1_2 * output[c][i]
-          if (c !== 3) output[1][i] += Math.SQRT1_2 * output[c][i]
-        }
-        output[c].fill(0)
+    const mix = BEHIND_FRONT[output.length]
+    for (let c = 2; mix && c < output.length; c++) {
+      const [left, right] = mix[c - 2]
+      for (let i = 0; i < frames; i++) {
+        output[0][i] += left * output[c][i]
+        output[1][i] += right * output[c][i]
       }
+      output[c].fill(0)
     }
     return true
   }

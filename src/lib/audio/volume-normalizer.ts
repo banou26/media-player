@@ -22,9 +22,8 @@ export const createVolumeNormalizerNode = async (
 ) => {
   await context.audioWorklet.addModule(workletUrl)
   return new AudioWorkletNode(context, 'banou-volume-normalizer', {
-    // With one input, one output and no outputChannelCount, the output follows the input's channels, up to the six
-    // that Web Audio can mix down for the speakers: of 7.1 it would play the first two alone, without the voices.
-    channelCount: 6,
+    // with one input, one output and no outputChannelCount, the output follows the input's channels, up to those of 7.1
+    channelCount: 8,
     channelCountMode: 'clamped-max',
     processorOptions: options,
   })

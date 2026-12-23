@@ -113,17 +113,21 @@ describe('the analysis, as the file is read', () => {
     }
   })
 
-  it('leaves out the last two channels of 7.1, which the worklet does not play', () => {
-    const { blocks, toWorklet } = collect()
-    const analysis = createAnalysis({ toWorklet })
+  it('hears the side pair of 7.1 as the one behind of 5.1', () => {
     const frames = 20 * RATE
-    const left = signal.left.slice(0, frames), right = signal.right.slice(0, frames)
-    const silent = new Float32Array(frames), sides = right.map((v) => 4 * v)
-    analysis.startRun(0, 0, true)
-    analysis.push([left, right, silent, silent, silent, silent, sides, sides], frames, RATE, 0)
-    analysis.flushBlocks()
-    expect(Math.abs(analysis.normal() - Math.max(-26, normalLevel(bins.energy.subarray(0, 20_000))))).toBeLessThan(0.01)
-    expect(maxDifference(blocks.get(0)!.finger, bins.finger.map((v) => Math.log(v + 1e-10)), 0)).toBeLessThan(0.01)
+    const silent = new Float32Array(frames), front = [signal.left.slice(0, frames), signal.right.slice(0, frames), silent, silent]
+    const pair = front.slice(0, 2).map((channel) => channel.map((v) => 4 * v))
+    const [five, seven] = [[...front, ...pair], [...front, silent, silent, ...pair]].map((channels) => {
+      const { blocks, toWorklet } = collect()
+      const analysis = createAnalysis({ toWorklet })
+      analysis.startRun(0, 0, true)
+      analysis.push(channels, frames, RATE, 0)
+      analysis.flushBlocks()
+      return { normal: analysis.normal(), finger: blocks.get(0)!.finger }
+    })
+    expect(seven!.normal).toBeCloseTo(five!.normal, 5)
+    expect(seven!.normal, 'the pair counts').toBeGreaterThan(Math.max(-26, normalLevel(bins.energy.subarray(0, 20_000))) + 3)
+    expect(maxDifference(seven!.finger, five!.finger, 0)).toBeLessThan(0.01)
   })
 
   it('knows a cut only once what follows it is read, and holds the level up while the file is partly read', () => {

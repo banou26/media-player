@@ -106,12 +106,13 @@ describe('the volume normalizer, offline', () => {
 })
 
 describe('the channels of a film, on two speakers', () => {
-  /** What the speakers play of a second of a film whose channels each carry a tone, of `hz`, or are silent at 0. */
-  const play = async (hz: number[], normalized = false) => {
+  /** What the speakers play of a second of a film whose channels each carry the tones of `hz`. */
+  const play = async (hz: number[][], normalized = false) => {
     const context = new OfflineAudioContext({ numberOfChannels: 2, length: RATE, sampleRate: RATE })
     const buffer = new AudioBuffer({ numberOfChannels: hz.length, length: RATE, sampleRate: RATE })
-    for (const [channel, frequency] of hz.entries()) {
-      buffer.copyToChannel(Float32Array.from({ length: RATE }, (_, i) => 0.1 * Math.sin(2 * Math.PI * frequency * i / RATE)), channel)
+    for (const [channel, tones] of hz.entries()) {
+      buffer.copyToChannel(Float32Array.from({ length: RATE }, (_, i) =>
+        tones.reduce((sum, frequency) => sum + 0.1 * Math.sin(2 * Math.PI * frequency * i / RATE), 0)), channel)
     }
     const source = new AudioBufferSourceNode(context, { buffer })
     const last = normalized ? source.connect(await createVolumeNormalizerNode(context, workletUrl)) : source
@@ -121,17 +122,21 @@ describe('the channels of a film, on two speakers', () => {
     return [heard.getChannelData(0), heard.getChannelData(1)] as const
   }
 
-  // front pair, centre, LFE, back pair, side pair. The browser mixes the first four by itself, and the others are heard
-  // as the 5.1 beside them.
-  it.each<[string, number[], number[]?]>([
-    ['mono', [900]],
-    ['stereo', [400, 600]],
-    ['quad', [400, 600, 1300, 1700]],
-    ['5.1', [400, 600, 900, 100, 1300, 1700]],
-    ['3.0', [400, 600, 900], [400, 600, 900, 0, 0, 0]],
-    ['5.0', [400, 600, 900, 1300, 1700], [400, 600, 900, 0, 1300, 1700]],
-    ['7.1', [400, 600, 900, 100, 1300, 1700, 2300, 2900], [400, 600, 900, 100, 1300, 1700]],
-  ])('%s keeps its voices', async (_, film, mixed = film) => {
+  const LEFT = [400], RIGHT = [600], CENTRE = [900], LFE = [100], BACK_LEFT = [1300], BACK_RIGHT = [1700], BACK = [2000], SIDE_LEFT = [2300], SIDE_RIGHT = [2900]
+  // the browser mixes the first four by itself, and the others are heard as the 5.1 beside them
+  it.each<[string, number[][], number[][]?]>([
+    ['mono', [CENTRE]],
+    ['stereo', [LEFT, RIGHT]],
+    ['quad', [LEFT, RIGHT, BACK_LEFT, BACK_RIGHT]],
+    ['5.1', [LEFT, RIGHT, CENTRE, LFE, BACK_LEFT, BACK_RIGHT]],
+    ['3.0', [LEFT, RIGHT, CENTRE], [LEFT, RIGHT, CENTRE, [], [], []]],
+    ['5.0', [LEFT, RIGHT, CENTRE, BACK_LEFT, BACK_RIGHT], [LEFT, RIGHT, CENTRE, [], BACK_LEFT, BACK_RIGHT]],
+    ['6.1', [LEFT, RIGHT, CENTRE, LFE, BACK, SIDE_LEFT, SIDE_RIGHT], [LEFT, RIGHT, [...CENTRE, ...BACK], LFE, SIDE_LEFT, SIDE_RIGHT]],
+    [
+      '7.1', [LEFT, RIGHT, CENTRE, LFE, BACK_LEFT, BACK_RIGHT, SIDE_LEFT, SIDE_RIGHT],
+      [LEFT, RIGHT, CENTRE, LFE, [...BACK_LEFT, ...SIDE_LEFT], [...BACK_RIGHT, ...SIDE_RIGHT]],
+    ],
+  ])('all of %s is heard', async (_, film, mixed = film) => {
     const heard = await play(film, true)
     for (const [side, expected] of (await play(mixed)).entries()) {
       // 10 ms behind its input
