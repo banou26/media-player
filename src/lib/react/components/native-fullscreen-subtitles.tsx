@@ -41,7 +41,11 @@ export const NativeFullscreenSubtitles = ({ video, layer }: { video: WebKitVideo
   const { format } = useLabels()
   const [track, setTrack] = useState<TextTrack>()
   useEffect(() => {
-    const show = (wanted?: boolean) => {
+    let shown: boolean | undefined
+    const show = (wanted = false) => {
+      // asked again when the phone is turned, and its own menu may have turned them off
+      if (wanted === shown) return
+      shown = wanted
       if (wanted && !added.has(video)) added.set(video, video.addTextTrack('subtitles', format(LABELS.subtitles)))
       const track = added.get(video)
       if (track) track.mode = wanted ? 'showing' : 'disabled'

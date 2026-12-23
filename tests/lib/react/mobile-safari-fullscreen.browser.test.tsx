@@ -67,8 +67,8 @@ const linesOf = (video: HTMLVideoElement) => [...video.textTracks].filter(({ mod
   .flatMap(({ cues }) => [...cues!] as VTTCue[]).map(({ startTime, endTime, text }) => [startTime, endTime, text])
 
 afterEach(async () => {
-  if (document.fullscreenElement) await document.exitFullscreen()
   while (restores.length > 0) restores.pop()!()
+  if (document.fullscreenElement) await document.exitFullscreen()
 })
 
 describe('Mobile Safari fullscreen on @banou/media-player', () => {
@@ -486,8 +486,13 @@ describe('Mobile Safari fullscreen on @banou/media-player', () => {
     store!.subtitleSettings!.setOffset(0.5)
     await expect.poll(lines).toEqual([[1.5, 2.5, 'Tom'], [2.5, 3.5, 'Later']])
 
+    // off in the phone's own menu, and still so when the phone is turned
+    video().textTracks[0]!.mode = 'disabled'
+    container.style.width = '700px'
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(lines()).toEqual([])
+
     show(false)
-    await expect.poll(lines).toEqual([])
     show(true)
     await expect.poll(() => lines().length).toBe(2)
     expect(video().textTracks.length).toBe(1)
@@ -506,7 +511,7 @@ describe('Mobile Safari fullscreen on @banou/media-player', () => {
     )
     const lines = () => linesOf(container.querySelector('video')!)
     await expect.poll(() => container.querySelector('canvas')).toBeTruthy()
-    Object.defineProperty(document, 'fullscreenElement', { value: container, configurable: true })
+    stubDescriptor(document, 'fullscreenElement', { value: container, configurable: true })
     expect(lines()).toEqual([])
     // all that tells of it: the style sheet that Chrome gives the page
     const alone = document.createElement('style')
@@ -515,7 +520,6 @@ describe('Mobile Safari fullscreen on @banou/media-player', () => {
     await expect.poll(lines).toEqual([[1, 2, 'One']])
     alone.remove()
     await expect.poll(lines).toEqual([])
-    Reflect.deleteProperty(document, 'fullscreenElement')
   })
 
   it('stays open from one player to the next on the element of a tap, with the lines of each', async () => {
