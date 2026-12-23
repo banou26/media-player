@@ -779,6 +779,9 @@ it('does not start the next video once the time to sleep has come in between, an
   await setSleepTimer(page, '15 minutes')
   await later(page, 'ended')
   await nearEnd(page)
+  // so slow that the player at its end has long let go of the time
+  await page.waitForFunction(() => document.querySelector('video')!.ended)
+  await later(page, 'now')
   await expect.poll(() => current(page)).toBe('Two')
   const media = () => page.evaluate(() => {
     const { paused, currentTime, readyState } = document.querySelector<HTMLMediaElement>('.stage video, .stage audio')!

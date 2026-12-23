@@ -121,7 +121,7 @@ export const usePlayback = ({
   const [showQueue, setShowQueue] = useState(false)
   const [repeat, setRepeat] = useState<Repeat>('off')
   // for this visit, from one item to the next
-  const [sleepTimer, setSleepTimer] = useState<SleepTimer | null>(null)
+  const [sleepTimer, setTimer] = useState<SleepTimer | null>(null)
   const ticket = useRef(0)
   // what could not be played, until a person tries one of them again or opens one that can, or another has played to its end
   const failed = useRef(new Set<string>()).current
@@ -152,7 +152,7 @@ export const usePlayback = ({
       // or Next would come back to a first one that is gone for good, and never to the others
       if (failed.has(item.id)) failed.clear()
       // it ran out with nothing playing, and now someone opens this
-      if (isOver(sleepTimer)) setSleepTimer(null)
+      if (isOver(sleepTimer)) setTimer(null)
     }
     setPending(item)
     setOffline(false)
@@ -254,6 +254,11 @@ export const usePlayback = ({
     if (again) void latest.current.play(item, undefined, true, gesture)
     else if (gesture) failed.add(item.id)
     else latest.current.passOver(item)
+  }
+
+  const setSleepTimer = (timer: SleepTimer | null) => {
+    // a player lets go of a time a minute after it has passed, but what comes next can take longer to open
+    if (timer || !pending || !isOver(sleepTimer)) setTimer(timer)
   }
 
   const close = () => {
