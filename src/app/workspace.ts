@@ -5,6 +5,7 @@ import type { Folder, Library, Page, Playlist } from './library'
 
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import { useBack } from '../lib/react/hooks/use-back'
 import { adopt, append, emptyLibrary, enqueue, move, playNext, removeMedia, toggle } from './library'
 import { useSongs } from './music'
 import { forgetAccess } from './storage'
@@ -184,6 +185,15 @@ export const useWorkspace = (store: Collection) => {
     else return false
     return true
   }
+  const seen = navigation.view !== 'theater'
+  const open = playback.showQueue ? 'queue'
+    : seen && (navigation.sidebar ? 'navigation' : navigation.selection.length ? 'selection' : navigation.search && 'search')
+  useBack(open, () => {
+    if (open === 'queue') playback.setShowQueue(false)
+    else if (open === 'navigation') navigation.setSidebar(false)
+    else if (open === 'selection') setSelection([])
+    else navigation.find('')
+  })
   const changeList = (id: string, fn: (list: Playlist) => Playlist) => {
     update(lib => ({ ...lib, playlists: lib.playlists.map(list => list.id === id ? fn(list) : list) }))
   }

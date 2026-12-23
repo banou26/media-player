@@ -58,6 +58,9 @@ const usePageEvents = () => {
         else if (playback.beside) playback.setBeside(false)
         else if (playback.expanded) playback.setExpanded(false)
         else if (selection.length) setSelection([])
+        else return
+        // or on a tablet the browser takes the key for Back as well, and closes the next
+        event.preventDefault()
       }
       if (event.key === '/' && (!playback.expanded || playback.beside)) {
         event.preventDefault()

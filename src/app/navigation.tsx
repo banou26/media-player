@@ -136,7 +136,7 @@ export const Toolbar = () => {
           onChange={event => find(event.target.value)}
           onKeyDown={event => {
             if (event.key === 'ArrowDown') { event.preventDefault(); focusFirst() }
-            if (event.key === 'Escape') { find(''); event.currentTarget.blur() }
+            if (event.key === 'Escape') { event.preventDefault(); find(''); event.currentTarget.blur() }
           }} />
         {search ? <Button icon={X} label="Clear search" onClick={() => {
           find('')

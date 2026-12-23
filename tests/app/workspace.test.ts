@@ -5,6 +5,7 @@ import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'no
 import { join } from 'node:path'
 import { beforeAll, expect, it } from 'vite-plus/test'
 
+import { installPhoneBack } from '../phone-back'
 import { chooseFolder, click, fixture, likeSafari, playing, root, stored, titles, wake, wave, withPage, work, writeFolder } from './app.fixture'
 
 const folder = join(work, 'Shows')
@@ -720,6 +721,56 @@ it('closes the queue and the navigation over a phone\'s page with Back, and noth
   await heading(page, 'Shows')
   await page.goBack()
   await heading(page, 'Home')
+}, '', true))
+
+it('closes what is open in the library with Back on a phone, and then leaves the page', () => withPage(async page => {
+  await page.evaluate(installPhoneBack)
+  const back = async () => { if (!await page.evaluate(() => window.phoneBack())) await page.goBack() }
+  const open = () => page.evaluate(() => [
+    ...['.player-app[data-expanded=true]', '.queue', '.sidebar[data-open=true]', '.selection'].filter(part => document.querySelector(part)),
+    document.querySelector<HTMLInputElement>('#library-search')!.value,
+  ])
+  await page.setViewportSize({ width: 360, height: 740 })
+  await chooseFolder(page, 'Shows', films(2))
+  await page.locator('#library-search').fill('Film')
+  await click(page, 'Select Film 1.mp4')
+  await click(page, 'Show queue', '.toolbar')
+  await expect.poll(open).toEqual(['.queue', '.selection', 'Film'])
+  await back()
+  await expect.poll(open).toEqual(['.selection', 'Film'])
+  await back()
+  await expect.poll(open).toEqual(['Film'])
+  await click(page, 'Play Film 1.mp4')
+  await expect.poll(open).toEqual(['.player-app[data-expanded=true]', 'Film'])
+  await back()
+  await expect.poll(open).toEqual(['Film'])
+  await back()
+  await expect.poll(open).toEqual([''])
+  await click(page, 'Show navigation')
+  await back()
+  await expect.poll(open).toEqual([''])
+  // where the queue is a column
+  await page.setViewportSize({ width: 914, height: 411 })
+  await click(page, 'Show queue', '.toolbar')
+  await back()
+  await expect.poll(open).toEqual([''])
+  await heading(page, 'Shows')
+  await back()
+  await heading(page, 'Home')
+}, '', true))
+
+it('closes one thing at a time with Escape on a tablet, where the browser takes the key for Back too', () => withPage(async page => {
+  const open = () => page.evaluate(() => ['.queue', '.selection'].filter(part => document.querySelector(part)))
+  await page.setViewportSize({ width: 1024, height: 700 })
+  await chooseFolder(page, 'Shows', films(2))
+  await click(page, 'Show queue', '.toolbar')
+  await page.locator('#library-search').fill('Film')
+  await page.keyboard.press('Escape')
+  await expect.poll(() => page.locator('#library-search').inputValue()).toBe('')
+  expect(await open()).toEqual(['.queue'])
+  await click(page, 'Select Film 1.mp4')
+  await page.keyboard.press('Escape')
+  await expect.poll(open).toEqual(['.selection'])
 }, '', true))
 
 it('keeps clear of the notch of a phone on its side, and has text that no phone zooms in on', () => withPage(async page => {
