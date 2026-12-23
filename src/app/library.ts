@@ -153,6 +153,13 @@ export const playNext = (queue: string[], current: string | undefined, more: str
   return rest
 }
 
+/** What stands before the current entry has had its turn, and moves to the end to come again. The rest stays in place. */
+export const enqueue = (queue: string[], current: string | undefined, more: string[]) => {
+  const turn = current ? queue.indexOf(current) : 0
+  const again = new Set(more)
+  return append(queue.filter((id, index) => index >= turn || !again.has(id)), more)
+}
+
 export const shuffled = (ids: string[], current?: string) => {
   const result = ids.filter(id => id !== current)
   for (let i = result.length - 1; i > 0; i--) {

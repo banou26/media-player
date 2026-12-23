@@ -5,8 +5,8 @@ import type { Media } from '../../src/app/library'
 import type { Song } from '../../src/app/music'
 import { importFiles, requestRead, scanFolder } from '../../src/app/files'
 import {
-  adopt, append, emptyLibrary, isWatched, mergeMedia, move, ordered, playNext, removeMedia, resumable, searchable, selectThrough,
-  shuffled, siblings, step, timeLabel, upNext,
+  adopt, append, emptyLibrary, enqueue, isWatched, mergeMedia, move, ordered, playNext, removeMedia, resumable, searchable,
+  selectThrough, shuffled, siblings, step, timeLabel, upNext,
 } from '../../src/app/library'
 import { inAlbumOrder, musicGroups } from '../../src/app/music'
 import { formatPlaylist, parsePlaylist, readPlaylist } from '../../src/app/playlists'
@@ -291,6 +291,10 @@ describe('queue', () => {
     expect(mixed[0]).toBe('b')
     expect(mixed.toSorted()).toEqual(ids)
     expect(ids).toEqual(['a', 'b', 'c', 'd'])
+  })
+  it('brings back what has had its turn, and leaves the current entry and what is still to come in place', () => {
+    expect(enqueue(ids, 'c', ['d', 'a', 'c', 'e'])).toEqual(['b', 'c', 'd', 'a', 'e'])
+    expect(enqueue(ids, undefined, ['a', 'e'])).toEqual([...ids, 'e'])
   })
   it('wraps only on repeat all and never invents a next item', () => {
     expect(step(ids, 'd', 1, 'off')).toBeUndefined()

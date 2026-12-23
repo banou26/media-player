@@ -5,7 +5,7 @@ import type { Folder, Library, Page, Playlist } from './library'
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
-import { adopt, append, emptyLibrary, move, playNext, removeMedia, toggle } from './library'
+import { adopt, append, emptyLibrary, enqueue, move, playNext, removeMedia, toggle } from './library'
 import { useSongs } from './music'
 import { forgetAccess } from './storage'
 import { useImports } from './use-imports'
@@ -170,6 +170,9 @@ export const useWorkspace = (store: Collection) => {
     },
   })
   const { current, playing } = playback
+  /** Something else can play by the time that a file has been chosen, or a question answered. */
+  const now = useRef(playback)
+  now.current = playback
   const songs = useSongs(
     library.media, store.access, page === 'music' || !!navigation.search,
     playing && store.access.get(playing.item.folder ?? playing.item.id),
@@ -186,10 +189,9 @@ export const useWorkspace = (store: Collection) => {
   }
   const add = (ids: string[], destination: 'queue' | 'next' | { playlist: string }) => {
     if (destination === 'queue' || destination === 'next') {
-      update(lib => ({
-        ...lib,
-        queue: destination === 'next' ? playNext(lib.queue, current, ids) : append(lib.queue, ids),
-      }))
+      const place = destination === 'next' ? playNext : enqueue
+      const { current } = now.current
+      update(lib => ({ ...lib, queue: place(lib.queue, current, ids) }))
       notify(destination === 'next' ? 'Playing next' : 'Added to queue')
     } else {
       changeList(destination.playlist, list => ({ ...list, ids: append(list.ids, ids) }))

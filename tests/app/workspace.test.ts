@@ -1232,6 +1232,21 @@ it('leaves the queue once the player is closed or something else is chosen', () 
   expect([await current(page), await page.locator('.notifications').innerText()]).toEqual(['4', ''])
 }))
 
+it('plays again what is added to the queue after its turn, though the queue went on while it was chosen', () => withPage(async page => {
+  await page.addInitScript(() => Object.defineProperty(window, 'showOpenFilePicker', { value: undefined }))
+  await page.reload()
+  const films = ['test-video.mp4', 'normalizer-aac.mp4', 'chapters.mkv'].map(fixture)
+  await page.locator('input[type=file]').setInputFiles(films)
+  await playing(page)
+  await wake(page)
+  await click(page, 'Show queue')
+  const [picker] = await Promise.all([page.waitForEvent('filechooser'), click(page, 'Add files to queue')])
+  await nearEnd(page)
+  await expect.poll(() => current(page)).toBe('normalizer-aac')
+  await picker.setFiles(films[0])
+  await expect.poll(() => titles(page, '.queue')).toEqual(['normalizer-aac', 'chapters', 'test-video'])
+}))
+
 it('names the tab, answers the media keys and comes back at the same volume', () => withPage(async page => {
   await page.addInitScript(() => {
     const { mediaSession } = navigator
