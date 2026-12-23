@@ -147,6 +147,61 @@ describe('the analysis ahead, in the player', () => {
     await screen.unmount()
   }, 120_000)
 
+  it('reads nothing itself from a source only twice as fast as the film plays, also once that has enough', async () => {
+    const file = await bytesOf('/normalizer-flac.mkv')
+    const size = file.byteLength
+    const { covered } = watchWorkers()
+    const container = mountIn()
+    const video = () => container.querySelector('video')!
+    // four times as fast as the film, for a viewer who plays it at double speed
+    const read = async (offset: number, length: number) => {
+      const piece = file.slice(offset, offset + length)
+      await sleep(piece.byteLength / size * 60_000 / 4)
+      return piece
+    }
+    const background = vi.fn(read)
+    const props = { read, size, bufferSize: 500_000, thumbnailRead: background, thumbnailsEnabled: false, ...playerAssets }
+    const screen = await render(<MediaPlayer {...props} />, { container })
+    await expect.poll(covered, { timeout: 30_000 }).toBeGreaterThan(0)
+    video().playbackRate = 2
+    await expect.poll(() => covered() > 25 && !isFilling(video()), { timeout: 30_000 }).toBe(true)
+    await sleep(1000)
+    video().currentTime = 5
+    await expect.poll(covered, { timeout: 30_000 }).toBeGreaterThan(33)
+    expect(background).not.toHaveBeenCalled()
+    // the control: bytes that a download has brought it does read
+    await screen.rerender(<MediaPlayer {...props} downloadedRanges={[{ startByteOffset: 0, endByteOffset: size }]} />)
+    await expect.poll(() => background.mock.calls.length, { timeout: 30_000 }).toBeGreaterThan(0)
+    await screen.unmount()
+  }, 60_000)
+
+  it('analyses what the film loads after a move that comes while the analysis opens the file', async () => {
+    const file = await bytesOf('/normalizer-flac.mkv')
+    const size = file.byteLength
+    const { last } = watchWorkers()
+    const container = mountIn()
+    let until = size
+    const read = async (offset: number, length: number) => {
+      do await sleep(150)
+      while (offset > until && offset < 0.99 * size)
+      return file.slice(offset, offset + length)
+    }
+    // the viewer moves at its first read, to where the film does not get all that it wants
+    const background = vi.fn(async (offset: number, length: number) => {
+      until = 0.9 * size
+      container.querySelector('video')!.currentTime = 50
+      return file.slice(offset, offset + length)
+    })
+    const props = { read, size, bufferSize: 500_000, thumbnailRead: background, thumbnailsEnabled: false, ...playerAssets }
+    const screen = await render(<MediaPlayer {...props} />, { container })
+    const analysed = () => (last()?.spans as [number, number][] | undefined)?.some(([from, to]) => from <= 51 && to >= 52)
+    await expect.poll(analysed, { timeout: 30_000 }).toBe(true)
+    // the control: the analysis still waits to read on
+    expect(background).toHaveBeenCalledOnce()
+    until = size
+    await screen.unmount()
+  }, 60_000)
+
   it('leaves the source of the next film in the same player to that film until it is open', async () => {
     const file = await bytesOf('/step-tone.mkv')
     const { covered } = watchWorkers()

@@ -307,13 +307,16 @@ export const terminateRemuxer = (remuxer: { worker: Worker, destroy: () => Promi
     })
 }
 
-const latestStart = new WeakMap<HTMLMediaElement, { filling: () => boolean }>()
+const latestStart = new WeakMap<HTMLMediaElement, { filling: () => boolean, loadTime: () => number }>()
 
 /**
  * Whether the film on an element is still loading ahead, from a source that has no time to spare for anyone else. Never
  * once it has what it wants or its browser takes, however little that is.
  */
 export const isFilling = (videoElement: HTMLMediaElement) => latestStart.get(videoElement)?.filling() ?? false
+
+/** How many seconds it takes to load a second of the film on an element, at the pace of its last reads. 0 until that is known. */
+export const loadTimeOf = (videoElement: HTMLMediaElement) => latestStart.get(videoElement)?.loadTime() ?? 0
 
 /** Opens a file and plays it on an element. A newer start on the same element wins: one still opening rejects with `Cancelled`. */
 export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackController> => {
@@ -331,6 +334,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
   // a source that gives a piece in less time than passes between two of them is idle for the rest
   const start = {
     filling: () => !destroyed && !videoElement.error && !resting && (opening || recentReads.some(({ ms }) => ms > PUMP_MS)),
+    loadTime: () => loadTime(videoElement.duration),
   }
   latestStart.set(videoElement, start)
   const mode = options.videoDecode ?? 'auto'
@@ -338,6 +342,12 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
   const openedAt = performance.now()
   // the last few reads, which tell how fast the film loads
   const recentReads: { bytes: number, ms: number }[] = []
+  /** How many seconds it takes to load a second of a film this long. */
+  const loadTime = (duration: number) => {
+    const bytes = recentReads.reduce((sum, read) => sum + read.bytes, 0)
+    const ms = recentReads.reduce((sum, read) => sum + read.ms, 0)
+    return bytes && duration > 0 ? length / duration * ms / bytes / 1000 : 0
+  }
   let seekGeneration = 0
   // when a read failed since the last seek. libav loses what that read was for and never comes to the end of the file,
   // until a seek clears it
@@ -862,12 +872,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
      * it: up to three times in 12 s, for 2 to 10 s in all, over a line up to twice as fast as the film (2026-12-22).
      */
     const startRunway = () => {
-      const bytes = recentReads.reduce((sum, read) => sum + read.bytes, 0)
-      const ms = recentReads.reduce((sum, read) => sum + read.ms, 0)
-      const { duration } = metadata.info.input
-      if (!bytes || !(duration > 0)) return 0
-      const slowest = Math.max(...recentReads.map((read) => read.ms))
-      return (slowest + length / duration * ms / bytes) / 1000
+      const next = loadTime(metadata.info.input.duration)
+      return next && Math.max(...recentReads.map((read) => read.ms)) / 1000 + next
     }
     let starting = true
     // whether the film is about to play by itself with too little of it read. A paused one shows its picture at once

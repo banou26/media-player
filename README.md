@@ -628,9 +628,9 @@ The player saves nothing, so an app that wants the choice to stick saves what `o
 passes it back.
 
 It works in two stages. A worker reads the file a second time, through `thumbnailRead` when you pass one and only
-within `downloadedRanges` (for a source that `readsDownload`, and while the film still fills its buffer from a slow one,
-it reads nothing and takes the audio playback fetched, about 30 s ahead of the playhead), decodes its audio with
-WebCodecs, learns the file's normal level (the median 400 ms
+within `downloadedRanges` (it reads nothing and takes the audio playback fetched, about 30 s ahead of the playhead, for a
+source that `readsDownload`, while the film still fills its buffer from a slow one, and from then on if that is less than
+three times as fast as the film plays), decodes its audio with WebCodecs, learns the file's normal level (the median 400 ms
 loudness) and computes a cut with unlimited lookahead, so a cut starts before a spike: every 10 ms of the output is
 held to 10 LU over the normal level and every 50 ms to 8 LU. It analyses what is near the playhead first and then the
 rest of the file, keeping only 1 ms loudness readings, never the audio. Wherever that analysis has not reached the

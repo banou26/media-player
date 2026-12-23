@@ -2,7 +2,7 @@ import type { PlaybackTap } from './playback-tap'
 
 import { makeRemuxer } from 'libav-wasm'
 
-import { isFilling, openWorker, terminateRemuxer } from '../engine/playback'
+import { isFilling, loadTimeOf, openWorker, terminateRemuxer } from '../engine/playback'
 
 /** The file the analysis reads, the same one playback plays. */
 export type LoudnessSource = {
@@ -12,7 +12,7 @@ export type LoudnessSource = {
   libavWorkerUrl: string
   /** The input stream index of the audio track playing. */
   audioStreamIndex: number
-  /** What playback loads, which is analysed instead while the film needs the file for itself. */
+  /** What playback loads, which is analysed instead for as long as the source has no time for a second reader. */
   tap?: PlaybackTap
 }
 
@@ -34,6 +34,9 @@ const CATCH_UP_SECONDS = 5
 // a run for a gap starts this far before it, so the 50 ms a fresh decoder gets wrong falls on analysed audio
 const RUN_LEAD_IN_SECONDS = 1
 const CLOCK_MS = 50
+// what plays in a second has to load in this many for a second reader to stay ahead of the playhead, beside the film
+// and its previews. Where that took half a second, the playhead was past it within two minutes (measured 2026-12-23)
+const READER_LOAD_SECONDS = 1 / 3
 
 /**
  * Analyses `source` ahead of the playhead with a second remuxer, in the worker the normalizer's script starts, and
@@ -202,17 +205,16 @@ export const startLoudnessAnalysis = ({ node, element, scriptUrl, source, ranges
     await acked
   }
 
-  /** Analyses what playback loads for as long as the film needs the file for itself. */
+  /** Analyses what playback loads until the source has time for a second reader, and on until that has taken over. */
   const yieldToFilm = async ({ tap, audioStreamIndex }: LoudnessSource) => {
     if (tap) follow(tap, audioStreamIndex)
-    while (!stopped && held()) await new Promise((resolve) => setTimeout(resolve, CLOCK_MS))
-    detach()
-    await endRun(false)
+    const crowded = () => held() || !ranges && loadTimeOf(element) * element.playbackRate > READER_LOAD_SECONDS
+    while (!stopped && crowded()) await new Promise((resolve) => setTimeout(resolve, CLOCK_MS))
   }
 
   const loop = async (reader: LoudnessSource) => {
     if (held()) await yieldToFilm(reader)
-    if (stopped || whole()) return
+    if (stopped || whole()) return detach()
     remuxer = await openWorker(makeRemuxer, {
       publicPath: reader.publicPath,
       workerUrl: reader.libavWorkerUrl,
@@ -227,8 +229,12 @@ export const startLoudnessAnalysis = ({ node, element, scriptUrl, source, ranges
     if (stopped) return
     duration = init.info.input.duration || Infinity
     // playback's fragments number their tracks as its own init segment does, so this one goes again after them
-    const introduce = () => worker.postMessage({ type: 'init', data: init.data, codec: init.info.output.audioMimeType })
-    introduce()
+    const takeOver = async () => {
+      detach()
+      await endRun(false)
+      worker.postMessage({ type: 'init', data: init.data, codec: init.info.output.audioMimeType })
+    }
+    await takeOver()
     started = true
     if (!coverage.spans.length) {
       run++
@@ -253,7 +259,7 @@ export const startLoudnessAnalysis = ({ node, element, scriptUrl, source, ranges
           await endRun(false)
           if (held()) {
             await yieldToFilm(reader)
-            introduce()
+            await takeOver()
             continue
           }
           tried.set(Math.round(next * 10), version)
