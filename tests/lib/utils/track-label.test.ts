@@ -1,4 +1,6 @@
+import type { TrackFlags } from 'libav-wasm/build/worker'
 import type { Labels } from '../../../src/lib/react/labels'
+import type { LabelledTrack } from '../../../src/lib/utils/track-label'
 
 import { createIntl } from '@formatjs/intl'
 import { describe, expect, it } from 'vite-plus/test'
@@ -7,6 +9,7 @@ import { labelTracks, toNamedTracks } from '../../../src/lib/utils/track-label'
 import french from '../../../src/lib/locales/fr.json'
 
 const track = (streamIndex: number, language: string, title = '') => ({ streamIndex, language, title })
+const marked = (track: LabelledTrack, ...marks: (keyof TrackFlags)[]) => ({ ...track, flags: Object.fromEntries(marks.map((mark) => [mark, true])) })
 
 describe('labelTracks', () => {
   it('names a track by its language', () => {
@@ -45,6 +48,33 @@ describe('labelTracks', () => {
     expect(labels).toEqual(['Signs', 'Signs'])
   })
 
+  it('tells namesakes that no title tells apart by what the file marks them as', () => {
+    const labels = labelTracks([
+      marked(track(0, 'eng'), 'default', 'hearingImpaired', 'forced'),
+      marked(track(1, 'eng'), 'hearingImpaired', 'description', 'commentary'),
+      marked(track(2, 'eng'), 'hearingImpaired', 'description'),
+      marked(track(3, 'eng'), 'original', 'hearingImpaired'),
+      marked(track(4, 'eng'), 'original', 'default'),
+      marked(track(5, 'jpn'), 'forced'),
+    ]).map(({ label }) => label)
+    expect(labels).toEqual([
+      'English (Forced)', 'English (Commentary)', 'English (Audio description)', 'English (SDH)', 'English', 'Japanese',
+    ])
+  })
+
+  it('goes by a title before a mark, unless a namesake has the same one', () => {
+    expect(labelTracks([
+      marked(track(0, 'eng', 'Signs'), 'forced'), track(1, 'eng', 'Release'), marked(track(2, 'eng', 'Release'), 'forced'), marked(track(3, 'eng'), 'hearingImpaired'),
+    ]).map(({ label }) => label)).toEqual(['English (Signs)', 'English (Release)', 'English (Forced)', 'English (SDH)'])
+    // of tracks without a language, the title is the name
+    expect(labelTracks([marked(track(0, '', 'Signs'), 'forced'), track(1, '', 'Signs')]).map(({ label }) => label)).toEqual(['Signs (Forced)', 'Signs'])
+  })
+
+  it('leaves the same name to namesakes that nothing tells apart', () => {
+    expect(labelTracks([track(0, 'eng'), track(1, 'eng'), track(2, 'jpn', 'Release'), track(3, 'jpn', 'Release')]).map(({ label }) => label))
+      .toEqual(['English', 'English', 'Japanese (Release)', 'Japanese (Release)'])
+  })
+
   it('keeps the track it was given, so a caller can map back to it', () => {
     const input = [track(7, 'eng')]
     expect(labelTracks(input)[0]!.track).toBe(input[0])
@@ -79,6 +109,8 @@ describe('in the language of the labels', () => {
 
   it('names a language, and a track with no name, in it', () => {
     expect(labelTracks([track(0, 'jpn'), track(3, '', '')], labels).map(({ label }) => label)).toEqual(['japonais', 'Piste 3'])
+    expect(labelTracks([marked(track(0, 'eng'), 'forced'), marked(track(1, 'eng'), 'hearingImpaired')], labels).map(({ label }) => label))
+      .toEqual(['anglais (Forcé)', 'anglais (SME)'])
   })
 
   it('control: without them, English for the browser\'s language here', () => {
