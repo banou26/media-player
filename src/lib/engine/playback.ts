@@ -314,7 +314,8 @@ export const terminateRemuxer = (remuxer: { worker: Worker, destroy: () => Promi
     })
 }
 
-const latestStart = new WeakMap<HTMLMediaElement, { filling: () => boolean, loadTime: () => number }>()
+type Start = { filling: () => boolean, loadTime: () => number, end?: () => void }
+const latestStart = new WeakMap<HTMLMediaElement, Start>()
 
 /**
  * Whether the film on an element is still loading ahead, from a source that has no time to spare for anyone else. Never
@@ -325,8 +326,11 @@ export const isFilling = (videoElement: HTMLMediaElement) => latestStart.get(vid
 /** How many seconds it takes to load a second of the film on an element, at the pace of its last reads. 0 until that is known. */
 export const loadTimeOf = (videoElement: HTMLMediaElement) => latestStart.get(videoElement)?.loadTime() ?? 0
 
-/** Ends a start that is still opening its file, before it touches the element: that may have another player by then. */
-export const cancelStart = (video: HTMLVideoElement) => { latestStart.delete(video) }
+/** Ends a start that has not given its controller yet, at once: the element may have another player by the time it would. */
+export const cancelStart = (video: HTMLVideoElement) => {
+  latestStart.get(video)?.end?.()
+  latestStart.delete(video)
+}
 
 /** Opens a file and plays it on an element. A newer start on the same element wins: one still opening rejects with `Cancelled`. */
 export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackController> => {
@@ -342,7 +346,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
   // whether there was nothing to load when that was last looked at
   let resting = false
   // a source that gives a piece in less time than passes between two of them is idle for the rest
-  const start = {
+  const start: Start = {
     filling: () => !destroyed && !videoElement.error && !resting && (opening || recentReads.some(({ ms }) => ms > PUMP_MS)),
     loadTime: () => loadTime(videoElement.duration),
   }
@@ -455,6 +459,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
 
     // from here on it touches the element
     if (latestStart.get(videoElement) !== start) throw new Error('Cancelled')
+    start.end = runTeardown
     fileTurns.set(videoElement, turn)
     const subtitles = createSubtitleRenderer({
       video: videoElement,

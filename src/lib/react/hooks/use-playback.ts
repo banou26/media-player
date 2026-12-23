@@ -690,9 +690,10 @@ export const usePlayback = (
       onPlaybackErrorRef.current?.(error)
     }
     // it empties the element, which puts the speed back to the default, and this media may be about to play on
-    const destroy = (controller: PlaybackController) => {
+    const destroy = (controller?: PlaybackController) => {
       const { playbackRate } = video
-      controller.destroy()
+      if (controller) controller.destroy()
+      else cancelStart(video)
       video.playbackRate = playbackRate
     }
     void (async () => {
@@ -812,8 +813,7 @@ export const usePlayback = (
       } else if (resumeRef.current?.size === size && player.state.seekingTo !== undefined) {
         resumeRef.current = { ...resumeRef.current, time: player.state.seekingTo }
       }
-      if (controllerRef.current) destroy(controllerRef.current)
-      else cancelStart(video)
+      destroy(controllerRef.current ?? undefined)
       controllerRef.current = null
       // as this media goes, not as the next one starts: a speed chosen while there is none is for the next
       if (sizeRef.current !== size) video.playbackRate = video.defaultPlaybackRate

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vite-plus/test'
 
 import { LABELS } from '../../../src/lib/labels'
 import { startPlayback } from '../../../src/lib/engine'
+import { cancelStart } from '../../../src/lib/engine/playback'
 import { playerAssets } from '../../../src/asset-urls'
 
 const SHORT_FILE = '/test-video.mkv'
@@ -36,9 +37,11 @@ type InstalledManagedEnv = {
 /**
  * Simulates iPhone WebKit: removes `window.MediaSource`, installs `window.ManagedMediaSource`
  * backed by the browser's MSE engine, and refuses `sourceopen` unless `video.disableRemotePlayback`
- * is already `true` when the source URL is assigned to `video.src`.
+ * is already `true` when the source URL is assigned to `video.src`, and still is when the source opens.
  */
-const installManagedMediaSource = (options?: { rejectAudioCodecs?: readonly string[] }): InstalledManagedEnv => {
+const installManagedMediaSource = (
+  { rejectAudioCodecs, firstNeverOpens }: { rejectAudioCodecs?: readonly string[], firstNeverOpens?: boolean } = {},
+): InstalledManagedEnv => {
   const nativeDesc = Object.getOwnPropertyDescriptor(window, 'MediaSource')!
   const NativeMediaSource = nativeDesc.value as typeof MediaSource
   const urlDesc = Object.getOwnPropertyDescriptor(URL, 'createObjectURL')!
@@ -49,17 +52,17 @@ const installManagedMediaSource = (options?: { rejectAudioCodecs?: readonly stri
   const sourceBuffers: SourceBuffer[] = []
   const gateChecks: boolean[] = []
   const blocked = new WeakSet<object>()
+  const elements = new WeakMap<object, HTMLMediaElement>()
   const byUrl = new Map<string, ManagedMediaSourceShim>()
 
   class ManagedMediaSourceShim extends NativeMediaSource {
     #streaming = true
 
     static override isTypeSupported(type: string) {
-      const reject = options?.rejectAudioCodecs
-      if (reject?.length) {
+      if (rejectAudioCodecs?.length) {
         const codecsMatch = /codecs="([^"]+)"/i.exec(type)
         const tokens = codecsMatch?.[1]?.split(',').map((codec) => codec.trim()) ?? []
-        if (tokens.some((codec) => reject.includes(codec))) return false
+        if (tokens.some((codec) => rejectAudioCodecs.includes(codec))) return false
       }
       return NativeMediaSource.isTypeSupported(type)
     }
@@ -92,7 +95,8 @@ const installManagedMediaSource = (options?: { rejectAudioCodecs?: readonly stri
     ) {
       if (type === 'sourceopen' && listener) {
         const wrapped: EventListener = (event: Event) => {
-          if (blocked.has(this)) return
+          if (blocked.has(this) || !elements.get(this)?.disableRemotePlayback) return
+          if (firstNeverOpens && this === sources[0]) return
           if (typeof listener === 'function') listener.call(this, event)
           else listener.handleEvent(event)
         }
@@ -116,6 +120,7 @@ const installManagedMediaSource = (options?: { rejectAudioCodecs?: readonly stri
     set(this: HTMLMediaElement, value: string) {
       const mms = byUrl.get(value)
       if (mms) {
+        elements.set(mms, this)
         gateChecks.push(this.disableRemotePlayback)
         if (!this.disableRemotePlayback) {
           blocked.add(mms)
@@ -186,6 +191,29 @@ describe('ManagedMediaSource fallback on engines without MediaSource', () => {
     controller.destroy()
     expect(video.disableRemotePlayback).toBe(false)
   }, 30_000)
+
+  it('opens for the next film where the one before is given up while its own source has yet to open', async () => {
+    const { gateChecks } = installManagedMediaSource({ firstNeverOpens: true })
+    const source = await httpSource(SHORT_FILE)
+    const video = document.createElement('video')
+    video.muted = true
+    const subtitles = document.createElement('div')
+    document.body.append(video, subtitles)
+    cleanups.push(() => { video.remove(); subtitles.remove() })
+    const start = () => startPlayback({
+      videoElement: video, subtitleContainer: subtitles, length: source.size, read: source.read, ...playerAssets,
+    })
+
+    const given = expect(start()).rejects.toThrow('MediaSource closed')
+    await expect.poll(() => gateChecks, { timeout: 15_000 }).toEqual([true])
+    cancelStart(video)
+    expect([video.hasAttribute('src'), video.disableRemotePlayback]).toEqual([false, false])
+    const controller = await start()
+    cleanups.push(() => controller.destroy())
+    await given
+    await expect.poll(() => video.readyState, { timeout: 15_000 }).toBeGreaterThanOrEqual(2)
+    expect(video.disableRemotePlayback).toBe(true)
+  }, 40_000)
 
   it('pauses background reads on endstreaming, keeps prepareSeek working, and resumes on startstreaming', async () => {
     const { sources } = installManagedMediaSource()
