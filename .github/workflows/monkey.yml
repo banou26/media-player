@@ -1,0 +1,46 @@
+name: Random walk
+
+on:
+  push:
+    branches: [proof/monkey]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: monkey
+  cancel-in-progress: true
+
+jobs:
+  walk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [1000, 2000, 3000, 4000, 5000, 6000]
+        engine: [chrome, firefox]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg pulseaudio
+      - if: matrix.engine == 'firefox'
+        run: npx playwright install --with-deps firefox
+      - run: npm run fixtures | tail -1
+      - run: |
+          pulseaudio -n --daemonize --exit-idle-time=-1 --load=module-native-protocol-unix --load=module-null-sink
+          export ENGINE=${{ matrix.engine }} CHANNEL=chrome
+          tests/scratch/monkey.sh 1200 ${{ matrix.seed }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: walk-${{ matrix.engine }}-${{ matrix.seed }}
+          path: test-results/monkey/
+          if-no-files-found: ignore
