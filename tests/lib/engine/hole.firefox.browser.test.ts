@@ -32,8 +32,9 @@ const open = async (videoDecode: 'passthrough' | 'software', from = 2, held?: Pr
 }
 
 describe.each(['passthrough', 'software'] as const)('a film with a hole in it (%s)', (videoDecode) => {
-  it('goes on behind the hole', async () => {
+  it.each([1, 8])('goes on behind the hole at %s times the speed', async (speed) => {
     const video = await open(videoDecode)
+    video.playbackRate = speed
     await expect.poll(() => video.currentTime, { timeout: 15_000 }).toBeGreaterThan(58.5)
   }, 20_000)
 

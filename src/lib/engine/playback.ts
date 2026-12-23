@@ -1281,6 +1281,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       return run
     }
 
+    /** Whether the element stops at a place for want of data after it, which it does a little before, and the more so the faster it plays. */
+    const stopsBefore = (place: number) => place - videoElement.currentTime < 0.25 * Math.max(1, videoElement.playbackRate)
     let stoodAt: number | undefined
     /**
      * Where the film goes on for a playhead that stands before a stretch which the reader has passed, and found nothing for. The place itself
@@ -1299,10 +1301,10 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       }
       if (!stands) return
       const known = [...holes].filter(([end, start]) => time < end - 0.05 && filled > start - 0.25)
-      const hole = known.find(([, start]) => time > start - 0.25)
+      const hole = known.find(([, start]) => stopsBefore(start))
       if (hole) return hole[0]
       const ranges = getTimeRanges(sourceBuffer)
-      if (ranges.some((r) => r.start <= time && r.end - time > 0.25)) return
+      if (ranges.some((r) => r.start <= time && !stopsBefore(r.end))) return
       const starts = ranges.map((r) => r.start).filter((start) => start - time > 0.1 && start < filled)
       const next = Math.min(...starts, ...known.map(([end]) => end))
       if (next === Infinity) return
