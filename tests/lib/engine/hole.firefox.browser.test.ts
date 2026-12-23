@@ -7,10 +7,11 @@ import { openFilm } from './matroska.fixture'
 const cleanups: (() => void)[] = []
 afterEach(() => { while (cleanups.length) cleanups.pop()?.() })
 
-/** Opens the 60 s film with nothing in it from 2 to 58 s, as two recordings joined into one file are. */
-const open = async (videoDecode: 'passthrough' | 'software') => {
+/** Opens the 60 s film with nothing in it from `from` to 58 s, as two recordings joined into one file are. Its last second loads after `held`. */
+const open = async (videoDecode: 'passthrough' | 'software', from = 2, held?: Promise<void>) => {
   const { bytes, packets, drop } = await openFilm('step-tone.mkv')
-  packets.filter(({ time }) => time >= 2 && time < 58).forEach(drop)
+  packets.filter(({ time }) => time >= from && time < 58).forEach(drop)
+  const last = packets.find(({ time }) => time > 59.5)!.element
   const stage = document.createElement('div')
   const video = document.createElement('video')
   video.muted = true
@@ -19,8 +20,11 @@ const open = async (videoDecode: 'passthrough' | 'software') => {
   document.body.append(stage)
   cleanups.push(() => stage.remove())
   const controller = await startPlayback({
-    ...playerAssets, videoElement: video, subtitleContainer: subtitles, length: bytes.byteLength, videoDecode,
-    read: async (offset, size) => bytes.slice(offset, offset + size).buffer,
+    ...playerAssets, videoElement: video, subtitleContainer: subtitles, length: bytes.byteLength, videoDecode, bufferSize: 8_192,
+    read: async (offset, size) => {
+      if (offset < last && offset + size > last) await held
+      return bytes.slice(offset, offset + size).buffer
+    },
   })
   cleanups.push(controller.destroy)
   void video.play().catch(() => {})
@@ -39,3 +43,15 @@ describe.each(['passthrough', 'software'] as const)('a film with a hole in it (%
     await expect.poll(() => video.currentTime, { timeout: 15_000 }).toBeGreaterThan(58.5)
   }, 20_000)
 })
+
+it('stays where the viewer jumped to while the film behind a hole was still loading', async () => {
+  let release = () => {}
+  const video = await open('passthrough', 6, new Promise((resolve) => { release = resolve }))
+  video.playbackRate = 4
+  // what lies behind the hole is loaded only for a playhead that is about to go there
+  await expect.poll(() => video.buffered.length && video.buffered.end(video.buffered.length - 1), { timeout: 15_000 }).toBeGreaterThan(58.01)
+  video.playbackRate = 1
+  video.currentTime = 1
+  release()
+  await expect.poll(() => Math.floor(video.currentTime), { timeout: 5_000 }).toBe(3)
+}, 30_000)

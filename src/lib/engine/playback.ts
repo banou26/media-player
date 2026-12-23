@@ -859,7 +859,10 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     }
 
     let preparedVideoTime: number | undefined
+    // whether the playhead is about to be moved over a hole, which any other jump takes back
+    let crossing = false
     const seekTo = async (time: number) => {
+      crossing = false
       pictures?.invalidate()
       readDone = false
       filled = time
@@ -1298,20 +1301,20 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         if (!destroyed && videoElement.currentTime === end && hasRunway(end)) videoElement.currentTime = end
         return
       }
-      const generation = seekGeneration
       const landing = () => getTimeRanges(sourceBuffer).find((r) => r.end > end)
       const ready = () => {
         const range = landing()
         return !!range && (finished || range.end - Math.max(end, range.start) >= SEEK_RUNWAY)
       }
-      const waits = () => generation === seekGeneration && !destroyed && !elementFailed && !ready() && !(finished && !pending)
+      const waits = () => crossing && !destroyed && !elementFailed && !ready() && !(finished && !pending)
+      crossing = true
       preparing++
       prepareTarget = end
       filled = Math.max(filled, end)
       while (waits()) await new Promise((resolve) => setTimeout(resolve, 50))
       preparing--
       if (prepareTarget === end) prepareTarget = undefined
-      if (generation !== seekGeneration || destroyed || !ready()) return
+      if (!crossing || destroyed || !ready()) return
       const time = Math.max(end, landing()!.start)
       if (pictures) preparedVideoTime = time
       videoElement.currentTime = time
@@ -1370,6 +1373,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
 
     const onSeeking = () => {
       if (destroyed || elementFailed || videoElement.error) return
+      crossing = false
       const time = videoElement.currentTime
       const duration = metadata.info.input.duration || videoElement.duration
       if (duration > 0) reportSeek(Math.min(Math.max(time / duration, 0), 1))
