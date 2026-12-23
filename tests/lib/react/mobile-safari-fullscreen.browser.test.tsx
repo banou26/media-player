@@ -1,4 +1,4 @@
-import type { MediaPlayerRemoteOptions } from '../../../src/lib'
+import type { ExternalSubtitleTrack, MediaPlayerRemoteOptions } from '../../../src/lib'
 import type { SourceState } from '../../../src/lib/react/source-feature'
 
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
@@ -6,6 +6,7 @@ import { userEvent } from 'vite-plus/test/browser'
 import { render } from 'vitest-browser-react'
 
 import { playerAssets } from '../../../src/asset-urls'
+import { allowAutoplay } from '../../../src/lib/engine/autoplay'
 import { usePlayer } from '../../../src/lib/react/player'
 import MediaPlayer from '../../../src/lib/react/video-player'
 import { createFakeRemoteMedia } from './remote-media.fixture'
@@ -55,6 +56,15 @@ const stubIPhoneFullscreen = () => {
   stubDescriptor(Element.prototype, 'requestFullscreen', { value: undefined, writable: true, configurable: true })
   stubDescriptor(Element.prototype, 'webkitRequestFullscreen', { value: undefined, writable: true, configurable: true })
 }
+
+/** Lines from the first second on, one for each second. */
+const subtitle = (id: string, ...lines: string[]): ExternalSubtitleTrack => ({
+  id, language: id, label: id, format: 'srt',
+  content: lines.map((line, index) => `${index + 1}\n00:00:0${index + 1},000 --> 00:00:0${index + 2},000\n${line}\n`).join('\n'),
+})
+/** The lines that the phone itself draws. */
+const linesOf = (video: HTMLVideoElement) => [...video.textTracks].filter(({ mode }) => mode === 'showing')
+  .flatMap(({ cues }) => [...cues!] as VTTCue[]).map(({ startTime, endTime, text }) => [startTime, endTime, text])
 
 afterEach(async () => {
   if (document.fullscreenElement) await document.exitFullscreen()
@@ -442,11 +452,7 @@ describe('Mobile Safari fullscreen on @banou/media-player', () => {
   it('takes the lines of the chosen subtitle along, which only the phone itself can draw there', async () => {
     stubIPhoneFullscreen()
     const bytes = await (await fetch('/test-video.mkv')).arrayBuffer()
-    const track = (id: string, ...lines: string[]) => ({
-      id, language: id, label: id, format: 'srt' as const,
-      content: lines.map((line, index) => `${index + 1}\n00:00:0${index + 1},000 --> 00:00:0${index + 2},000\n${line}\n`).join('\n'),
-    })
-    const tracks = [track('en', 'Tom <3 & Ann,\nas ever', 'Later'), track('fr', 'Tom', 'Later')]
+    const tracks = [subtitle('en', 'Tom <3 & Ann,\nas ever', 'Later'), subtitle('fr', 'Tom', 'Later')]
     let store: SourceState
     const Store = () => { store = usePlayer((state) => state); return null }
     const player = (id: string) => (
@@ -461,12 +467,17 @@ describe('Mobile Safari fullscreen on @banou/media-player', () => {
     restores.push(() => container.remove())
     const screen = await render(player('en'), { container })
     const video = () => container.querySelector('video')!
-    const lines = () => [...video().textTracks].filter(({ mode }) => mode === 'showing')
-      .flatMap(({ cues }) => [...cues!] as VTTCue[]).map(({ startTime, endTime, text }) => [startTime, endTime, text])
+    const lines = () => linesOf(video())
+    let displaying = false
+    stubDescriptor(video(), 'webkitDisplayingFullscreen', { get: () => displaying, configurable: true })
+    const show = (on: boolean) => {
+      displaying = on
+      video().dispatchEvent(new Event(on ? 'webkitbeginfullscreen' : 'webkitendfullscreen'))
+    }
     await expect.poll(() => store.subtitleCues().length, { timeout: 20_000 }).toBe(2)
     expect(lines()).toEqual([])
 
-    video().dispatchEvent(new Event('webkitbeginfullscreen'))
+    show(true)
     await expect.poll(lines).toEqual([[1, 2, 'Tom &lt;3 &amp; Ann,\nas ever'], [2, 3, 'Later']])
     const later = video().textTracks[0]!.cues![1]
     await screen.rerender(player('fr'))
@@ -475,10 +486,37 @@ describe('Mobile Safari fullscreen on @banou/media-player', () => {
     store!.subtitleSettings!.setOffset(0.5)
     await expect.poll(lines).toEqual([[1.5, 2.5, 'Tom'], [2.5, 3.5, 'Later']])
 
-    video().dispatchEvent(new Event('webkitendfullscreen'))
+    show(false)
     await expect.poll(lines).toEqual([])
-    video().dispatchEvent(new Event('webkitbeginfullscreen'))
+    show(true)
     await expect.poll(() => lines().length).toBe(2)
     expect(video().textTracks.length).toBe(1)
+  })
+
+  it('stays open from one player to the next on the element of a tap, with the lines of each', async () => {
+    stubIPhoneFullscreen()
+    const bytes = await (await fetch('/test-video.mkv')).arrayBuffer()
+    const player = (name: string) => (
+      <MediaPlayer key={name} {...playerAssets} size={bytes.byteLength} read={async (offset, size) => bytes.slice(offset, offset + size)}
+        externalSubtitles={[subtitle(name, name)]} externalSubtitleSelection={{ id: name, seq: 1 }} normalizeVolume={false} />
+    )
+    const container = document.createElement('div')
+    container.style.cssText = 'position: fixed; inset: 0 auto auto 0; width: 390px; height: 220px;'
+    document.body.append(container)
+    restores.push(() => container.remove())
+    const video = allowAutoplay()
+    const screen = await render(player('One'), { container })
+
+    let displaying = true
+    stubDescriptor(video, 'webkitDisplayingFullscreen', { get: () => displaying, configurable: true })
+    video.dispatchEvent(new Event('webkitbeginfullscreen'))
+    // Safari looks soon after the element has gone from the page whether it is back
+    const leaves = new MutationObserver(() => { displaying &&= video.isConnected })
+    leaves.observe(container, { childList: true, subtree: true })
+    const shown = () => ({ displaying, lines: linesOf(video) })
+    await expect.poll(shown, { timeout: 20_000 }).toEqual({ displaying: true, lines: [[1, 2, 'One']] })
+    await screen.rerender(player('Two'))
+    await expect.poll(shown, { timeout: 20_000 }).toEqual({ displaying: true, lines: [[1, 2, 'Two']] })
+    leaves.disconnect()
   })
 })

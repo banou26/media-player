@@ -27,31 +27,29 @@ const Lines = ({ track }: { track: TextTrack }) => {
 // a track that was added to an element stays there
 const added = new WeakMap<HTMLVideoElement, TextTrack>()
 
+const CHANGES = ['webkitbeginfullscreen', 'webkitendfullscreen']
+
 /**
  * An iPhone puts the video element alone in full screen, where nothing drawn beside it can be seen. The lines of the
  * chosen subtitle go along in a text track, which the phone draws by itself.
  */
-export const NativeFullscreenSubtitles = ({ video }: { video: HTMLVideoElement }) => {
+export const NativeFullscreenSubtitles = ({ video }: { video: HTMLVideoElement & { webkitDisplayingFullscreen?: boolean } }) => {
   const { format } = useLabels()
   const [track, setTrack] = useState<TextTrack>()
   useEffect(() => {
-    const hide = () => {
+    const show = (wanted?: boolean) => {
+      if (wanted && !added.has(video)) added.set(video, video.addTextTrack('subtitles', format(LABELS.subtitles)))
       const track = added.get(video)
-      if (track) track.mode = 'disabled'
-      setTrack(undefined)
+      if (track) track.mode = wanted ? 'showing' : 'disabled'
+      setTrack(wanted ? track : undefined)
     }
-    const show = () => {
-      const track = added.get(video) ?? video.addTextTrack('subtitles', format(LABELS.subtitles))
-      added.set(video, track)
-      track.mode = 'showing'
-      setTrack(track)
-    }
-    video.addEventListener('webkitbeginfullscreen', show)
-    video.addEventListener('webkitendfullscreen', hide)
+    const sync = () => show(video.webkitDisplayingFullscreen)
+    // the player before may have left it there
+    sync()
+    for (const type of CHANGES) video.addEventListener(type, sync)
     return () => {
-      video.removeEventListener('webkitbeginfullscreen', show)
-      video.removeEventListener('webkitendfullscreen', hide)
-      hide()
+      for (const type of CHANGES) video.removeEventListener(type, sync)
+      show(false)
     }
   }, [video])
   return track ? <Lines track={track} /> : null

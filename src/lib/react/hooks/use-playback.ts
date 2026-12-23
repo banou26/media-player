@@ -6,6 +6,7 @@ import type { ExternalSubtitleTrack, MediaPlayerLocalOptions } from '../video-pl
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { isMediaElementError, startPlayback, toAssSubtitles } from '../../engine'
+import { cancelStart } from '../../engine/playback'
 import { hasLines } from '../../engine/subtitle-convert'
 import { softwareSurfaces } from '../../engine/video-surface'
 import { usePlayer } from '../player'
@@ -810,6 +811,7 @@ export const usePlayback = (
         resumeRef.current = { ...resumeRef.current, time: player.state.seekingTo }
       }
       if (controllerRef.current) destroy(controllerRef.current)
+      else cancelStart(video)
       controllerRef.current = null
       // as this media goes, not as the next one starts: a speed chosen while there is none is for the next
       if (sizeRef.current !== size) video.playbackRate = video.defaultPlaybackRate

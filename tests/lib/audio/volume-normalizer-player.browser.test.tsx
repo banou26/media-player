@@ -4,6 +4,7 @@ import { render } from 'vitest-browser-react'
 
 import MediaPlayer from '../../../src/lib/react/video-player'
 import { attachVolumeNormalizer } from '../../../src/lib/audio/volume-normalizer'
+import { allowAutoplay } from '../../../src/lib/engine/autoplay'
 import { playerAssets } from '../../../src/asset-urls'
 
 // a minute of the stereo tone at about -29.8 LUFS, 15 dB louder from 2 to 3 s of every 3
@@ -196,6 +197,17 @@ describe('normalizeVolume', () => {
     await expect.poll(() => contexts.mock.calls.map(([context]) => (context as AudioContext).state)).toEqual(['closed', 'closed', 'closed'])
     expect(analyses.map(({ terminated }) => terminated)).toEqual([true, true, true])
   }, 90_000)
+
+  it('leaves the next player another element than the one it has routed, which plays through its own context alone', async () => {
+    const { routed } = watchWebAudio()
+    allowAutoplay()
+    for (let mounts = 1; mounts <= 2; mounts++) {
+      const { screen, video } = await mount({})
+      await expect.poll(() => routed.mock.calls.length, { timeout: 10_000 }).toBe(mounts)
+      expect(await advancing(video)).toBeGreaterThan(0.3)
+      await screen.unmount()
+    }
+  }, 60_000)
 
   // a closed context would stop the element in Chrome, and it cannot be routed again
   it('suspends, never closes, for an element still in the document, and attaching it again resumes', async () => {

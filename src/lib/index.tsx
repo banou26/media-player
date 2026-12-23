@@ -46,6 +46,8 @@ export type {
 export type { SoundOutput } from './audio/sound-output'
 export type { SoundPreset } from './audio/sound-presets'
 
+export { allowAutoplay } from './engine/autoplay'
+
 export { useSeekThumbnails } from './react/hooks/use-thumbnails'
 export { usePictureInPicture } from './react/hooks/use-picture-in-picture'
 

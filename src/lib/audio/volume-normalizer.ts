@@ -2,6 +2,7 @@ import type { SoundPreset } from './sound-presets'
 
 import { createMediaElementSource } from '@banou/ponyfill/web-audio'
 
+import { forget } from '../engine/autoplay'
 import { createSoundPresets } from './sound-presets'
 
 /**
@@ -133,6 +134,8 @@ export const attachVolumeNormalizer = (
     const created = await createVolumeNormalizerNode(context, workletUrl, { enabled, inputGainDb: inputGainDb() })
     await running(context)
     const source = createMediaElementSource(context, element)
+    // from here on it has no sound but through this context, which ends with its player
+    forget(element)
     created.port.postMessage({ enabled, inputGainDb: inputGainDb() })
     source.connect(created).connect(context.destination)
     choosePreset = createSoundPresets(context, created)

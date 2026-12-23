@@ -58,7 +58,8 @@ const leaveLost = async () => {
 /** Plays `element` on the chosen output, now and after each change, until the function it returns is called. */
 export const followSoundOutput = (element: HTMLMediaElement) => {
   elements.add(element)
-  if (chosen) setSoundOutput(element, chosen.id).catch(() => chooseSoundOutput(null)).catch(() => {})
+  // one that another player had before may still be on the output of that time
+  if (chosen || element.sinkId) setSoundOutput(element, chosen?.id ?? '').catch(() => chooseSoundOutput(null)).catch(() => {})
   return () => { elements.delete(element) }
 }
 

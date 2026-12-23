@@ -87,6 +87,7 @@ const fakeDevices = () => {
     if (routes.has(this)) throw new DOMException('The operation could not be performed and was aborted', 'AbortError')
     sinks.set(this, id)
   })
+  vi.spyOn(HTMLMediaElement.prototype, 'sinkId', 'get').mockImplementation(function (this: HTMLMediaElement) { return sinks.get(this) ?? '' })
   const Native = AudioContext as unknown as { new (options?: AudioContextOptions): SinkContext, prototype: SinkContext }
   const { setSinkId, resume, createMediaElementSource } = Native.prototype
   vi.spyOn(Native.prototype, 'setSinkId').mockImplementation(async function (this: SinkContext, id) {
@@ -361,6 +362,18 @@ describe('the sound output', () => {
     container.querySelector<HTMLElement>('button.settings')!.click()
     await expect.poll(() => container.querySelector('.sound-output')?.textContent).toBe('Sound outputDesk Speakers')
   }, 60_000)
+
+  it('does not last on an element that had no player when the default was chosen again', async () => {
+    const devices = fakeDevices()
+    const element = document.createElement('video')
+    const screen = await render(<MediaPlayer media={element}>{null}</MediaPlayer>)
+    await chooseSoundOutput({ id: HEADPHONES.deviceId, label: HEADPHONES.label })
+    await screen.unmount()
+    await chooseSoundOutput(null)
+    expect(devices.playsOn(element)).toBe(HEADPHONES.deviceId)
+    await render(<MediaPlayer media={element}>{null}</MediaPlayer>)
+    await expect.poll(() => devices.playsOn(element)).toBe('')
+  })
 
   it.each(['the context stops', 'the browser says so'])('comes back on the default device once the chosen one is unplugged and %s', async (sign) => {
     const devices = fakeDevices()

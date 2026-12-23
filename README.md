@@ -85,6 +85,23 @@ import MediaPlayer from '@banou/media-player'
 `read` and `size` travel together: pass both or neither. With neither, the player renders its chrome
 over a black frame and waits, which is the empty state.
 
+Safari starts a video by itself, with sound, only on an element that a tap has loaded or played. A file out of a picker,
+or a link that takes a moment to answer, comes too late for that. So where `autoplay` is on, call `allowAutoplay` in the
+tap, before anything is awaited:
+
+```tsx
+import { allowAutoplay } from '@banou/media-player'
+
+<button onClick={() => {
+  allowAutoplay()
+  void chooseFile().then(open)
+}}>Open file</button>
+```
+
+It keeps one video element for the page, and each player takes it while no other has it. The films after the first start
+by themselves too, however late they come, and Apple's full screen player stays open from one to the next, also where each
+has a player of its own. For a song that your app plays itself through `media`, `allowAutoplay('audio')` returns the element.
+
 The package's types need `"moduleResolution": "bundler"` in your `tsconfig.json`.
 
 Local playback and `startPlayback` accept `videoDecode`. The default, `'auto'`, uses native MSE

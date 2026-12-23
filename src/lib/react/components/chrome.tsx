@@ -4,9 +4,10 @@ import type { AmbientFillMode } from '../../engine/ambient'
 import type { ViewportBox } from '../source-feature'
 import type { EpisodeNavigation, HostFullscreen, SourceSwitch } from '../video-player'
 
-import { Children, Fragment, isValidElement, useEffect, useRef, useState } from 'react'
+import { Children, Fragment, isValidElement, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { css } from '@emotion/react'
 
+import { freeVideo } from '../../engine/autoplay'
 import { usePlayer, togglePlayerPlayback } from '../player'
 import { usePlayerWindow } from '../player-window'
 import { useLabels } from '../labels'
@@ -195,6 +196,29 @@ const overlayItems = (node: ReactNode, prefix = ''): { key: string, item: ReactN
       ? overlayItems((child.props as { children?: ReactNode }).children, `${key}/`)
       : [{ key, item: child }]
   })
+
+/**
+ * The player's own video, put in its place by hand: the one that a tap has allowed to play goes on from player to player.
+ * The player before lets go of it in the commit that makes the next, and Safari 26.5 keeps an element playing, and in
+ * Apple's full screen player, that is back in the page within the same task. 0.2 s later it has ended both.
+ */
+const OwnVideo = ({ onVideoRef }: { onVideoRef: (element: HTMLVideoElement | null) => void }) => {
+  const place = useRef<HTMLElement>(null)
+  const own = useRef<HTMLVideoElement>(null)
+  useLayoutEffect(() => {
+    const video = freeVideo() ?? (own.current ??= document.createElement('video'))
+    video.playsInline = true
+    video.playbackRate = video.defaultPlaybackRate
+    place.current!.after(video)
+    onVideoRef(video)
+    return () => {
+      onVideoRef(null)
+      video.remove()
+    }
+  }, [onVideoRef])
+  // where React would have it, for what it puts before and after
+  return <i hidden ref={place} />
+}
 
 export type ChromeProps = {
   ref?: Ref<HTMLDivElement> | ((element: HTMLDivElement | null) => void)
@@ -560,7 +584,7 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
             />
           )
           : null}
-        {onVideoRef ? <video ref={onVideoRef} playsInline /> : null}
+        {onVideoRef ? <OwnVideo onVideoRef={onVideoRef} /> : null}
         {children}
       </div>
     </div>

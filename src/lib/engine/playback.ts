@@ -321,6 +321,9 @@ export const isFilling = (videoElement: HTMLMediaElement) => latestStart.get(vid
 /** How many seconds it takes to load a second of the film on an element, at the pace of its last reads. 0 until that is known. */
 export const loadTimeOf = (videoElement: HTMLMediaElement) => latestStart.get(videoElement)?.loadTime() ?? 0
 
+/** Ends a start that is still opening its file, before it touches the element: that may have another player by then. */
+export const cancelStart = (video: HTMLVideoElement) => { latestStart.delete(video) }
+
 /** Opens a file and plays it on an element. A newer start on the same element wins: one still opening rejects with `Cancelled`. */
 export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackController> => {
   const {
