@@ -722,6 +722,8 @@ button.more { margin: 2.6rem auto; }
     overflow-wrap: anywhere;
   }
   .player-app .queued .title-block > strong, .player-app .player-head > strong { -webkit-line-clamp: 2; }
+  /* a phone's keyboard lies over the lower half of the page */
+  .player-app .modal:has(input:not([type=checkbox])) { margin-top: max(1.6rem, env(safe-area-inset-top)); }
 }
 @media (pointer: coarse) and (max-width: 399px) {
   .player-app .player-head > strong { font-size: 1.2rem; -webkit-line-clamp: 3; }

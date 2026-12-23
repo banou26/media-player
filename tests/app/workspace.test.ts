@@ -829,6 +829,16 @@ it('shows the number of an episode behind a long name on a phone, wherever the n
   }
 }, '', true))
 
+it('has the buttons of Open link above the keyboard of a phone', () => withPage(async page => {
+  await page.setViewportSize({ width: 411, height: 840 })
+  await click(page, 'Open link', '.welcome')
+  for (const part of ['[type=checkbox]', '[type=submit]']) {
+    const { y, height } = (await page.locator('dialog ' + part).boundingBox())!
+    // what the keyboard of Chrome 149 on Android leaves
+    expect(y + height, part).toBeLessThan(407)
+  }
+}, '', true))
+
 it('keeps clear of the notch of a phone on its side, and has text that no phone zooms in on', () => withPage(async page => {
   await page.setViewportSize({ width: 844, height: 390 })
   const cdp = await page.context().newCDPSession(page)
