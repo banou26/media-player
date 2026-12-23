@@ -5,7 +5,7 @@ import type { Media } from './library'
 import type { Song } from './music'
 import type { Trouble } from './native-source'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { exitFullscreen, fullscreenElement, fullscreenEnabled, requestFullscreen } from '@banou/ponyfill/fullscreen'
 import MediaPlayer, { usePlayer } from '@banou/media-player'
 import { ArrowLeft, Disc3, Expand, ListVideo, PanelLeft, Pause, Play, SkipForward, X } from 'lucide-react'
@@ -51,7 +51,8 @@ const PlaybackEvents = ({ playing, onAway }: { playing: Playing, onAway: (away: 
   const { playback, history } = useApp()
   const player = usePlayer()
   const away = usePlayer(state => state.inPictureInPictureWindow)
-  useEffect(() => onAway(away), [away])
+  // Before the window is painted: each film starts out in the page, and brings this page's buttons along.
+  useLayoutEffect(() => onAway(away), [away])
   const ready = usePlayer(state => playing.source ? state.ready : state.duration > 0)
   const latest = useRef(playback)
   latest.current = playback
