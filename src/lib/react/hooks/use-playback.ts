@@ -723,9 +723,11 @@ export const usePlayback = (
               const resume = resumeRef.current
               resumeRef.current = null
               // unless the viewer has asked for another place meanwhile
-              if (seeks.current === seek) {
-                if (time) video.currentTime = time
-                player.setSourceState({ seekingTo: undefined })
+              if (time && seeks.current === seek) {
+                video.addEventListener('seeked', () => {
+                  if (seeks.current === seek) player.setSourceState({ seekingTo: undefined })
+                }, { once: true })
+                video.currentTime = time
               }
               const shouldPlay = !pausedBeforeReady && (resume?.size === size ? resume.play : autoplayRef.current)
               wantPlaying = shouldPlay
