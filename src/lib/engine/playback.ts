@@ -1,5 +1,5 @@
 import { showHdrAsSdr } from './hdr-video'
-import { createSoftwareVideo, isDamagedPicture } from './software-video'
+import { createSoftwareVideo } from './software-video'
 import { addBlackPicture, isUnheard } from './black-picture'
 import { silentFragment, silentInit, silentMime } from './silent-audio'
 import type { AudioStream } from 'libav-wasm/build/worker'
@@ -517,7 +517,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     // picture tells
     let firstPicture = software ? remuxer.readVideo() : undefined
     await firstPicture?.catch((error) => {
-      if (failedAt !== undefined || isDamagedPicture(error)) return
+      // a film whose first pictures are all damaged is no reason to blame the format
+      if (failedAt !== undefined || String(error).includes('Invalid data')) return
       const codecs = metadata.videoInfo.codec.toUpperCase()
       throw labelledError('This browser cannot play the codecs in this file: {codecs}', { codecs }, { cause: error })
     })
