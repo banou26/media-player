@@ -10,6 +10,13 @@ import { PlayerView } from '../../src/app/player'
 import { Workspace } from '../../src/app/workspace'
 import { playerAssets } from '../../src/asset-urls'
 
+const show = (playing: Partial<Playing>, ended = (_played: boolean) => {}) => {
+  const playback = { ended, giveUp: () => {}, remember: () => {} }
+  const app = { items: new Map(), history: {}, playback } as unknown as ReturnType<typeof useApp>
+  const film = { item: { id: 'film', name: 'Film.mp4' }, subtitles: [], start: 0, ...playing } as unknown as Playing
+  return render(<Workspace.Provider value={app}><PlayerView playing={film} leave={() => {}} /></Workspace.Provider>)
+}
+
 it('does not take the end of a film that showed nothing for one that was played', async () => {
   const film = new Uint8Array(await (await fetch('/test-video.mp4')).arrayBuffer())
   const header = new TextDecoder('latin1').decode(film).indexOf('mdat') + 4
@@ -20,17 +27,22 @@ it('does not take the end of a film that showed nothing for one that was played'
   const read = async (offset: number, size: number) => film.slice(offset, Math.min(offset + size, end)).buffer
 
   const ends: boolean[] = []
-  const playback = { ended: (played: boolean) => ends.push(played), giveUp: () => {}, remember: () => {} }
-  const app = { items: new Map(), history: {}, playback } as unknown as ReturnType<typeof useApp>
-  const playing = {
-    item: { id: 'film', name: 'Film.mp4' }, source: { read, length: film.length, publicPath: playerAssets.publicPath }, subtitles: [], start: 0,
-  } as unknown as Playing
   const ended = new Promise(done => document.addEventListener('ended', () => setTimeout(done), true))
   // or it may not start by itself
   await userEvent.click(document.body)
-  await render(<Workspace.Provider value={app}><PlayerView playing={playing} leave={() => {}} /></Workspace.Provider>)
+  await show({ source: { read, length: film.length, publicPath: playerAssets.publicPath } }, played => ends.push(played))
   await ended
   expect(new Set(ends)).toEqual(new Set([false]))
+}, 20_000)
+
+it('does not go on loading what the browser cannot play', async () => {
+  // or it may not start by itself
+  await userEvent.click(document.body)
+  const { container, getByRole } = await show({ input: new File(['no film'], 'Film.mp4') })
+  await expect.element(getByRole('alert')).toHaveTextContent('Could not play this source.')
+  const turning = () => [...container.querySelectorAll('div')].filter(one => getComputedStyle(one, '::after').animationName !== 'none')
+  await expect.poll(turning).toHaveLength(0)
+  expect(getByRole('button', { name: 'Play', exact: true }).elements()).toHaveLength(1)
 }, 20_000)
 
 it('plays a song to its end with no sound output', async () => {

@@ -122,7 +122,11 @@ export const playNative = (
       // the browser's own player needs no leave from the server to read a stream
       own = true
       await open()
-    } else set('failed')
+    } else {
+      // only Chromium does that by itself, and what is not paused counts as loading
+      element.pause()
+      set('failed')
+    }
     trying = false
   }
 
