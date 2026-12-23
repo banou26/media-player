@@ -15,6 +15,8 @@ const garble = (bytes: Uint8Array, from: number, size: number) => {
   for (let i = 0; i < size; i++) bytes[from + i] = i * 73 + 19
 }
 const garbleData = (bytes: Uint8Array, { data, size }: Packet) => garble(bytes, data + (size >> 1), Math.min(400, size >> 1))
+/** A decoder can get over damage in the middle of a picture without a word, but not over this. */
+const garbleStart = (bytes: Uint8Array, { data }: Packet) => garble(bytes, data + 5, 30)
 /** A picture begins with its length in four bytes. Chrome refuses the piece with a wrong one as soon as it is loaded, Firefox fails there. */
 const garbleLength = (bytes: Uint8Array, { data }: Packet) => garble(bytes, data, 4)
 
@@ -110,7 +112,7 @@ describe('a film with damaged spots', () => {
   }, 60_000)
 
   // Firefox gets over a damaged keyframe by itself, or drops it without a word
-  it.skipIf(server.browser === 'firefox').each([['data', garbleData], ['length', garbleLength]])('stops within seconds where the %s of every keyframe of the rest is damaged, without reading all of it', async (_, garbleKey) => {
+  it.skipIf(server.browser === 'firefox').each([['start', garbleStart], ['length', garbleLength]])('stops within seconds where the %s of every keyframe of the rest is damaged, without reading all of it', async (_, garbleKey) => {
     let far: number[] = []
     const { reads, message } = await play(3, (bytes, at) => {
       for (let time = 5; time < 60; time++) garbleKey(bytes, at(PICTURE, time))
