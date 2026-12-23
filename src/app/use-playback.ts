@@ -74,6 +74,7 @@ const load = async (item: Media, access: AccessMap, gesture: boolean, offline: (
     local ? tracksFor(local.subtitles).catch(() => []) : [],
   ])
   if (kind === 'list') return
+  if (kind === 'page') throw new Error('A page behind the link')
   if (!source) return { item: { ...item, audio: kind === 'sound' }, input, stream: kind === 'stream', subtitles }
   if (readDelay > 0) {
     const read = source.read

@@ -89,7 +89,7 @@ it('opens what a link leads to when its name does not tell', () => withPage(asyn
   expect(await titles(page)).not.toContain('all')
   handlers.expired = (_, response) => { response.writeHead(200, { ...cors, 'content-type': 'text/html' }).end('<!doctype html>\n<p>Sign in\n') }
   await openLink(page, '/expired/more.m3u8')
-  await alerts(page).toEqual([refused])
+  await page.locator('.notifications').getByText('Could not open the link.').waitFor()
   expect(await page.locator('nav').getByText('more').count()).toBe(0)
 }))
 

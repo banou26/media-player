@@ -27,7 +27,7 @@ export const rest = (seconds: number) => new Promise<void>(resolve => {
 })
 
 /** What is behind a link. Without a source, a film is left to the browser's own player. */
-type Found = { kind: 'film' | 'sound' | 'stream' | 'list', source?: RemuxerInput }
+type Found = { kind: 'film' | 'sound' | 'stream' | 'list' | 'page', source?: RemuxerInput }
 
 const beginning = async (response: Response) => {
   const reader = response.body!.getReader()
@@ -47,10 +47,11 @@ const read = async (url: string, name: string, signal: AbortSignal): Promise<Fou
   const response = await fetch(url, { headers: { Range: 'bytes=0-1023' }, signal })
   const text = await beginning(response)
   if (!response.ok) throw new Error('HTTP ' + response.status)
+  // where a link that has expired often leads. Named like a list, it keeps Safari's own player waiting without an error.
+  if (/^\s*<(!doctype html|html)/i.test(text)) return { kind: 'page' }
   const type = response.headers.get('content-type') ?? ''
   const { pathname } = new URL(url)
   const listed = /mpegurl/i.test(type) || isPlaylist(pathname)
-  // a link that has expired often leads to a page
   if (text.startsWith('#EXTM3U') || (listed && !/^\s*</.test(text))) return { kind: /^#EXT-X-/m.test(text) ? 'stream' : 'list' }
   if (type.startsWith('audio/') && !isPlayable(pathname)) return { kind: 'sound' }
   if (response.status !== 206) return { kind: 'film' }
