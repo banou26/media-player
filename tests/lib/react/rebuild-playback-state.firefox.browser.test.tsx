@@ -307,6 +307,33 @@ describe('pipeline rebuilds preserve play/pause state', () => {
     }
   }, 60_000)
 
+  it.each([true, false])('has the data of its place before it goes back there, playing: %s', async (playing) => {
+    const source = await httpSource(LONG_FILE)
+    const screen = await render(
+      <MediaPlayer {...source} {...playerAssets} autoplay={playing} normalizeVolume={false} title="Back to its place" />,
+      sized(),
+    )
+    const video = screen.container.querySelector('video')!
+    await expect.poll(() => video.readyState >= 3, { timeout: 30_000 }).toBe(true)
+    const seeked = new Promise((resolve) => video.addEventListener('seeked', resolve, { once: true }))
+    video.currentTime = 8.4
+    await seeked
+
+    // where the element was sent, and whether the data for it was there
+    const sent: [number, boolean][] = []
+    video.addEventListener('seeking', () => {
+      const { buffered, currentTime } = video
+      sent.push([currentTime, [...Array(buffered.length)].some((_, i) => buffered.start(i) <= currentTime && currentTime < buffered.end(i))])
+    })
+    const clock = () => screen.container.querySelector('.time')?.textContent?.split(' ')[0]
+    const firstSrc = video.src
+    video.dispatchEvent(new Event('error'))
+    await expect.poll(() => video.src.startsWith('blob:') && video.src !== firstSrc && video.readyState >= 2 && !video.seeking, { timeout: 30_000 }).toBe(true)
+    expect(sent).toEqual([[expect.closeTo(8.4, 0), true]])
+    await expect.poll(clock).toMatch(/^0:0[89]$/)
+    expect(video.paused).toBe(!playing)
+  }, 60_000)
+
   it('does not restart an ended video on recovery when autoplay is true', async () => {
     const source = await httpSource(SHORT_FILE)
     const screen = await render(

@@ -92,7 +92,11 @@ export type PlaybackOptions = {
    * other than the default makes the remuxer again before anything plays, since libav fixes its stream when it is made.
    */
   chooseAudioStream?: (streams: AudioStream[]) => number | undefined
-  onReady?: () => void
+  /**
+   * Called once the file is open and the element can play. It is given `prepareSeek` for a film that starts elsewhere than
+   * at its beginning: move the element there once that has loaded the place.
+   */
+  onReady?: (prepareSeek: (time: number) => Promise<void>) => void
   onError?: (error: unknown) => void
   onRecovered?: () => void
   onSeek?: (fraction: number) => void
@@ -1256,7 +1260,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         onOutput?.({ type: 'run', pts: metadata.timestampOffset, from: 0 })
       }
       if (metadata.subtitles?.length) subtitles.pushFragments(metadata.subtitles)
-      onReady?.()
+      onReady?.(prepareSeek)
     }
 
     if (managed && !elementFailed && !destroyed) {

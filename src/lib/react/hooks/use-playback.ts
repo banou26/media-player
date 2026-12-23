@@ -711,20 +711,30 @@ export const usePlayback = (
           videoDecode,
           audioStreamIndex,
           chooseAudioStream: (audio) => audio[startingTracks(audio, [], preferencesRef.current).audio]?.streamIndex,
-          onReady: () => {
+          onReady: (prepareSeek) => {
             if (cancelled) return
-            reachedReady = true
-            player.setSourceState({ ready: true })
-            const resume = resumeRef.current
-            resumeRef.current = null
-            const sameMedia = !!resume && resume.size === size
+            const seek = seeks.current
             // only a position belonging to THIS media, or a new file opens where the last one stopped
-            if (sameMedia && resume.time > 0) video.currentTime = resume.time
-            // a seek carried to 0 is where the new element already is, so no 'seeked' comes to take it off the clock
-            else player.setSourceState({ seekingTo: undefined })
-            const shouldPlay = !pausedBeforeReady && (sameMedia ? resume.play : autoplayRef.current)
-            wantPlaying = shouldPlay
-            if (shouldPlay) video.play().catch(() => { if (video.paused && !pausedByError) wantPlaying = false })
+            const time = resumeRef.current?.size === size ? resumeRef.current.time : 0
+            player.setSourceState({ ready: true, seekingTo: time || undefined })
+            const begin = () => {
+              if (cancelled) return
+              reachedReady = true
+              const resume = resumeRef.current
+              resumeRef.current = null
+              // unless the viewer has asked for another place meanwhile
+              if (seeks.current === seek) {
+                if (time) video.currentTime = time
+                player.setSourceState({ seekingTo: undefined })
+              }
+              const shouldPlay = !pausedBeforeReady && (resume?.size === size ? resume.play : autoplayRef.current)
+              wantPlaying = shouldPlay
+              if (shouldPlay) video.play().catch(() => { if (video.paused && !pausedByError) wantPlaying = false })
+            }
+            // Its data comes first. Sent there before any, WebKit 26.5 stayed black for good when what came first held the
+            // beginning of the film but not yet that place (12 of 12, 2026-12-23).
+            if (time) void prepareSeek(time).catch(() => {}).then(begin)
+            else begin()
           },
           onError: fail,
           onRecovered: () => { if (!cancelled) player.setSourceState({ playbackError: null }) },
