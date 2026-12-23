@@ -1,6 +1,6 @@
 import { showHdrAsSdr } from './hdr-video'
 import { createSoftwareVideo } from './software-video'
-import { silentFragment, silentInit } from './silent-audio'
+import { silentFragment, silentInit, silentMime } from './silent-audio'
 import type { AudioStream } from 'libav-wasm/build/worker'
 
 import { MediaSource } from '@banou/ponyfill/media-source'
@@ -648,7 +648,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     let endAppended = false
     // libav aborts the running task when a new one starts, so both flags need a generation token
     let readGeneration = 0
-    type Fragment = { data: ArrayBuffer, pts: number, duration: number }
+    type Fragment = { data: ArrayBuffer, pts: number, duration: number, silent?: boolean }
     let pending: Fragment | null = null
     let pendingAttempts = 0
     let lastAppendedEnd = 0
@@ -818,11 +818,25 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       return true
     }
 
+    // whether the file was read to its end since the last seek, and how far that run fills the buffer, silence included
+    let readDone = false
+    let filled = 0
+    // FFmpeg may report AV_NOPTS_VALUE as a large negative duration
+    const namedEnd = metadata.videoInfo.duration > 0 ? metadata.videoInfo.duration : Infinity
+    /** Whether the film ends with the sound that ends at `time`. A picture drawn here can go on after it. */
+    const overAt = (time: number) => !pictures || namedEnd - time < 0.1
+    /**
+     * Whether no sound comes for a picture drawn here: the file has none, or none left, or its reader found none in all it may
+     * hold back for the pictures, and those are not late.
+     */
+    const soundless = () => !!pictures && (silent || readDone
+      || (pictures.audioBlocked && !pictures.ended && pictures.horizon > bufferAnchor()))
+
     let preparedVideoTime: number | undefined
-    let silentReadDone = false
     const seekTo = async (time: number) => {
       pictures?.invalidate()
-      silentReadDone = false
+      readDone = false
+      filled = time
       reanchorOnPump = false
       failedAt = undefined
       pendingBufferedEnd = undefined
@@ -846,7 +860,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         if (readFailed()) throw new Error('Cancelled')
         pictures?.start(id, backpressure, preparedVideoTime === time)
         if (silent) return
-        if (done) finished = true
+        readDone = done
+        if (done && overAt(pts + duration)) finished = true
         if (fragments?.length) subtitles.pushFragments(fragments)
         const bufferedTail = !done ? retainedBufferedEnd(getTimeRanges(sourceBuffer), pts) : undefined
         pendingBufferedEnd = bufferedTail
@@ -907,19 +922,40 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       if (Math.abs(seconds / mediaSource.duration - 1) > 0.05) void setDuration(seconds)
     }
 
+    const silence = (from: number, to: number): Fragment | undefined => {
+      const { timestampOffset } = sourceBuffer
+      const fragment = silentFragment(from - timestampOffset, to - timestampOffset)
+      return fragment && { ...fragment, pts: from, silent: true }
+    }
+    // silence is of a type of its own, which the source buffer is told whenever it takes turns with the film's sound
+    let takesSilence = silent
+    const appendFragment = ({ data, silent: next = false }: Fragment) => {
+      const changed = next !== takesSilence && appendBuffer(next ? silentInit() : metadata.data, next ? silentMime : mime)
+      takesSilence = next
+      return Promise.all([changed, appendBuffer(data)])
+    }
+
     const flushPending = async () => {
       const segment = pending
       if (!segment) return
       const generation = seekGeneration
       const append = async () => {
         const before = getTimeRanges(sourceBuffer)
-        await appendBuffer(segment.data)
+        // the clock needs sound from where it stands, and the film's can begin later than its picture
+        while (pictures && segment.pts - filled > 0.05) {
+          const start = silence(filled, segment.pts)!
+          await appendFragment(start)
+          if (pending !== segment) return
+          filled += start.duration
+        }
+        await appendFragment(segment)
         starting = false
         trackAppendedEnd()
         quotaAnchor = undefined
         if (pending === segment) {
           pending = null
           pendingAttempts = 0
+          filled = Math.max(filled, segment.pts + segment.duration)
         }
         maybeEmitBufferedEnd(before, segment.pts, segment.pts + segment.duration, generation)
       }
@@ -975,35 +1011,33 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       }
       // A full packet queue belongs to the other reader. Let video wake
       // us once it consumes packets, even past the normal read-ahead cap.
-      if (!pending && !pictures?.needsAudio && (finished || stoppedAtBufferedEnd || !needsData() || (!silent && pictures?.audioBlocked))) return
+      if (!pending && !pictures?.needsAudio && (finished || stoppedAtBufferedEnd || !needsData() || (pictures?.audioBlocked && !soundless()))) return
       const generation = ++readGeneration
       const seekAtStart = seekGeneration
       const stale = () => destroyed || generation !== readGeneration || seekAtStart !== seekGeneration
       reading = true
       try {
         if (!pending || gathering()) {
-          if (silent && pictures) {
+          if (pictures && soundless()) {
             // read() on a silent file only delivers subtitles. A full video
             // packet queue must never prevent the synthetic clock advancing.
-            if (!silentReadDone && (pictures.needsAudio || (metadata.subtitles?.length && !pictures.audioBlocked))) {
+            if (silent && !readDone && (pictures.needsAudio || (metadata.subtitles?.length && !pictures.audioBlocked))) {
               const result = await remuxer.read()
               if (stale() || readFailed()) return
               pictures.audioRead(result.backpressure)
               if (result.subtitles?.length) subtitles.pushFragments(result.subtitles)
-              silentReadDone = result.finished
+              readDone = result.finished
             }
-            const now = bufferAnchor()
-            const start = getTimeRanges(sourceBuffer).find(r => r.start <= now && now < r.end)?.end ?? now
-            // With no container duration, limit silence to decoded progress.
-            // FFmpeg may report AV_NOPTS_VALUE as a large negative duration.
-            const known = metadata.videoInfo.duration > 0
-            const end = known ? metadata.videoInfo.duration : pictures.horizon
-            const segment = silentFragment(start, end)
-            if (!segment.byteLength) {
-              if (known || pictures.ended) { finished = true; trackAppendedEnd() }
+            const start = Math.max(filled, bufferAnchor())
+            const end = pictures.end ?? namedEnd
+            // after sound that ended only the next second is filled: a file that was cut still names its old length
+            const ahead = silent && end < Infinity ? end : Math.ceil(bufferAnchor() + 1)
+            const piece = silence(start, Math.min(end, ahead))
+            if (!piece) {
+              if (pictures.ended || end - start < 0.01) { finished = true; trackAppendedEnd() }
               return
             }
-            pending = { data: segment, pts: start, duration: Math.max(0, end - start) }
+            pending = piece
           } else {
             const next = remuxer.read()
             resting = false
@@ -1017,8 +1051,9 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
             if (stale() || readFailed()) return
             guessDuration(pts, offset)
             pictures?.audioRead(backpressure)
+            readDone = done
             if (done) {
-              finished = true
+              finished = overAt(pts + duration)
               pendingBufferedEnd = undefined
             }
             if (fragments?.length) subtitles.pushFragments(fragments)

@@ -93,10 +93,11 @@ planar video and draws it on a canvas via WebGL2 or 2D. Use `'passthrough'` to r
 playback or `'software'` to force the canvas. Software support depends on the decoders in the
 deployed worker and WASM. Serve all three assets from the same libav-wasm build.
 
-In software mode the video element remains the clock, with audio-only MSE or silent AAC for
-video-only files. Its intrinsic video dimensions are zero. Engine users should mount the video
-in a positioned box that it fills, with the subtitle layer above it. Playback inserts and removes
-the picture canvas next to the video. The React player handles this layout automatically.
+In software mode the video element remains the clock, with audio-only MSE, and silent AAC for
+video-only files and where the sound begins after the picture or ends before it. Its intrinsic
+video dimensions are zero. Engine users should mount the video in a positioned box that it fills,
+with the subtitle layer above it. Playback inserts and removes the picture canvas next to the
+video. The React player handles this layout automatically.
 
 `inputToRemuxerInput` gives a `read` and a `length`, which the player takes as `size`, for a `Blob`/`File`, a URL
 (probed for its length over a range request), or your own reader:

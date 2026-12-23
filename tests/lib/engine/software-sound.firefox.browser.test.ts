@@ -1,0 +1,65 @@
+import { afterEach, expect, it } from 'vite-plus/test'
+
+import { startPlayback } from '../../../src/lib/engine'
+import { playerAssets } from '../../../src/asset-urls'
+import { openFilm, type Packet } from './matroska.fixture'
+
+const cleanups: (() => void)[] = []
+afterEach(() => { while (cleanups.length) cleanups.pop()?.() })
+
+const PICTURE = 1
+const SOUND = 2
+type Film = Awaited<ReturnType<typeof openFilm>>
+
+/** Plays the 4 s film whose picture the player draws itself, without the packets of its sound that `missing` picks. */
+const play = async (missing: (packet: Packet) => boolean, change?: (film: Film) => Promise<Film['bytes']>) => {
+  const film = await openFilm('software-mpeg4.mkv')
+  film.packets.filter((packet) => packet.track === SOUND && missing(packet)).forEach(film.drop)
+  const bytes = await change?.(film) ?? film.bytes
+  const stage = document.createElement('div')
+  const video = document.createElement('video')
+  video.muted = true
+  const subtitles = document.createElement('div')
+  stage.append(video, subtitles)
+  document.body.append(stage)
+  cleanups.push(() => stage.remove())
+  const controller = await startPlayback({
+    ...playerAssets, videoElement: video, subtitleContainer: subtitles, length: bytes.byteLength,
+    read: async (offset, size) => bytes.slice(offset, offset + size).buffer,
+  })
+  cleanups.push(controller.destroy)
+  void video.play().catch(() => {})
+  return { video, picture: () => Number(stage.querySelector<HTMLCanvasElement>('[data-software-video]')!.dataset.ptsMs) / 1000 }
+}
+
+it('shows a film to its end though its sound ends before', async () => {
+  const { video, picture } = await play(({ time }) => time >= 2)
+  await expect.poll(() => video.ended, { timeout: 10_000 }).toBe(true)
+  expect(video.duration).toBeCloseTo(4, 1)
+  expect(picture()).toBeGreaterThan(3.9)
+}, 15_000)
+
+it('ends a film that was cut with its last picture, not where the file says that it ends', async () => {
+  const { video, picture } = await play(() => false, async ({ bytes }) => bytes.slice(0, bytes.length * 0.4))
+  await expect.poll(() => video.ended, { timeout: 10_000 }).toBe(true)
+  expect(video.duration - picture()).toBeLessThan(2.1)
+}, 15_000)
+
+it('starts a film at once though its sound begins later', async () => {
+  const { video, picture } = await play(({ time }) => time < 1.5)
+  await expect.poll(() => video.currentTime, { timeout: 5000 }).toBeGreaterThan(0.5)
+  expect(video.currentTime).toBeLessThan(1.5)
+  expect(Math.abs(picture() - video.currentTime)).toBeLessThan(0.2)
+  await expect.poll(() => video.ended, { timeout: 10_000 }).toBe(true)
+}, 15_000)
+
+it('shows the picture in step where more of it follows the last sound than the reader may keep', async () => {
+  const { video, picture } = await play(({ time }) => time >= 1, ({ bytes, packets, append }) => {
+    const { data, size } = packets.findLast(({ track, key }) => track === PICTURE && key)!
+    const large = new Uint8Array(33 << 20)
+    large.set(bytes.subarray(data, data + size))
+    return append(PICTURE, 4, large)
+  })
+  await expect.poll(() => video.currentTime, { timeout: 10_000 }).toBeGreaterThan(2.5)
+  expect(Math.abs(picture() - video.currentTime)).toBeLessThan(0.2)
+}, 15_000)

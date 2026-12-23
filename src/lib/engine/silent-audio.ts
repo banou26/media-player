@@ -1,4 +1,4 @@
-// A video-only file still needs a seekable media timeline. Feed the same MSE
+// A picture without sound still needs a seekable media timeline. Feed the same MSE
 // buffer as real audio, without a second timer or shadowing DOM media methods.
 // AAC-LC stereo silence at 48 kHz, one raw_data_block per 1024 samples.
 const rate = 48000
@@ -10,6 +10,8 @@ const box = (type: string, ...parts: number[][]) => {
   const body = parts.flat()
   return [...words(body.length + 8), ...ascii(type), ...body]
 }
+
+export const silentMime = 'audio/mp4; codecs="mp4a.40.2"'
 
 export const silentInit = () => {
   const matrix = words(65536, 0, 0, 0, 65536, 0, 0, 0, 1 << 30)
@@ -30,18 +32,18 @@ export const silentInit = () => {
   return new Uint8Array([...box('ftyp', ascii('iso6'), words(0), ascii('iso6mp41')), ...moov]).buffer
 }
 
-/** A short fragment at the requested content time. Keep the last sample inside the movie duration. */
+/** A short fragment at the requested content time, none at `end`. Keep the last sample inside the movie duration. */
 export const silentFragment = (time: number, end: number) => {
   // SourceBuffer rounds timestamps to microseconds. Flooring 3.999999
   // would keep re-appending a one-sample tail instead of signalling EOF.
   const start = Math.round(time * rate)
   const length = Math.min(96 * samples, Math.round(end * rate) - start)
-  if (length <= 0) return new ArrayBuffer(0)
+  if (length <= 0) return
   const count = Math.ceil(length / samples)
   const durations = Array.from({ length: count }, (_, i) => Math.min(samples, length - i * samples))
   const moof = (offset: number) => box('moof', box('mfhd', words(0, 1 + Math.floor(start / samples))),
     box('traf', box('tfhd', words(0x020000, 1)), box('tfdt', words(1 << 24, start / 2 ** 32, start)),
       box('trun', words(0x101, count, offset, ...durations))))
   const data = box('mdat', ...durations.map(() => silence))
-  return new Uint8Array([...moof(moof(0).length + 8), ...data]).buffer
+  return { data: new Uint8Array([...moof(moof(0).length + 8), ...data]).buffer, duration: length / rate }
 }

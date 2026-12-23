@@ -58,6 +58,7 @@ export const createSoftwareVideo = (
   let view: Window | null = null
   let destroyed = false
   let horizon = 0
+  let end: number | undefined
 
   const present = () => {
     const now = video.currentTime * 1000
@@ -80,14 +81,8 @@ export const createSoftwareVideo = (
     video.dispatchEvent(new Event(softwareFrame))
   }
 
-  // An unusually large group of packets can block the audio reader before
-  // MSE has enough audio to advance. In that case waiting for a presentation
-  // would deadlock both readers. Keep the landed picture and its successor,
-  // and drain more compressed video into the remaining slots.
-  const starving = () => audioBlocked && video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA
   const fill = async () => {
     if (destroyed || busy || generation === undefined || ended || needAudio) return
-    if (queue.length >= CAPACITY && starving()) queue.length = 1
     if (queue.length >= CAPACITY) return
     const token = epoch
     busy = true
@@ -100,6 +95,7 @@ export const createSoftwareVideo = (
         horizon = (frame.ptsMs + frame.durationMs) / 1000
       }
       ended = result.finished
+      if (ended) end = horizon
       needAudio = result.backpressure
       const retry = audioBlocked && (result.frames.length > 0 || ended)
       if (retry) audioBlocked = false
@@ -116,7 +112,7 @@ export const createSoftwareVideo = (
   const tick = () => {
     if (destroyed || generation === undefined) return
     if (!preparing && !video.seeking) present()
-    if (queue.length <= 2 || starving()) void fill()
+    if (queue.length <= 2) void fill()
     // The stage can move to a Document PiP window while the opener is hidden.
     const next = video.ownerDocument.defaultView
     if (view !== next && raf) { view?.cancelAnimationFrame(raf); raf = 0 }
@@ -135,6 +131,7 @@ export const createSoftwareVideo = (
     busy = ended = needAudio = audioBlocked = false
     first = true
     horizon = 0
+    end = undefined
     renderer.clear()
     if (raf) view?.cancelAnimationFrame(raf)
     raf = 0
@@ -143,8 +140,12 @@ export const createSoftwareVideo = (
     tick, layout, invalidate,
     get needsAudio() { return needAudio },
     get audioBlocked() { return audioBlocked },
+    /** Where the last picture that was decoded ends. */
     get horizon() { return horizon },
+    /** Whether no picture comes any more, for the film is over or its picture cannot be drawn. */
     get ended() { return ended },
+    /** Where the film's last picture ends, once it was decoded. */
+    get end() { return end },
     move() { preparing = false },
     start(id: number, blocked = false, prepared = false) {
       preparing = prepared

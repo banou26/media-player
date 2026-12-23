@@ -199,16 +199,14 @@ it('bounds decoded pictures, drains each blocked reader and ignores a late batch
     for (let i = 0; i < 50; i++) driver.tick()
     expect(canvas.dataset.ptsMs).toBe('1000')
     expect(requests).toEqual([5, 5, 5])
-    // An unusually large GOP can fill libav's packet queue before a
-    // single audio fragment is available to advance the master clock.
+    // the reader of the sound goes on once a picture made room for it, and none is dropped for that
     driver.audioRead(true)
-    driver.tick()
     await expect.poll(() => wakeups).toBe(2)
-    expect(requests[3]).toBeLessThanOrEqual(5)
-    driver.audioRead(true)
-    driver.tick()
-    await expect.poll(() => wakeups).toBe(3)
     expect(driver.audioBlocked).toBe(false)
+    driver.audioRead(true)
+    for (let i = 0; i < 50; i++) driver.tick()
+    expect(requests).toEqual([5, 5, 5, 1])
+    expect(driver.audioBlocked).toBe(true)
   } finally {
     driver.destroy()
     expect(stage.querySelector('canvas')).toBeNull()

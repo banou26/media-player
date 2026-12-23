@@ -35,8 +35,10 @@ export const updateSourceBuffer = (sourceBuffer: SourceBuffer, mediaSource: Medi
     return run as Promise<T>
   }
 
-  const appendBuffer = (buffer: ArrayBuffer | Uint8Array) =>
+  /** `type` tells that this and what follows is of another type, which starts with its init segment. */
+  const appendBuffer = (buffer: ArrayBuffer | Uint8Array, type?: string) =>
     enqueue(() => {
+      if (type) sourceBuffer.changeType(type)
       sourceBuffer.appendBuffer(buffer as BufferSource)
       return waitForUpdate(sourceBuffer)
     })
