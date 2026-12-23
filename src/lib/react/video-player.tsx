@@ -940,9 +940,9 @@ const PlayerRoot = ({
    * them the two writers land on the same value whichever runs last.
    */
   useEffect(() => {
-    if (!chapters) return
-    setSourceState({ chapters })
-  }, [setSourceState, chapters])
+    // no file has any for a media of the app's
+    if (chapters || remote) setSourceState({ chapters: chapters ?? [] })
+  }, [setSourceState, chapters, !!remote])
 
   const { bookmarks } = options
   const keepsBookmarks = !!options.onBookmarksChange

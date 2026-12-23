@@ -107,6 +107,20 @@ describe('chapters given by the caller', () => {
     await expect.poll(() => seen.current.chapters, { timeout: 10_000 }).toEqual(SUPPLIED)
   }, 30_000)
 
+  it('go with the caller\'s next film when that has none', async () => {
+    const seen: { current: Seen } = { current: { chapters: [], indexes: [] } }
+    const player = (chapters?: typeof SUPPLIED) => (
+      <MediaPlayer media={media} chapters={chapters}>
+        <Probe into={seen} />
+      </MediaPlayer>
+    )
+    const media = createFakeRemoteMedia({ duration: 20 })
+    const { rerender } = await render(player(SUPPLIED), sized())
+    await expect.poll(() => seen.current.chapters, { timeout: 10_000 }).toEqual(SUPPLIED)
+    await rerender(player())
+    await expect.poll(() => seen.current.chapters, { timeout: 10_000 }).toEqual([])
+  }, 30_000)
+
   it('are not overwritten when the container declares its own', async () => {
     const source = await httpSource()
     if (!source) {
