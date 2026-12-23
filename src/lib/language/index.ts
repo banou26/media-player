@@ -177,8 +177,9 @@ export const playsIn = (track: LanguageTrack | undefined, language: string): boo
 
 /**
  * The tracks a media starts on, by index: the full audio in `preferences.audio`, else the original, else -1 for the
- * file's default, its first track; and the subtitles in `preferences.subtitles`, else -1 for the file's default, or null
- * for none, when they are off or when `alwaysSubtitles` is false and the audio plays in their language.
+ * file's default, the track it marks as that or its first; and the subtitles in `preferences.subtitles`, else -1 for the
+ * file's default, or null for none, when they are off or when `alwaysSubtitles` is false and the audio plays in their
+ * language.
  */
 export const startingTracks = (
   audio: readonly LanguageTrack[],
