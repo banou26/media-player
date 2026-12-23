@@ -526,7 +526,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
      */
     let elementFailed = false
     const recovered = () => {
-      if (!outstandingError || pictureFailed) return
+      // what still arrives for an element that has failed does not repair it
+      if (!outstandingError || pictureFailed || elementFailed) return
       outstandingError = false
       onRecovered?.()
     }

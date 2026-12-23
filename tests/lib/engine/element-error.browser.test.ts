@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vite-plus/test'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 
+import { playerAssets } from '../../../src/asset-urls'
+import { startPlayback } from '../../../src/lib/engine'
 import { MediaElementError, isMediaElementError } from '../../../src/lib/engine/playback'
+
+afterEach(() => { vi.restoreAllMocks() })
 
 /**
  * The element's own error is the only place the real reason lives.
@@ -59,5 +63,35 @@ describe('a failed media element', () => {
     expect(isMediaElementError('the media element failed')).toBe(false)
     expect(isMediaElementError(null)).toBe(false)
     expect(isMediaElementError(undefined)).toBe(false)
+  })
+
+  it('stays failed when the piece of film that was on its way to it arrives', async () => {
+    const bytes = await (await fetch('/step-tone.mkv')).arrayBuffer()
+    const video = document.createElement('video')
+    const subtitles = document.createElement('div')
+    document.body.append(video, subtitles)
+    const told: string[] = []
+    const controller = await startPlayback({
+      ...playerAssets, videoElement: video, subtitleContainer: subtitles, length: bytes.byteLength, bufferSize: 16 << 10,
+      read: async (offset, size) => bytes.slice(offset, offset + size),
+      onError: (error) => told.push(String(error)),
+      onRecovered: () => told.push('recovered'),
+    })
+    const { appendBuffer } = SourceBuffer.prototype
+    video.addEventListener('seeking', () => {
+      vi.spyOn(SourceBuffer.prototype, 'appendBuffer').mockImplementationOnce(function (this: SourceBuffer, piece) {
+        // the one failure that is final at once
+        Object.defineProperty(video, 'error', { value: { message: 'OnMediaSinkAudioError' } })
+        video.dispatchEvent(new Event('error'))
+        appendBuffer.call(this, piece)
+      })
+    }, { once: true })
+    video.currentTime = 40
+    await expect.poll(() => video.buffered.length && video.buffered.end(video.buffered.length - 1)).toBeGreaterThan(40)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(told).toEqual(['Error: Playback failed'])
+    controller.destroy()
+    video.remove()
+    subtitles.remove()
   })
 })
