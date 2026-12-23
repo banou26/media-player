@@ -170,6 +170,16 @@ describe('the details of a file', () => {
     expect(root.querySelector('video')!.videoWidth).toBe(0)
   }, 60_000)
 
+  it('are not offered for one that nothing here can decode, which says so and does not play', async () => {
+    const { root } = await mount({ ...(await open('/software-rgb.mkv')).file, videoDecode: 'software', autoplay: true })
+    const message = () => root.querySelector('[role=alert]')?.textContent
+    await expect.poll(message, { timeout: 30_000 }).toBe('This browser cannot play the codecs in this file: H264')
+    openSettings(root)
+    await expect.poll(() => row(root, 'Playback speed')).toBeTruthy()
+    expect(row(root, 'Details')).toBeUndefined()
+    expect(root.querySelector('video')!.paused).toBe(true)
+  }, 60_000)
+
   it('name the sound of the track playing, and follow a switch', async () => {
     const { root } = await mount({ ...(await open('/languages.mkv')).file, preferredAudioLanguage: 'ja' })
     await openDetails(root)

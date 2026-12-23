@@ -1,5 +1,5 @@
 import { showHdrAsSdr } from './hdr-video'
-import { createSoftwareVideo } from './software-video'
+import { createSoftwareVideo, isDamagedPicture } from './software-video'
 import { addBlackPicture, isUnheard } from './black-picture'
 import { silentFragment, silentInit, silentMime } from './silent-audio'
 import type { AudioStream } from 'libav-wasm/build/worker'
@@ -491,6 +491,14 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     if (software && !MediaSource.isTypeSupported(mime)) {
       throw labelledError('This browser cannot play the codecs in this file: {codecs}', { codecs: audioCodec })
     }
+    // libav can know a format and still not decode it, as AV1, for which it only has a graphics card's decoder. The first
+    // picture tells
+    let firstPicture = software ? remuxer.readVideo() : undefined
+    await firstPicture?.catch((error) => {
+      if (failedAt !== undefined || isDamagedPicture(error)) return
+      const codecs = metadata.videoInfo.codec.toUpperCase()
+      throw labelledError('This browser cannot play the codecs in this file: {codecs}', { codecs }, { cause: error })
+    })
     const audioStreams = metadata.audioStreams ?? []
     const selectedAudio = audioStreams.some((s) => s.streamIndex === chosen) ? chosen! : byDefault
 
@@ -602,8 +610,13 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       else reportError(failure, false, true)
     }
 
+    const readVideo: typeof remuxer.readVideo = (limits) => {
+      const read = firstPicture ?? remuxer.readVideo(limits)
+      firstPicture = undefined
+      return read
+    }
     const pictures = software ? createSoftwareVideo(
-      videoElement, subtitleContainer, metadata.videoInfo, remuxer,
+      videoElement, subtitleContainer, metadata.videoInfo, { readVideo },
       () => { void pump().catch(error => reportError(error, destroyed)) },
       error => {
         if (readFailed()) return

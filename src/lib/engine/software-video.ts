@@ -8,6 +8,8 @@ import { softwareFrame, softwareSurfaces } from './video-surface'
 const CAPACITY = 5
 // so many pictures in a row that cannot be decoded are more than a damaged spot
 const DAMAGED_PICTURES = 500
+/** Whether that is all that is wrong with a picture, so that the next one may be decoded. */
+export const isDamagedPicture = (error: unknown) => String(error).includes('Invalid data')
 
 export const createSoftwareVideo = (
   video: HTMLVideoElement,
@@ -110,7 +112,7 @@ export const createSoftwareVideo = (
     } catch (error) {
       if (epoch !== token) return
       // the next read goes on behind it
-      if (String(error).includes('Invalid data') && ++damaged < DAMAGED_PICTURES) return
+      if (isDamagedPicture(error) && ++damaged < DAMAGED_PICTURES) return
       ended = true
       fail(error)
     } finally {
