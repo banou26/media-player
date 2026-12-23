@@ -20,13 +20,13 @@ const added: Element[] = []
 afterEach(() => { for (const element of added.splice(0)) element.remove() })
 
 /** The controls and the hint to the browser's button are there, and stay out of the photos. */
-const mount = async (options: object) => {
+const mount = async (options: object, file = '/picture-wide.mkv') => {
   const style = Object.assign(document.createElement('style'), { textContent: ':is(.control-bar, .tooltips, [role=status]) { opacity: 0 !important }' })
   const container = document.createElement('div')
   container.style.cssText = 'position: fixed; inset: 0 auto auto 0; width: 600px; height: 400px'
   document.body.append(style, container)
   added.push(style, container)
-  const blob = await (await fetch('/picture-wide.mkv')).blob()
+  const blob = await (await fetch(file)).blob()
   const { container: root } = await render(
     <MediaPlayer
       {...playerAssets} {...options} thumbnailsEnabled={false} size={blob.size}
@@ -70,6 +70,15 @@ it('turns the picture and keeps a filter that something else has on the video', 
   await shows(mirrored(turned(swapped)), 9 / 16, true)
   await press('Reset')
   await shows(swapped, 16 / 9)
+}, 60_000)
+
+it.each([
+  ['/picture-turned.mp4', 'auto'], ['/picture-turned.mp4', 'software'], ['/picture-turned.mkv', 'auto'], ['/picture-turned.mkv', 'software'],
+] as const)('stands %s upright, as a phone filmed it, and turns it on from there (%s decoding)', async (file, videoDecode) => {
+  const { press, shows } = await mount({ videoDecode }, file)
+  await shows(FILE, 9 / 16)
+  await press('Rotate')
+  await shows(turned(FILE), 16 / 9)
 }, 60_000)
 
 it.each(['auto', 'software'] as const)('burns in a picture that is turned once, and goes on turning it (%s decoding)', async (videoDecode) => {
