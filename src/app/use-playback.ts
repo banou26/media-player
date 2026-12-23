@@ -216,10 +216,11 @@ export const usePlayback = ({
     }
   }
 
-  const goOn = () => {
+  const goOn = (again?: () => void) => {
     if (sleepTimer === 'episode') return
     const id = repeat === 'one' ? current : settings.get().autoplayNext === false ? undefined : along(1)
-    if (id && !failed.has(id)) select(id, false)
+    if (again && id === current) again()
+    else if (id && !failed.has(id)) select(id, false)
   }
 
   /** An item that a person asked for stays. */
@@ -231,12 +232,12 @@ export const usePlayback = ({
   const latest = useRef({ passOver, play })
   latest.current = { passOver, play }
 
-  /** A file that stopped after its header comes to its end as well, but without having played. */
-  const ended = (played: boolean) => {
+  /** A file that stopped after its header comes to its end as well, but without having played. `again` plays it once more. */
+  const ended = (played: boolean, again?: () => void) => {
     if (pending || !playing) return
     if (!played) return passOver(playing.item, playing.gesture)
     failed.clear()
-    goOn()
+    goOn(again)
   }
 
   /** What is playing cannot go on, or not yet. An item that a person asked for stays, with the player's own message. */

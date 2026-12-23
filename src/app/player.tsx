@@ -118,7 +118,7 @@ const PlaybackEvents = ({ playing, onAway }: { playing: Playing, onAway: (away: 
       completed = true
       record()
       // The time is told four times a second, and a short sound ends before that, one of 0.8 s at the highest speed (Chromium 151).
-      latest.current.ended(played.current || (media.duration > 0 && media.duration < 2))
+      latest.current.ended(played.current || (media.duration > 0 && media.duration < 2), () => void media.play().catch(() => {}))
     }
     // Played again from its start. `tick` would be too late: `seeked` can come first, and saves the place (Chromium 158).
     const restart = () => { if (completed && media.currentTime < 5) grace.current = 60 }

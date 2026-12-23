@@ -857,15 +857,50 @@ it('stops at the end of an episode once, whether the next one or the same would 
   await setSleepTimer(page, 'End of this episode')
   await nearEnd(page)
   await atItsEnd('test-video')
-  // the player and not its video, which goes on from film to film in Safari
-  await page.evaluate(() => document.querySelector('.stage .video')!.setAttribute('data-original', ''))
+  await page.evaluate(() => document.querySelector('video')!.addEventListener('ended', () => { document.body.dataset.round = 'over' }))
   await wake(page)
   await click(page, 'Replay', '.stage')
   await playing(page)
   await nearEnd(page)
-  await page.waitForFunction(() => !document.querySelector('[data-original]'))
+  await page.locator('[data-round]').waitFor()
   await playing(page)
   expect(await current(page)).toBe('test-video')
+}))
+
+it('plays a film again as it was, with Repeat one', () => withPage(async page => {
+  await page.addInitScript(() => Object.defineProperty(window, 'showOpenFilePicker', { value: undefined }))
+  await page.reload()
+  await page.locator('input[type=file]').setInputFiles(fixture('test-video.mp4'))
+  await playing(page)
+  await wake(page)
+  await click(page, 'Show queue')
+  await click(page, 'Repeat off')
+  await click(page, 'Repeat all')
+  await click(page, 'Close queue')
+  await wake(page)
+  await page.locator('.control-bar button.settings').click()
+  await page.locator('.popover > div').getByText('Picture').click()
+  await page.locator('.popover > div').getByText('Rotate').click()
+  const tracks = page.locator('.control-bar button.subtitles')
+  await tracks.click()
+  const [picker] = await Promise.all([page.waitForEvent('filechooser'), click(page, 'Open subtitles', '.popover')])
+  await picker.setFiles({ name: 'Mine.srt', mimeType: '', buffer: Buffer.from('1\n00:00:00,000 --> 00:00:05,000\nHello\n') })
+  /** How the picture lies, and which subtitles are on. */
+  const state = async () => {
+    await wake(page)
+    if (!await page.locator('.track-list').count()) await tracks.click()
+    return page.evaluate(() => [
+      getComputedStyle(document.querySelector('video')!).transform,
+      document.querySelector('.track-list [aria-pressed=true] .track-label')?.textContent,
+    ])
+  }
+  await expect.poll(state).toEqual([expect.stringContaining('matrix'), 'Mine'])
+  const before = await state()
+  await page.evaluate(() => document.querySelector('video')!.addEventListener('ended', () => { document.body.dataset.round = 'over' }))
+  await nearEnd(page)
+  await page.waitForFunction(() => document.body.dataset.round && document.querySelector('video')!.currentTime < 3)
+  await playing(page)
+  expect(await state()).toEqual(before)
 }))
 
 it('stops a slow thumbnail worker from requesting new file bytes after navigation starts', () => withPage(async page => {
