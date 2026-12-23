@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { isMediaElementError, startPlayback, toAssSubtitles } from '../../engine'
 import { cancelStart } from '../../engine/playback'
 import { hasLines } from '../../engine/subtitle-convert'
-import { softwareSurfaces } from '../../engine/video-surface'
+import { fileTurns, softwareSurfaces } from '../../engine/video-surface'
 import { usePlayer } from '../player'
 import { useLabels } from '../labels'
 import { externalTrackLabel, isExternalTrackId, rawExternalTrackId, SUBTITLE_NOTE, toExternalTrackId } from '../../utils/external-subtitles'
@@ -94,6 +94,7 @@ export const usePlayback = (
 ) => {
   const player = usePlayer()
   const [softwareVideo, setSoftwareVideo] = useState(false)
+  const [fileTurn, setFileTurn] = useState(0)
   // The five asset urls are required on the local arm, so a default only ever applies when options is
   // null, and the effect below returns before touching them in that case.
   const {
@@ -763,6 +764,7 @@ export const usePlayback = (
           onAudioStreams: (audio, selected) => {
             if (cancelled) return
             setSoftwareVideo(softwareSurfaces.has(video))
+            setFileTurn(fileTurns.get(video) ?? 0)
             streams.current.audio = audio
             player.setSourceState({ audioTracks: toNamedTracks(audio, labelsRef.current), selectedAudioTrack: selected })
           },
@@ -826,5 +828,5 @@ export const usePlayback = (
   ])
 
   const relayoutSubtitles = useCallback(() => controllerRef.current?.relayoutSubtitles(), [])
-  return { relayoutSubtitles, softwareVideo }
+  return { relayoutSubtitles, softwareVideo, fileTurn }
 }

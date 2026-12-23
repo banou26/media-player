@@ -848,6 +848,23 @@ const pictureFixture = (name, size) => async () => {
 export const ensurePictureWideFixture = pictureFixture(PICTURE_WIDE_FIXTURE, '160x90')
 export const ensurePictureTallFixture = pictureFixture(PICTURE_TALL_FIXTURE, '90x160')
 
+/** The tall picture as a phone held upright films it: it lies on its side in the file, which asks for a quarter turn. */
+const turnedPictureFixture = (name, format) => async () => {
+  const path = PUBLIC_DIR + name
+  if (await exists(path)) return path
+  const tall = await ensurePictureTallFixture()
+  const lying = path + '.mkv'
+  try {
+    await run('ffmpeg', [
+      '-y', '-loglevel', 'error', '-i', tall, '-map', '0:v', '-vf', 'transpose=cclock', '-c:v', 'libx264', '-pix_fmt', format, '-g', '24', lying,
+    ])
+    await run('ffmpeg', ['-y', '-loglevel', 'error', '-display_rotation:v:0', '-90', '-i', lying, '-c', 'copy', path])
+  } finally { await rm(lying, { force: true }) }
+  return path
+}
+export const ensurePictureTurnedFixture = turnedPictureFixture('picture-turned.mp4', 'yuv420p')
+export const ensurePictureTurnedHi10Fixture = turnedPictureFixture('picture-turned-hi10.mp4', 'yuv420p10le')
+
 /**
  * The volume normalizer's own signal: a minute of synthetic dialogue at about -24 LUFS over a room tone, with loud
  * events at starts off the 1 ms grid (HOR-498 review, shortened from its 240 s). Written as float WAVs, the mix and
@@ -1124,7 +1141,7 @@ const softwareFixtures = [
 ]
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  for (const make of [...softwareFixtures, ensureNormalizerFixtures, ensureLoudFixture, ensureCueFixture, ensureStepFixture, ensureLongGopFixture, ensureSparseKeyframesFixture, ensurePictureEndsFixture, ensureShortAudioFixture, ensureShortVideoFixture, ensureShorterAudioFixture, ensureShortGopFixture, ensureEac3Fixture, ensureFixture, ensureHdrFixture, ensureNativeFixture, ensureScaleFixture, ensureSeekFixture, ensureSubRipFixture, ensureMatrixFixture, ensureMatrixDefaultFixture, ensureHeaderFixture, ensureCjkFixture, ensureStallFixture, ensureThumbnailFixture, ensureChapterFixture, ensureAnimeFixture, ensureFrameStepFixture, ensureFrameStep60Fixture, ensurePictureTimeFixture, ensurePictureWideFixture, ensurePictureTallFixture, ensureLanguagesFixture, ensureLanguagesUndFixture, ensureStreamFixture, ensureSongFixture]) {
+  for (const make of [...softwareFixtures, ensureNormalizerFixtures, ensureLoudFixture, ensureCueFixture, ensureStepFixture, ensureLongGopFixture, ensureSparseKeyframesFixture, ensurePictureEndsFixture, ensureShortAudioFixture, ensureShortVideoFixture, ensureShorterAudioFixture, ensureShortGopFixture, ensureEac3Fixture, ensureFixture, ensureHdrFixture, ensureNativeFixture, ensureScaleFixture, ensureSeekFixture, ensureSubRipFixture, ensureMatrixFixture, ensureMatrixDefaultFixture, ensureHeaderFixture, ensureCjkFixture, ensureStallFixture, ensureThumbnailFixture, ensureChapterFixture, ensureAnimeFixture, ensureFrameStepFixture, ensureFrameStep60Fixture, ensurePictureTimeFixture, ensurePictureWideFixture, ensurePictureTallFixture, ensurePictureTurnedFixture, ensurePictureTurnedHi10Fixture, ensureLanguagesFixture, ensureLanguagesUndFixture, ensureStreamFixture, ensureSongFixture]) {
     const path = await make()
     const { size } = await stat(path)
     console.log(`fixture ready: ${path} (${size} bytes)`)

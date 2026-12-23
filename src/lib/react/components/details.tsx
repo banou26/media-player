@@ -4,7 +4,7 @@ import type { PlayerMedia } from '../media'
 import { useEffect, useState } from 'react'
 
 import { decoderOf } from '../../engine/media-details'
-import { videoSize } from '../../engine/video-surface'
+import { uprightSize } from '../../engine/video-surface'
 import { usePlayer } from '../player'
 import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
@@ -38,8 +38,8 @@ export const DetailsPage = ({ details, onBack }: { details: MediaDetails, onBack
   }
 
   const { width, height, hdr, videoCodec, sound } = details
-  // A phone held upright films a picture that lies on its side, and only the element tells whether the browser turned it.
-  const shown = videoSize((player.target?.media ?? {}) as PlayerMedia)
+  // a phone held upright films a picture that lies on its side
+  const shown = uprightSize((player.target?.media ?? {}) as PlayerMedia)
   const size = shown.width === height && shown.height === width ? [height, width] : [width, height]
   const rows = [
     [LABELS.picture, size.join(' × ') + (hdr ? ', HDR' : '')],

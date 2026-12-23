@@ -1,4 +1,4 @@
-import { videoSize } from '../engine/video-surface'
+import { uprightSize } from '../engine/video-surface'
 // What crosses between a player and whoever embeds it. Pure and osra-free so the snapshot and the
 // mirror's arithmetic can be tested on values; ./index.ts is the half that talks.
 
@@ -191,8 +191,8 @@ export const snapshotOf = (
   buffered: pairs(media.buffered),
   seekable: pairs(media.seekable),
   error: media.error ? { code: media.error.code, message: media.error.message } : null,
-  videoWidth: videoSize(media).width,
-  videoHeight: videoSize(media).height,
+  videoWidth: uprightSize(media).width,
+  videoHeight: uprightSize(media).height,
   chapters,
   endingOffered,
   autoplayNext,

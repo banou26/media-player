@@ -2,10 +2,11 @@ import type { VideoLayer } from '../../../src/lib'
 import type { Corners } from './picture.fixture'
 
 import { userEvent } from 'vite-plus/test/browser'
-import { afterEach, describe, expect, it } from 'vite-plus/test'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { render } from 'vitest-browser-react'
 
 import MediaPlayer from '../../../src/lib/react/video-player'
+import { snapshotOf } from '../../../src/lib/remote/protocol'
 import { playerAssets } from '../../../src/asset-urls'
 import { createFakeRemoteMedia } from './remote-media.fixture'
 import { painted } from './subtitle-surface.fixture'
@@ -15,7 +16,10 @@ const WIDE = 16 / 9
 const TALL = 9 / 16
 
 const added: Element[] = []
-afterEach(() => { for (const element of added.splice(0)) element.remove() })
+afterEach(() => {
+  vi.restoreAllMocks()
+  for (const element of added.splice(0)) element.remove()
+})
 
 /** What a photo leaves out: the controls, which are there and work, or the picture. */
 type Without = typeof CONTROLS | '.video'
@@ -119,6 +123,50 @@ describe('the picture on screen', () => {
     expect(marks()).toBe(0)
     expect(rows(root).map((element) => element.textContent)).toEqual(['Picture', 'Rotate0°', 'Mirror', 'Fill the screen'])
   }, 30_000)
+
+  /** Through Media Source Extensions Safari shows a picture as it lies in the file (iOS and iPadOS 26.5, 2026-12-23). */
+  const likeSafari = () => {
+    vi.spyOn(Navigator.prototype, 'vendor', 'get').mockReturnValue('Apple Computer, Inc.')
+    const { appendBuffer } = SourceBuffer.prototype
+    vi.spyOn(SourceBuffer.prototype, 'appendBuffer').mockImplementation(function (this: SourceBuffer, data) {
+      const bytes = new Uint8Array(data as ArrayBuffer)
+      const matrix = new TextDecoder('latin1').decode(bytes).indexOf('tkhd') + 44
+      if (matrix > 44) [0x10000, 0, 0, 0, 0x10000].forEach((value, index) => new DataView(bytes.buffer).setUint32(matrix + index * 4, value))
+      appendBuffer.call(this, bytes)
+    })
+  }
+
+  for (const [file, engine] of [
+    ['/picture-turned.mp4', 'Chromium'], ['/picture-turned.mp4', 'Safari'], ['/picture-turned-hi10.mp4', 'Safari'],
+  ] as const) {
+    it(`of ${file} stands upright in ${engine}, as a phone filmed it, and the viewer's own turns come on top`, async () => {
+      if (engine === 'Safari') likeSafari()
+      const { root, rerender } = await player(await source(file))
+      await shows(root, FILE, TALL)
+      expect(snapshotOf(root.querySelector('video')!)).toMatchObject({ videoWidth: 90, videoHeight: 160 })
+      const settings = root.querySelector<HTMLElement>('button.settings')!
+      settings.click()
+      await press(root, 'Details')
+      await expect.poll(() => row(root, 'Picture')?.textContent).toBe('Picture90 × 160')
+      settings.click()
+      await openPicture(root)
+      const state = () => [row(root, 'Rotate')?.textContent, !!row(root, 'Reset')]
+      expect(state()).toEqual(['Rotate0°', false])
+      await press(root, 'Rotate')
+      await shows(root, turned(FILE), WIDE)
+      expect(state()).toEqual(['Rotate90°', true])
+      await press(root, 'Mirror')
+      await shows(root, mirrored(turned(FILE)), WIDE)
+      await press(root, 'Fill the screen')
+      await shows(root, mirrored(turned(FILE)), WIDE, true)
+      await press(root, 'Reset')
+      await shows(root, FILE, TALL)
+      expect(state()).toEqual(['Rotate0°', false])
+
+      await rerender(<MediaPlayer {...local} {...await source('/picture-wide.mkv')} />)
+      await shows(root, FILE, WIDE)
+    }, 60_000)
+  }
 
   it('belongs to one file: the next one in the same player starts straight, and the app is told of nothing to keep', async () => {
     const [wide, tall] = await Promise.all([source('/picture-wide.mkv'), source('/picture-tall.mkv')])

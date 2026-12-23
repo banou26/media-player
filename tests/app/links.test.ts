@@ -95,6 +95,31 @@ it('opens what a link leads to when its name does not tell', () => withPage(asyn
   expect(await page.locator('nav').getByText('more').count()).toBe(0)
 }))
 
+it('leaves a film that a phone took upright to Safari\'s own player, which alone turns it in full screen too', () => withPage(async page => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'vendor', { value: 'Apple Computer, Inc.' }))
+  await page.reload()
+  const film = contents('picture-turned.mp4')
+  /** The size of what is played as it is, and nothing of a film that comes in pieces. */
+  const whole = () => page.evaluate(async () => (await (await fetch(document.querySelector('video')!.src)).blob()).size).catch(() => undefined)
+  await page.locator('input[type=file]').setInputFiles([
+    { name: 'Upright.mp4', mimeType: 'video/mp4', buffer: film },
+    { name: 'Upright.srt', mimeType: 'text/plain', buffer: Buffer.from('1\n00:00:00,000 --> 00:00:04,000\nHello there\n') },
+  ])
+  await playing(page)
+  expect(await whole()).toBe(film.length)
+  await wake(page)
+  await click(page, 'Subtitles', '.stage')
+  await page.locator('.stage .popover').getByText('Upright').click()
+  await page.locator('.stage .subtitle-cues').getByText('Hello there').waitFor()
+
+  for (const [name, size] of [['picture-turned.mp4', film.length], ['test-video.mp4', undefined]] as const) {
+    await openLink(page, '/file/' + name)
+    await expect.poll(() => page.title()).toContain(name.split('.')[0])
+    await playing(page)
+    expect(await whole(), name).toBe(size)
+  }
+}))
+
 it('plays a song that was saved as a film', () => withPage(async page => {
   await page.locator('input[type=file]').setInputFiles(fixture('song.webm'))
   await playing(page)

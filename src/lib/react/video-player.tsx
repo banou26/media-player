@@ -708,7 +708,7 @@ const PlayerRoot = ({
 
   // Each of these no-ops on null inputs, which is what a remote arm supplies: it renders no <video>,
   // so there is nothing for them to attach to and nothing to guard at the call site.
-  const { relayoutSubtitles, softwareVideo } = usePlayback(
+  const { relayoutSubtitles, softwareVideo, fileTurn } = usePlayback(
     video,
     subtitleLayer,
     playbackOptions,
@@ -805,7 +805,7 @@ const PlayerRoot = ({
   // `ambientVideo` is null in that window, whose own `HTMLVideoElement` the player's video is not an instance of, and
   // may be a frame's, which the player's styles do not reach
   const ownVideo = video ?? (ambientVideo?.ownerDocument === stage.ownerDocument ? ambientVideo : null)
-  const picture = usePicture(ownVideo, mediaIdentity, playerWindow)
+  const picture = usePicture(ownVideo, mediaIdentity, playerWindow, fileTurn)
   // not in its own window, whose page, where the browser would ask, may be hidden
   const soundOutput = useSoundOutput(media, !inPictureInPictureWindow && (!routed || canSwitchRouted()))
 

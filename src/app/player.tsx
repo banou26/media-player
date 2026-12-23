@@ -249,7 +249,7 @@ const NativePlayer = ({ playing, options, children }: {
     if (element) return playNative(element, input, { stream, play: !isOver(options.sleepTimer), report: setTrouble })
   }, [element, input])
   return (
-    <MediaPlayer {...options} media={element}>
+    <MediaPlayer {...options} media={element} externalSubtitles={playing.subtitles} externalSubtitleSelection={playing.selected}>
       <i hidden ref={place} />
       {trouble === 'failed' ? <div className="audio-cover" role="alert">Could not play this source. Try another file or link.</div>
         : item.audio && <AudioCover source={input} title={item.name} />}

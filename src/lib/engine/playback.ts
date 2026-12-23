@@ -6,10 +6,12 @@ import type { AudioStream } from 'libav-wasm/build/worker'
 import { MediaSource } from '@banou/ponyfill/media-source'
 import { makeRemuxer } from 'libav-wasm'
 
+import { turnInFile } from './file-turn'
 import { longSamples } from './fragment'
 import { decodingInfo, detailsOf } from './media-details'
 import { getTimeRanges, updateSourceBuffer } from './source-buffer'
 import { createSubtitleRenderer } from './subtitles'
+import { fileTurns } from './video-surface'
 import { labelledError } from '../labels'
 import type { LabelledError } from '../labels'
 import type { MediaDetails } from './media-details'
@@ -416,6 +418,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       if (mode !== 'auto' || !String(error?.message ?? error).includes('No playable video track')) throw error
       return fallback(audioStreamIndex)
     })
+    // the one for software decoding has only the sound in it
+    const head = metadata.data
     const chosen = audioStreamIndex ?? chooseAudioStream?.(metadata.audioStreams ?? [])
     if (audioStreamIndex === undefined && chosen !== undefined && chosen !== metadata.audioStreams?.[0]?.streamIndex) {
       terminateRemuxer(remuxer)
@@ -436,6 +440,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       metadata = await fallback(chosen)
     }
     opening = false
+    const turn = software || isAppleWebKit() ? await turnInFile(async (offset, size) => head.slice(offset, offset + size)) : 0
     const details = detailsOf(metadata, software)
     const silent = software && !metadata.hasAudio
     const audioCodec = silent ? 'mp4a.40.2' : metadata.info.output.audioMimeType
@@ -450,6 +455,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
 
     // from here on it touches the element
     if (latestStart.get(videoElement) !== start) throw new Error('Cancelled')
+    fileTurns.set(videoElement, turn)
     const subtitles = createSubtitleRenderer({
       video: videoElement,
       container: subtitleContainer,
@@ -569,6 +575,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         // without firing `error`, so this cannot manufacture the failure it exists to prevent
         videoElement.load()
         lastElementResetAt = performance.now()
+        fileTurns.delete(videoElement)
       }
     })
     // Pushed AFTER the load() reset so reversed teardown detaches the error listener first.

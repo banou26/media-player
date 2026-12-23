@@ -9,19 +9,24 @@ const STRAIGHT = { turn: 0, mirror: false, fill: false }
 
 /**
  * Shows the picture of `video` turned, mirrored and filling the player as the viewer asks, until `media` is another one.
- * null without a video.
+ * They start with it as its file wants it, which takes the player a turn of `fileTurn` degrees. null without a video.
  *
  * The transform is on the picture's own elements (`data-picture` in chrome.tsx) and changes no layout, so the subtitles,
  * which are laid out by the video's box, stay as they are.
  */
-export const usePicture = (video: HTMLVideoElement | null, media: unknown, view: Window | null): PictureControl | null => {
-  const [{ turn, mirror, fill }, setPicture] = useState(STRAIGHT)
+export const usePicture = (
+  video: HTMLVideoElement | null, media: unknown, view: Window | null, fileTurn: number,
+): PictureControl | null => {
+  const [{ turn: ownTurn, mirror, fill }, setPicture] = useState(STRAIGHT)
   useEffect(() => setPicture(STRAIGHT), [media])
-  const changed = turn > 0 || mirror || fill
+  const changed = ownTurn > 0 || mirror || fill
+  // mirroring comes before the turn, and changes its direction
+  const turn = (ownTurn + (mirror ? 360 - fileTurn : fileTurn)) % 360
+  const straight = !turn && !mirror && !fill
 
   useLayoutEffect(() => {
     if (!video) return
-    if (!changed) {
+    if (straight) {
       if (pictures.delete(video)) video.dispatchEvent(new Event(pictureChange))
       return
     }
@@ -46,10 +51,10 @@ export const usePicture = (video: HTMLVideoElement | null, media: unknown, view:
       surface?.style.removeProperty('--mp-picture')
       delete video.dataset.picture
     }
-  }, [video, turn, mirror, fill, changed, view])
+  }, [video, turn, mirror, fill, straight, view])
 
   return useMemo(() => video && {
-    turn,
+    turn: ownTurn,
     mirror,
     fill,
     rotate: () => setPicture((picture) => ({ ...picture, turn: (picture.turn + 90) % 360 })),
@@ -57,5 +62,5 @@ export const usePicture = (video: HTMLVideoElement | null, media: unknown, view:
     toggleMirror: () => setPicture((picture) => ({ ...picture, mirror: !picture.mirror, turn: (360 - picture.turn) % 360 })),
     setFill: (fill) => setPicture((picture) => ({ ...picture, fill })),
     reset: changed ? () => setPicture(STRAIGHT) : null,
-  }, [video, turn, mirror, fill, changed])
+  }, [video, ownTurn, mirror, fill, changed])
 }

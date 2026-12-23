@@ -8,6 +8,8 @@ import type { Access, AccessMap, LocalFile } from './files'
 import type { History, Library, Media, Progress, Repeat } from './library'
 import type { View } from './workspace'
 import { DecoderLoadError, libavPath } from '../asset-urls'
+import { turnInFile } from '../lib/engine/file-turn'
+import { isAppleWebKit } from '../lib/engine/playback'
 import { settings } from '../settings'
 import { asFile, isThere, requestRead, resolveFile } from './files'
 import { resumable, step } from './library'
@@ -75,7 +77,9 @@ const load = async (item: Media, access: AccessMap, gesture: boolean, offline: (
   ])
   if (kind === 'list') return
   if (kind === 'page') throw new Error('A page behind the link')
-  if (!source) return { item: { ...item, audio: kind === 'sound' }, input, stream: kind === 'stream', subtitles }
+  // Safari's own player turns a film that a phone took upright, in the page and in its full screen, which shows nothing of ours
+  const turned = source && isAppleWebKit() && await turnInFile(source.read).catch(() => 0)
+  if (!source || turned) return { item: { ...item, audio: kind === 'sound' }, input, stream: kind === 'stream', subtitles }
   if (readDelay > 0) {
     const read = source.read
     source.read = async (offset, size) => {
