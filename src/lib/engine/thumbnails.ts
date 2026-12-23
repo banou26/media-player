@@ -60,6 +60,12 @@ const REINDEX_MIN_BYTES = 4_000_000
  */
 const REINDEX_TIMEOUT = 30_000
 
+/** Rejects when `task` takes longer. The timer ends with the task, since by `filling` it keeps the player, video and all, in memory. */
+const within = <T>(ms: number, task: Promise<T>) => new Promise<T>((resolve, reject) => {
+  const timer = setTimeout(() => reject(new Error('timed out')), ms)
+  task.then(resolve, reject).finally(() => clearTimeout(timer))
+})
+
 export type ThumbnailGenerator = {
   /**
    * Report which byte ranges are readable, none twice. Called with no argument when the whole file is.
@@ -197,10 +203,7 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
 
     const decode = async (slot: Slot) => {
       if (destroyed) return
-      const png = await Promise.race([
-        remuxer.readKeyframe(slot.timestamp),
-        new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timed out')), KEYFRAME_TIMEOUT)),
-      ])
+      const png = await within(KEYFRAME_TIMEOUT, remuxer.readKeyframe(slot.timestamp))
       const bitmap = await createImageBitmap(new Blob([png], { type: 'image/png' }))
       const canvas = new OffscreenCanvas(width, Math.max(1, Math.round(bitmap.height * (width / bitmap.width))))
       canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
@@ -271,10 +274,7 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
     const reindex = async (readable: number) => {
       reindexing = true
       try {
-        const next = await Promise.race([
-          remuxer.init(),
-          new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timed out')), REINDEX_TIMEOUT)),
-        ])
+        const next = await within(REINDEX_TIMEOUT, remuxer.init())
         if (destroyed) return
         indexedBytes = readable
         const rebuilt = buildSlots(next.indexes)
