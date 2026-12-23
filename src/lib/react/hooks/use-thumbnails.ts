@@ -4,6 +4,7 @@ import type { DownloadedRange } from '../source-feature'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { createThumbnailGenerator } from '../../engine'
+import { FILLING_POLL } from '../../engine/thumbnails'
 
 // backs off because each failed init costs a wasm worker
 const RETRY_DELAY = 5_000
@@ -22,6 +23,11 @@ export type UseSeekThumbnailsOptions = {
   read: ((offset: number, size: number) => Promise<ArrayBuffer>) | undefined
   /** When omitted the whole file is treated as readable, which is the case for a local file. */
   downloadedRanges?: DownloadedRange[]
+  /**
+   * Whether the film needs the source for itself. Meanwhile nothing is read, but for the preview the viewer points at. Not
+   * asked where there are `downloadedRanges`, which cost the film nothing.
+   */
+  filling?: () => boolean
 }
 
 export type SeekThumbnails = {
@@ -30,14 +36,13 @@ export type SeekThumbnails = {
    * Where the viewer is pointing on the seekbar, so that preview is decoded next.
    *
    * Stable for the life of the hook, so it can be published to the store once and called from a
-   * pointermove without re-rendering anything. A no-op until the generator boots, and on a source
-   * that brings its own storyboard.
+   * pointermove without re-rendering anything. A no-op on a source that brings its own storyboard.
    */
   requestThumbnail: (time: number | undefined) => void
 }
 
 export const useSeekThumbnails = ({
-  publicPath, workerUrl, length, read, downloadedRanges,
+  publicPath, workerUrl, length, read, downloadedRanges, filling,
 }: UseSeekThumbnailsOptions): SeekThumbnails => {
   const [thumbnails, setThumbnails] = useState<GeneratedThumbnail[]>([])
   const generatorRef = useRef<ThumbnailGenerator | null>(null)
@@ -51,6 +56,9 @@ export const useSeekThumbnails = ({
   )
   const rangesRef = useRef(ranges)
   rangesRef.current = ranges
+  const heldRef = useRef(filling)
+  heldRef.current = ranges ? undefined : filling
+  const pointedRef = useRef<number>(undefined)
   const retryOnHead = useRef<(() => void) | null>(null)
 
   useEffect(() => {
@@ -59,8 +67,13 @@ export const useSeekThumbnails = ({
     let generator: ThumbnailGenerator | null = null
     let retry: ReturnType<typeof setTimeout> | undefined
     let delay = RETRY_DELAY
+    const held = () => heldRef.current?.() ?? false
     const boot = () => {
       retryOnHead.current = null
+      if (pointedRef.current === undefined && held()) {
+        retry = setTimeout(boot, FILLING_POLL)
+        return
+      }
       const { current: readable } = rangesRef
       const early = !holdsHead(readable, length)
       createThumbnailGenerator({
@@ -69,6 +82,7 @@ export const useSeekThumbnails = ({
         length,
         read: (offset, size) => readRef.current!(offset, size),
         onThumbnails: (next) => { if (!cancelled) setThumbnails(next) },
+        filling: held,
       }).then((created) => {
         if (cancelled) {
           created.destroy()
@@ -76,6 +90,7 @@ export const useSeekThumbnails = ({
         }
         generator = created
         generatorRef.current = created
+        created.prioritize(pointedRef.current)
         created.update(readable)
         created.update(rangesRef.current)
       }, () => {
@@ -110,6 +125,7 @@ export const useSeekThumbnails = ({
   }, [ranges])
 
   const requestThumbnail = useCallback((time: number | undefined) => {
+    pointedRef.current = time
     generatorRef.current?.prioritize(time)
   }, [])
 

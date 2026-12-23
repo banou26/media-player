@@ -21,6 +21,8 @@ export type ThumbnailGeneratorOptions = {
   /** The same reader playback uses, so generation shares its fetch order rather than competing. */
   read: (offset: number, size: number) => Promise<ArrayBuffer>
   onThumbnails: (thumbnails: GeneratedThumbnail[]) => void
+  /** Whether the film needs the source for itself. Meanwhile only the preview the viewer points at is made. */
+  filling?: () => boolean
   /** Seconds between thumbnails. Widened automatically on long content to stay under MAX_THUMBNAILS. */
   interval?: number
   width?: number
@@ -35,6 +37,8 @@ const READAHEAD = 1_000_000
 const MAX_ATTEMPTS = 3
 // a keyframe decode can hang without ever settling
 const KEYFRAME_TIMEOUT = 10_000
+/** How often a wait for the film looks whether that is over. */
+export const FILLING_POLL = 100
 /**
  * How much more of the file has to become readable before the index is walked again.
  *
@@ -79,7 +83,7 @@ export type ThumbnailGenerator = {
 }
 
 export const createThumbnailGenerator = async (options: ThumbnailGeneratorOptions): Promise<ThumbnailGenerator> => {
-  const { publicPath, workerUrl, length, read, onThumbnails, width = WIDTH } = options
+  const { publicPath, workerUrl, length, read, onThumbnails, filling, width = WIDTH } = options
   // a thumbnailer, not a remuxer: readKeyframe seeks backward, which an output muxer cannot follow
   const remuxer = await openWorker(makeThumbnailer, {
     publicPath,
@@ -140,6 +144,7 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
      */
     const pending: Slot[] = []
     let running = false
+    let waiting: ReturnType<typeof setTimeout> | undefined
     /** Where the pointer is on the seekbar, or undefined when it is off it. */
     let priorityTime: number | undefined
 
@@ -156,7 +161,8 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
     let lastRanges: [number, number][] | undefined
 
     /*
-     * The slot to decode next: the one under the pointer when it is still waiting, else the oldest claim.
+     * The slot to decode next: the one under the pointer when it is still waiting, else the oldest claim, which leaves
+     * the source to the film while that needs it.
      *
      * Requiring the slot to COVER the time is what keeps this a single jump rather than a re-sort
      * around the cursor. Once that slot is decoded nothing covers the pointer any more, so the very
@@ -168,7 +174,7 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
         const hit = pending.findIndex(({ timestamp, endTime }) => timestamp <= at && at < endTime)
         if (hit >= 0) return hit
       }
-      return 0
+      return filling?.() ? -1 : 0
     }
 
     // the slider assumes a gapless storyboard, so gaps get sentinels the UI hides
@@ -227,7 +233,13 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
         return
       }
       if (!pending.length) return
-      const slot = pending.splice(nextIndex(), 1)[0]!
+      const next = nextIndex()
+      clearTimeout(waiting)
+      if (next < 0) {
+        waiting = setTimeout(pump, FILLING_POLL)
+        return
+      }
+      const slot = pending.splice(next, 1)[0]!
       running = true
       void decode(slot)
         .catch(() => {

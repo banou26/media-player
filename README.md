@@ -134,7 +134,8 @@ of the file to the end, which is right until somebody points at the seekbar: `re
 moves the preview covering `time` to the front of that queue, and the walk carries on behind it from
 wherever it had got to. Pass `undefined` when the pointer leaves. The bundled seekbar calls it for
 you, so this is only for a chrome you draw yourself. It cannot interrupt a decode already in flight,
-so the wait is the tail of that one rather than the whole backlog.
+so the wait is the tail of that one rather than the whole backlog. While the film still fills its
+buffer from a slow source, the player makes only the preview that is asked for.
 
 `downloadedRanges` paints byte spans you already hold onto the seekbar, mapped through the keyframe
 index rather than by percentage, because a file's download progress is not its playback progress:
@@ -627,8 +628,9 @@ The player saves nothing, so an app that wants the choice to stick saves what `o
 passes it back.
 
 It works in two stages. A worker reads the file a second time, through `thumbnailRead` when you pass one and only
-within `downloadedRanges` (for a source that `readsDownload` it reads nothing and takes the audio playback fetched,
-about 30 s ahead of the playhead), decodes its audio with WebCodecs, learns the file's normal level (the median 400 ms
+within `downloadedRanges` (for a source that `readsDownload`, and while the film still fills its buffer from a slow one,
+it reads nothing and takes the audio playback fetched, about 30 s ahead of the playhead), decodes its audio with
+WebCodecs, learns the file's normal level (the median 400 ms
 loudness) and computes a cut with unlimited lookahead, so a cut starts before a spike: every 10 ms of the output is
 held to 10 LU over the normal level and every 50 ms to 8 LU. It analyses what is near the playhead first and then the
 rest of the file, keeping only 1 ms loudness readings, never the audio. Wherever that analysis has not reached the

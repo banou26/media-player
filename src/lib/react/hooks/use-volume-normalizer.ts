@@ -74,13 +74,12 @@ export const useVolumeNormalizer = (
   const sourceRef = useRef(source)
   sourceRef.current = source
   const { length, publicPath, libavWorkerUrl } = source && 'read' in source ? source : {}
-  const tap = source && 'tap' in source ? source.tap : undefined
+  const tap = source && !('read' in source) ? source.tap : undefined
   const audioStreamIndex = source?.audioStreamIndex
   useEffect(() => {
     const current = sourceRef.current
     if (!node || !video || !workletUrl || !enabled || !current) return
-    const started = startLoudnessAnalysis({ node, element: video, scriptUrl: workletUrl, source: current })
-    started.update(rangesRef.current)
+    const started = startLoudnessAnalysis({ node, element: video, scriptUrl: workletUrl, source: current, ranges: rangesRef.current })
     analysis.current = started
     return () => {
       started.stop()

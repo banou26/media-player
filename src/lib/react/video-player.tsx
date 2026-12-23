@@ -17,7 +17,7 @@ import { css } from '@emotion/react'
 import { useContainerAttach, useMediaAttach } from '@videojs/react'
 
 import { coerceAmbientArea, coerceAmbientFillMode, coerceAmbientSpread } from '../engine/ambient'
-import { isAppleWebKit } from '../engine/playback'
+import { isAppleWebKit, isFilling } from '../engine/playback'
 import { videoSize } from '../engine/video-surface'
 import { Player, usePlayer } from './player'
 import { PlayerWindowContext } from './player-window'
@@ -746,6 +746,7 @@ const PlayerRoot = ({
           publicPath,
           libavWorkerUrl,
           audioStreamIndex: playingAudio,
+          tap,
         }
       : undefined,
     [hasRead, size, publicPath, libavWorkerUrl, playingAudio, followPlayback, tap],
@@ -790,6 +791,7 @@ const PlayerRoot = ({
     length: thumbnailsEnabled === false || externalThumbnails || openedSize !== size ? undefined : size,
     read: thumbnailRead ?? read,
     downloadedRanges,
+    filling: () => !!video && isFilling(video),
   })
   const thumbnails = externalThumbnails?.all ?? generatedThumbnails
   const {

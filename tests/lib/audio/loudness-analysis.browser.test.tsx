@@ -7,6 +7,7 @@ import { makeRemuxer } from 'libav-wasm'
 import MediaPlayer from '../../../src/lib/react/video-player'
 import { attachVolumeNormalizer } from '../../../src/lib/audio/volume-normalizer'
 import { startLoudnessAnalysis } from '../../../src/lib/audio/loudness-analysis'
+import { isFilling } from '../../../src/lib/engine/playback'
 import { audioSamplesOf, audioTrackOf } from '../../../src/lib/audio/volume-normalizer-worklet.js'
 import { inputToRemuxerInput } from '../../../src/lib/utils/source'
 import { playerAssets } from '../../../src/asset-urls'
@@ -101,6 +102,66 @@ describe('the analysis ahead, in the player', () => {
     await expect.poll(covered, { timeout: 30_000 }).toBeGreaterThan(59.9)
     await screen.unmount()
   }, 120_000)
+
+  it('leaves a slow source to the film whenever that has to load, and analyses what it loads then', async () => {
+    const file = await bytesOf('/normalizer-flac.mkv')
+    const size = file.byteLength
+    const { analysis, covered, last } = watchWorkers()
+    const container = mountIn()
+    const video = () => container.querySelector('video')!
+    // how much of the file the film gets for now, beside the index at its end
+    let until = size / 4
+    const read = async (offset: number, length: number) => {
+      do await sleep(150)
+      while (offset > until && offset < 0.99 * size)
+      return file.slice(offset, offset + length)
+    }
+    const filling: boolean[] = []
+    const background = async (offset: number, length: number) => {
+      filling.push(isFilling(video()))
+      // at its first read behind what the film loaded, the viewer moves a little further on than that
+      if (offset > size / 3 && offset < 0.99 * size && !video().currentTime) {
+        until = 0
+        video().currentTime = 34
+      }
+      return file.slice(offset, offset + length)
+    }
+    const props = { read, size, bufferSize: 500_000, thumbnailRead: background, thumbnailsEnabled: false, ...playerAssets }
+    const screen = await render(<MediaPlayer {...props} />, { container })
+    await expect.poll(covered, { timeout: 30_000 }).toBeGreaterThan(10)
+    expect(filling).toEqual([])
+
+    // the film has enough for now, and the analysis reads on from there, until the film needs more
+    until = size
+    await expect.poll(covered, { timeout: 30_000 }).toBeGreaterThan(38)
+    video().currentTime = 50
+    const ended = () => analysis()!.messages.filter(({ type }) => type === 'ended').length
+    await expect.poll(ended, { timeout: 30_000 }).toBe(2)
+    until = 0.9 * size
+    const analysed = () => (last()!.spans as [number, number][]).some(([from, to]) => from <= 51 && to >= 52)
+    await expect.poll(analysed, { timeout: 30_000 }).toBe(true)
+
+    until = size
+    await expect.poll(covered, { timeout: 30_000 }).toBeGreaterThan(59.9)
+    expect(filling).not.toContain(true)
+    await screen.unmount()
+  }, 120_000)
+
+  it('leaves the source of the next film in the same player to that film until it is open', async () => {
+    const file = await bytesOf('/step-tone.mkv')
+    const { covered } = watchWorkers()
+    const props = { thumbnailsEnabled: false, ...playerAssets }
+    const read = async (offset: number, length: number) => file.slice(offset, offset + length)
+    const screen = await render(<MediaPlayer {...props} read={read} size={file.byteLength} />, { container: mountIn() })
+    await expect.poll(covered, { timeout: 30_000 }).toBeGreaterThan(5)
+    const unanswered = vi.fn(() => new Promise<ArrayBuffer>(() => {}))
+    const background = vi.fn(read)
+    await screen.rerender(<MediaPlayer {...props} read={unanswered} size={file.byteLength - 1} thumbnailRead={background} />)
+    await expect.poll(() => unanswered.mock.calls.length, { timeout: 30_000 }).toBeGreaterThan(0)
+    await sleep(1000)
+    expect(background).not.toHaveBeenCalled()
+    await screen.unmount()
+  }, 60_000)
 
   // a torrent fetches from the new playhead after a seek, so the bytes the analysis waited on may never come
   it('leaves a read that waits on a download for a seek past it, and analyses where the playhead went', async () => {

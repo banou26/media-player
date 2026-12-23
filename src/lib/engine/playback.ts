@@ -259,6 +259,8 @@ const SEEK_REPORT_MS = 200
 // quiet time that ends a drag: pointermoves arrive every few ms, so this cannot cut one in half
 const DRAG_SETTLE_MS = 250
 export const DEFAULT_BUFFER_SIZE = 2_500_000
+// how often the film loads another piece
+const PUMP_MS = 100
 
 type Read = (offset: number, size: number) => Promise<ArrayBuffer>
 const readers = new WeakMap<Worker, () => void>()
@@ -305,7 +307,13 @@ export const terminateRemuxer = (remuxer: { worker: Worker, destroy: () => Promi
     })
 }
 
-const latestStart = new WeakMap<HTMLVideoElement, object>()
+const latestStart = new WeakMap<HTMLMediaElement, { filling: () => boolean }>()
+
+/**
+ * Whether the film on an element is still loading ahead, from a source that has no time to spare for anyone else. Never
+ * once it has what it wants or its browser takes, however little that is.
+ */
+export const isFilling = (videoElement: HTMLMediaElement) => latestStart.get(videoElement)?.filling() ?? false
 
 /** Opens a file and plays it on an element. A newer start on the same element wins: one still opening rejects with `Cancelled`. */
 export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackController> => {
@@ -317,7 +325,13 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     simpleMode, onSimpleCues, onAudioStreams, onOutput, bufferedEnd: reportBufferedEnd = false,
   } = options
 
-  const start = {}
+  let destroyed = false
+  // whether there was nothing to load when that was last looked at
+  let resting = false
+  // a source that gives a piece in less time than passes between two of them is idle for the rest
+  const start = {
+    filling: () => !destroyed && !videoElement.error && !resting && (opening || recentReads.some(({ ms }) => ms > PUMP_MS)),
+  }
   latestStart.set(videoElement, start)
   const mode = options.videoDecode ?? 'auto'
   let software = mode === 'software'
@@ -362,7 +376,6 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
   let remuxer = await make(audioStreamIndex)
 
   const teardown: (() => void)[] = []
-  let destroyed = false
   const runTeardown = () => {
     if (destroyed) return
     destroyed = true
@@ -799,6 +812,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       pendingBufferedEnd = undefined
       stoppedAtBufferedEnd = false
       seeking = true
+      resting = false
       pending = null
       pendingAttempts = 0
       quotaAnchor = undefined
@@ -925,9 +939,11 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       // a settling drag is about to reposition the remuxer, so reading forward from where it
       // happens to sit is throwing a read away
       if (reading || seeking || dragTimer !== undefined || destroyed) return
+      resting = true
       if (managed && mediaSource.streaming === false && preparing === 0 && !pictures?.needsAudio) return
       // the picture drawn here has no more than a few frames in hand, however much sound there is
       if ((reanchorOnPump || stoppedAtBufferedEnd) && (needsData() || (pictures && failedAt !== undefined))) {
+        resting = false
         if (failedAt !== undefined && performance.now() - failedAt < RETRY_AFTER_MS) return
         reanchorOnPump = false
         stoppedAtBufferedEnd = false
@@ -978,6 +994,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
             pending = { data: segment, pts: start, duration: Math.max(0, end - start) }
           } else {
             const next = remuxer.read()
+            resting = false
             if (pending) {
               // a read that hangs holds back neither what is there nor a viewer who pauses
               await Promise.race([next.catch(() => {}), gathered()])
@@ -1320,7 +1337,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         // seek runs: queued behind a remove() and run after a move had started one, it came before that seek's append over
         // the end, and Firefox 151 then sometimes waited at the end for good (4 of 1060 end moves, measured 2026-10-12)
         if (endInBuffer() && !pending && atEnd() && mediaSource.readyState === 'open') endOfStream(() => !seeking).catch(() => {})
-      }, 100)
+      }, PUMP_MS)
       teardown.push(() => clearInterval(interval))
     }
 

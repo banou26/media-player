@@ -2,7 +2,7 @@ import type { PlaybackTap } from './playback-tap'
 
 import { makeRemuxer } from 'libav-wasm'
 
-import { openWorker, terminateRemuxer } from '../engine/playback'
+import { isFilling, openWorker, terminateRemuxer } from '../engine/playback'
 
 /** The file the analysis reads, the same one playback plays. */
 export type LoudnessSource = {
@@ -12,6 +12,8 @@ export type LoudnessSource = {
   libavWorkerUrl: string
   /** The input stream index of the audio track playing. */
   audioStreamIndex: number
+  /** What playback loads, which is analysed instead while the film needs the file for itself. */
+  tap?: PlaybackTap
 }
 
 export type LoudnessAnalysis = {
@@ -40,18 +42,19 @@ const CLOCK_MS = 50
  * analysed, and for the whole file where this browser's WebCodecs cannot decode the track, the worklet's live stage
  * plays.
  *
- * Given a `tap` instead, it reads nothing and analyses the audio playback remuxed for `audioStreamIndex`, which runs
- * as far ahead of the playhead as playback buffers. It starts at the next fragment playback fetches, so what was
- * buffered before it attached is not analysed.
+ * Given only a `tap`, it reads nothing and analyses the audio playback remuxed for `audioStreamIndex`, which runs as far
+ * ahead of the playhead as playback buffers. It starts at the next fragment playback fetches, so what was buffered
+ * before it attached is not analysed.
  */
-export const startLoudnessAnalysis = ({ node, element, scriptUrl, source }: {
+export const startLoudnessAnalysis = ({ node, element, scriptUrl, source, ranges }: {
   node: AudioWorkletNode
   element: HTMLMediaElement
   scriptUrl: string
   source: LoudnessSource | { tap: PlaybackTap, audioStreamIndex: number }
+  /** The first of what `update` tells. */
+  ranges?: [number, number][]
 }): LoudnessAnalysis => {
   let stopped = false
-  let ranges: [number, number][] | undefined
   const waiting = new Set<(abandon: boolean) => void>()
   const wakers = new Set<() => void>()
   const wake = () => {
@@ -59,10 +62,12 @@ export const startLoudnessAnalysis = ({ node, element, scriptUrl, source }: {
     wakers.clear()
   }
   const changed = () => new Promise<void>((resolve) => wakers.add(resolve))
+  // bytes a download has brought cost the film nothing
+  const held = () => !ranges && isFilling(element)
 
   const read = async (reader: LoudnessSource, offset: number, size: number) => {
     const end = Math.min(offset + size, reader.length)
-    while (ranges && !ranges.some(([from, to]) => from <= offset && end <= to)) {
+    while (held() || ranges && !ranges.some(([from, to]) => from <= offset && end <= to)) {
       // given up once the task waiting on it has been aborted, or the analysis stopped
       if (stopped || await new Promise<boolean>((resolve) => waiting.add(resolve))) throw new Error('Cancelled')
     }
@@ -107,12 +112,16 @@ export const startLoudnessAnalysis = ({ node, element, scriptUrl, source }: {
   }
 
   const context = node.context as AudioContext
-  const clock = () => node.port.postMessage({
-    media: element.currentTime,
-    ctx: context.currentTime,
-    rate: element.playbackRate,
-    paused: element.paused || element.seeking || element.readyState < 3,
-  })
+  const clock = () => {
+    if (held()) moveOn()
+    else if (!ranges) release(false)
+    node.port.postMessage({
+      media: element.currentTime,
+      ctx: context.currentTime,
+      rate: element.playbackRate,
+      paused: element.paused || element.seeking || element.readyState < 3,
+    })
+  }
   const playhead = () => worker.postMessage({ type: 'playhead', time: element.currentTime })
   const clockTimer = setInterval(clock, CLOCK_MS)
   const clockEvents = ['play', 'playing', 'pause', 'seeking', 'seeked', 'ratechange', 'waiting', 'ended']
@@ -122,7 +131,7 @@ export const startLoudnessAnalysis = ({ node, element, scriptUrl, source }: {
   // past init: a read that init waits on, Matroska's index at the end of a torrent, is never given up
   let started = false
   // the remuxer's run: where it started and how far it has read, in seconds
-  let run = 0
+  let run = -1
   let active = false
   let runStart = 0
   let position = 0
@@ -163,9 +172,10 @@ export const startLoudnessAnalysis = ({ node, element, scriptUrl, source }: {
     task.catch(() => {})
     return Promise.race([task, new Promise<undefined>((resolve) => { abandon = () => resolve(undefined) })])
   }
+  const moveOn = () => { if (started && waiting.size && typeof decide() === 'number') abandon() }
   const onSeeking = () => {
     playhead()
-    if (started && waiting.size && typeof decide() === 'number') abandon()
+    moveOn()
     wake()
   }
   const onTime = () => {
@@ -192,7 +202,17 @@ export const startLoudnessAnalysis = ({ node, element, scriptUrl, source }: {
     await acked
   }
 
+  /** Analyses what playback loads for as long as the film needs the file for itself. */
+  const yieldToFilm = async ({ tap, audioStreamIndex }: LoudnessSource) => {
+    if (tap) follow(tap, audioStreamIndex)
+    while (!stopped && held()) await new Promise((resolve) => setTimeout(resolve, CLOCK_MS))
+    detach()
+    await endRun(false)
+  }
+
   const loop = async (reader: LoudnessSource) => {
+    if (held()) await yieldToFilm(reader)
+    if (stopped || whole()) return
     remuxer = await openWorker(makeRemuxer, {
       publicPath: reader.publicPath,
       workerUrl: reader.libavWorkerUrl,
@@ -206,10 +226,15 @@ export const startLoudnessAnalysis = ({ node, element, scriptUrl, source }: {
     const init = await remuxer.init()
     if (stopped) return
     duration = init.info.input.duration || Infinity
-    worker.postMessage({ type: 'init', data: init.data, codec: init.info.output.audioMimeType }, [init.data])
-    active = true
+    // playback's fragments number their tracks as its own init segment does, so this one goes again after them
+    const introduce = () => worker.postMessage({ type: 'init', data: init.data, codec: init.info.output.audioMimeType })
+    introduce()
     started = true
-    worker.postMessage({ type: 'run', run, pts: init.timestampOffset, from: 0, start: true })
+    if (!coverage.spans.length) {
+      run++
+      active = true
+      worker.postMessage({ type: 'run', run, pts: init.timestampOffset, from: 0, start: true })
+    }
     while (!stopped) {
       const next = decide()
       if (next === 'done') break
@@ -226,6 +251,11 @@ export const startLoudnessAnalysis = ({ node, element, scriptUrl, source }: {
           if (result.finished) await endRun(true)
         } else {
           await endRun(false)
+          if (held()) {
+            await yieldToFilm(reader)
+            introduce()
+            continue
+          }
           tried.set(Math.round(next * 10), version)
           const seeking = remuxer.seek(Math.max(0, next - RUN_LEAD_IN_SECONDS))
           // what the task it aborted was waiting on
@@ -256,23 +286,18 @@ export const startLoudnessAnalysis = ({ node, element, scriptUrl, source }: {
 
   let detach = () => {}
   const follow = (tap: PlaybackTap, audioStreamIndex: number) => {
-    let open = false
-    const end = (finished: boolean) => {
-      if (open) worker.postMessage({ type: 'end', run, finished })
-      open = false
-    }
     detach = tap.attach(audioStreamIndex, (output, join) => {
       if (output.type === 'init') {
-        end(false)
+        void endRun(false)
         const data = output.data.slice(0)
         worker.postMessage({ type: 'init', data, codec: output.audioMimeType }, [data])
       } else if (output.type === 'run') {
-        end(false)
-        open = true
+        void endRun(false)
+        active = true
         worker.postMessage({ type: 'run', run: ++run, pts: output.pts, from: output.from, start: !join && output.from <= 0, join })
-      } else if (output.type === 'end') end(true)
-      else if (output.type === 'buffered-end') end(false)
-      else if (output.type === 'fragment' && open) {
+      } else if (output.type === 'end') void endRun(true)
+      else if (output.type === 'buffered-end') void endRun(false)
+      else if (output.type === 'fragment' && active) {
         const data = output.data.slice(0)
         worker.postMessage({ type: 'fragment', run, data }, [data])
       }
@@ -297,7 +322,7 @@ export const startLoudnessAnalysis = ({ node, element, scriptUrl, source }: {
     replies.clear()
   }
 
-  if ('tap' in source) follow(source.tap, source.audioStreamIndex)
+  if (!('read' in source)) follow(source.tap, source.audioStreamIndex)
   else {
     loop(source).catch((error) => {
       if (stopped) return
