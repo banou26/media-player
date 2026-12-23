@@ -6,6 +6,7 @@ import type { AudioStream } from 'libav-wasm/build/worker'
 import { MediaSource } from '@banou/ponyfill/media-source'
 import { makeRemuxer } from 'libav-wasm'
 
+import { longSamples } from './fragment'
 import { decodingInfo, detailsOf } from './media-details'
 import { getTimeRanges, updateSourceBuffer } from './source-buffer'
 import { createSubtitleRenderer } from './subtitles'
@@ -256,6 +257,8 @@ const RETRY_AFTER_MS = 1_000
 const OPEN_RETRIES_MS = [250, 1_000, 2_000]
 // the fastest a drag may move the consumer's download window
 const SEEK_REPORT_MS = 200
+// a stretch of the film without a picture and without sound is a hole from this many seconds on
+const HOLE = 2
 // quiet time that ends a drag: pointermoves arrive every few ms, so this cannot cut one in half
 const DRAG_SETTLE_MS = 250
 export const DEFAULT_BUFFER_SIZE = 2_500_000
@@ -832,11 +835,35 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     const soundless = () => !!pictures && (silent || readDone
       || (pictures.audioBlocked && !pictures.ended && pictures.horizon > bufferAnchor()))
 
+    /**
+     * The stretches with neither a picture nor sound: where each one ends, and where it begins. A recording has one where two parts were joined
+     * whose clock jumps ahead. `buffered` does not show it, since libav lets a packet of each track last as long as the jump.
+     */
+    const holes = new Map<number, number>()
+    // the tracks of the last piece that have such a packet
+    let stretched: number[] = []
+    const noteHole = ({ data, pts }: Fragment) => {
+      const tracks = new Set([...stretched, ...longSamples(data).map(({ track }) => track)])
+      // a jump into a hole finds it later than it begins
+      if (!pictures && pts - filled > HOLE && tracks.size > 1) holes.set(pts, Math.min(filled, holes.get(pts) ?? filled))
+    }
+    /** Whether a piece lies behind a hole that the playhead has yet to cross. Chrome plays the sound of such a piece at once. */
+    const behindHole = ({ pts }: Fragment) =>
+      [...holes.keys()].some((end) => pts > end - 0.25 && bufferAnchor() < end - 0.25)
+    /** Where a piece ends, without a packet that lasts into a hole. */
+    const endOf = ({ data, pts, duration }: Fragment) => {
+      const long = longSamples(data)
+      stretched = long.map(({ track }) => track)
+      const longest = Math.max(0, ...long.map(({ share }) => share * duration))
+      return pts + duration - (longest > HOLE ? longest : 0)
+    }
+
     let preparedVideoTime: number | undefined
     const seekTo = async (time: number) => {
       pictures?.invalidate()
       readDone = false
       filled = time
+      stretched = []
       reanchorOnPump = false
       failedAt = undefined
       pendingBufferedEnd = undefined
@@ -943,19 +970,25 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         const before = getTimeRanges(sourceBuffer)
         // the clock needs sound from where it stands, and the film's can begin later than its picture
         while (pictures && segment.pts - filled > 0.05) {
+          // a hole of the picture too is crossed, not waited out
+          if (segment.pts - filled > HOLE && filled > bufferAnchor() + 1) return
           const start = silence(filled, segment.pts)!
           await appendFragment(start)
           if (pending !== segment) return
           filled += start.duration
         }
         await appendFragment(segment)
+        const end = segment.pts + segment.duration
+        const reached = segment.silent ? end : endOf(segment)
+        // the pictures drawn here may go on in there, with silence
+        if (pictures && reached < end) await unbufferRange(reached - 0.001, end)
         starting = false
         trackAppendedEnd()
         quotaAnchor = undefined
         if (pending === segment) {
           pending = null
           pendingAttempts = 0
-          filled = Math.max(filled, segment.pts + segment.duration)
+          filled = Math.max(filled, reached)
         }
         maybeEmitBufferedEnd(before, segment.pts, segment.pts + segment.duration, generation)
       }
@@ -1064,11 +1097,13 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
               if (done) trackAppendedEnd()
               return
             }
+            noteHole(pending)
           }
           pendingAttempts = 0
         }
         const end = pending.pts + pending.duration
         if (gathering()) return end
+        if (behindHole(pending)) return
         await flushPending()
         if (!stale()) recovered()
         return stale() || pending ? undefined : end
@@ -1220,6 +1255,64 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       })()
       activePrepare = { time, generation, promise: run }
       return run
+    }
+
+    let stoodAt: number | undefined
+    /**
+     * Where the film goes on for a playhead that stands before a stretch which the reader has passed, and found nothing for. The place itself
+     * where a read from there may still bring something.
+     */
+    const afterHole = () => {
+      const time = videoElement.currentTime
+      const { paused, readyState } = videoElement
+      const stands = time === stoodAt && readyState <= (paused ? HTMLMediaElement.HAVE_METADATA : HTMLMediaElement.HAVE_CURRENT_DATA)
+      stoodAt = time
+      if (seeking || preparing > 0 || dragTimer !== undefined || failedAt !== undefined || reanchorOnPump) return
+      if (pictures) {
+        if (paused || !pending || pending.silent || pictures.next === undefined) return
+        const next = Math.min(pending.pts, pictures.next)
+        return next - time > HOLE ? next : undefined
+      }
+      if (!stands) return
+      const known = [...holes].filter(([end, start]) => time < end - 0.05 && filled > start - 0.25)
+      const hole = known.find(([, start]) => time > start - 0.25)
+      if (hole) return hole[0]
+      const ranges = getTimeRanges(sourceBuffer)
+      if (ranges.some((r) => r.start <= time && r.end - time > 0.25)) return
+      const starts = ranges.map((r) => r.start).filter((start) => start - time > 0.1 && start < filled)
+      const next = Math.min(...starts, ...known.map(([end]) => end))
+      if (next === Infinity) return
+      return Math.abs(time - lastSeekPosition) > 0.1 ? time : next
+    }
+    /**
+     * Moves the playhead over a hole. The reader is behind it already, and reads on from there: a seek of its own could land past the
+     * keyframe in a transport stream.
+     */
+    const crossHole = async () => {
+      const end = afterHole()
+      if (end === undefined) return
+      if (end === videoElement.currentTime) {
+        await prepareSeek(end)
+        if (!destroyed && videoElement.currentTime === end && hasRunway(end)) videoElement.currentTime = end
+        return
+      }
+      const generation = seekGeneration
+      const landing = () => getTimeRanges(sourceBuffer).find((r) => r.end > end)
+      const ready = () => {
+        const range = landing()
+        return !!range && (finished || range.end - Math.max(end, range.start) >= SEEK_RUNWAY)
+      }
+      const waits = () => generation === seekGeneration && !destroyed && !elementFailed && !ready() && !(finished && !pending)
+      preparing++
+      prepareTarget = end
+      filled = Math.max(filled, end)
+      while (waits()) await new Promise((resolve) => setTimeout(resolve, 50))
+      preparing--
+      if (prepareTarget === end) prepareTarget = undefined
+      if (generation !== seekGeneration || destroyed || !ready()) return
+      const time = Math.max(end, landing()!.start)
+      if (pictures) preparedVideoTime = time
+      videoElement.currentTime = time
     }
 
     /**
@@ -1379,6 +1472,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         if (elementFailed || videoElement.error) return
         pictures?.tick()
         evict().catch(() => {})
+        void crossHole()
         pump().catch((error) => reportError(error, false))
         // Every remove() puts the MediaSource back to 'open', so the end has to be re-armed, though not while a remuxer
         // seek runs: queued behind a remove() and run after a move had started one, it came before that seek's append over

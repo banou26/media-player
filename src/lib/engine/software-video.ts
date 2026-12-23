@@ -144,6 +144,8 @@ export const createSoftwareVideo = (
     get horizon() { return horizon },
     /** Whether no picture comes any more, for the film is over or its picture cannot be drawn. */
     get ended() { return ended },
+    /** When the next picture is due, undefined while that is not known. */
+    get next() { return queue.length ? queue[0].ptsMs / 1000 : ended ? Infinity : undefined },
     /** Where the film's last picture ends, once it was decoded. */
     get end() { return end },
     move() { preparing = false },
