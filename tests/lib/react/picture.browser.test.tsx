@@ -137,7 +137,7 @@ describe('the picture on screen', () => {
   }
 
   for (const [file, engine] of [
-    ['/picture-turned.mp4', 'Chromium'], ['/picture-turned.mp4', 'Safari'], ['/picture-turned-hi10.mp4', 'Safari'],
+    ['/picture-turned.mp4', 'Chromium'], ['/picture-turned.mp4', 'Safari'], ['/picture-turned-hi10.mp4', 'Safari'], ['/picture-turned.mkv', 'Safari'],
   ] as const) {
     it(`of ${file} stands upright in ${engine}, as a phone filmed it, and the viewer's own turns come on top`, async () => {
       if (engine === 'Safari') likeSafari()
