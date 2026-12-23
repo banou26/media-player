@@ -62,7 +62,11 @@ const browser = (engine: 'chromium' | 'firefox' | 'webkit' = 'chromium') => ({
   // over the speakers of whatever machine runs it.
   provider: engine === 'webkit' ? playwright({}) : engine === 'firefox'
     ? playwright({
-      launchOptions: { executablePath: process.env.MEDIA_PLAYER_FIREFOX, firefoxUserPrefs: { 'media.volume_scale': '0.0' } },
+      launchOptions: {
+        executablePath: process.env.MEDIA_PLAYER_FIREFOX,
+        // no sound output, as on GitHub's runner, but for the tests of all browsers, of which some want one
+        firefoxUserPrefs: { 'media.volume_scale': '0.0', 'media.cubeb.force_null_context': !firefoxAll },
+      },
     })
     : playwright({
       launchOptions: { executablePath: findChrome(), channel: 'chromium', chromiumSandbox: true, args: ['--mute-audio'] },

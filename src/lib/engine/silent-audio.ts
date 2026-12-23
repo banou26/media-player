@@ -4,7 +4,7 @@
 const rate = 48000
 const samples = 1024
 const silence = [0x21, 0x10, 0x04, 0x60, 0x8c, 0x1c]
-const words = (...values: number[]) => values.flatMap(n => [n >>> 24, n >>> 16 & 255, n >>> 8 & 255, n & 255])
+export const words = (...values: number[]) => values.flatMap(n => [n >>> 24, n >>> 16 & 255, n >>> 8 & 255, n & 255])
 const ascii = (s: string) => Array.from(s, c => c.charCodeAt(0))
 const box = (type: string, ...parts: number[][]) => {
   const body = parts.flat()

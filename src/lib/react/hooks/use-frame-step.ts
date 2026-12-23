@@ -2,6 +2,7 @@ import type { PlayerMedia } from '../media'
 
 import { useEffect, useRef } from 'react'
 
+import { softwareSurfaces } from '../../engine/video-surface'
 import { usePlayer } from '../player'
 
 /** Film's frame, until the media's rate is known or playback provides enough gaps. */
@@ -173,7 +174,8 @@ export const useFrameStep = (media: PlayerMedia | null, hostStep?: (direction: 1
           if (gaps.length > 60) gaps.shift()
         }
       }
-      played = fromSeek ? undefined : frame
+      // where the player draws the film, the element has no frame of it
+      played = fromSeek || softwareSurfaces.has(video) ? undefined : frame
       handle = video.requestVideoFrameCallback(onFrame)
     }
     handle = video.requestVideoFrameCallback(onFrame)

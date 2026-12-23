@@ -113,11 +113,13 @@ deployed worker and WASM. Serve all three assets from the same libav-wasm build.
 
 In software mode the video element remains the clock, with audio-only MSE, and silent AAC for
 video-only files and where the sound begins after the picture or ends before it. Its intrinsic
-video dimensions are zero. Engine users should mount the video in a positioned box that it fills,
-with the subtitle layer above it. Playback inserts and removes the picture canvas next to the
-video. The React player handles this layout automatically. A browser keeps the screen on for a
-video but not for a canvas, so playback holds a screen wake lock while such a film plays in a page
-that is seen. An iframe of another origin needs `allow="screen-wake-lock"` for it.
+video dimensions are zero, or 16 by 16 once Firefox has found no sound output: only beside a
+picture does it play sound on in silence, so playback adds a black one. Engine users should mount
+the video in a positioned box that it fills, with the subtitle layer above it. Playback inserts and
+removes the picture canvas next to the video. The React player handles this layout automatically. A
+browser keeps the screen on for a video but not for a canvas, so playback holds a screen wake lock
+while such a film plays in a page that is seen. An iframe of another origin needs
+`allow="screen-wake-lock"` for it.
 
 `inputToRemuxerInput` gives a `read` and a `length`, which the player takes as `size`, for a `Blob`/`File`, a URL
 (probed for its length over a range request), or your own reader:

@@ -6,6 +6,7 @@ import type { ExternalSubtitleTrack, MediaPlayerLocalOptions } from '../video-pl
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { isMediaElementError, startPlayback, toAssSubtitles } from '../../engine'
+import { isUnheard } from '../../engine/black-picture'
 import { cancelStart } from '../../engine/playback'
 import { hasLines } from '../../engine/subtitle-convert'
 import { fileTurns, softwareSurfaces } from '../../engine/video-surface'
@@ -654,7 +655,7 @@ export const usePlayback = (
     const fail = (error: unknown) => {
       if (cancelled) return
       const recoverable = isMediaElementError(error)
-      record(error, recoverable)
+      if (!isUnheard(error)) record(error, recoverable)
       // Not something the viewer can act on and not something an append can survive: rebuild the
       // element instead of putting a dead player behind an error message.
       if (recoverable) {

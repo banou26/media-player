@@ -1,5 +1,6 @@
 import { showHdrAsSdr } from './hdr-video'
 import { createSoftwareVideo } from './software-video'
+import { addBlackPicture, isUnheard } from './black-picture'
 import { silentFragment, silentInit, silentMime } from './silent-audio'
 import type { AudioStream } from 'libav-wasm/build/worker'
 
@@ -165,6 +166,9 @@ export class MediaElementError extends Error {
 
 export const isMediaElementError = (error: unknown): boolean =>
   !!error && typeof error === 'object' && (error as { mediaElement?: boolean }).mediaElement === true
+
+// whether an element of this page has failed for want of a sound output
+let unheard = false
 
 type ManagedMediaSourceLike = MediaSource & { streaming?: boolean }
 type BufferedChangeEvent = Event & { removedRanges?: TimeRanges }
@@ -568,8 +572,9 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       if (endsFalsely()) videoElement.currentTime = rejected!.playhead
       const error = videoElement.error
       const failure = new MediaElementError(`the media element failed: ${error?.message ?? 'unknown'}`, { cause: error })
-      // by then more was left out than any film lasts, so it does not even start
-      if (noteFailure() > 16) giveUp(failure)
+      unheard ||= isUnheard(error)
+      // a picture did not help, or it does not even start: by then more was left out than any film lasts
+      if (isUnheard(error) ? black || !pictures : noteFailure() > 16) giveUp(failure)
       else reportError(failure, false, true)
     }
 
@@ -646,6 +651,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       teardown.push(() => videoElement.removeEventListener(type, onFalseEnd, true))
     }
 
+    let black: ReturnType<typeof addBlackPicture> | undefined
     const sourceBuffer = await new Promise<SourceBuffer>((resolve, reject) => {
       const timeout = setTimeout(() => { cleanup(); reject(labelledError('The MediaSource never opened')) }, SOURCE_OPEN_TIMEOUT)
       const cleanup = () => {
@@ -659,6 +665,13 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
           const sb = mediaSource.addSourceBuffer(mime)
           sb.mode = 'segments'
           sb.timestampOffset = silent ? 0 : metadata.timestampOffset
+          if (pictures && unheard) {
+            black = addBlackPicture(mediaSource)
+            // too small to show beside the picture that is drawn over it
+            const { objectFit } = videoElement.style
+            videoElement.style.objectFit = 'none'
+            teardown.push(() => { videoElement.style.objectFit = objectFit })
+          }
           const duration = metadata.info.input.duration
           if (Number.isFinite(duration) && duration > 0) mediaSource.duration = duration
           cleanup()
@@ -689,7 +702,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     const { appendBuffer, unbufferRange, endOfStream, setDuration, newRun } = updateSourceBuffer(sourceBuffer, mediaSource)
     if (!elementFailed && !videoElement.error && !destroyed) {
       try {
-        await appendBuffer(silent ? silentInit() : metadata.data)
+        await Promise.all([appendBuffer(silent ? silentInit() : metadata.data), black?.start()])
       } catch (error) {
         // MSE fires SourceBuffer `error` before the media thread delivers the element `error` event,
         // so wait briefly for it before deciding this was a plain append failure.
@@ -1091,10 +1104,10 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     }
     // silence is of a type of its own, which the source buffer is told whenever it takes turns with the film's sound
     let takesSilence = silent
-    const appendFragment = ({ data, silent: next = false }: Fragment) => {
+    const appendFragment = ({ data, pts, duration, silent: next = false }: Fragment) => {
       const changed = next !== takesSilence && appendBuffer(next ? silentInit() : metadata.data, next ? silentMime : mime)
       takesSilence = next
-      return Promise.all([changed, appendBuffer(data)])
+      return Promise.all([changed, appendBuffer(data), black?.cover(Math.min(filled, pts), pts + duration)])
     }
 
     const flushPending = async () => {

@@ -1,10 +1,11 @@
 import type { Playing } from '../../src/app/use-playback'
 import type { useApp } from '../../src/app/workspace'
 
-import { expect, it } from 'vite-plus/test'
+import { expect, it, vi } from 'vite-plus/test'
 import { userEvent } from 'vite-plus/test/browser'
 import { render } from 'vitest-browser-react'
 
+import { playNative } from '../../src/app/native-source'
 import { PlayerView } from '../../src/app/player'
 import { Workspace } from '../../src/app/workspace'
 import { playerAssets } from '../../src/asset-urls'
@@ -30,4 +31,16 @@ it('does not take the end of a film that showed nothing for one that was played'
   await render(<Workspace.Provider value={app}><PlayerView playing={playing} leave={() => {}} /></Workspace.Provider>)
   await ended
   expect(new Set(ends)).toEqual(new Set([false]))
+}, 20_000)
+
+it('plays a song to its end with no sound output', async () => {
+  const song = new File([await (await fetch('/song.webm')).blob()], 'Song.webm')
+  const audio = document.createElement('audio')
+  const report = vi.fn()
+  // or it may not start by itself
+  await userEvent.click(document.body)
+  const close = playNative(audio, song, { play: true, report })
+  await expect.poll(() => audio.ended).toBe(true)
+  expect(report).not.toHaveBeenCalledWith('failed')
+  close()
 }, 20_000)

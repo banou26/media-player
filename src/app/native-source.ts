@@ -1,5 +1,6 @@
 import type Hls from 'hls.js'
 
+import { isUnheard } from '../lib/engine/black-picture'
 import { answers, isOffline, rest } from './links'
 
 /** Seconds before each new try. A server that has answered after all of them has nothing that plays. */
@@ -127,6 +128,7 @@ export const playNative = (
     },
     waiting: tell, playing: tell, canplay: tell,
     error: () => {
+      if (isUnheard(element.error)) return
       dropped = wanted && element.paused
       void recover()
     },
