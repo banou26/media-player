@@ -2,6 +2,7 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 
 import { useId, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { MoreHorizontal } from 'lucide-react'
 
 /** Icon-only actions keep an accessible name and a pointer tooltip. */
@@ -29,6 +30,8 @@ export const Menu = ({ label, icon = MoreHorizontal, title, children, className 
           const panel = popup.current!
           if (panel.matches(':popover-open')) return panel.hidePopover()
           const rect = event.currentTarget.getBoundingClientRect()
+          // its size decides on its place
+          flushSync(() => setOpen(true))
           panel.showPopover()
           const { width, height } = panel.getBoundingClientRect()
           const below = innerHeight - rect.bottom - 8
@@ -55,7 +58,7 @@ export const Menu = ({ label, icon = MoreHorizontal, title, children, className 
           event.preventDefault()
           buttons[(index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length]?.focus()
         }}>
-        {children}
+        {open && children}
       </div>
     </>
   )

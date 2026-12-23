@@ -127,8 +127,11 @@ const MediaItem = ({ item, index, shown, queue, list, note }: {
 const Shelf = ({ media, list, mixed = false, note }: {
   media: Media[], list?: Playlist, mixed?: boolean, note?: (item: Media) => string | undefined
 }) => {
-  const { library, selection, playback } = useApp()
-  const [count, setCount] = useState(72)
+  const { library, selection, playback, page, search } = useApp()
+  // of each list, so that it is as long as it was left when a person comes back to it
+  const [counts, setCounts] = useState<Record<string, number>>({})
+  const shown = JSON.stringify([page, search])
+  const count = counts[shown] ?? 72
   const queue = (item: Media) => (mixed ? siblings(library.media, item) : media).map(other => other.id)
   return (
     <>
@@ -136,7 +139,7 @@ const Shelf = ({ media, list, mixed = false, note }: {
         {media.slice(0, count).map((item, index) =>
           <MediaItem key={item.id} item={item} shown={media} queue={() => queue(item)} list={list} index={index} note={note?.(item)} />)}
       </div>
-      {media.length > count && <Button className="secondary more" onClick={() => setCount(count + 72)}>Show more</Button>}
+      {media.length > count && <Button className="secondary more" onClick={() => setCounts({ ...counts, [shown]: count + 72 })}>Show more</Button>}
     </>
   )
 }
