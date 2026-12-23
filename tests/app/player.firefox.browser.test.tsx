@@ -20,7 +20,7 @@ it('does not take the end of a film that showed nothing for one that was played'
 
   const ends: boolean[] = []
   const playback = { ended: (played: boolean) => ends.push(played), giveUp: () => {}, remember: () => {} }
-  const app = { items: new Map(), playback } as unknown as ReturnType<typeof useApp>
+  const app = { items: new Map(), history: {}, playback } as unknown as ReturnType<typeof useApp>
   const playing = {
     item: { id: 'film', name: 'Film.mp4' }, source: { read, length: film.length, publicPath: playerAssets.publicPath }, subtitles: [], start: 0,
   } as unknown as Playing
