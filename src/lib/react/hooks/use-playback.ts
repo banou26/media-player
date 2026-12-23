@@ -702,7 +702,8 @@ export const usePlayback = (
             const time = resumeRef.current?.size === size ? resumeRef.current.time : 0
             player.setSourceState({ ready: true, seekingTo: time || undefined })
             const begin = () => {
-              if (cancelled) return
+              // an element that has failed meanwhile is built anew, and that one goes on from here
+              if (cancelled || video.error) return
               reachedReady = true
               const resume = resumeRef.current
               resumeRef.current = null

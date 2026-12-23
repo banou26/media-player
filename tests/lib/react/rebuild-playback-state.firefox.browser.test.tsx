@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vite-plus/test'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { userEvent } from 'vite-plus/test/browser'
 import { render } from 'vitest-browser-react'
 
@@ -99,6 +99,7 @@ describe('pipeline rebuilds preserve play/pause state', () => {
     // a trusted gesture so unmuted autoplay is not refused by browser policy
     await userEvent.click(document.body)
   })
+  afterEach(() => { vi.restoreAllMocks() })
 
   it('stays paused on element recovery when autoplay is true and the viewer paused', async () => {
     const source = await openEndedSource()
@@ -180,6 +181,47 @@ describe('pipeline rebuilds preserve play/pause state', () => {
       source.release()
     }
   }, 60_000)
+
+  it('goes on playing when the element fails again right before it is sent to its place', async () => {
+    const source = await httpSource(LONG_FILE)
+    await capturingMediaSources(async (sources) => {
+      let failed = ''
+      const screen = await render(
+        <MediaPlayer
+          size={source.size}
+          read={(offset, length) => {
+            // the first read for its place, which lies between the beginning of the file and its index
+            if (sources.length === 2 && offset > 0 && offset < source.size * 0.9) failed ||= video.src
+            return source.read(offset, length)
+          }}
+          bufferSize={16_384}
+          {...playerAssets}
+          autoplay
+          normalizeVolume={false}
+          title="Fails again"
+        />,
+        sized(),
+      )
+      const video = screen.container.querySelector('video')!
+      await expect.poll(() => video.currentTime, { timeout: 30_000 }).toBeGreaterThan(0.3)
+      video.currentTime = 10
+      await expect.poll(() => video.currentTime, { timeout: 30_000 }).toBeGreaterThan(10.3)
+      vi.spyOn(video, 'error', 'get').mockImplementation(() => video.src === failed ? { code: 3, message: 'fails again' } as MediaError : null)
+      // Chrome 151 pauses an element again that is played between its failure and the event that tells of it
+      const { play, pause } = HTMLMediaElement.prototype
+      vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (this: HTMLMediaElement) {
+        const answer = play.call(this)
+        if (this.error) pause.call(this)
+        return answer
+      })
+      await triggerDecodeError(sources[0]!)
+      await expect.poll(() => failed, { timeout: 30_000 }).not.toBe('')
+      await wait(400)
+      video.dispatchEvent(new Event('error'))
+      await expect.poll(() => sources.length, { timeout: 30_000 }).toBe(3)
+      await expect.poll(() => !video.paused && video.currentTime > 10.5, { timeout: 30_000 }).toBe(true)
+    })
+  }, 90_000)
 
   it('honours a viewer pause during a recovery', async () => {
     const source = await openEndedSource()
