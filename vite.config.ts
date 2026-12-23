@@ -38,7 +38,7 @@ const chromiumOnlyTests = [
 ]
 
 // a function, because vitest writes each project's name onto its instances
-const browser = (engine: 'chromium' | 'firefox' = 'chromium') => ({
+const browser = (engine: 'chromium' | 'firefox' | 'webkit' = 'chromium') => ({
   enabled: true,
   // MEDIA_PLAYER_HEADFUL=1 to watch it, and to check whether a layout or a codec decision
   // differs from the headless shell's
@@ -60,7 +60,7 @@ const browser = (engine: 'chromium' | 'firefox' = 'chromium') => ({
   // `--mute-audio` is output only: currentTime, buffered and the decode path are identical
   // muted, so it cannot change a result. Without it a suite that plays real media takes
   // over the speakers of whatever machine runs it.
-  provider: engine === 'firefox'
+  provider: engine === 'webkit' ? playwright({}) : engine === 'firefox'
     ? playwright({
       launchOptions: { executablePath: process.env.MEDIA_PLAYER_FIREFOX, firefoxUserPrefs: { 'media.volume_scale': '0.0' } },
     })
@@ -225,6 +225,26 @@ export default defineConfig({
               : {}),
             setupFiles: ['tests/keep-focus.ts'],
             browser: browser('firefox'),
+          },
+        }]
+        : []),
+      /**
+       * Safari's engine, with MEDIA_PLAYER_WEBKIT=1 on a Mac, where it has the codecs of the system. About 20 tests fail
+       * there by their nature: a pressed button takes no focus, and no picture is painted for a paused seek.
+       */
+      ...(process.env.MEDIA_PLAYER_WEBKIT === '1'
+        ? [{
+          extends: true as const,
+          test: {
+            name: 'webkit',
+            include: ['tests/**/*.browser.test.{ts,tsx}'],
+            exclude: [
+              'tests/**/*.{autoplay,phone}.browser.test.{ts,tsx}', ...chromiumOnlyTests,
+              // no sound starts there without a press
+              'tests/lib/audio/{loudness-analysis,sound-presets-player,volume-normalizer-player}.browser.test.tsx',
+            ],
+            setupFiles: ['tests/keep-focus.ts'],
+            browser: browser('webkit'),
           },
         }]
         : []),

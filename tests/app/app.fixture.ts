@@ -1,11 +1,11 @@
 /// <reference types="node" />
-import type { Browser, Page } from 'playwright'
+import type { Browser, BrowserContextOptions, Page } from 'playwright'
 import type { ViteDevServer } from 'vite-plus'
 
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { chromium } from 'playwright'
+import { chromium, firefox, webkit } from 'playwright'
 import { createServer } from 'vite-plus'
 import { afterAll, beforeAll, expect } from 'vite-plus/test'
 
@@ -15,6 +15,8 @@ export const root = join(import.meta.dirname, '../..')
 /** A folder of the test file that imports this, gone once it is done. */
 export const work = mkdtempSync(join(tmpdir(), 'fkn-player-'))
 export const fixture = (name: string) => join(root, 'public', name)
+/** Chromium, or with MEDIA_PLAYER_APP_ENGINE=webkit Safari's engine on a Mac, where the tests of Chromium's own protocol fail. */
+const engine = process.env.MEDIA_PLAYER_APP_ENGINE
 let server: ViteDevServer
 let browser: Browser
 
@@ -24,10 +26,13 @@ beforeAll(async () => {
     server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'silent',
   })
   await server.listen()
-  browser = await chromium.launch({
-    executablePath: findChrome(), headless: true, chromiumSandbox: true,
-    args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required'],
-  })
+  if (engine === 'webkit') return
+  browser = engine === 'firefox'
+    ? await firefox.launch({ firefoxUserPrefs: { 'media.volume_scale': '0.0', 'media.autoplay.default': 0 } })
+    : await chromium.launch({
+      executablePath: findChrome(), headless: true, chromiumSandbox: true,
+      args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required'],
+    })
 }, 60_000)
 
 afterAll(async () => {
@@ -36,8 +41,24 @@ afterAll(async () => {
   rmSync(work, { recursive: true, force: true })
 })
 
+/** WebKit keeps no files in a private window, and gives every other profile the same ones. */
+const webkitContext = async (options: BrowserContextOptions) => {
+  const context = await webkit.launchPersistentContext(mkdtempSync(join(work, 'profile-')), options)
+  const page = await context.newPage()
+  await page.goto('/player.webmanifest')
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory()
+    for await (const name of (root as unknown as { keys: () => AsyncIterable<string> }).keys()) await root.removeEntry(name, { recursive: true })
+    for (const { name } of await indexedDB.databases()) indexedDB.deleteDatabase(name!)
+    localStorage.clear()
+  })
+  await page.close()
+  return context
+}
+
 export const withPage = async (check: (page: Page) => Promise<void>, suffix = '', hasTouch = false) => {
-  const context = await browser.newContext({ baseURL: server.resolvedUrls!.local[0], viewport: { width: 1280, height: 800 }, hasTouch })
+  const options = { baseURL: server.resolvedUrls!.local[0], viewport: { width: 1280, height: 800 }, hasTouch }
+  const context = await (engine === 'webkit' ? webkitContext(options) : browser.newContext(options))
   // no FKN here: an empty page never answers, which is what a person offline has
   await context.route('https://fkn.app/**', route => route.fulfill({ contentType: 'text/html', body: '' }))
   const page = await context.newPage()

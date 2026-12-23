@@ -59,7 +59,9 @@ const list = (lines: string[]) => ['#EXTM3U', ...lines].join('\n') + '\n'
 const openLink = (page: Page, path: string) => page.evaluate(url => {
   const clipboardData = new DataTransfer()
   clipboardData.setData('text', url)
-  document.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true }))
+  const event = new ClipboardEvent('paste', { bubbles: true })
+  Object.defineProperty(event, 'clipboardData', { value: clipboardData })
+  document.dispatchEvent(event)
 }, new URL(path, host).href)
 const time = (page: Page) => page.evaluate(() => document.querySelector<HTMLMediaElement>('.stage video, .stage audio')?.currentTime ?? 0)
 const reaches = (page: Page, seconds: number) => expect.poll(() => time(page), { timeout: 20_000 }).toBeGreaterThan(seconds)
