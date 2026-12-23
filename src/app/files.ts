@@ -13,7 +13,7 @@ export type AccessMap = Map<string, Access>
 type Directory = FileSystemDirectoryHandle & { values: () => AsyncIterableIterator<FileSystemDirectoryHandle | FileSystemFileHandle> }
 
 const video = /\.(?:mkv|mp4|m4v|mov|webm|avi|ts|m2ts|mts|flv|ogv|mpg|mpeg|vob|3gp|wmv|asf|divx|mxf|f4v|rmvb|av1|m2v)$/i
-const audio = /\.(?:m4a|mp3|opus|flac|ogg|oga|aac|wav|weba|aiff|alac|m4b|wma)$/i
+const audio = /\.(?:m4a|mp3|opus|flac|ogg|oga|aac|wav|weba|aiff|alac|m4b|wma|mka)$/i
 
 export const isFolder = (entry: Entry): entry is FileSystemDirectoryHandle => 'kind' in entry && entry.kind === 'directory'
 export const asFile = (entry: LocalFile) => 'getFile' in entry ? entry.getFile() : Promise.resolve(entry)
