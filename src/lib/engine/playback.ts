@@ -524,7 +524,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     if (metadata.attachments?.length) subtitles.pushAttachments(metadata.attachments)
 
     let outstandingError = false
-    // whether it is of a picture that could not be drawn, which no read of the sound takes back
+    // whether it is of pictures that could not be drawn, which no read of the sound takes back until the next seek
     let pictureFailed = false
     // 'Cancelled' covers both an aborted task and a read that gave up, so it is only noise mid-seek
     const reportError = (error: unknown, aborted: boolean, terminal = false) => {
@@ -1071,6 +1071,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     const seekTo = async (time: number) => {
       crossing = undefined
       pictures?.invalidate()
+      pictureFailed = false
       readDone = false
       filled = time
       stretched = []

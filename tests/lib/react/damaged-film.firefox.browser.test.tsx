@@ -26,12 +26,12 @@ const wait = { timeout: 60_000, interval: 50 }
 
 /** Plays a film from `start` on and with the damage done to it, one of 60 s with a keyframe every second. A read takes `delay` ms. */
 const play = async (
-  start: number, damage: (bytes: Uint8Array, at: (track: number, time: number, key?: boolean) => Packet) => void,
+  start: number, damage: (bytes: Uint8Array, at: (track: number, time: number, key?: boolean) => Packet, packets: Packet[]) => void,
   { name = 'step-tone.mkv', delay = 0, videoDecode = 'auto' }: { name?: string, delay?: number, videoDecode?: 'auto' | 'software' } = {},
 ) => {
   const { bytes, packets } = await openFilm(name)
   const reads: number[] = []
-  damage(bytes, (track, time, key = true) => packets.find((packet) => packet.track === track && packet.time >= time && packet.key === key)!)
+  damage(bytes, (track, time, key = true) => packets.find((packet) => packet.track === track && packet.time >= time && packet.key === key)!, packets)
   const container = document.createElement('div')
   container.style.cssText = 'width: 640px; height: 360px;'
   document.body.append(container)
@@ -75,6 +75,18 @@ describe('a film with damaged spots', () => {
     const canvas = container.querySelector<HTMLCanvasElement>('[data-software-video]')!
     await expect.poll(() => Number(canvas.dataset.ptsMs), wait).toBeGreaterThan(6_000)
     expect(message()).toBeUndefined()
+  }, 150_000)
+
+  it('says that the picture of the rest cannot be shown, until the viewer goes back', async () => {
+    const { container, video, message } = await play(3, (bytes, _, packets) => {
+      for (const packet of packets) if (packet.track === PICTURE && packet.time >= 5) garbleLength(bytes, packet)
+    }, { videoDecode: 'software' })
+    await expect.poll(message, wait).toBe('Playback failed')
+    video.pause()
+    video.currentTime = 3
+    await expect.poll(message, wait).toBeUndefined()
+    const canvas = container.querySelector<HTMLCanvasElement>('[data-software-video]')!
+    await expect.poll(() => Number(canvas.dataset.ptsMs), wait).toBeLessThan(3_100)
   }, 150_000)
 
   it('plays up to one that the browser refuses long before, and over another on the way there', async () => {
