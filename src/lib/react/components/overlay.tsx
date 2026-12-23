@@ -45,7 +45,12 @@ const titleStyle = css`
   width: 100%;
   padding: calc(1.2 * var(--mp-unit)) calc(1.6 * var(--mp-unit));
   /* clears a notch once the player is fullscreen; resolves to zero everywhere else */
-  padding-top: calc(calc(1.2 * var(--mp-unit)) + env(safe-area-inset-top, 0px));
+  --mp-title-inset: env(safe-area-inset-top, 0px);
+  /* two buttons of Safari lie there on an iPad. It tells where they end, and still does afterwards (26.5) */
+  *:fullscreen & {
+    --mp-title-inset: env(fullscreen-inset-top, env(safe-area-inset-top, 0px));
+  }
+  padding-top: calc(calc(1.2 * var(--mp-unit)) + var(--mp-title-inset));
   ${fonts.headings.small}
   color: white;
   text-shadow: 0 0 4px rgba(0, 0, 0, 1);
@@ -60,7 +65,7 @@ const titleStyle = css`
 
   @media (min-width: 768px) {
     padding: calc(2.4 * var(--mp-unit));
-    padding-top: calc(calc(2.4 * var(--mp-unit)) + env(safe-area-inset-top, 0px));
+    padding-top: calc(calc(2.4 * var(--mp-unit)) + var(--mp-title-inset));
     white-space: normal;
     overflow: visible;
   }

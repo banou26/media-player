@@ -549,6 +549,9 @@ button.more { margin: 2.6rem auto; }
   background: linear-gradient(#000b, transparent);
   text-shadow: 0 .1rem .3rem #000;
 }
+/* In full screen on an iPad two buttons of Safari lie over the top. It tells where they end, and still does afterwards (26.5). */
+:fullscreen .player-head { padding-top: max(1.5rem, env(fullscreen-inset-top, env(safe-area-inset-top))); }
+:fullscreen :is(.brand, .toolbar, .queue-title) { margin-top: env(fullscreen-inset-top, env(safe-area-inset-top)); }
 .player-head button.action {
   pointer-events: auto;
   font-size: 1.4rem;

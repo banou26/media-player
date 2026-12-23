@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
+import { userEvent } from 'vite-plus/test/browser'
 import { render } from 'vitest-browser-react'
 
 import MediaPlayer from '../../../src/lib/react/video-player'
@@ -48,4 +49,23 @@ describe('where the subtitle layer sits in the stack', () => {
     // and still over the picture, or a black frame would cover them
     expect(zIndexOf(subtitles), `subtitles fell behind the picture: ${report}`).toBeGreaterThan(0)
   }, 20_000)
+})
+
+// Safari's end 79 px from the top. It tells that once the page is in full screen, and still does afterwards (iPadOS 26.5, 2026-12-23).
+it('keeps its title clear of the two buttons that Safari lays over a page in full screen on an iPad', async () => {
+  const { container } = await render(<MediaPlayer media={createFakeRemoteMedia()} title="Film" />, sized())
+  const top = () => {
+    const text = document.createRange()
+    text.selectNodeContents(container.querySelector('.title')!)
+    return text.getBoundingClientRect().top - container.getBoundingClientRect().top
+  }
+  const before = top()
+  const rules = [...document.styleSheets].flatMap(({ cssRules }) => [...cssRules]).map(({ cssText }) => cssText).join('\n')
+  container.append(Object.assign(document.createElement('style'), {
+    textContent: rules.replaceAll(/env\(fullscreen-inset-top, ?env\(.*?\)\)/g, '79px'),
+  }))
+  await userEvent.click(container.querySelector('button.full-screen')!)
+  await expect.poll(top).toBeGreaterThanOrEqual(79)
+  await document.exitFullscreen()
+  await expect.poll(top).toBe(before)
 })

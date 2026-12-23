@@ -2,7 +2,7 @@ import type { Page } from 'playwright'
 
 import { expect, it } from 'vite-plus/test'
 
-import { chooseFolder, click, playing, stored, wake, withPage } from './app.fixture'
+import { chooseFolder, click, fixture, playing, stored, wake, withPage } from './app.fixture'
 
 const buttons = (view: Page, root: string) =>
   expect.poll(() => view.locator(root + ' button').evaluateAll(all => all.map(button => button.ariaLabel ?? button.textContent)))
@@ -117,4 +117,31 @@ it('keeps no trace of a film that plays on after another tab has cleared the lib
   await click(page, 'Create playlist', 'dialog')
   await stored(page, 'library').toContain('Weekend')
   await stored(page, 'history').toBe('{}')
+}))
+
+it('keeps its buttons clear of the two that Safari lays over a page in full screen on an iPad', () => withPage(async page => {
+  await page.setViewportSize({ width: 820, height: 1180 })
+  await page.locator('input[type=file]').setInputFiles(fixture('test-video.mp4'))
+  await playing(page)
+  const highest = () => page.locator('.player-app :is(button, input):not(.drawer-shade):visible').evaluateAll(all =>
+    Math.min(...all.map(one => one.getBoundingClientRect().top)))
+  const before = await highest()
+  // Safari's end 79 px from the top. It tells that once the page is in full screen, and still does afterwards (iPadOS 26.5, 2026-12-23).
+  await page.evaluate(() => {
+    const rules = [...document.styleSheets].flatMap(({ cssRules }) => [...cssRules]).map(({ cssText }) => cssText).join('\n')
+    document.head.append(Object.assign(document.createElement('style'), {
+      textContent: rules.replaceAll(/env\(fullscreen-inset-top, ?env\(.*?\)\)/g, '79px'),
+    }))
+  })
+  await wake(page)
+  await click(page, 'Full screen')
+  await page.waitForFunction(() => !!document.fullscreenElement)
+  for (const name of ['Browse library', 'Show navigation', 'Close sidebar', 'Close library', 'Show queue', 'Close queue']) {
+    const button = page.getByRole('button', { name, exact: true })
+    await button.waitFor()
+    expect(await highest(), 'with ' + name).toBeGreaterThanOrEqual(79)
+    await button.click()
+  }
+  await page.evaluate(() => document.exitFullscreen())
+  await expect.poll(highest).toBe(before)
 }))
