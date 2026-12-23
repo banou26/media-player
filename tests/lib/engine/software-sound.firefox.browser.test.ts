@@ -38,7 +38,7 @@ it('shows a film to its end though its sound ends before', async () => {
   const { video, picture } = await play(({ time }) => time >= 2)
   await expect.poll(() => video.ended, { timeout: 10_000 }).toBe(true)
   expect(video.duration).toBeCloseTo(4, 1)
-  expect(picture()).toBeGreaterThan(3.9)
+  await expect.poll(picture).toBeGreaterThan(3.9)
 }, 15_000)
 
 it('ends a film that was cut with its last picture, not where the file says that it ends', async () => {
