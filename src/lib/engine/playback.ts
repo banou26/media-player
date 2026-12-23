@@ -455,7 +455,11 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
   // a decoder that is gone for some seconds fails everywhere, and without a pause that would leave out minutes of a
   // sound film
   if (damage.count > 4) await new Promise((resolve) => setTimeout(resolve, damage.when + 1_000 - performance.now()))
-  let remuxer = await make(audioStreamIndex)
+  let remuxer = await make(audioStreamIndex).catch((error: unknown) => {
+    // the previews and the loudness analysis wait for a film that is still being opened
+    destroyed = true
+    throw error
+  })
 
   const teardown: (() => void)[] = []
   const runTeardown = () => {
