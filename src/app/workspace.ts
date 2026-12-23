@@ -3,7 +3,7 @@ import type { Collection } from './storage'
 import type { Reconnect } from './use-playback'
 import type { Folder, Library, Page, Playlist } from './library'
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { adopt, append, emptyLibrary, enqueue, move, playNext, removeMedia, toggle } from './library'
 import { useSongs } from './music'
@@ -278,4 +278,9 @@ export const useWorkspace = (store: Collection) => {
 }
 
 export const Workspace = createContext<ReturnType<typeof useWorkspace> | null>(null)
-export const useApp = () => useContext(Workspace)!
+/**
+ * What the library reads, so that it can stay as it is. A second provider of the same context does not do it: React 19
+ * still calls all that reads it below when the one above changes (measured 2026-12-23).
+ */
+export const Shown = createContext<ReturnType<typeof useWorkspace> | null>(null)
+export const useApp = () => use(Shown) ?? use(Workspace)!

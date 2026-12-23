@@ -1,7 +1,8 @@
 import type { Collection } from '../app/storage'
 import type { Destination } from '../app/use-imports'
+import type { Playback } from '../app/use-playback'
 
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { FilePlus2, X } from 'lucide-react'
 
 import { warmDecoder } from '../asset-urls'
@@ -15,7 +16,7 @@ import { PlayerView, useTheater } from '../app/player'
 import { Queue } from '../app/queue'
 import { openLibrary } from '../app/storage'
 import { useOutdated } from '../app/version'
-import { useApp, useWorkspace, Workspace } from '../app/workspace'
+import { Shown, useApp, useWorkspace, Workspace } from '../app/workspace'
 import { keyOf } from '../lib/react/shortcuts'
 import { followAccount, settings } from '../settings'
 import '../app/style.css'
@@ -111,8 +112,22 @@ const usePageEvents = () => {
   return dragging
 }
 
+const covers = ({ expanded, beside }: Playback) => expanded && !beside
+
+/** Not drawn while the player covers it, but for the card of each film that begins, which the focus comes back to. */
+const Shelves = memo(({ app }: { app: ReturnType<typeof useApp> }) => (
+  <Shown.Provider value={app}>
+    <Sidebar />
+    <main>
+      <Toolbar />
+      <Browser />
+    </main>
+  </Shown.Provider>
+), ({ app: { playback: before } }, { app: { playback: now } }) => covers(before) && covers(now) && before.current === now.current)
+
 const Desk = () => {
-  const { playback, imports, message } = useApp()
+  const app = useApp()
+  const { playback, imports, message } = app
   const { playing, expanded, showQueue, pending, offline, beside } = playback
   const theater = useTheater()
   const dragging = usePageEvents()
@@ -126,13 +141,7 @@ const Desk = () => {
         void imports.openFiles(Array.from(event.currentTarget.files ?? []))
         event.currentTarget.value = ''
       }} />
-      <div className="library" hidden={expanded && !beside}>
-        <Sidebar />
-        <main>
-          <Toolbar />
-          <Browser />
-        </main>
-      </div>
+      <div className="library" hidden={covers(playback)}><Shelves app={app} /></div>
       {playing && (
         <div className="stage" {...theater.session}>
           <PlayerView key={playing.sequence} playing={playing} leave={theater.leave} fullscreen={theater.fullscreen} />
