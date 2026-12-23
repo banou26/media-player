@@ -504,6 +504,11 @@ const overflowing = (root: HTMLElement) => {
     return left < box.left - 0.5 || right > box.right + 0.5 || top < box.top - 0.5 || bottom > box.bottom + 0.5
   }
   const scrolls = (element: Element) => element.scrollWidth > element.clientWidth + 1
+  const breaks = (element: Element) => {
+    const range = document.createRange()
+    range.selectNodeContents(element)
+    return new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size > 1
+  }
   const named = (element: Element) => `${element.className || element.tagName} "${element.textContent}"`
   const bar = root.querySelector('.control-bar .actions')!
   return [
@@ -511,6 +516,7 @@ const overflowing = (root: HTMLElement) => {
     // a menu scrolls what does not fit in it
     ...[...root.querySelectorAll('.control-bar button:not(.popover *), .popover, .skip-chapter, [role="tooltip"]')].filter(outside).map((element) => `outside the player: ${named(element)}`),
     ...[...root.querySelectorAll('.popover > div')].filter(scrolls).map((element) => `scrolls: ${named(element)}`),
+    ...[...root.querySelectorAll('.sub-reset-btn')].filter(breaks).map((element) => `breaks: ${named(element)}`),
     ...[...root.querySelectorAll('.popover > div:not(.back, .setting-section, .moment)')].filter(touches).map((element) => `touches its value: ${named(element)}`),
   ]
 }

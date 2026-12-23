@@ -103,6 +103,7 @@ const style = css`
       color: #eee;
       font: inherit;
       font-size: 11px;
+      white-space: nowrap;
       padding: 2px 6px;
       cursor: pointer;
 
