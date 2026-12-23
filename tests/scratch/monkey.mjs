@@ -102,8 +102,6 @@ const walk = async (browser, seed) => {
   const phone = random() < 0.15
   const context = await browser.newContext({ viewport: phone ? { width: 390, height: 780 } : { width: 1280, height: 800 }, hasTouch: phone && !gecko })
   await context.addInitScript(setup)
-  await context.route(address => !['127.0.0.1', 'localhost'].includes(new URL(address).hostname) && address.protocol.startsWith('http'), route =>
-    route.request().url().startsWith('https://fkn.app/') ? route.fulfill({ contentType: 'text/html', body: '' }) : route.abort())
   let step = -1
   const report = async (kind, detail, page) => {
     const key = kind + '|' + String(detail).replace(/\d+(\.\d+)?/g, '#').slice(0, 160)
@@ -361,9 +359,19 @@ const walk = async (browser, seed) => {
   }
 }
 
+// Nothing but this computer can be reached. Not by context.route, which turns the browser's cache off, so that a film opened while offline fails.
 const options = gecko
-  ? { headless: true, firefoxUserPrefs: { 'media.volume_scale': '0.0', 'media.autoplay.default': 0 } }
-  : { headless: true, chromiumSandbox: true, executablePath: process.env.CHROME || undefined, channel: process.env.CHROME ? undefined : process.env.CHANNEL, args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required'] }
+  ? {
+    headless: true,
+    firefoxUserPrefs: {
+      'media.volume_scale': '0.0', 'media.autoplay.default': 0, 'network.proxy.type': 1, 'network.proxy.ssl': '127.0.0.1', 'network.proxy.ssl_port': 9,
+      'network.proxy.http': '127.0.0.1', 'network.proxy.http_port': 9, 'network.proxy.no_proxies_on': '127.0.0.1, localhost',
+    },
+  }
+  : {
+    headless: true, chromiumSandbox: true, executablePath: process.env.CHROME || undefined, channel: process.env.CHROME ? undefined : process.env.CHANNEL,
+    args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost'],
+  }
 const end = Date.now() + Number(seconds) * 1000
 let seed = Number(first)
 while (Date.now() < end) {

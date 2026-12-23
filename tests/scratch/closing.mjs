@@ -50,7 +50,7 @@ for (const way of how) for (const film of films) {
       await page.mouse.move(400, 300)
       await page.evaluate(() => document.querySelector('.stage button[aria-label="Picture in picture"]')?.click())
       await page.waitForTimeout(700)
-      if (way === 'pip') await page.evaluate(() => document.querySelector('.stage button[aria-label="Exit picture in picture"]')?.click())
+      if (way === 'pip') await page.evaluate(() => [...document.querySelectorAll('.stage button')].find(one => one.textContent === 'Exit picture in picture')?.click())
       if (way === 'pipwindow') await page.evaluate(() => window.documentPictureInPicture?.window?.close())
       if (way === 'pipaway') await page.evaluate(() => document.querySelector('button[aria-label="Close player"]')?.click())
       if (way !== 'pipaway') await page.waitForTimeout(300)
