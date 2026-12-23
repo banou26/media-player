@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vite-plus/test'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 
 import { LABELS } from '../../../src/lib/labels'
 import { isMediaElementError, startPlayback } from '../../../src/lib/engine/playback'
@@ -258,3 +258,18 @@ it('automatically decodes when MediaCapabilities rejects a muxable codec', async
   expect(video.videoWidth).toBe(0)
   expect(video.nextElementSibling?.hasAttribute('data-software-video')).toBe(true)
 }, 10000)
+
+it('decodes 10-bit H.264 in Safari, which says that it can and then fails to', async () => {
+  const vendor = vi.spyOn(Navigator.prototype, 'vendor', 'get').mockReturnValue('Apple Computer, Inc.')
+  cleanups.push(() => vendor.mockRestore())
+  overrideMediaCapabilities(async () => ({ supported: true, smooth: true, powerEfficient: true, keySystemAccess: null }))
+  for (const [file, own] of [['/software-hi10.mkv', true], [SHORT_FILE, false]] as const) {
+    const source = await httpSource(file)
+    const { video, subtitles } = mountElements()
+    const controller = await startPlayback({
+      videoElement: video, subtitleContainer: subtitles, length: source.size, read: source.read, ...playerAssets,
+    })
+    cleanups.push(controller.destroy)
+    expect(video.nextElementSibling?.hasAttribute('data-software-video'), file).toBe(own)
+  }
+}, 20_000)

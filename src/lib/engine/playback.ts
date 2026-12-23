@@ -192,8 +192,10 @@ export const isAppleTouch = () => isAppleWebKit() && navigator.maxTouchPoints > 
 // decodes HEVC only via hardware (NVDEC, VaapiOnNvidiaGPUs), and NVDEC's minimum HEVC resolution
 // is 144x144 (measured 2026-12-05 in Chrome 158: 64x64/128x128 return supported: false while
 // 144x144..3840x2160 return true; WebKit 26.5 still rejects vp09.01/03 and av01.1/2 at 640x360).
-const isVideoCodecSupported = (videoCodec: string): Promise<boolean> =>
-  decodingInfo(videoCodec, 640, 360, 24).then((info) => info.supported !== false, () => true)
+// H.264 in 10 bits, 4:2:2 or 4:4:4 it says yes to, and then fails to decode (iOS 26.5, 2026-12-23).
+const isVideoCodecSupported = async (videoCodec: string): Promise<boolean> =>
+  !(isAppleWebKit() && /^avc[13]\.(6e|7a|f4)/i.test(videoCodec))
+    && decodingInfo(videoCodec, 640, 360, 24).then((info) => info.supported !== false, () => true)
 // WebKit's GPUProcess blocks its main thread across two CoreAudio HAL cycles (~160 to 190 ms) on
 // AudioQueuePause/Stop when tearing down an active player. Assigning the next MediaSource queues an
 // async CreateManager behind Destroy, while the first appendBuffer calls synchronous AddTrack; if
