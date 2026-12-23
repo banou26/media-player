@@ -80,6 +80,22 @@ describe('toAssSubtitles', () => {
     expect(second!.Text.raw).toBe('{\\i1}Second{\\i0}\\Nline')
   })
 
+  const converted = (text: string, format: 'srt' | 'vtt' = 'srt') =>
+    parse(toAssSubtitles(`WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n${text}`, format)).events.dialogue[0]!.Text.raw
+
+  it('takes colours, looks and the edge from the overrides of a text file, but no places and sizes', () => {
+    expect(converted('{\\an8\\pos(192,260)\\i1}Up{\\i0\\alpha&H80&}{\\fs18\\c&H00FFFF&\\bord2} <s>here</s>{\\r}'))
+      .toBe('{\\an8\\i1}Up{\\i0}{\\c&H00FFFF&} {\\s1}here{\\s0}{\\r}')
+  })
+
+  it.each([['#ffff00', '00FFFF'], ['FFFF00', '00FFFF'], ['#ff0', '00FFFF'], ['yellow', '00FFFF'], ['Gold', '00D7FF']])('knows the colour %s', (written, bgr) => {
+    expect(converted(`<font color="${written}">Hi</font>`)).toBe(`{\\c&H${bgr}&}Hi{\\c}`)
+  })
+
+  it('reads the marks for the direction of a line that WebVTT writes as entities', () => {
+    expect(converted('&rlm;- Hi&lrm;', 'vtt')).toBe('\u200f- Hi\u200e')
+  })
+
   it('skips invalid cues and preserves literal angle brackets that are not tags', () => {
     const srt = [
       '1',

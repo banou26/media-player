@@ -22,12 +22,16 @@ const CSS_COLORS: Readonly<Record<string, string>> = {
   olive: '808000',
   purple: '800080',
   teal: '008080',
+  pink: 'ffc0cb',
+  gold: 'ffd700',
+  brown: 'a52a2a',
+  violet: 'ee82ee',
 }
 
 const assColor = (raw: string): string | undefined => {
   const value = raw.trim().toLowerCase()
   let hex: string | undefined
-  if (/^#[0-9a-f]{6}$/.test(value)) hex = value.slice(1)
+  if (/^#?[0-9a-f]{6}$/.test(value)) hex = value.slice(-6)
   else if (/^#[0-9a-f]{3}$/.test(value)) hex = value.slice(1).split('').map((c) => c + c).join('')
   else hex = CSS_COLORS[value]
   if (!hex) return undefined
@@ -44,6 +48,8 @@ const NAMED_ENTITIES: Readonly<Record<string, string>> = {
   quot: '"',
   apos: "'",
   nbsp: ' ',
+  lrm: '\u200e',
+  rlm: '\u200f',
 }
 
 const decodeEntities = (text: string) =>
@@ -99,8 +105,14 @@ const attrValue = (attrs: string, name: string): string | undefined => {
   return match?.[1] ?? match?.[2] ?? match?.[3]
 }
 
+// An override that sets more than a colour, a look or the edge that the line is at. Places and sizes in a text file are meant for a
+// picture of 384x288, and FFmpeg leaves them out too.
+const OTHER_OVERRIDE = /\\(?!an?\d|[ibus]\d|1?c&|[ibuscr](?:[\\}]))[^\\}]*/g
+
 const convertCueText = (lines: string[]): string => {
-  const joined = lines.join('\n').replace(/<br\s*\/?>/gi, '\n')
+  const joined = lines.join('\n')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/\{[^}]*\}/g, (overrides) => overrides.replace(OTHER_OVERRIDE, ''))
   const fontStack: { color: boolean, face: boolean }[] = []
 
   // Convert formatting tags before stripping unknown tags and before entity decoding so escaped
@@ -109,9 +121,7 @@ const convertCueText = (lines: string[]): string => {
     if (!tagName) return ''
     const closing = raw.startsWith('</')
     const name = tagName.split('.')[0]!.toLowerCase()
-    if (name === 'i') return closing ? '{\\i0}' : '{\\i1}'
-    if (name === 'b') return closing ? '{\\b0}' : '{\\b1}'
-    if (name === 'u') return closing ? '{\\u0}' : '{\\u1}'
+    if (/^[ibus]$/.test(name)) return `{\\${name}${closing ? 0 : 1}}`
     if (name === 'font') {
       if (closing) {
         const entry = fontStack.pop()
