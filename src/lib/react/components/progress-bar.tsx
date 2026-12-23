@@ -205,6 +205,7 @@ const style = css`
   .thumbnail {
     display: flex;
     justify-content: center;
+    align-items: flex-end;
 
     position: absolute;
     top: calc(calc(-3.4375 * var(--mp-unit)) - var(--thumbnail-width) * 9/16);
@@ -218,17 +219,15 @@ const style = css`
       border-radius: calc(.4 * var(--mp-unit));
       box-shadow: 0 0 calc(1 * var(--mp-unit)) rgba(0, 0, 0, .5);
 
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
+      /* as large as the box allows, whatever the shape of the film */
+      width: min(100%, var(--thumbnail-width) * 9/16 * var(--shape, 16/9));
+      aspect-ratio: var(--shape, 16/9);
     }
 
     /* On its side, its width is what stands upright in the box. */
     &.quarter :is(img, canvas) {
       align-self: center;
-      width: calc(var(--thumbnail-width) * 9/16);
-      height: auto;
-      max-height: var(--thumbnail-width);
+      width: min(var(--thumbnail-width) * 9/16, var(--thumbnail-width) * var(--shape, 16/9));
     }
   }
 
@@ -282,6 +281,10 @@ const SCRUB_END = 5
 /** How close to a saved moment the pointer means it, in px. */
 const MOMENT_REACH_PX = 8
 
+/** The shape of a preview, for the css above. It stays until the next one is there. */
+const setShape = (preview: HTMLElement, { width, height }: { width: number, height: number }) =>
+  preview.style.setProperty('--shape', String(width / height))
+
 /** Paints the image itself, because an `<img>` would need a `blob:` url a strict `img-src` refuses. */
 const BlobThumbnail = ({ blob, style }: { blob: Blob, style?: CSSProperties }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -301,6 +304,7 @@ const BlobThumbnail = ({ blob, style }: { blob: Blob, style?: CSSProperties }) =
           if (!current) return
           canvas.width = bitmap.width
           canvas.height = bitmap.height
+          setShape(canvas, bitmap)
           canvas.getContext('2d')!.drawImage(bitmap, 0, 0)
         } finally {
           bitmap.close()
@@ -750,7 +754,11 @@ export const ProgressBar = () => {
       >
         {
           thumbnail?.url
-            ? <img src={thumbnail.url} style={thumbnailStyle}/>
+            ? <img
+              src={thumbnail.url}
+              style={thumbnailStyle}
+              onLoad={({ currentTarget: image }) => setShape(image, { width: image.naturalWidth, height: image.naturalHeight })}
+            />
             : thumbnail && 'blob' in thumbnail
               ? <BlobThumbnail blob={thumbnail.blob} style={thumbnailStyle}/>
               : undefined

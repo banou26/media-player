@@ -187,6 +187,28 @@ describe('a storyboard the caller supplies', () => {
     expect(screen.container.querySelector('.thumbnail canvas')).toBeNull()
   }, 30_000)
 
+  it('shows each preview whole and in its own shape, as large as its place allows', async () => {
+    for (const [width, height] of [[320, 134], [320, 180], [240, 180], [180, 320]] as const) {
+      const canvas = Object.assign(document.createElement('canvas'), { width, height })
+      canvas.getContext('2d')!.fillRect(0, 0, width, height)
+      const blob = await new Promise<Blob>((resolve) => { canvas.toBlob((blob) => resolve(blob!)) })
+      for (const image of [{ url: canvas.toDataURL() }, { blob }]) {
+        const { container, unmount } = await render(
+          <MediaPlayer media={createFakeRemoteMedia({ duration: 600 })} thumbnails={storyboard(image)} />,
+          sized(),
+        )
+        const preview = await hoverUntil(container, ':is(img, canvas)')
+        const place = container.querySelector('.thumbnail')!.getBoundingClientRect()
+        const scale = Math.min(place.width / width, place.height / height)
+        await expect.poll(() => {
+          const box = preview.getBoundingClientRect()
+          return [box.width, box.height, box.bottom - place.bottom]
+        }).toEqual([width * scale, height * scale, 0].map((value) => expect.closeTo(value, 1)))
+        await unmount()
+      }
+    }
+  }, 60_000)
+
   it('paints a blob preview without ever creating a `blob:` url', async () => {
     const blob = await colorBlob('rgb(255, 0, 0)')
     const createObjectURL = vi.spyOn(URL, 'createObjectURL')
