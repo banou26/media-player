@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vite-plus/test'
 
 /**
@@ -16,7 +17,7 @@ import { describe, expect, it } from 'vite-plus/test'
  * a one line improvement, and nothing on screen says that the control it applies to has no other way
  * to show what it is doing.
  */
-const LIB = new URL('../../src/lib/', import.meta.url).pathname
+const LIB = fileURLToPath(new URL('../../src/lib/', import.meta.url))
 
 const sourceFiles = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vite-plus/test'
 
 /**
@@ -12,7 +13,7 @@ import { describe, expect, it } from 'vite-plus/test'
  * catches a `rem` creeping back in, which would look fine in the demo (it sets 62.5%) and wrong
  * everywhere else, so a person reviewing the diff would have no reason to notice.
  */
-const LIB = new URL('../../src/lib/', import.meta.url).pathname
+const LIB = fileURLToPath(new URL('../../src/lib/', import.meta.url))
 
 const sourceFiles = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

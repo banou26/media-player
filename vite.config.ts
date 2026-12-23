@@ -1,5 +1,7 @@
 import type { Plugin } from 'vite-plus'
 
+import { fileURLToPath } from 'node:url'
+
 import { defineConfig, lazyPlugins } from 'vite-plus'
 import react from '@vitejs/plugin-react'
 import { playwright } from 'vite-plus/test/browser-playwright'
@@ -17,8 +19,11 @@ const chromiumOnlyTests = [
   // intermittently stays on the live stage past the 6 s warm-up (Firefox 1538, 2026-11-24).
   'tests/lib/audio/volume-normalizer-sync.browser.test.tsx',
   'tests/lib/engine/subtitle-matrix-at-start.browser.test.ts',
+  // stands in for Safari's media source with Chromium's, and Gecko has no `disableRemotePlayback`
+  'tests/lib/engine/managed-media-source.browser.test.ts',
   // real fingers and a held mouse come through Chromium's own protocol, in these and in most of the rest
   'tests/lib/react/bookmarks.browser.test.tsx',
+  'tests/lib/react/controls-in-use.browser.test.tsx',
   'tests/lib/react/cue-sync.browser.test.tsx',
   'tests/lib/react/double-click-fullscreen.browser.test.tsx',
   'tests/lib/react/host-fullscreen.browser.test.tsx',
@@ -112,7 +117,7 @@ export default defineConfig({
     // to the source, so a change to either shows up with no build step in between.
     alias: {
       buffer: 'buffer/',
-      '@banou/media-player': new URL('./src/lib/index.tsx', import.meta.url).pathname,
+      '@banou/media-player': fileURLToPath(new URL('./src/lib/index.tsx', import.meta.url)),
     },
     dedupe: ['react', 'react-dom'],
   },
@@ -151,7 +156,7 @@ export default defineConfig({
     reporters: [
       'default',
       ...process.env.GITHUB_ACTIONS === 'true' ? ['github-actions'] : [],
-      new URL('./tests/stall-watchdog.ts', import.meta.url).pathname,
+      fileURLToPath(new URL('./tests/stall-watchdog.ts', import.meta.url)),
     ],
     projects: [
       {
