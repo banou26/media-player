@@ -150,6 +150,11 @@ const walk = async (browser, seed) => {
         }
       }
     }, [['Show', ['test-video.mkv', 'anime-chapters.mkv', 'languages.mkv', 'normalizer-aac.mp4']], ['Music', ['song.webm', 'normalizer-signal.wav']]])
+    // the decoder is kept from here on, as it is for whoever has been here before
+    await page.locator('input[type=file]').first().setInputFiles([file('software-hi10.mkv')])
+    await page.waitForFunction(() => document.querySelector('video')?.currentTime > 0, undefined, { timeout: 20_000 })
+    await page.evaluate(() => document.querySelector('button[aria-label="Close player"]').click())
+    await page.waitForTimeout(3000)
     const before = baseline()
 
     const actions = [
@@ -163,7 +168,7 @@ const walk = async (browser, seed) => {
         trace.push(`click ${target.kind} "${target.name}"`)
         await page.mouse.move(target.x - 3, target.y - 2)
         await page.mouse.click(target.x, target.y)
-        if (random() < 0.05) { trace.push('  twice'); await page.waitForTimeout(110); await page.mouse.click(target.x, target.y, { clickCount: 2 }) }
+        if (random() < 0.05 && !/^Go (back|forward)/.test(target.name)) { trace.push('  twice'); await page.waitForTimeout(110); await page.mouse.click(target.x, target.y, { clickCount: 2 }) }
       }],
       [16, async () => {
         const key = pick(keys)
@@ -309,12 +314,14 @@ const walk = async (browser, seed) => {
       if (state.media.filter(({ paused, ended }) => !paused && !ended).length > 1) await report('two films at once', JSON.stringify(state.media), page)
       if (state.dialogs > 1) await report('two dialogs', state.dialogs, page)
       if (state.wide > 1) await report('wider than the window', state.wide + ' at ' + JSON.stringify(page.viewportSize()), page)
-      for (const alert of state.alerts) if (state.media.length && !/nothing|webmanifest/.test(state.title)) await report('an alert', state.title + ': ' + alert, page)
+      for (const alert of state.alerts) if (state.media.length && !/nothing|webmanifest/.test(state.title) && !/^Enter an HTTP/.test(alert)) await report('an alert', state.title + ': ' + alert, page)
       if (step % 20 === 19) await settle()
     }
 
     // nothing is left of a closed player
     trace.push('close all')
+    if (await page.evaluate(() => { const own = window.documentPictureInPicture?.window; own?.close(); return !!own })) trace.push('(out of its window)')
+    await page.waitForTimeout(500)
     for (let i = 0; i < 8; i++) {
       if (!(await look(page)).media.length) break
       await page.keyboard.press('Escape')

@@ -1,4 +1,5 @@
-// closing.mjs <url>: opens a film and closes the player after a while, and says what of it is still there 6 seconds later
+// closing.mjs <url>: opens a film and closes the player after a while, and says what of it is still there 6 seconds later.
+// HOW=close,pause,ended,pip (back into the page first),pipwindow (its window closed first),pipaway (closed from the page while in it)
 import { join } from 'node:path'
 import { chromium, firefox } from 'playwright'
 
@@ -38,26 +39,31 @@ for (const way of how) for (const film of films) {
   }
   await close()
   await page.waitForTimeout(3000)
-  const count = async () => `${page.workers().length} workers, contexts ${JSON.stringify(await page.evaluate(() => window.contexts.map(one => one.state).filter(one => one !== 'closed')))}, media ${await page.evaluate(() => document.querySelectorAll('video, audio').length)}`
+  const count = async () => `${page.workers().length} workers, contexts ${JSON.stringify(await page.evaluate(() => window.contexts.map(one => one.state).filter(one => one !== 'closed')))}, media ${await page.evaluate(() => document.querySelectorAll('video, audio').length)}, in its window ${await page.evaluate(() => window.documentPictureInPicture?.window?.document.querySelectorAll('video, audio').length ?? 0)}`
   console.log(`${way} ${film}: at rest ${await count()}`)
   const rest = page.workers().length
   for (const delay of delays) {
     await page.locator('.browser').getByRole('button', { name: new RegExp('^Play ' + film.replace('.', '\\.')) }).first().click()
+    await page.locator('.stage').waitFor()
     await page.waitForTimeout(delay)
-    if (way === 'pip') {
+    if (way.startsWith('pip')) {
       await page.mouse.move(400, 300)
       await page.evaluate(() => document.querySelector('.stage button[aria-label="Picture in picture"]')?.click())
       await page.waitForTimeout(700)
+      if (way === 'pip') await page.evaluate(() => document.querySelector('.stage button[aria-label="Exit picture in picture"]')?.click())
+      if (way === 'pipwindow') await page.evaluate(() => window.documentPictureInPicture?.window?.close())
+      if (way === 'pipaway') await page.evaluate(() => document.querySelector('button[aria-label="Close player"]')?.click())
+      if (way !== 'pipaway') await page.waitForTimeout(300)
     }
     if (way === 'pause') await page.evaluate(() => document.querySelector('.stage video, .stage audio')?.pause())
-    if (way === 'ended') await page.evaluate(() => { const media = document.querySelector('.stage video, .stage audio'); if (media.duration) media.currentTime = media.duration - 0.1 })
+    if (way === 'ended') await page.evaluate(() => { const media = document.querySelector('.stage video, .stage audio'); if (media?.duration) media.currentTime = media.duration - 0.1 })
     if (way === 'ended') await page.waitForTimeout(1500)
     await close()
     await page.waitForTimeout(1500)
     const soon = await count()
     await page.waitForTimeout(6000)
     const later = await count()
-    const bad = page.workers().length > rest || !later.includes('contexts []')
+    const bad = page.workers().length > rest || !later.includes('contexts [], media 0, in its window 0')
     console.log(`  after ${delay} ms: ${soon} | later ${later}${bad ? '   <<<' : ''}${bad ? ' ' + page.workers().map(one => one.url().split('/').pop().slice(0, 40)) : ''}`)
   }
   await context.close()
