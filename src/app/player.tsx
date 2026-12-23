@@ -58,7 +58,8 @@ const PlaybackEvents = ({ playing, onAway }: { playing: Playing, onAway: (away: 
   const resumed = useRef(false)
   const played = useRef(false)
   /** The seconds that a watched film has yet to play until it counts as being watched again. */
-  const grace = useRef(history[playing.item.id]?.finished ? 60 : 0)
+  const grace = useRef(60)
+  if (!history[playing.item.id]?.finished) grace.current = 0
   // A failed read is tried again while what is loaded plays. After that a file is lost, but the server of a link can come back.
   // Safari does not tell that it is waiting on its way to a place that is not loaded.
   const waits = usePlayer(({ waiting, seeking, paused, buffered, currentTime }) =>
@@ -118,13 +119,15 @@ const PlaybackEvents = ({ playing, onAway }: { playing: Playing, onAway: (away: 
       if (completed) return
       completed = true
       record()
-      grace.current = 60
       // The time is told four times a second, and a short sound ends before that, one of 0.8 s at the highest speed (Chromium 151).
       latest.current.ended(played.current || (media.duration > 0 && media.duration < 2))
     }
+    // Played again from its start. `tick` would be too late: `seeked` can come first, and saves the place (Chromium 158).
+    const restart = () => { if (completed && media.currentTime < 5) grace.current = 60 }
     resume()
     media.addEventListener('loadedmetadata', resume)
     media.addEventListener('timeupdate', tick)
+    media.addEventListener('seeking', restart)
     media.addEventListener('seeked', record)
     media.addEventListener('pause', record)
     media.addEventListener('ended', end)
@@ -132,6 +135,7 @@ const PlaybackEvents = ({ playing, onAway }: { playing: Playing, onAway: (away: 
     return () => {
       media.removeEventListener('loadedmetadata', resume)
       media.removeEventListener('timeupdate', tick)
+      media.removeEventListener('seeking', restart)
       media.removeEventListener('seeked', record)
       media.removeEventListener('pause', record)
       media.removeEventListener('ended', end)

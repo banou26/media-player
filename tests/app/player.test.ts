@@ -54,13 +54,26 @@ it('takes the mark off a watched film only once it has played for a minute again
   await click(page, 'Pause', '.mini')
   expect(await page.evaluate(() => document.querySelector('video')!.currentTime)).toBeGreaterThan(50)
   await click(page, 'Home', 'nav')
-  await page.getByRole('button', { name: 'Continue playing' }).waitFor()
+  const place = page.getByRole('button', { name: 'Continue playing' })
+  await place.waitFor()
 
-  await go(99)
-  await page.waitForFunction(() => document.querySelector('video')!.ended)
+  const end = async () => {
+    await go(99)
+    await page.waitForFunction(() => document.querySelector('video')!.ended)
+    await place.waitFor({ state: 'detached' })
+  }
+  await end()
+  await go(46)
+  await place.waitFor()
+  expect(await mark.count()).toBe(0)
+
+  await end()
   await click(page, 'Play', '.mini')
   await past(1)
   expect(await mark.count()).toBe(1)
+  await click(page, 'Actions for A.mkv')
+  await click(page, 'Mark as unwatched')
+  await place.waitFor()
 }))
 
 it('keeps no trace of a film that plays on after another tab has cleared the library', () => withPage(async page => {
