@@ -1,16 +1,17 @@
 import { softwareFrame, softwareSurfaces, videoSize } from './video-surface'
 import type { ASSEvent } from 'jassub/dist/worker/util'
-import type { Attachment, SubtitleFragment } from 'libav-wasm/build/worker'
+import type { Attachment, SubtitleFragment, TrackFlags } from 'libav-wasm/build/worker'
 import type { Look, SubtitleCue } from './subtitle-cues'
 
 import JASSUB from 'jassub'
 import { parse } from 'ass-compiler'
 
+import { defaultSubtitles } from '../language'
 import { isPlainText } from './subtitle-convert'
 import { assCue, lookOf, parseSubtitleCues, stripAssFormatting } from './subtitle-cues'
 import { needsSystemFonts } from './subtitle-fonts'
 
-export type SubtitleStream = { streamIndex: number, title: string, language: string }
+export type SubtitleStream = { streamIndex: number, title: string, language: string, flags: TrackFlags }
 
 /** -1 turns subtitles off. It empties the track and matches no header, so nothing is set. */
 export const SUBTITLES_OFF = -1
@@ -74,6 +75,7 @@ export type SubtitleRendererOptions = {
   cjkFontUrl?: string
   /** Shows the selected track as page text: every one, or with `plain` only those that were made of plain text. */
   simpleMode?: boolean | 'plain'
+  /** The tracks of the file. The renderer shows the one `defaultSubtitles` finds among them until another is selected. */
   onStreams?: (streams: SubtitleStream[]) => void
   /**
    * The lines to show as page text, whenever they change: those of the selected track in simple mode, and in any mode
@@ -564,22 +566,32 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
     repaint()
   }
 
+  /** Takes in the tracks of a file, which all come in its first batch, and starts with its default. */
+  const addStreams = (fragments: SubtitleFragment[]) => {
+    const known = streams.length
+    for (const fragment of fragments) {
+      if (fragment.type !== 'header' || headers.has(fragment.streamIndex)) continue
+      const header = toHeaderPart(fragment)
+      if (!header) continue
+      headers.set(fragment.streamIndex, header)
+      const { streamIndex, title, language, flags } = fragment
+      streams.push({ streamIndex, title, language, flags })
+    }
+    if (streams.length === known) return
+    onStreams?.([...streams])
+    if (selected === undefined && externalAss === null) selected = streams[defaultSubtitles(streams)]!.streamIndex
+    const script = scriptOn()
+    if (script !== undefined && !jassub && !destroyed && !simpleMode && !isTextOnly()) bootJassub(script)
+  }
+
   const pushFragments = (fragments: SubtitleFragment[]) => {
     const incoming: ASSEvent[] = []
     const addedByStream = new Map<number, SubtitleCue[]>()
     let selectedSimpleChanged = false
     const prevSelected = selected
+    addStreams(fragments)
     for (const fragment of fragments) {
-      if (fragment.type === 'header') {
-        if (headers.has(fragment.streamIndex)) continue
-        const header = toHeaderPart(fragment)
-        if (!header) continue
-        headers.set(fragment.streamIndex, header)
-        streams.push({ streamIndex: fragment.streamIndex, title: fragment.title, language: fragment.language })
-        onStreams?.([...streams])
-        if (selected === undefined && externalAss === null) selected = fragment.streamIndex
-        if (!jassub && !destroyed && !simpleMode && !isTextOnly()) bootJassub(header.content)
-      } else {
+      if (fragment.type === 'dialogue') {
         const header = headers.get(fragment.streamIndex)
         if (!header) continue
         let byLine = dialogues.get(fragment.streamIndex)

@@ -1,7 +1,12 @@
+import type { TrackFlags } from 'libav-wasm/build/worker'
 import type { DelegatedSelection } from '../react/media'
 
-/** A track as far as its language goes: a tag (`jpn`, `en-US`) or a name (`Japanese`, `English (US)`), and its title. */
-export type LanguageTrack = { language?: string, title?: string }
+/**
+ * A track as far as its language goes: a tag (`jpn`, `en-US`) or a name (`Japanese`, `English (US)`), its title, and what
+ * its file marks it as, as the engine's streams have it. Marked as `forced`, `commentary` or `description` it is no full
+ * track, as when its title says so, unless the title calls it full. Among equals the one marked as `default` comes first.
+ */
+export type LanguageTrack = { language?: string, title?: string, flags?: Partial<TrackFlags> }
 
 type Language = { language: string, variant?: string, script?: string }
 
@@ -17,7 +22,8 @@ const FORMS = ['en-US', 'en-GB', 'es-419', 'es-ES', 'fr-CA', 'pt-BR', 'pt-PT', '
 // tags Intl has a name for that are no language a track is spoken or written in
 const NOT_LANGUAGES = new Set(['und', 'zxx', 'mul', 'mis'])
 
-// sign and song tracks, forced subtitles, commentaries and described audio, unless the title says it is the full track
+// sign and song tracks, forced subtitles, commentaries and described audio, unless the title says it is the full track,
+// which many files mark as forced too
 const PARTIAL = /sign|song|forced|commentary|karaoke|descri/i
 const FULL = /full|dialog/i
 // closed captions, hearing impaired and audio description in a title, which Intl.Locale reads as regions (CC, AD) or accepts
@@ -112,9 +118,16 @@ export const languageTag = (text: string | undefined): string | undefined => {
   return found && (found.variant ? `${found.language}-${found.variant}` : found.language)
 }
 
-const isPartial = ({ language = '', title = '' }: LanguageTrack) => {
+const isPartial = ({ language = '', title = '', flags }: LanguageTrack) => {
   const text = `${language} ${title}`
-  return PARTIAL.test(text) && !FULL.test(text)
+  return !FULL.test(text) && !!(flags?.forced || flags?.commentary || flags?.description || PARTIAL.test(text))
+}
+
+/** The index of the first of the tracks with the highest score, or -1 when none has one. */
+const best = (tracks: readonly LanguageTrack[], score: (track: LanguageTrack) => number) => {
+  const scores = tracks.map(score)
+  const highest = Math.max(0, ...scores)
+  return highest ? scores.indexOf(highest) : -1
 }
 
 // a tag naming no region or script takes the one its title names in the same language, as MKV tags carry none:
@@ -129,27 +142,30 @@ const spokenIn = ({ language, title }: LanguageTrack) => {
  * The index of the track to play for a preferred language (a tag or a name, as `languageOf` gives it), else of the
  * track titled exactly as the preference, or -1 when there is neither. A full track wins over a signs, songs, forced
  * or commentary one, then the track named exactly as the preference, then the one in the same region or script, then
- * the one whose region or script goes with it (`zh-TW` and `zh-Hant`), then the first.
+ * the one whose region or script goes with it (`zh-TW` and `zh-Hant`), then the one marked as default, then the first.
  */
 export const preferredTrack = (preference: string, tracks: readonly LanguageTrack[]): number => {
   const wanted = parseLanguage(preference)
-  let best = -1
-  let bestScore = 0
-  if (wanted) tracks.forEach((track, index) => {
+  return best(tracks, (track) => {
+    const byDefault = track.flags?.default ? 1 : 0
     const found = spokenIn(track)
-    if (found?.language !== wanted.language) return
-    const named = languageOf(track)
-    const score = 1
-      + (found.variant === wanted.variant ? 2 : wanted.variant && found.script === wanted.script ? 1 : 0)
-      + (named && key(named) === key(preference) ? 4 : 0)
-      + (isPartial(track) ? 0 : 8)
-    if (score > bestScore) {
-      best = index
-      bestScore = score
+    if (!wanted || found?.language !== wanted.language) {
+      return track.title?.trim() && key(track.title) === key(preference) ? 1 + byDefault : 0
     }
+    const named = languageOf(track)
+    return 3 + byDefault
+      + (found.variant === wanted.variant ? 4 : wanted.variant && found.script === wanted.script ? 2 : 0)
+      + (named && key(named) === key(preference) ? 8 : 0)
+      + (isPartial(track) ? 0 : 16)
   })
-  return best !== -1 ? best : tracks.findIndex(({ title }) => !!title?.trim() && key(title) === key(preference))
 }
+
+/**
+ * The index of the subtitles a file starts with by itself, the default that `startingTracks` leaves at -1: the full track
+ * marked as default, else the first full one, else the first. -1 when there are none.
+ */
+export const defaultSubtitles = (tracks: readonly LanguageTrack[]): number =>
+  best(tracks, (track) => isPartial(track) ? 1 : track.flags?.default ? 3 : 2)
 
 /** The viewer's preferences, as `startingTracks` reads them. Each may be left out. */
 export type TrackPreferences = {
@@ -178,20 +194,23 @@ export const playsIn = (track: LanguageTrack | undefined, language: string): boo
 /**
  * The tracks a media starts on, by index: the full audio in `preferences.audio`, else the original, else -1 for the
  * file's default, the track it marks as that or its first; and the subtitles in `preferences.subtitles`, else -1 for the
- * file's default, or null for none, when they are off or when `alwaysSubtitles` is false and the audio plays in their
- * language.
+ * file's default, as `defaultSubtitles` finds it, or null for none, when they are off or when `alwaysSubtitles` is false
+ * and the audio plays in their language.
  */
 export const startingTracks = (
   audio: readonly LanguageTrack[],
   subtitles: readonly LanguageTrack[],
   { audio: audioLanguage, original, subtitles: subtitleLanguage, alwaysSubtitles = true }: TrackPreferences,
 ): { audio: number, subtitles: number | null } => {
-  const match = audioLanguage === undefined ? -1 : preferredTrack(audioLanguage, audio)
-  const wanted = match !== -1 && !isPartial(audio[match]!) ? match : -1
-  const audioIndex = wanted !== -1 || original === undefined ? wanted : preferredTrack(original, audio)
+  // A forced sound is a full one: Matroska meant by it one that has to play, before it kept the mark for subtitles.
+  const sounds = audio.map((track) => ({ ...track, flags: { ...track.flags, forced: false } }))
+  const match = audioLanguage === undefined ? -1 : preferredTrack(audioLanguage, sounds)
+  const wanted = match !== -1 && !isPartial(sounds[match]!) ? match : -1
+  const audioIndex = wanted !== -1 || original === undefined ? wanted : preferredTrack(original, sounds)
   if (subtitleLanguage === null) return { audio: audioIndex, subtitles: null }
   if (subtitleLanguage === undefined) return { audio: audioIndex, subtitles: -1 }
-  const hidden = !alwaysSubtitles && playsIn(audio[Math.max(audioIndex, 0)], subtitleLanguage)
+  const playing = audio[audioIndex] ?? audio.find(({ flags }) => flags?.default) ?? audio[0]
+  const hidden = !alwaysSubtitles && playsIn(playing, subtitleLanguage)
   return { audio: audioIndex, subtitles: hidden ? null : preferredTrack(subtitleLanguage, subtitles) }
 }
 

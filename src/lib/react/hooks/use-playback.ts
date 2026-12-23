@@ -14,7 +14,7 @@ import { usePlayer } from '../player'
 import { useLabels } from '../labels'
 import { externalTrackLabel, isExternalTrackId, rawExternalTrackId, SUBTITLE_NOTE, toExternalTrackId } from '../../utils/external-subtitles'
 import { toNamedTracks } from '../../utils/track-label'
-import { languageOf, languageTag, playsIn, startingTracks } from '../../language'
+import { defaultSubtitles, languageOf, languageTag, playsIn, startingTracks } from '../../language'
 
 /**
  * How long a seek may wait for its data before the playhead moves anyway.
@@ -361,7 +361,7 @@ export const usePlayback = (
     if (extStart === null) return
     let match = ext[extStart]
     // A preference that names no language stands for a track that named none, as a file called like its video does. Under
-    // several names it could be any of them. The media's own first track is on already, if it has one.
+    // several names it could be any of them. The media's own default is on already, if it has one.
     if (!match && !languageTag(pref) && !streams.current.subtitles.length) {
       const unnamed = ext.filter((_, index) => !languageOf(tracks[index]))
       const full = unnamed.filter(({ label }) => !SUBTITLE_NOTE.test(label))
@@ -739,10 +739,11 @@ export const usePlayback = (
             // for the audio playing, which may be one the viewer picked
             const playing = playingAudio()
             const start = startingTracks(playing ? [playing] : [], subtitles, preferencesRef.current).subtitles
+            const track = start === null ? undefined : subtitles[start] ?? subtitles[defaultSubtitles(subtitles)]
             const keepChoice = subtitleChoiceFor.current === size || activeExternalRef.current !== null
             player.setSourceState({
               subtitleTracks: buildSubtitleTracks(labelsRef.current),
-              ...keepChoice ? {} : { selectedSubtitleTrack: start === null ? undefined : subtitles[Math.max(start, 0)]?.streamIndex },
+              ...keepChoice ? {} : { selectedSubtitleTrack: track?.streamIndex },
             })
           },
           onAudioStreams: (audio, selected) => {
@@ -768,7 +769,7 @@ export const usePlayback = (
           frameRate: controller.fps > 0 ? controller.fps : undefined,
           details: controller.details,
         })
-        // the renderer starts on the first track, so the one the store holds (off included) is applied to it
+        // the renderer starts on the file's default, so the track the store holds (off included) is applied to it
         const chosen = player.selectedSubtitleTrack
         if (activeExternalRef.current && typeof chosen === 'string' && chosen === activeExternalRef.current.id) {
           controller.setExternalSubtitleTrack(activeExternalRef.current.ass)

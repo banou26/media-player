@@ -545,7 +545,7 @@ const colourScript = (colour) => [
   '',
 ].join('\n')
 
-const makeLanguagesFixture = async (path, { duration, untitled = false }) => {
+const makeLanguagesFixture = async (path, { duration, untitled = false, marked = false }) => {
   if (await exists(path)) return path
   await mkdir(PUBLIC_DIR, { recursive: true })
 
@@ -564,12 +564,18 @@ const makeLanguagesFixture = async (path, { duration, untitled = false }) => {
     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-g', '24',
     '-c:a:0', 'aac', '-c:a:1', 'aac', '-c:a:2', 'libopus',
     '-c:s', 'copy',
-    '-metadata:s:a:0', 'language=eng', '-metadata:s:a:0', 'title=English',
-    '-metadata:s:a:1', 'language=jpn', '-metadata:s:a:1', 'title=Commentary',
-    '-metadata:s:a:2', 'language=jpn',
-    '-metadata:s:s:0', 'language=eng', '-metadata:s:s:0', 'title=Signs & Songs',
-    '-metadata:s:s:1', 'language=eng', '-metadata:s:s:1', 'title=Full Subtitles',
-    '-metadata:s:s:2', 'language=jpn',
+    ...marked ? [
+      '-metadata:s:a', 'language=eng', '-metadata:s:a:2', 'language=jpn', '-metadata:s:s', 'language=eng',
+      '-disposition:a:0', 'comment', '-disposition:a:1', 'visual_impaired', '-disposition:a:2', 'default+original',
+      '-disposition:s:0', 'forced', '-disposition:s:1', 'hearing_impaired', '-disposition:s:2', 'default',
+    ] : [
+      '-metadata:s:a:0', 'language=eng', '-metadata:s:a:0', 'title=English',
+      '-metadata:s:a:1', 'language=jpn', '-metadata:s:a:1', 'title=Commentary',
+      '-metadata:s:a:2', 'language=jpn',
+      '-metadata:s:s:0', 'language=eng', '-metadata:s:s:0', 'title=Signs & Songs',
+      '-metadata:s:s:1', 'language=eng', '-metadata:s:s:1', 'title=Full Subtitles',
+      '-metadata:s:s:2', 'language=jpn',
+    ],
     ...untitled ? ['-metadata:s:s:3', 'language=und', '-metadata:s:s:3', 'title=SDH'] : [],
     path,
   ])
@@ -592,6 +598,16 @@ export const LANGUAGES_UND_FIXTURE_PATH = PUBLIC_DIR + LANGUAGES_UND_FIXTURE
  * und and titled SDH, which names no language.
  */
 export const ensureLanguagesUndFixture = () => makeLanguagesFixture(LANGUAGES_UND_FIXTURE_PATH, { duration: 7, untitled: true })
+
+export const MARKED_TRACKS_FIXTURE = 'marked-tracks.mkv'
+export const MARKED_TRACKS_FIXTURE_PATH = PUBLIC_DIR + MARKED_TRACKS_FIXTURE
+
+/**
+ * The same streams over eight seconds without a title, told apart by what the file marks them as. Audio in English, a
+ * commentary and a description, then Japanese, the default. Subtitles all in English: forced (red), for the hard of
+ * hearing (green), then the default (blue).
+ */
+export const ensureMarkedTracksFixture = () => makeLanguagesFixture(MARKED_TRACKS_FIXTURE_PATH, { duration: 8, marked: true })
 
 export const LOUD_FIXTURE = 'loud-tone.mkv'
 export const LOUD_FIXTURE_PATH = PUBLIC_DIR + LOUD_FIXTURE
@@ -1155,7 +1171,7 @@ const softwareFixtures = [
 ]
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  for (const make of [...softwareFixtures, ensureNormalizerFixtures, ensureLoudFixture, ensureCueFixture, ensureStepFixture, ensureOpenGroupsFixture, ensureLongGopFixture, ensureSparseKeyframesFixture, ensurePictureEndsFixture, ensureShortAudioFixture, ensureShortVideoFixture, ensureShorterAudioFixture, ensureShortGopFixture, ensureEac3Fixture, ensureFixture, ensureHdrFixture, ensureNativeFixture, ensureScaleFixture, ensureSeekFixture, ensureSubRipFixture, ensureMatrixFixture, ensureMatrixDefaultFixture, ensureHeaderFixture, ensureCjkFixture, ensureStallFixture, ensureThumbnailFixture, ensureChapterFixture, ensureAnimeFixture, ensureFrameStepFixture, ensureFrameStep60Fixture, ensurePictureTimeFixture, ensurePictureWideFixture, ensurePictureTallFixture, ensurePictureTurnedFixture, ensurePictureTurnedHi10Fixture, ensureLanguagesFixture, ensureLanguagesUndFixture, ensureStreamFixture, ensureSongFixture]) {
+  for (const make of [...softwareFixtures, ensureNormalizerFixtures, ensureLoudFixture, ensureCueFixture, ensureStepFixture, ensureOpenGroupsFixture, ensureLongGopFixture, ensureSparseKeyframesFixture, ensurePictureEndsFixture, ensureShortAudioFixture, ensureShortVideoFixture, ensureShorterAudioFixture, ensureShortGopFixture, ensureEac3Fixture, ensureFixture, ensureHdrFixture, ensureNativeFixture, ensureScaleFixture, ensureSeekFixture, ensureSubRipFixture, ensureMatrixFixture, ensureMatrixDefaultFixture, ensureHeaderFixture, ensureCjkFixture, ensureStallFixture, ensureThumbnailFixture, ensureChapterFixture, ensureAnimeFixture, ensureFrameStepFixture, ensureFrameStep60Fixture, ensurePictureTimeFixture, ensurePictureWideFixture, ensurePictureTallFixture, ensurePictureTurnedFixture, ensurePictureTurnedHi10Fixture, ensureLanguagesFixture, ensureLanguagesUndFixture, ensureMarkedTracksFixture, ensureStreamFixture, ensureSongFixture]) {
     const path = await make()
     const { size } = await stat(path)
     console.log(`fixture ready: ${path} (${size} bytes)`)

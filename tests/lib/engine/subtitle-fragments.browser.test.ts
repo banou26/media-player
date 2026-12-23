@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it } from 'vite-plus/test'
+import type { SubtitleStream } from '../../../src/lib/engine'
+
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 
 import { playerAssets } from '../../../src/asset-urls'
 import { createSubtitleRenderer } from '../../../src/lib/engine/subtitles'
@@ -22,6 +24,15 @@ const HEADER = [
 
 const header = trackHeader(HEADER)
 
+const ASSETS = {
+  workerUrl: playerAssets.jassubWorkerUrl,
+  wasmUrl: playerAssets.jassubWasmUrl,
+  wasmWorkerUrl: playerAssets.jassubWasmWorkerUrl,
+  legacyWasmUrl: playerAssets.jassubLegacyWasmUrl,
+  legacyWasmWorkerUrl: playerAssets.jassubLegacyWasmWorkerUrl,
+  defaultFontUrl: playerAssets.defaultFontUrl,
+}
+
 const cleanups: (() => void)[] = []
 afterEach(() => { while (cleanups.length) cleanups.pop()?.() })
 
@@ -38,16 +49,7 @@ const drawnAtOneSecond = async (start: number, effect: string) => {
   video.currentTime = 1
   await new Promise((resolve) => video.addEventListener('seeked', resolve, { once: true }))
 
-  const renderer = createSubtitleRenderer({
-    video,
-    container,
-    workerUrl: playerAssets.jassubWorkerUrl,
-    wasmUrl: playerAssets.jassubWasmUrl,
-    wasmWorkerUrl: playerAssets.jassubWasmWorkerUrl,
-    legacyWasmUrl: playerAssets.jassubLegacyWasmUrl,
-    legacyWasmWorkerUrl: playerAssets.jassubLegacyWasmWorkerUrl,
-    defaultFontUrl: playerAssets.defaultFontUrl,
-  })
+  const renderer = createSubtitleRenderer({ ...ASSETS, video, container })
   cleanups.push(() => renderer.destroy())
   const content = `0,0,Default,,0,0,0,${effect},HHHH`
   renderer.pushFragments([header, { type: 'dialogue', streamIndex: 0, start, end: 4000, dialogueIndex: 0, layer: 0, content, fields: {} }])
@@ -60,6 +62,23 @@ const drawnAtOneSecond = async (start: number, effect: string) => {
   const { x1, y2 } = ink(read)!
   return { left: x1 / read.width, bottom: y2 / read.height }
 }
+
+describe('the tracks inside the film', () => {
+  it('come together, and the full one that the film marks as its default is on', () => {
+    const onStreams = vi.fn<(streams: SubtitleStream[]) => void>()
+    const [video, container] = [document.createElement('video'), document.createElement('div')]
+    const renderer = createSubtitleRenderer({ ...ASSETS, video, container, simpleMode: true, onStreams })
+    cleanups.push(() => renderer.destroy())
+    renderer.pushFragments([
+      trackHeader(HEADER, 4, { forced: true, default: true }),
+      trackHeader(HEADER, 5),
+      trackHeader(HEADER, 6, { default: true }),
+    ])
+    expect(renderer.getSelectedStream()).toBe(6)
+    expect(onStreams.mock.calls.map(([streams]) => streams.map(({ streamIndex, flags }) => [streamIndex, flags.forced, flags.default])))
+      .toEqual([[[4, true, true], [5, false, false], [6, false, true]]])
+  })
+})
 
 describe('a line of a track inside the film', () => {
   // libass itself puts it there: from the right side, one of 1280 pixels in 5 ms
