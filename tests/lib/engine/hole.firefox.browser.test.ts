@@ -7,11 +7,8 @@ import { openFilm } from './matroska.fixture'
 const cleanups: (() => void)[] = []
 afterEach(() => { while (cleanups.length) cleanups.pop()?.() })
 
-/** Opens the 60 s film with nothing in it from `from` to 58 s, as two recordings joined into one file are. Its last second loads after `held`. */
-const open = async (videoDecode: 'passthrough' | 'software', from = 2, held?: Promise<void>) => {
-  const { bytes, packets, drop } = await openFilm('step-tone.mkv')
-  packets.filter(({ time }) => time >= from && time < 58).forEach(drop)
-  const last = packets.find(({ time }) => time > 59.5)!.element
+/** Plays a film, of which what lies behind `last` loads after `held`. */
+const play = async (bytes: Uint8Array<ArrayBuffer>, videoDecode: 'passthrough' | 'software', last = Infinity, held?: Promise<void>) => {
   const stage = document.createElement('div')
   const video = document.createElement('video')
   video.muted = true
@@ -29,6 +26,13 @@ const open = async (videoDecode: 'passthrough' | 'software', from = 2, held?: Pr
   cleanups.push(controller.destroy)
   void video.play().catch(() => {})
   return video
+}
+
+/** Opens the 60 s film with nothing in it from `from` to 58 s, as two recordings joined into one file are. Its last second loads after `held`. */
+const open = async (videoDecode: 'passthrough' | 'software', from = 2, held?: Promise<void>) => {
+  const { bytes, packets, drop } = await openFilm('step-tone.mkv')
+  packets.filter(({ time }) => time >= from && time < 58).forEach(drop)
+  return play(bytes, videoDecode, packets.find(({ time }) => time > 59.5)!.element, held)
 }
 
 describe.each(['passthrough', 'software'] as const)('a film with a hole in it (%s)', (videoDecode) => {
@@ -56,3 +60,15 @@ it('stays where the viewer jumped to while the film behind a hole was still load
   release()
   await expect.poll(() => Math.floor(video.currentTime), { timeout: 5_000 }).toBe(3)
 }, 30_000)
+
+// A film that FFmpeg wrote behind a slow encoder, as many of AV1, can hold its sound seconds before its picture. What is read
+// from a keyframe on then lacks the sound of the next seconds.
+it('goes on after a jump in a film that holds its sound 8 s before its picture', async () => {
+  const { bytes, packets } = await openFilm('normalizer-flac.mkv')
+  const view = new DataView(bytes.buffer)
+  for (const { track, data, time } of packets) if (track === 2 && time > 30) view.setInt16(data - 3, view.getInt16(data - 3) + 8_000)
+  const video = await play(bytes, 'passthrough')
+  await expect.poll(() => video.currentTime).toBeGreaterThan(0.2)
+  video.currentTime = 45
+  await expect.poll(() => video.currentTime, { timeout: 10_000 }).toBeGreaterThan(45.5)
+}, 20_000)
