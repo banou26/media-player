@@ -7,7 +7,6 @@ import type { AudioStream } from 'libav-wasm/build/worker'
 import { MediaSource } from '@banou/ponyfill/media-source'
 import { makeRemuxer } from 'libav-wasm'
 
-import { turnInFile } from './file-turn'
 import { decodeBehindHole, isOpenGroup, longSamples } from './fragment'
 import { decodingInfo, detailsOf } from './media-details'
 import { getTimeRanges, updateSourceBuffer } from './source-buffer'
@@ -481,8 +480,6 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       if (mode !== 'auto' || !String(error?.message ?? error).includes('No playable video track')) throw error
       return fallback(audioStreamIndex)
     })
-    // the one for software decoding has only the sound in it
-    const head = metadata.data
     const byDefault = metadata.audioStreamIndex
     const chosen = audioStreamIndex ?? chooseAudioStream?.(metadata.audioStreams ?? [])
     if (audioStreamIndex === undefined && chosen !== undefined && chosen !== byDefault) {
@@ -504,7 +501,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       metadata = await fallback(chosen)
     }
     opening = false
-    const turn = software || isAppleWebKit() ? await turnInFile(async (offset, size) => head.slice(offset, offset + size)) : 0
+    const turn = software || isAppleWebKit() ? metadata.videoInfo.rotation : 0
     const details = detailsOf(metadata, software)
     const silent = software && !metadata.hasAudio
     const audioCodec = silent ? 'mp4a.40.2' : metadata.info.output.audioMimeType
