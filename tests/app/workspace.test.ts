@@ -32,14 +32,14 @@ const kept = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem
 it('starts by itself what a person chooses, long after their press', () => withPage(async page => {
   await page.addInitScript(() => Object.defineProperty(window, 'showOpenFilePicker', { value: undefined }))
   await likeSafari(page)
-  const choose = async (kind: string, name: string, press: Promise<void>) => {
-    const [picker] = await Promise.all([page.waitForEvent('filechooser'), press])
+  const choose = async (kind: string, name: string, press: () => Promise<void>) => {
+    const [picker] = await Promise.all([page.waitForEvent('filechooser'), press()])
     await picker.setFiles(fixture(name))
     await page.locator('.stage ' + kind).waitFor({ state: 'attached' })
     await playing(page)
   }
-  await choose('video', 'test-video.mkv', click(page, 'Open files', '.welcome'))
-  await choose('audio', 'normalizer-dialogue.wav', page.keyboard.press('Control+o'))
+  await choose('video', 'test-video.mkv', () => click(page, 'Open files', '.welcome'))
+  await choose('audio', 'normalizer-dialogue.wav', () => page.keyboard.press('Control+o'))
 }))
 
 it('restores a playlist, its order and the playback position after reconnecting a snapshot folder', () => withPage(async page => {
