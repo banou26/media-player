@@ -1,3 +1,5 @@
+import type { PlayerSettings } from '../../../src/lib/react/settings'
+
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { render } from 'vitest-browser-react'
 
@@ -84,6 +86,30 @@ describe('a SubRip track', () => {
     const { screen } = await openAtLine(await withLine('가나!!'))
     await expect.poll(() => screen.container.querySelector('.subtitle-cues')?.textContent, { timeout: 15_000 }).toBe('가나!!')
     expect(getComputedStyle(screen.container.querySelector('canvas')!).display).toBe('none')
+  }, 120_000)
+
+  it('is page text while the viewer has a look of their own set for it', async () => {
+    const source = await httpSource()
+    const player = (settings: PlayerSettings) => <MediaPlayer {...source} {...playerAssets} settings={{ muted: true, ...settings }} autoplay />
+    const { container, rerender } = await render(player({ subtitleSize: 2, subtitleBackground: 0 }), sized())
+    const video = await vi.waitFor(() => container.querySelector('video')!, { timeout: 60_000 })
+    await expect.poll(() => video.currentTime, { timeout: 60_000 }).toBeGreaterThanOrEqual(1.5)
+    video.pause()
+    const line = () => container.querySelector('.subtitle-cue-line')
+    await expect.poll(() => line()?.textContent, { timeout: 15_000 }).toBe('HHHHHHHH')
+    expect(getComputedStyle(line()!)).toMatchObject({ fontSize: `${2 * 0.024 * BOX.width}px`, backgroundColor: 'rgba(0, 0, 0, 0)' })
+    expect(container.querySelector('canvas'), 'a renderer was started for nothing').toBeNull()
+
+    await rerender(player({}))
+    await expect.poll(() => inkOf(container), { timeout: 15_000 }).not.toBeNull()
+    expect(line()).toBeNull()
+
+    await rerender(player({ subtitleSize: 2 }))
+    await expect.poll(() => line()?.textContent, { timeout: 15_000 }).toBe('HHHHHHHH')
+    await rerender(player({}))
+    await expect.poll(line, { timeout: 15_000 }).toBeNull()
+    await expect.poll(() => inkOf(container), { timeout: 15_000 }).not.toBeNull()
+    expect(getComputedStyle(container.querySelector('canvas')!).display).not.toBe('none')
   }, 120_000)
 
   it('ends a Hebrew line on its left', async () => {

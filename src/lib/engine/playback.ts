@@ -15,7 +15,7 @@ import { fileTurns } from './video-surface'
 import { labelledError } from '../labels'
 import type { LabelledError } from '../labels'
 import type { MediaDetails } from './media-details'
-import type { SubtitleStream } from './subtitles'
+import type { SubtitleRenderer, SubtitleRendererOptions, SubtitleStream } from './subtitles'
 import type { SubtitleCue } from './subtitle-cues'
 
 export type { AudioStream }
@@ -104,7 +104,7 @@ export type PlaybackOptions = {
   onRecovered?: () => void
   onSeek?: (fraction: number) => void
   onSubtitleStreams?: (streams: SubtitleStream[]) => void
-  simpleMode?: boolean
+  simpleMode?: SubtitleRendererOptions['simpleMode']
   onSimpleCues?: (cues: SubtitleCue[], textOnly: boolean) => void
   onAudioStreams?: (streams: AudioStream[], selected: number) => void
   onOutput?: (output: PlaybackOutput) => void
@@ -127,7 +127,7 @@ export type PlaybackController = {
   setExternalSubtitleTrack: (assContent: string) => void
   clearExternalSubtitleTrack: () => void
   setSubtitleOffset: (offsetSeconds: number) => void
-  setSubtitleSimpleMode: (enabled: boolean) => void
+  setSubtitleSimpleMode: SubtitleRenderer['setSimpleMode']
   /** The lines of the selected track sorted by start: all of an external one, of one in the file those read so far. */
   subtitleCues: () => readonly SubtitleCue[]
   /** Sizes the subtitles to the video's box again, after the video moved to a window whose page may be hidden. */
@@ -1672,7 +1672,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       setExternalSubtitleTrack: (assContent: string) => subtitles.setExternalTrack(assContent),
       clearExternalSubtitleTrack: () => subtitles.clearExternalTrack(),
       setSubtitleOffset: (offsetSeconds: number) => subtitles.setTimeOffset(offsetSeconds),
-      setSubtitleSimpleMode: (enabled: boolean) => subtitles.setSimpleMode(enabled),
+      setSubtitleSimpleMode: subtitles.setSimpleMode,
       subtitleCues: () => subtitles.getCues(),
       relayoutSubtitles: () => { pictures?.layout(); subtitles.relayout() },
       indexes: metadata.indexes ?? [],

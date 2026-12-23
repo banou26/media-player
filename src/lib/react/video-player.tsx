@@ -688,10 +688,12 @@ const PlayerRoot = ({
       : local
   }, [local, allExternalSubtitles])
 
+  // the renderer draws a track as its file has it, so plain ones are page text once the viewer has set a look
+  const plainLook = fontScale !== 1 || backgroundOpacity !== 0.75 || !!subtitlePosition
   const subtitleControls = useMemo(
     () => ({
       offset: subtitleOffset,
-      simpleMode,
+      simpleMode: simpleMode || (plainLook && 'plain' as const),
       onSimpleCues: (cues: SubtitleCue[], textOnly: boolean) => {
         setLocalSimpleCues(cues)
         setTextOnlyTrack(textOnly)
@@ -700,7 +702,7 @@ const PlayerRoot = ({
         if (!flushingExternalSelectRef.current) pendingExternalSelectRef.current = null
       },
     }),
-    [subtitleOffset, simpleMode],
+    [subtitleOffset, simpleMode, plainLook],
   )
 
   // A new decoding mode can change the initialization segment from video to audio only.

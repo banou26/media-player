@@ -1,4 +1,4 @@
-import type { AudioStream, PlaybackController, PlaybackOutput, SubtitleCue, SubtitleStream } from '../../engine'
+import type { AudioStream, PlaybackController, PlaybackOptions, PlaybackOutput, SubtitleCue, SubtitleStream } from '../../engine'
 import type { Labels } from '../labels'
 import type { PlaybackErrorEntry, TrackChoice } from '../source-feature'
 import type { ExternalSubtitleTrack, MediaPlayerLocalOptions } from '../video-player'
@@ -57,7 +57,7 @@ const causeChain = (error: unknown) => {
 
 export type PlaybackSubtitleControls = {
   offset?: number
-  simpleMode?: boolean
+  simpleMode?: PlaybackOptions['simpleMode']
   onSimpleCues?: (cues: SubtitleCue[], textOnly: boolean) => void
   onSubtitleSelect?: () => void
 }

@@ -72,7 +72,8 @@ export type SubtitleRendererOptions = {
    * else. May be relative, as `defaultFontUrl`.
    */
   cjkFontUrl?: string
-  simpleMode?: boolean
+  /** Shows the selected track as page text: every one, or with `plain` only those that were made of plain text. */
+  simpleMode?: boolean | 'plain'
   onStreams?: (streams: SubtitleStream[]) => void
   /**
    * The lines to show as page text, whenever they change: those of the selected track in simple mode, and in any mode
@@ -261,7 +262,7 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
   let simpleLook = options.simpleMode ?? false
   let textOnly = false
   /** The track on is page text: by the viewer's choice of look, or because it can be nothing else. */
-  let simpleMode = simpleLook
+  let simpleMode = simpleLook === true
   /** The scripts no renderer could start with. */
   const undrawable = new Set<string>()
   let onStreams = options.onStreams
@@ -531,13 +532,14 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
     if (!onSimpleCues || script === undefined) return false
     const { lines, boxes } = externalAss === null ? header! : externalCount
     return undrawable.has(script)
+      || (simpleLook === 'plain' && isPlainText(script))
       || (boxes > 0 && (isPlainText(script) || (boxes > lines / 2 && (externalAss !== null || !attachments.length))))
   }
 
   /** Decides whether the renderer or the page shows the selected track. */
   const updateLook = () => {
     textOnly = isTextOnly()
-    simpleMode = simpleLook || textOnly
+    simpleMode = simpleLook === true || textOnly
     const canvas = container.querySelector('canvas')
     if (canvas) canvas.style.display = simpleMode ? 'none' : ''
     emitSimpleCues()
@@ -582,7 +584,7 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
         streams.push({ streamIndex: fragment.streamIndex, title: fragment.title, language: fragment.language })
         onStreams?.([...streams])
         if (selected === undefined && externalAss === null) selected = fragment.streamIndex
-        if (!jassub && !destroyed && !simpleMode) bootJassub(header.content)
+        if (!jassub && !destroyed && !simpleMode && !isTextOnly()) bootJassub(header.content)
       } else {
         const header = headers.get(fragment.streamIndex)
         if (!header) continue
@@ -657,10 +659,10 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
     }
   }
 
-  const setSimpleMode = (enabled: boolean) => {
+  const setSimpleMode = (look: boolean | 'plain') => {
     // no early return for the same value: the page may still show the lines of the pipeline before this one
-    simpleLook = enabled
-    if (!jassub) return showTrack()
+    simpleLook = look
+    if (!jassub || isTextOnly() !== textOnly) return showTrack()
     updateLook()
     repaint()
   }
