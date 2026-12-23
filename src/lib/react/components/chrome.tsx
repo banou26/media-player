@@ -454,9 +454,15 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
     hideLater()
   }
 
-  // a film that starts by itself, or by a key, may never see the mouse move
+  // A film that starts by itself, or by a key, may never see the mouse move. Safari starts one that has to wait for a tap
+  // as well, and stops it once it knows that it has sound.
   const watching = usePlayer((state) => state.hasMedia && !state.paused)
-  useEffect(() => { if (watching) hideLater() }, [watching])
+  useEffect(() => {
+    if (!watching) return
+    hideLater()
+    const timer = autoHide.current
+    return () => clearTimeout(timer)
+  }, [watching])
 
   // Hides after the delay whether or not playback is running. A finger produces no move, so this is
   // the mouse path only and touch reveals on tap instead.

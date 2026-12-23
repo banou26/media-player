@@ -183,6 +183,20 @@ describe('the chrome going idle', () => {
     expect(chromeOf(container).className, 'the controls stayed over the picture').toContain('hide')
   }, 20_000)
 
+  // Safari starts a film before it knows of its sound, and only then lets it wait for a tap
+  it('stays up over a film that is stopped as soon as it has started', async () => {
+    const { container } = sized()
+    const media = createFakeRemoteMedia()
+    const screen = await render(<MediaPlayer media={media} />, { container })
+    await expect.element(screen.getByRole('button', { name: 'Play', exact: true })).toBeInTheDocument()
+
+    await media.play()
+    await expect.element(screen.getByRole('button', { name: 'Pause', exact: true })).toBeInTheDocument()
+    media.pause()
+    await new Promise((resolve) => setTimeout(resolve, PAST_THE_DELAY))
+    expect(chromeOf(container).className, 'nothing said that the film waits').not.toContain('hide')
+  }, 20_000)
+
   /**
    * With nothing loaded the chrome must stay up, whatever the pointer does.
    *
