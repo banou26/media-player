@@ -230,6 +230,24 @@ describe('burn-in picture in picture', () => {
     )))
   })
 
+  it('has page text as large and as low in the film of a player that is higher, as on a phone held upright', async () => {
+    const { video, subtitles, surface } = await playingVideo()
+    surface.style.display = 'none'
+    subtitles.style.cssText = 'position:absolute;width:160px;height:400px'
+    subtitles.insertAdjacentHTML('beforeend', '<div class="subtitle-cues-box" style="position:absolute;bottom:0;font:10px/20px sans-serif">'
+      + '<div class="subtitle-cue-line">Hello</div></div>')
+    const drawn: [font: string, y: number][] = []
+    stub(CanvasRenderingContext2D.prototype, 'fillText', function (this: CanvasRenderingContext2D, _text: string, _x: number, y: number) {
+      drawn.push([this.font, y])
+    })
+    const pip = createPictureInPicture({ video, subtitles, mode: 'burn-in' })
+    cleanups.push(() => pip.destroy())
+    await pip.toggle()
+
+    // the film is twice as wide as the layer, and 180 high
+    expect(drawn[0]).toEqual(['20px sans-serif', 160])
+  })
+
   it('gives the media session back once it is off, and leaves it alone from then on', async () => {
     const { video, subtitles } = await playingVideo()
     cleanups.push(() => { navigator.mediaSession.playbackState = 'none' })

@@ -2,7 +2,7 @@ import { shownSize } from '../../engine/picture'
 import type { PictureInPictureController, PictureInPictureMode } from '../../engine'
 import type { DocumentPictureInPictureWindow } from '../../engine/document-picture-in-picture'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { createPictureInPicture, pictureInPictureMode } from '../../engine'
 import {
@@ -171,3 +171,14 @@ export const usePictureInPicture = (
     window: held?.window ?? null,
   }
 }
+
+const onVisibility = (changed: () => void) => {
+  document.addEventListener('visibilitychange', changed)
+  return () => document.removeEventListener('visibilitychange', changed)
+}
+/**
+ * Whether the page is hidden behind a picture in picture window, for which it still composites its subtitles. Lines of the
+ * page's own text go on then, and what a worker draws on a canvas does not.
+ */
+export const useBehindWindow = () =>
+  useSyncExternalStore(onVisibility, () => document.hidden && !!document.pictureInPictureElement, () => false)

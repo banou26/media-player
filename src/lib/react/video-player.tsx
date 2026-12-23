@@ -25,7 +25,7 @@ import { usePlayback } from './hooks/use-playback'
 import { useFrameStep } from './hooks/use-frame-step'
 import { useSeekThumbnails } from './hooks/use-thumbnails'
 import { usePicture } from './hooks/use-picture'
-import { usePictureInPicture } from './hooks/use-picture-in-picture'
+import { useBehindWindow, usePictureInPicture } from './hooks/use-picture-in-picture'
 import { usePassThroughPictureInPicture } from './hooks/use-pass-through-picture-in-picture'
 import { useVolumeNormalizer } from './hooks/use-volume-normalizer'
 import { useSoundOutput } from './hooks/use-sound-output'
@@ -690,10 +690,11 @@ const PlayerRoot = ({
 
   // the renderer draws a track as its file has it, so plain ones are page text once the viewer has set a look
   const plainLook = fontScale !== 1 || backgroundOpacity !== 0.75 || !!subtitlePosition
+  const behindWindow = useBehindWindow()
   const subtitleControls = useMemo(
     () => ({
       offset: subtitleOffset,
-      simpleMode: simpleMode || (plainLook && 'plain' as const),
+      simpleMode: simpleMode || behindWindow || (plainLook && 'plain' as const),
       onSimpleCues: (cues: SubtitleCue[], textOnly: boolean) => {
         setLocalSimpleCues(cues)
         setTextOnlyTrack(textOnly)
@@ -702,7 +703,7 @@ const PlayerRoot = ({
         if (!flushingExternalSelectRef.current) pendingExternalSelectRef.current = null
       },
     }),
-    [subtitleOffset, simpleMode, plainLook],
+    [subtitleOffset, simpleMode, behindWindow, plainLook],
   )
 
   // A new decoding mode can change the initialization segment from video to audio only.

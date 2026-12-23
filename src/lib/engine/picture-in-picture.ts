@@ -57,7 +57,10 @@ const shownLines = (text: Text) => {
   return starts.map((start, index) => text.data.slice(start, starts[index + 1]).trim())
 }
 
-/** Draws simple-mode DOM cue lines onto the composite PiP canvas at their scaled position, their layer filling `box`. */
+/**
+ * Draws simple-mode DOM cue lines onto the composite PiP canvas at their scaled position, their layer filling `box`. On a phone
+ * held upright the layer is far higher than the film. The lines keep their shape then, and are as low in the film as in the layer.
+ */
 const drawSimpleCueBox = (
   context: CanvasRenderingContext2D,
   box: Box,
@@ -65,16 +68,18 @@ const drawSimpleCueBox = (
   cueBox: HTMLElement,
 ) => {
   const scaleX = box.width / layerRect.width
-  const scaleY = box.height / layerRect.height
+  const scaleY = Math.max(scaleX, box.height / layerRect.height)
+  const whole = cueBox.getBoundingClientRect()
+  const top = box.y + (box.height - whole.height * scaleY) * (whole.top - layerRect.top) / (layerRect.height - whole.height)
   for (const cue of cueBox.querySelectorAll<HTMLElement>('.subtitle-cue-line')) {
     if (!cue.textContent?.trim()) continue
     const rect = cue.getBoundingClientRect()
     if (rect.width <= 0 || rect.height <= 0) continue
     const style = getComputedStyle(cue)
     // the smaller scale: a line fits its box in a film of any shape
-    const fontSize = Math.max(10, parseFloat(style.fontSize || '16') * Math.min(scaleX, scaleY))
+    const fontSize = Math.max(10, parseFloat(style.fontSize || '16') * scaleX)
     const x = box.x + (rect.left - layerRect.left) * scaleX
-    const y = box.y + (rect.top - layerRect.top) * scaleY
+    const y = top + (rect.top - whole.top) * scaleY
     const width = rect.width * scaleX
     const height = rect.height * scaleY
     context.save()

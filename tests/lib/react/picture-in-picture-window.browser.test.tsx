@@ -93,6 +93,35 @@ describe('the page while the window is open', () => {
   }, 90_000)
 })
 
+describe('a page that is hidden behind the window', () => {
+  it('has the window show the subtitle as plain lines, for the one with its styles stands still', async () => {
+    const open = await openWindow(FIRST, NEXT, {
+      externalSubtitles: [{ id: 'en', language: 'en', label: 'English', format: 'srt', content: '1\n00:00:00,000 --> 00:00:09,000\nHello' }],
+      externalSubtitleSelection: { id: 'en', seq: 1 },
+    })
+    if (!open) return
+    const { container, done } = open
+    const lines = vi.spyOn(CanvasRenderingContext2D.prototype, 'fillText')
+    const hidden = vi.spyOn(document, 'hidden', 'get')
+    onTestFinished(() => { lines.mockRestore(); hidden.mockRestore() })
+    const show = (seen: boolean) => {
+      hidden.mockReturnValue(!seen)
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+    const styled = () => container.querySelector<HTMLElement>('.subtitles canvas')
+    try {
+      await expect.poll(styled).toBeTruthy()
+      show(false)
+      await expect.poll(() => lines.mock.lastCall?.[0]).toBe('Hello')
+      show(true)
+      await expect.poll(() => container.querySelector('.subtitle-cue-line')).toBeNull()
+      expect(styled()!.style.display).toBe('')
+    } finally {
+      await done()
+    }
+  }, 90_000)
+})
+
 describe('picture in picture across the next episode', () => {
   it('stays open with the next player playing in it, at its shape', async () => {
     const open = await openWindow()

@@ -457,8 +457,9 @@ the surface has to look it up through the layer each time rather than hold it.
 
 So the player composites them itself. Every presented frame is drawn to an offscreen canvas with the
 subtitle canvas, or the lines of page text, on top, and `captureStream()` turns that into a
-MediaStream backing a hidden video element, which is the one that enters the window. The original
-element keeps playing and stays the only audio source, since a canvas stream carries no audio track.
+MediaStream backing a hidden video element, which is the one that enters the window. On a phone a
+`MediaStreamTrackGenerator` does, and gets no frame before it has taken the last one. The original
+element keeps playing and stays the only audio source, since neither stream carries an audio track.
 
 The mirror element is never paused. A paused video stops rendering its MediaStream, so pausing it to
 reflect the real element froze the window: seeking while paused left the old scene on screen. The
@@ -467,12 +468,13 @@ play/pause button.
 
 Frames are painted on the page's frame callbacks, which follow the browser window, not the picture
 in picture one: they stop with the browser window minimized or off screen, while the window is still
-on screen. A timer then paints at 60 a second instead. The page's own video is hidden while the
-window is open, as Chrome's own picture in picture does, because a video shown in the page moves its
-picture only on the page's rendering, so every paint would read the same frame for 250 ms. The
-subtitles are rendered on the page's rendering too, so once they fall two seconds behind the video
-they are left out of the window rather than shown wrong. `scripts/measure-picture-in-picture.mjs`
-measures each state.
+on screen. A timer then paints each new picture instead, up to 60 a second, or 30 on a phone. The
+page's own video is hidden while the window is open, as Chrome's own picture in picture does, because
+a video shown in the page moves its picture only on the page's rendering, so every paint would read
+the same frame for 250 ms. Styled subtitles are rendered on the page's rendering too, so while the
+page is hidden the window shows their lines as plain text, and once they fall two seconds behind the
+video they are left out rather than shown wrong. `scripts/measure-picture-in-picture.mjs` measures
+each state.
 
 The window outlives the player. A player unmounted while its window is open leaves it open for a
 second, and the next player mounted in the same document in that time plays in it, at the shape of
