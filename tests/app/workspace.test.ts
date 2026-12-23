@@ -409,6 +409,21 @@ it('stops a slow thumbnail worker from requesting new file bytes after navigatio
   }
 }))
 
+it('says that a film failed whose decoder could not be loaded, and plays it when it is pressed again', () => withPage(async page => {
+  const decoder = /\/libav-wasm\/build\/worker\.js/
+  await page.route(decoder, route => route.fulfill({ status: 404 }))
+  await chooseFolder(page, 'Films', { 'Film.mp4': '/test-video.mp4' })
+  await click(page, 'Play Film.mp4')
+  const alerts = expect.poll(() => page.locator('.stage [role=alert]').allTextContents())
+  await alerts.toEqual(['Playback failed'])
+  await page.unroute(decoder)
+  await wake(page)
+  await click(page, 'Back to library')
+  await click(page, 'Play Film.mp4')
+  await playing(page)
+  await alerts.toEqual([])
+}))
+
 it('reads the full size when a media host hides Content-Range from the app', () => withPage(async page => {
   const video = readFileSync(fixture('test-video.mp4'))
   const url = 'https://clips.example/short.mp4'
