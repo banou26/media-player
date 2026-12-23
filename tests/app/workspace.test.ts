@@ -188,6 +188,35 @@ it('drops media with its subtitles, edits the queue independently, and keeps key
   expect(await page.locator('.browser .media-link strong').allTextContents()).toEqual(['Day', 'Night'])
 }))
 
+it('puts what a finger carries where it is let go, an entry of the queue as well as a card', () => withPage(async page => {
+  /** As Chrome 149 on Android: a type of the page's own is not named before the end, and a finger that stops sends no dragover. */
+  const carry = (from: string, to: string) => page.evaluate(([from, to]) => {
+    const [source, target] = [from, to].map(selector => document.querySelector(selector)!)
+    const [kept, seen] = [new DataTransfer(), new DataTransfer()]
+    const send = (node: Element, type: string, dataTransfer: DataTransfer) =>
+      node.dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }))
+    send(source, 'dragstart', kept)
+    if (!send(target, 'dragenter', seen)) send(target, 'drop', seen)
+    send(source, 'dragend', kept)
+  }, [from, to])
+  await chooseFolder(page, 'Shows', films(3))
+  await click(page, 'New playlist', 'nav')
+  await page.locator('#playlist-name').fill('Weekend')
+  await click(page, 'Create playlist', 'dialog')
+  await click(page, 'Shows', 'nav')
+  await click(page, 'Show queue')
+  const queue = () => titles(page, '.queue')
+  for (const film of ['1', '2', '3']) await carry('.media-item:nth-child(' + film + ')', '.queue')
+  await expect.poll(queue).toEqual(['Film 1', 'Film 2', 'Film 3'])
+  await carry('.queued:nth-child(3)', '.queued:nth-child(1)')
+  await expect.poll(queue).toEqual(['Film 3', 'Film 1', 'Film 2'])
+  for (const film of ['2', '1']) await carry('.media-item:nth-child(' + film + ')', '[title=Weekend]')
+  await click(page, 'Weekend', 'nav')
+  await expect.poll(() => titles(page)).toEqual(['Film 2', 'Film 1'])
+  await carry('.media-item:nth-child(2)', '.media-item:nth-child(1)')
+  await expect.poll(() => titles(page)).toEqual(['Film 1', 'Film 2'])
+}))
+
 it('points to Add folder where a folder cannot be dropped, and opens the files dropped with it', () => withPage(async page => {
   await page.evaluate(() => { Reflect.deleteProperty(DataTransferItem.prototype, 'getAsFileSystemHandle') })
   const client = await page.context().newCDPSession(page)

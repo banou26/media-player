@@ -8,7 +8,7 @@ import {
   ListPlus, ListVideo, Menu as MenuIcon, Music, Plus, Search, Settings2, X,
 } from 'lucide-react'
 
-import { allowMedia, Button, draggedIds, focusFirst, Menu } from './controls'
+import { Button, dropMedia, focusFirst, Menu } from './controls'
 import { refocus } from './focus'
 import logo from './player.svg'
 import { useApp } from './workspace'
@@ -36,11 +36,7 @@ const NavItem = ({ page, label, icon: Icon, active }: {
   return (
     <button type="button" className="nav-item" aria-current={active ? 'page' : undefined} title={label}
       onClick={() => app.go(page)}
-      onDragOver={destination && allowMedia}
-      onDrop={destination && (event => {
-        const ids = draggedIds(event.dataTransfer, app.items)
-        if (ids.length) app.add(ids, destination)
-      })}>
+      {...destination && dropMedia(app.items, ids => app.add(ids, destination))}>
       <Icon size={19} aria-hidden="true" />
       <span dir="auto">{label}</span>
     </button>

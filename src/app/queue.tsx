@@ -5,7 +5,7 @@ import {
 } from 'lucide-react'
 
 import { Artwork } from './artwork'
-import { allowMedia, Button, draggedIds, mediaType, Menu } from './controls'
+import { Button, dragMedia, dropMedia, Menu } from './controls'
 import { refocus } from './focus'
 import { fileTitle, shuffled } from './library'
 import { useApp } from './workspace'
@@ -69,14 +69,11 @@ export const Queue = () => {
   }, [])
 
   return (
-    <aside aria-label="Play queue" className="queue" ref={panel} onDragOver={allowMedia}
-      onDrop={event => {
-        const ids = draggedIds(event.dataTransfer, items)
-        if (ids.length) {
-          const inserting = new Set(ids)
-          setQueue([...queue.filter(id => !inserting.has(id)), ...ids])
-        }
-      }}>
+    <aside aria-label="Play queue" className="queue" ref={panel}
+      {...dropMedia(items, ids => {
+        const inserting = new Set(ids)
+        setQueue([...queue.filter(id => !inserting.has(id)), ...ids])
+      })}>
       <div className="queue-title">
         <h2>Queue <small>{queue.length}</small></h2>
         <Button icon={Plus} label="Add files to queue" onClick={() => void imports.chooseFiles('queue')} />
@@ -109,19 +106,12 @@ export const Queue = () => {
                 if (!item) return null
                 const active = id === current
                 return (
-                  <div key={id} className="queued" data-current={active} draggable
+                  <div key={id} className="queued" data-current={active}
                     style={{ top: index * rowHeight, height: rowHeight }}
                     role="listitem" aria-posinset={index + 1} aria-setsize={queue.length}
                     onFocus={() => setFocused(id)}
-                    onDragStart={event => {
-                      event.dataTransfer.setData(mediaType, id)
-                      event.dataTransfer.effectAllowed = 'move'
-                    }}
-                    onDragOver={allowMedia}
-                    onDrop={event => {
-                      const ids = draggedIds(event.dataTransfer, items)
-                      if (!ids.length) return
-                      event.stopPropagation()
+                    {...dragMedia([id], 'move')}
+                    {...dropMedia(items, ids => {
                       if (ids.length === 1 && queue.includes(ids[0])) reorder('queue', queue.indexOf(ids[0]), index)
                       else {
                         const inserting = new Set(ids)
@@ -129,7 +119,7 @@ export const Queue = () => {
                         rest.splice(index, 0, ...ids)
                         setQueue(rest)
                       }
-                    }}>
+                    })}>
                     <GripVertical size={15} className="grip" />
                     <button type="button" className="media-link" title={item.name}
                       aria-label={'Play ' + item.name} aria-current={active}

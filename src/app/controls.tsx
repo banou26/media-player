@@ -65,15 +65,39 @@ export const Menu = ({ label, icon = MoreHorizontal, title, children, className 
 }
 
 /** Only IDs from this open library may be dragged into a playlist or queue. */
-export const mediaType = 'application/x-fkn-player-items'
+const mediaType = 'application/x-fkn-player-items'
+/** The IDs of a drag that began here: Chrome on Android names a type of a page's own only once it is over (149, 2026-12-23). */
+let dragged: string[] = []
 
-export const draggedIds = (transfer: DataTransfer, items: Map<string, unknown>) =>
-  transfer.getData(mediaType).split('\n').filter(id => items.has(id))
+/** For an element that can be dragged there. */
+export const dragMedia = (ids: string[], effect: 'move' | 'copyMove') => ({
+  draggable: true,
+  onDragStart: ({ dataTransfer }: React.DragEvent) => {
+    dataTransfer.setData(mediaType, ids.join('\n'))
+    dataTransfer.effectAllowed = effect
+    dragged = ids
+    addEventListener('dragend', () => { dragged = [] }, { once: true })
+  },
+})
 
-export const allowMedia = (event: React.DragEvent) => {
-  if (event.dataTransfer.types.includes(mediaType)) {
+/** For an element that `take`s what is dropped on it. */
+export const dropMedia = (items: Map<string, unknown>, take: (ids: string[]) => void) => {
+  const allow = (event: React.DragEvent) => {
+    if (!dragged.length && !event.dataTransfer.types.includes(mediaType)) return
     event.preventDefault()
     event.dataTransfer.dropEffect = 'move'
+  }
+  return {
+    // a finger that stops as it reaches the element sends no dragover (the same Chrome)
+    onDragEnter: allow,
+    onDragOver: allow,
+    onDrop: (event: React.DragEvent) => {
+      const data = event.dataTransfer.getData(mediaType)
+      const ids = (data ? data.split('\n') : dragged).filter(id => items.has(id))
+      if (!ids.length) return
+      event.stopPropagation()
+      take(ids)
+    },
   }
 }
 

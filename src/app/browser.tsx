@@ -9,7 +9,7 @@ import {
 } from 'lucide-react'
 
 import { Artwork } from './artwork'
-import { allowMedia, Button, draggedIds, mediaType, Menu, moveFocus } from './controls'
+import { Button, dragMedia, dropMedia, Menu, moveFocus } from './controls'
 import { refocus } from './focus'
 import {
   extension, fileTitle, ordered, removable, resumable, searchable, selectThrough, shuffled, siblings, timeLabel, toggle, upNext,
@@ -87,16 +87,11 @@ const MediaItem = ({ item, index, shown, queue, list, note }: {
   const select = (event: React.MouseEvent) => setSelection(event.shiftKey
     ? selectThrough(shown.map(other => other.id), selection, id) : toggle(selection, id))
   return (
-    <div className="media-item" role="listitem" data-id={id} data-selected={selected} data-current={current} draggable
-      onDragStart={event => {
-        event.dataTransfer.setData(mediaType, (selected ? selection : [id]).join('\n'))
-        event.dataTransfer.effectAllowed = 'copyMove'
-      }}
-      onDragOver={list && allowMedia}
-      onDrop={list && (event => {
-        const ids = draggedIds(event.dataTransfer, items)
+    <div className="media-item" role="listitem" data-id={id} data-selected={selected} data-current={current}
+      {...dragMedia(selected ? selection : [id], 'copyMove')}
+      {...list && dropMedia(items, ids => {
         if (ids.length === 1 && list.ids.includes(ids[0])) reorder(list, list.ids.indexOf(ids[0]), index)
-        else if (ids.length) add(ids, { playlist: list.id })
+        else add(ids, { playlist: list.id })
       })}>
       {!grid && list && <GripVertical size={16} className="grip" />}
       <button type="button" className="media-link" title={name}
