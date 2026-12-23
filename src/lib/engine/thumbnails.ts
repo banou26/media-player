@@ -23,6 +23,8 @@ export type ThumbnailGeneratorOptions = {
   onThumbnails: (thumbnails: GeneratedThumbnail[]) => void
   /** Whether the film needs the source for itself. Meanwhile only the preview the viewer points at is made. */
   filling?: () => boolean
+  /** Ends it while it is still being made, which takes as long as the file takes to answer. After that `destroy` does. */
+  signal?: AbortSignal
   /** Seconds between thumbnails. Widened automatically on long content to stay under MAX_THUMBNAILS. */
   interval?: number
   width?: number
@@ -89,7 +91,7 @@ export type ThumbnailGenerator = {
 }
 
 export const createThumbnailGenerator = async (options: ThumbnailGeneratorOptions): Promise<ThumbnailGenerator> => {
-  const { publicPath, workerUrl, length, read, onThumbnails, filling, width = WIDTH } = options
+  const { publicPath, workerUrl, length, read, onThumbnails, filling, signal, width = WIDTH } = options
   // a thumbnailer, not a remuxer: readKeyframe seeks backward, which an output muxer cannot follow
   const remuxer = await openWorker(makeThumbnailer, {
     publicPath,
@@ -98,8 +100,11 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
     length,
     read,
   })
+  const end = () => terminateRemuxer(remuxer)
+  signal?.addEventListener('abort', end)
   // init and the index walk both throw on a file that is not readable yet, so the worker must go too
   try {
+    signal?.throwIfAborted()
     const metadata = await remuxer.init()
     const duration = metadata.duration
     const interval = Math.max(options.interval ?? INTERVAL, duration / MAX_THUMBNAILS)
@@ -340,11 +345,13 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
         pending.length = 0
         for (const t of thumbnails) URL.revokeObjectURL(t.url)
         thumbnails = []
-        terminateRemuxer(remuxer)
+        end()
       },
     }
   } catch (error) {
-    terminateRemuxer(remuxer)
+    end()
     throw error
+  } finally {
+    signal?.removeEventListener('abort', end)
   }
 }

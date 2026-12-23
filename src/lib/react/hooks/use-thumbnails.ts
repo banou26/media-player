@@ -63,7 +63,8 @@ export const useSeekThumbnails = ({
 
   useEffect(() => {
     if (!length || !read || !publicPath || !workerUrl) return
-    let cancelled = false
+    const closing = new AbortController()
+    const { signal } = closing
     let generator: ThumbnailGenerator | null = null
     let retry: ReturnType<typeof setTimeout> | undefined
     let delay = RETRY_DELAY
@@ -81,10 +82,11 @@ export const useSeekThumbnails = ({
         workerUrl,
         length,
         read: (offset, size) => readRef.current!(offset, size),
-        onThumbnails: (next) => { if (!cancelled) setThumbnails(next) },
+        onThumbnails: (next) => { if (!signal.aborted) setThumbnails(next) },
         filling: held,
+        signal,
       }).then((created) => {
-        if (cancelled) {
+        if (signal.aborted) {
           created.destroy()
           return
         }
@@ -94,7 +96,7 @@ export const useSeekThumbnails = ({
         created.update(readable)
         created.update(rangesRef.current)
       }, () => {
-        if (cancelled) return
+        if (signal.aborted) return
         retry = setTimeout(boot, delay)
         delay = Math.min(delay * 2, MAX_RETRY_DELAY)
         // A reopened torrent refuses the head until the engine reports its pieces, so a boot that began before
@@ -110,7 +112,7 @@ export const useSeekThumbnails = ({
     }
     boot()
     return () => {
-      cancelled = true
+      closing.abort()
       retryOnHead.current = null
       clearTimeout(retry)
       generatorRef.current = null

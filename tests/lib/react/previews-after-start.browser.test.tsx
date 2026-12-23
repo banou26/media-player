@@ -1,4 +1,6 @@
+/// <reference types="@vitest/browser-playwright" />
 import { afterEach, expect, it, vi } from 'vite-plus/test'
+import { cdp } from 'vite-plus/test/browser'
 import { render } from 'vitest-browser-react'
 
 import { usePlayer } from '../../../src/lib/react/player'
@@ -78,3 +80,19 @@ it('leaves a slow source to the film while that fills its buffer, but for the pr
   load()
   await expect.poll(() => made, { timeout: 20_000 }).toBeGreaterThan(5)
 }, 40_000)
+
+it('lets go of a player that is closed while its file has stopped answering the previews', async () => {
+  const bytes = await (await fetch('/test-video.mkv')).arrayBuffer()
+  const thumbnailRead = vi.fn(() => new Promise<ArrayBuffer>(() => {}))
+  const { container, unmount } = await render(
+    <MediaPlayer {...assets} size={bytes.byteLength} read={async (offset, size) => bytes.slice(offset, offset + size)} thumbnailRead={thumbnailRead} />,
+    { container: mountIn() },
+  )
+  await expect.poll(() => thumbnailRead.mock.calls.length, { timeout: 20_000 }).toBeGreaterThan(0)
+  const video = new WeakRef(container.querySelector('video')!)
+  await unmount()
+  await expect.poll(async () => {
+    await cdp().send('HeapProfiler.collectGarbage')
+    return video.deref() === undefined
+  }, { timeout: 15_000 }).toBe(true)
+}, 60_000)
