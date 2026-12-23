@@ -65,6 +65,13 @@ describe('a film with damaged spots', () => {
     for (const second of [5, 7, 9, 11]) await expect.poll(() => Math.floor(video.currentTime), wait).toBe(second)
   }, 60_000)
 
+  it('goes on with the picture behind one that the software decoder refuses', async () => {
+    const { container, message } = await play(3, (bytes, at) => garbleLength(bytes, at(PICTURE, 5)), { videoDecode: 'software' })
+    const canvas = container.querySelector<HTMLCanvasElement>('[data-software-video]')!
+    await expect.poll(() => Number(canvas.dataset.ptsMs), wait).toBeGreaterThan(6_000)
+    expect(message()).toBeUndefined()
+  }, 60_000)
+
   it('plays up to one that the browser refuses long before, and over another on the way there', async () => {
     const { video } = await play(3, (bytes, at) => {
       garbleLength(bytes, at(PICTURE, 9))

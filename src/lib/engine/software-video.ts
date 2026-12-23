@@ -6,6 +6,8 @@ import { softwareFrame, softwareSurfaces } from './video-surface'
 // Five waiting pictures plus the picture retained for context restoration.
 // A read reserves its slots until it settles, including across async seeks.
 const CAPACITY = 5
+// so many pictures in a row that cannot be decoded are more than a damaged spot
+const DAMAGED_PICTURES = 500
 
 export const createSoftwareVideo = (
   video: HTMLVideoElement,
@@ -54,6 +56,8 @@ export const createSoftwareVideo = (
   let first = true
   let needAudio = false
   let audioBlocked = false
+  // how many pictures in a row could not be decoded
+  let damaged = 0
   let raf = 0
   let view: Window | null = null
   let destroyed = false
@@ -89,6 +93,7 @@ export const createSoftwareVideo = (
     try {
       const result = await remuxer.readVideo({ maxFrames: CAPACITY - queue.length })
       if (epoch !== token || result.generation !== generation) return
+      damaged = 0
       for (const frame of result.frames) {
         if (frame.generation !== generation) continue
         queue.push(frame)
@@ -102,9 +107,14 @@ export const createSoftwareVideo = (
       if (first) present()
       if (needAudio || retry) wakeAudio()
     } catch (error) {
-      if (epoch === token) { ended = true; fail(error) }
+      if (epoch !== token) return
+      // the next read goes on behind it
+      if (String(error).includes('Invalid data') && ++damaged < DAMAGED_PICTURES) return
+      ended = true
+      fail(error)
     } finally {
       if (epoch === token) busy = false
+      if (damaged) void fill()
     }
   }
 
@@ -129,6 +139,7 @@ export const createSoftwareVideo = (
     generation = undefined
     queue.length = 0
     busy = ended = needAudio = audioBlocked = false
+    damaged = 0
     first = true
     horizon = 0
     end = undefined
