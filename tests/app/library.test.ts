@@ -91,6 +91,15 @@ describe('library', () => {
     expect(names.map(name => subtitleLabelFromFilename(name).language)).toEqual(names.map(() => 'en'))
   })
 
+  it('finds the film however the name of a subtitle says its language', async () => {
+    const names = [
+      ...['fr', 'es-419', 'French', 'Español', 'Brazilian Portuguese', 'Spanish (Latin America)', 'German.forced'].map(language => `Film.2019.${language}.srt`),
+      'Film.2019 [Italian].srt', 'Film.2019 - Dutch.srt',
+    ]
+    const { items } = await importFiles([file('Film.2019.mkv'), file('Other.mkv'), ...names.map(file), file('Film.2019.Part.srt')])
+    expect(items.map(item => item.subtitles)).toEqual([names, undefined])
+  })
+
   it('requests only read access and reports denial', async () => {
     const handle = { requestPermission: ({ mode }: { mode: string }) => {
       expect(mode).toBe('read')
