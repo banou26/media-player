@@ -111,13 +111,11 @@ const KNOWN: ReadonlySet<string> = new Set(Object.values(LABELS))
 const isLabelled = (error: unknown): error is LabelledError =>
   error instanceof Error && KNOWN.has((error as Partial<LabelledError>).label ?? '')
 
-// a failure the engine labelled is shown in the player's language, any other as it was thrown
+// a failure the engine labelled says what is wrong, the text of any other one is for the list of errors
 const errorMessage = (error: unknown, { format }: Labels) =>
   isLabelled(error)
     ? (format as (label: string, values?: LabelledError['values']) => string)(error.label, error.values)
-    : error instanceof Error
-      ? error.message
-      : typeof error === 'string' ? error : format(LABELS.failed)
+    : format(LABELS.failed)
 
 export const Overlay = ({ onSubtitleRef, subtitleOverlay }: {
   onSubtitleRef: (element: HTMLDivElement | null) => void

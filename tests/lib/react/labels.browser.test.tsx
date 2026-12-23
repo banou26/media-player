@@ -250,7 +250,7 @@ const walk = async ({ root, media, fullscreen }: Awaited<ReturnType<typeof mount
 
   // an alert, so that it is heard as well
   const failure = () => root.querySelector('[role=alert]')?.textContent
-  store.set!({ playbackError: {} })
+  store.set!({ playbackError: new Error('Video packet: Invalid data found when processing input') })
   await settle()
   see('failed', failure())
   store.set!({ playbackError: labelledError('This browser cannot play the codecs in this file: {codecs}', { codecs: 'hvc1.1.6.L120.90' }) })

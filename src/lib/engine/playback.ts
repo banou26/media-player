@@ -10,6 +10,7 @@ import { decodingInfo, detailsOf } from './media-details'
 import { getTimeRanges, updateSourceBuffer } from './source-buffer'
 import { createSubtitleRenderer } from './subtitles'
 import { labelledError } from '../labels'
+import type { LabelledError } from '../labels'
 import type { MediaDetails } from './media-details'
 import type { SubtitleStream } from './subtitles'
 import type { SubtitleCue } from './subtitle-cues'
@@ -1339,6 +1340,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     }
   } catch (error) {
     runTeardown()
-    throw error
+    if (!opening || (error as Partial<LabelledError>).label) throw error
+    throw labelledError('Reading the video file failed', undefined, { cause: error })
   }
 }

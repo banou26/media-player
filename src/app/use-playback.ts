@@ -235,7 +235,7 @@ export const usePlayback = ({
   const giveUp = async (cause?: unknown) => {
     if (!playing || pending) return
     const { item, source, start, gesture } = playing
-    if (source && cause instanceof Error && cause.message.includes('No decodable video track')) {
+    if (source && cause instanceof Error && String(cause.cause).includes('No decodable video track')) {
       // a song saved as a film, which the browser plays
       const song = { ...item, audio: true }
       return setPlaying({ ...playing, item: song, source: undefined, start: start && startOf(song) })

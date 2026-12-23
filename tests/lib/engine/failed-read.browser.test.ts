@@ -1,6 +1,7 @@
 import { afterEach, expect, it } from 'vite-plus/test'
 
 import { startPlayback } from '../../../src/lib/engine'
+import { LABELS } from '../../../src/lib/labels'
 import { playerAssets } from '../../../src/asset-urls'
 
 const cleanups: (() => void)[] = []
@@ -86,8 +87,11 @@ it('opens a film though reads of its beginning fail', async () => {
   expect(failed()).toBe(2)
 })
 
-it('says so when a film cannot be read at all', async () => {
+it.each([
+  ['cannot be read at all', '/step-tone.mkv', true],
+  ['is something else', '/player.webmanifest', false],
+])('says so when a film %s', async (_, film, fails) => {
   let asked = 0
-  await expect(open('/step-tone.mkv', 16 << 10, () => ++asked > 0)).rejects.toThrow()
+  await expect(open(film, 16 << 10, () => ++asked > 0 && fails)).rejects.toMatchObject({ label: LABELS.readFailed })
   expect(asked).toBeLessThan(10)
 })
