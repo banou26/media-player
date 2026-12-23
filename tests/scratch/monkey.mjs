@@ -117,7 +117,7 @@ const walk = async (browser, seed) => {
     const key = kind + '|' + String(detail).replace(/\d+(\.\d+)?/g, '#').slice(0, 160)
     told.set(key, (told.get(key) ?? 0) + 1)
     if (told.get(key) > 3) return
-    console.log(`\nFOUND ${kind} (seed ${seed}, step ${step}): ${String(detail).slice(0, 900)}\n  ${trace.slice(-14).join(' | ')}`)
+    console.log(`\nFOUND ${kind} (seed ${seed}, step ${step}): ${String(detail).slice(0, 900)}\n  ${trace.slice(process.env.ONLY ? -70 : -14).join(' | ')}`)
     if (page) await page.screenshot({ path: `${shots}/${seed}-${step}-${kind.replace(/\W+/g, '-')}.png`, timeout: 5000 }).catch(() => {})
   }
   const watch = page => {
