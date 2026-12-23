@@ -50,8 +50,10 @@ const readFile = async (item: Media, access: Access) => {
     if (cause.name === 'NotFoundError' && await isThere(access.entry)) throw new Unplayable('Missing file: “' + item.name + '”')
     throw cause
   })
-  // In Chromium a file from an input also has no size once it is gone from the disk, but then it cannot be read.
-  if (!local.file.size && !(await local.file.arrayBuffer()).byteLength) throw new Unplayable('Empty file: “' + item.name + '”')
+  // A file from an input that is gone from the disk cannot be read. In Chromium it has no size then, elsewhere the old one.
+  const { file } = local
+  const { byteLength } = await (file.size ? file.slice(0, 1) : file).arrayBuffer()
+  if (!byteLength) throw new Unplayable('Empty file: “' + item.name + '”')
   return local
 }
 

@@ -1271,7 +1271,7 @@ it('says what is wrong with a file that was pressed, and asks for its folder onl
 it('asks for a folder of an input again when a file is gone from it, but not for an empty file', () => withPage(async page => {
   const films = join(work, 'Films')
   mkdirSync(films)
-  copyFileSync(fixture('test-video.mp4'), join(films, 'Gone.mp4'))
+  for (const name of ['Gone.mp4', 'Lost.mp4']) copyFileSync(fixture('test-video.mp4'), join(films, name))
   writeFileSync(join(films, 'Empty.mp4'), '')
   await page.addInitScript(() => Object.defineProperty(window, 'showDirectoryPicker', { value: undefined }))
   await page.reload()
@@ -1280,6 +1280,11 @@ it('asks for a folder of an input again when a file is gone from it, but not for
   await said(page).toBe('Empty file: “Empty.mp4”')
   rmSync(join(films, 'Gone.mp4'))
   await click(page, 'Play Gone.mp4')
+  await page.locator('dialog').getByText('Choose “Films” to play this item.').waitFor()
+  await click(page, 'Close dialog')
+  // Firefox and Safari keep the size of a file that is gone
+  await page.evaluate(() => { Blob.prototype.arrayBuffer = () => Promise.reject(new DOMException('', 'NotFoundError')) })
+  await click(page, 'Play Lost.mp4')
   await page.locator('dialog').getByText('Choose “Films” to play this item.').waitFor()
 }))
 
