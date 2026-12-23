@@ -38,13 +38,15 @@ const useNowPlaying = (item: Media) => {
     }
   }, [item])
   useEffect(() => {
-    mediaSession?.setActionHandler('previoustrack', previous ? () => latest.current.select(previous) : null)
+    // the first one again: without this, iOS 26.5 leaves Next out as well
+    const back = previous ?? (next && item.id)
+    mediaSession?.setActionHandler('previoustrack', back ? () => latest.current.select(back) : null)
     mediaSession?.setActionHandler('nexttrack', next ? () => latest.current.select(next) : null)
     return () => {
       mediaSession?.setActionHandler('previoustrack', null)
       mediaSession?.setActionHandler('nexttrack', null)
     }
-  }, [previous, next])
+  }, [previous, next, item.id])
 }
 
 const PlaybackEvents = ({ playing, onAway }: { playing: Playing, onAway: (away: boolean) => void }) => {
