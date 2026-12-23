@@ -825,20 +825,21 @@ Pass the languages to start a file in, and save what the viewer picks:
 A preference is a tag or a name (`ja`, `ja-JP`, `jpn`, `Japanese`, `English (US)`), and a pick is reported the way the
 track names its language, its tag or else its title, or null for subtitles off. A file starts on its full audio track in
 the preferred language, else on its default: a commentary or an audio description in it does not count. Subtitles start
-on the full track in the language, else on a signs and songs one in it, else on the default. What the viewer picks wins
-for that file. A subtitle track that names no language is reported
-by its title, and only when it turns subtitles on, so the next file starts with them on: on the track of that title if
-it has one, else on its default, else on an external track that names no language either, unless there are several of
-different names.
+on the full track in the language, else on a signs and songs one in it, else on the default. A track is a commentary, a
+description or forced subtitles when its title says so or the file marks it as that, unless the title calls it full. The
+default is the track that the file marks as its default, else its first, and of the subtitles a full one if there is
+any. What the viewer picks wins for that file. A subtitle track that names no language is reported by its title, and
+only when it turns subtitles on, so the next file starts with them on: on the track of that title if it has one, else on
+its default, else on an external track that names no language either, unless there are several of different names.
 
 To start in the viewer's own language, pass it as both preferences with `alwaysShowSubtitles={false}`: a file with audio
 in it plays that audio with subtitles off, and any other plays its original audio with subtitles in it. Subtitles are
 left off only where the audio plays in their language, so a picked audio language other than theirs keeps them on. The
-original is the file's track in `originalLanguage` when the source knows it (`ja` for anime), else the file's default,
-which is its first track: on a dual audio file whose first track is a dub, only `originalLanguage` finds the original.
+original is the file's track in `originalLanguage` when the source knows it (`ja` for anime), else the file's default:
+on a dual audio file whose default is a dub, only `originalLanguage` finds the original.
 `onAlwaysShowSubtitlesChange` reports true when the viewer turns on subtitles in the language the audio plays in, for
 the app to pass back as `alwaysShowSubtitles`. The rule is `startingTracks(audio, subtitles, preferences)`, from
-`@banou/media-player/language`.
+`@banou/media-player/language`, and `defaultSubtitles(subtitles)` finds the default among a file's subtitles.
 
 A media the player does not own reports picks the same way, by the option's label once the source's `select`
 resolves, and its host applies the preferences to its own tracks: `preferredSelection(kind, selections, preferences)`,

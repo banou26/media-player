@@ -483,8 +483,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     })
     // the one for software decoding has only the sound in it
     const head = metadata.data
-    // libav-wasm says which one it takes from 0.8.22 on, where that is the one the file marks, and took the first before
-    const byDefault = (metadata as { audioStreamIndex?: number }).audioStreamIndex ?? metadata.audioStreams?.[0]?.streamIndex ?? -1
+    const byDefault = metadata.audioStreamIndex
     const chosen = audioStreamIndex ?? chooseAudioStream?.(metadata.audioStreams ?? [])
     if (audioStreamIndex === undefined && chosen !== undefined && chosen !== byDefault) {
       terminateRemuxer(remuxer)

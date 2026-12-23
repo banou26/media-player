@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 
-import { languageOf, languageTag, playsIn, preferredSelection, preferredTrack, startingTracks } from '../../../src/lib/language'
+import { defaultSubtitles, languageOf, languageTag, playsIn, preferredSelection, preferredTrack, startingTracks } from '../../../src/lib/language'
 
 const tags = (...languages: string[]) => languages.map((language) => ({ language }))
 
@@ -70,6 +70,41 @@ describe('preferredTrack', () => {
     expect(preferredTrack('English (UK)', tags('en-US', 'en-GB'))).toBe(1)
     expect(preferredTrack('pt-BR', tags('Português (Portugal)', 'Português (Brasil)'))).toBe(1)
   })
+
+  it.each(['forced', 'commentary', 'description'] as const)('takes a full track over one that its file marks as %s', (mark) => {
+    const marked = { language: 'eng', flags: { [mark]: true } }
+    expect(preferredTrack('en', [marked, { language: 'eng' }])).toBe(1)
+    // but it when it is the only one in the language, or when its title calls it full
+    expect(preferredTrack('en', [{ language: 'jpn' }, marked])).toBe(1)
+    expect(preferredTrack('en', [{ ...marked, title: 'Full' }, { language: 'eng' }])).toBe(0)
+  })
+
+  it('takes the track marked as default among equals, and over no better one', () => {
+    const flags = { default: true }
+    expect(preferredTrack('en', [{ language: 'eng' }, { language: 'eng', flags }, { language: 'eng', flags }])).toBe(1)
+    expect(preferredTrack('SDH', [{ language: 'und', title: 'SDH' }, { language: 'und', title: 'SDH', flags }])).toBe(1)
+
+    expect(preferredTrack('en', [{ language: 'eng', title: 'Signs', flags }, { language: 'eng' }])).toBe(1)
+    expect(preferredTrack('English [CC]', [{ language: 'English', flags }, { language: 'English [CC]' }])).toBe(1)
+    expect(preferredTrack('pt-BR', [{ language: 'pt-PT', flags }, { language: 'pt-BR' }])).toBe(1)
+    expect(preferredTrack('zh-HK', [{ language: 'zh-Hans', flags }, { language: 'zh-Hant' }])).toBe(1)
+    expect(preferredTrack('en', [{ language: 'jpn', title: 'en', flags }, { language: 'eng', title: 'Signs' }])).toBe(1)
+  })
+})
+
+describe('defaultSubtitles', () => {
+  const full = { language: 'eng' }
+  const signs = { language: 'eng', title: 'Signs & Songs' }
+  const marked = (track: object, ...marks: string[]) => ({ ...track, flags: Object.fromEntries(marks.map((mark) => [mark, true])) })
+
+  it.each([
+    ['the full one marked as default', [full, marked(full, 'default'), marked(full, 'default')], 1],
+    ['the first full one where a partial one is marked as default', [marked(signs, 'default'), marked(full, 'forced', 'default'), full, full], 2],
+    ['the first where none is full', [signs, marked(full, 'forced', 'default')], 0],
+    ['none where there are none', [], -1],
+  ])('finds %s', (_, tracks, index) => {
+    expect(defaultSubtitles(tracks)).toBe(index)
+  })
 })
 
 describe('languageOf', () => {
@@ -128,6 +163,10 @@ describe('startingTracks', () => {
     ['an English viewer, a Japanese file with an English commentary: Japanese, the full English', [japanese, { language: 'eng', title: 'Commentary' }], subtitles, viewer('en-US'), { audio: -1, subtitles: 1 }],
     ['a French viewer, a French audio description: the original, French subtitles', [japanese, { language: 'fre', title: 'Audio Description' }], subtitles, viewer('fr'), { audio: -1, subtitles: 2 }],
     ['a French viewer, a French commentary beside the dub: the dub, subtitles off', [japanese, { language: 'fre', title: 'Commentary' }, french], subtitles, viewer('fr'), { audio: 2, subtitles: null }],
+    ['a French viewer, a sound marked as a French description: the original, French subtitles', [japanese, { language: 'fre', flags: { description: true } }], subtitles, viewer('fr'), { audio: -1, subtitles: 2 }],
+    ['a French viewer, a French dub marked as forced: the dub, subtitles off', [japanese, { language: 'fre', flags: { forced: true } }], subtitles, viewer('fr', { original: 'ja' }), { audio: 1, subtitles: null }],
+    ['Original with nothing known, a file marking its French dub as default: subtitles off', [japanese, { ...french, flags: { default: true } }], subtitles, viewer('fr', { audio: undefined }), { audio: -1, subtitles: null }],
+    ['Original with nothing known, a file marking the Japanese after its French dub as default: French subtitles', [french, { ...japanese, flags: { default: true } }], subtitles, viewer('fr', { audio: undefined }), { audio: -1, subtitles: 2 }],
   ] as const)('%s', (_, audio, subtitleTracks, preferences, expected) => {
     expect(startingTracks(audio, subtitleTracks, preferences)).toEqual(expected)
   })
