@@ -661,9 +661,10 @@ not there in WebKit. The choice is [a setting the app keeps](#settings-the-app-k
 The settings menu's "Sound output" page lists the viewer's other speakers and headphones by name, wherever the browser
 can move the sound that plays now: not on phones and tablets, and not in Firefox once the normalizer or a preset has
 routed the `<video>`. Browsers name no device before the viewer allows the microphone, so pressing the row may ask for
-it, and the player lets go of it once it has the names. A player opened after the viewer has blocked it has no such row.
-Firefox asks with a list of its own instead. The choice is for every player of the page, lasts until the page closes and
-is never stored or reported. When the device goes away, the sound comes back on the system's default.
+it, and the player lets go of it once it has the names. A player opened after the viewer has blocked it has no such row,
+unless a device is chosen already. Firefox asks with a list of its own instead. The choice is for every player of the
+page, lasts until the page closes and is never stored or reported. When the device goes away, the sound comes back on
+the system's default.
 
 A page that shows the player in an iframe has to allow both from the start, or the row is not there:
 

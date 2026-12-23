@@ -16,7 +16,7 @@ export const useSoundOutput = (media: PlayerMedia | null, offered: boolean): Sou
   const element = media instanceof HTMLMediaElement && canSwitchOutput() ? media : null
   useEffect(() => element ? followSoundOutput(element) : undefined, [element])
   useEffect(() => { if (element) canFindOutputs().then(setFindable, () => {}) }, [element])
-  const shown = !!element && offered && findable
+  const shown = !!element && offered && (findable || !!chosen)
   return useMemo(() => shown ? {
     chosen,
     outputs: chosen && !found?.some(({ id }) => id === chosen.id) ? [...found ?? [], chosen] : found,

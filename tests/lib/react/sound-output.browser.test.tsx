@@ -303,6 +303,21 @@ describe('the sound output', () => {
     expect(second.row('Sound output')?.textContent).toBe('Sound outputKitchen Headphones')
   }, 90_000)
 
+  it('can be put back on the default once the viewer has blocked the microphone', async () => {
+    const devices = fakeDevices()
+    await chooseSoundOutput({ id: HEADPHONES.deviceId, label: HEADPHONES.label })
+    devices.answer = () => Promise.reject(new DOMException('no', 'NotAllowedError'))
+    vi.spyOn(navigator.permissions, 'query').mockResolvedValue({ state: 'denied' } as PermissionStatus)
+    const { openOutputs, openSettings, press, row, closed, video } = await mount()
+    expect(devices.playsOn(video)).toBe(HEADPHONES.deviceId)
+    await openOutputs()
+    await press('System default')
+    await closed()
+    expect(devices.playsOn(video)).toBe('')
+    await openSettings()
+    expect(row('Sound output')).toBeUndefined()
+  }, 60_000)
+
   it('plays a new file on the chosen device while its context is still held back, and once it is routed', async () => {
     const devices = fakeDevices()
     await chooseSoundOutput({ id: HEADPHONES.deviceId, label: HEADPHONES.label })
