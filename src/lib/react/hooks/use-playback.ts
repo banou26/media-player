@@ -576,6 +576,8 @@ export const usePlayback = (
     let pausedByError = false
     let ignoreErrorPause = false
     const onPlay = () => {
+      // of a play() that an error has overtaken: the pause was the error's
+      if (pausedByError && video.paused) return
       pausedBeforeReady = false
       wantPlaying = true
       pausedByError = false

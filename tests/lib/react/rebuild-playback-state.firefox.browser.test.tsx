@@ -223,6 +223,30 @@ describe('pipeline rebuilds preserve play/pause state', () => {
     })
   }, 90_000)
 
+  it('goes on playing when an error comes before the event of its own play', async () => {
+    const source = await httpSource(LONG_FILE)
+    await capturingMediaSources(async (sources) => {
+      const screen = await render(
+        <MediaPlayer {...source} bufferSize={16_384} {...playerAssets} autoplay normalizeVolume={false} title="Fails as it plays" />,
+        sized(),
+      )
+      const video = screen.container.querySelector('video')!
+      await expect.poll(() => video.currentTime, { timeout: 30_000 }).toBeGreaterThan(0.3)
+      // as Chrome 151 does it where the damage follows at once: paused, then `error`, and only then `play` and `pause`
+      const { play, pause } = HTMLMediaElement.prototype
+      vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementationOnce(function (this: HTMLMediaElement) {
+        const answer = play.call(this)
+        pause.call(this)
+        this.dispatchEvent(new Event('error'))
+        return answer
+      })
+      await triggerDecodeError(sources[0]!)
+      await expect.poll(() => sources.length, { timeout: 30_000 }).toBe(3)
+      const from = video.currentTime
+      await expect.poll(() => !video.paused && video.currentTime > from + 0.3, { timeout: 15_000 }).toBe(true)
+    })
+  }, 90_000)
+
   it('honours a viewer pause during a recovery', async () => {
     const source = await openEndedSource()
     try {
