@@ -73,6 +73,13 @@ it.each([
   await expect.poll(() => box().height / height, { timeout: 2000 }).toBeCloseTo(share, 1)
 })
 
+it('writes a line once that a styled track draws in two layers', async () => {
+  const layer = { start: 1, end: 3, text: 'Where are you going?' }
+  const container = await mountOverlay([layer, layer, { start: 2, end: 3, text: 'Home.' }], makeMedia({ currentTime: 2 }))
+  await expect.poll(() => [...container.querySelectorAll('.subtitle-cue-line')].map((line) => line.textContent), { timeout: 2000 })
+    .toEqual(['Where are you going?', 'Home.'])
+})
+
 describe('SubtitleCueOverlay drag lifecycle and stall extrapolation', () => {
   it('ends active drag when the active cue unmounts mid-drag so later cues do not inherit dragging state', async () => {
     const media = makeMedia({ currentTime: 2, paused: true })

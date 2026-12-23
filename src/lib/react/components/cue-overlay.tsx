@@ -137,7 +137,9 @@ export const SubtitleCueOverlay = ({
     const isStopped = () => paused || stalled || (media.ended ?? false)
 
     const paintAt = (time: number) => {
+      // a styled line can be drawn in several layers
       const visible = activeSubtitleCues(cues, time - offsetRef.current)
+        .filter(({ text }, index, all) => all.findIndex((cue) => cue.text === text) === index)
       const key = visible.map((cue) => `${cue.start}:${cue.text}`).join('\u0000')
       if (key === lastKey) return
       lastKey = key
