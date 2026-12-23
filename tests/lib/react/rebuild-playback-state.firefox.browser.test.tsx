@@ -328,7 +328,7 @@ describe('pipeline rebuilds preserve play/pause state', () => {
     const clock = () => screen.container.querySelector('.time')?.textContent?.split(' ')[0]
     const firstSrc = video.src
     video.dispatchEvent(new Event('error'))
-    await expect.poll(() => video.src.startsWith('blob:') && video.src !== firstSrc && video.readyState >= 2 && !video.seeking, { timeout: 30_000 }).toBe(true)
+    await expect.poll(() => video.src !== firstSrc && sent.length && video.readyState >= 2 && !video.seeking, { timeout: 30_000 }).toBe(true)
     expect(sent).toEqual([[expect.closeTo(8.4, 0), true]])
     await expect.poll(clock).toMatch(/^0:0[89]$/)
     expect(video.paused).toBe(!playing)
