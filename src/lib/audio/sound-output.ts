@@ -70,6 +70,16 @@ export const canSwitchOutput = () =>
   'setSinkId' in HTMLMediaElement.prototype && !(isAppleWebKit() && navigator.maxTouchPoints > 0)
 
 /**
+ * Whether the viewer can be asked for the outputs, which the page around a frame may not allow. Firefox then refuses an
+ * element even the default output, and the others call the microphone denied, as they do once the viewer has blocked it.
+ */
+export const canFindOutputs = async () => {
+  const devices: OutputDevices = navigator.mediaDevices
+  if (devices.selectAudioOutput) return new Audio().setSinkId('').then(() => true, () => false)
+  return (await navigator.permissions.query({ name: 'microphone' })).state !== 'denied'
+}
+
+/**
  * The outputs besides the system's default, asking the viewer when the browser names none before that: for the
  * microphone, which is let go at once, or in Firefox for the output itself, which is then chosen and the only one known.
  */
