@@ -1139,7 +1139,9 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
           if (pending !== segment) return
           filled += start.duration
         }
-        await appendFragment(segment)
+        // Firefox never ends a film whose last sound it gets a second time
+        const loaded = pictures && endAppended && endBufferedInSource() && before.at(-1)!.start < segment.pts + 0.01
+        if (!loaded) await appendFragment(segment)
         const end = segment.pts + segment.duration
         const reached = segment.silent ? end : endOf(segment)
         // the pictures drawn here may go on in there, with silence

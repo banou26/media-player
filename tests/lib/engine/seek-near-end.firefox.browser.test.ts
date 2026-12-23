@@ -133,6 +133,19 @@ it.each(['/loud-tone.mkv', '/short-audio-tone.mkv'])('plays %s to the end from a
   await expect.poll(() => video.ended, { timeout: 12_000 }).toBe(true)
 }, 30_000)
 
+// A film whose picture the player draws is read again after every jump. With the last of its sound appended again, one jump
+// in ten or so never ended (Firefox 153, 2026-12-24).
+it('ends a film that it decodes itself after a jump into its last moments, and keeps the sound that is loaded', async () => {
+  const { video, sourceBuffer } = await buffered('/software-mpeg4.mkv')
+  const appendBuffer = vi.spyOn(sourceBuffer, 'appendBuffer')
+  for (const before of [0.3, 1.5, 0.2]) {
+    video.currentTime = video.duration - before
+    void video.play()
+    await expect.poll(() => video.ended, { timeout: 8_000 }).toBe(true)
+  }
+  expect(appendBuffer).not.toHaveBeenCalled()
+})
+
 it.each(['/loud-tone.mkv', '/short-audio-tone.mkv'])('reads no more on a move near the end of %s after a seek back than a remuxer seek there', async (fixture) => {
   const { video, reads } = await buffered(fixture, 32_768)
   await seek(video, 21)
