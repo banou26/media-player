@@ -141,8 +141,24 @@ export const createSoftwareVideo = (
       if (view.document.pictureInPictureElement) timer = setTimeout(again, 1000 / 30)
     }
   }
-  video.addEventListener('playing', tick)
-  video.addEventListener('seeked', tick)
+
+  // The browser keeps the screen on for a video with a picture, and this one has only the sound.
+  let lock: Promise<WakeLockSentinel | void> | undefined
+  const keepScreenOn = () => {
+    const page = video.ownerDocument
+    const wanted = !destroyed && !video.paused && !page.hidden
+    if (wanted === !!lock) return
+    void lock?.then((held) => held?.release())
+    lock = wanted ? page.defaultView?.navigator.wakeLock?.request('screen').catch(() => {}) : undefined
+  }
+
+  const listening = new AbortController()
+  const { signal } = listening
+  video.addEventListener('playing', tick, { signal })
+  video.addEventListener('seeked', tick, { signal })
+  video.addEventListener('playing', keepScreenOn, { signal })
+  video.addEventListener('pause', keepScreenOn, { signal })
+  video.ownerDocument.addEventListener('visibilitychange', keepScreenOn, { signal })
 
   const invalidate = () => {
     ++epoch
@@ -184,8 +200,8 @@ export const createSoftwareVideo = (
       destroyed = true
       invalidate()
       observer.disconnect()
-      video.removeEventListener('playing', tick)
-      video.removeEventListener('seeked', tick)
+      listening.abort()
+      keepScreenOn()
       renderer.destroy()
       canvas.remove()
       if (softwareSurfaces.get(video) !== canvas) return

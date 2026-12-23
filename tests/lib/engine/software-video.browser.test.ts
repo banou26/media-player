@@ -123,6 +123,39 @@ it('samples the software picture for ambient light and burn-in PiP', async () =>
   await expect.poll(() => pixel(glow)[1]).toBeGreaterThan(120)
 }, 15000)
 
+it('keeps the screen on while it plays in a page that is seen', async () => {
+  let locks: object[] = []
+  const request = vi.fn(async () => {
+    const lock = { release: async () => { locks = locks.filter((other) => other !== lock) } }
+    locks.push(lock)
+    return lock
+  }).mockRejectedValueOnce(new DOMException('Not now', 'NotAllowedError'))
+  Object.defineProperty(navigator, 'wakeLock', { value: { request }, configurable: true })
+  const hidden = vi.spyOn(document, 'hidden', 'get')
+  cleanups.push(() => { Reflect.deleteProperty(navigator, 'wakeLock'); hidden.mockRestore() })
+  const show = (seen: boolean) => {
+    // the browser lets go of them all by itself
+    if (!seen) locks = []
+    hidden.mockReturnValue(!seen)
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+
+  const { video, controller } = await open('software-mpeg4')
+  await video.play()
+  await expect.poll(() => request.mock.calls.length).toBe(1)
+  for (let time = 0; time < 2; time++) {
+    show(false)
+    show(true)
+    await expect.poll(() => locks.length).toBe(1)
+  }
+  video.pause()
+  await expect.poll(() => locks.length).toBe(0)
+  await video.play()
+  await expect.poll(() => locks.length).toBe(1)
+  controller.destroy()
+  await expect.poll(() => locks.length).toBe(0)
+})
+
 it('shows every picture in a picture in picture window whose page is hidden', async () => {
   const { video } = await open('software-mpeg4')
   // a hidden page gets no animation frame
