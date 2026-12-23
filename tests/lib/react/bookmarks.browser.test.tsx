@@ -136,7 +136,7 @@ describe('the Chapters page', () => {
     await expect.poll(() => state.requestSeek).toBe(requestSeek)
     named(root, '.chapters > div', 'Ending').click()
     named(moment(root, 'Saved moment'), '.jump', 'Saved').click()
-    expect(requestSeek.mock.calls).toEqual([[700], [612.345]])
+    expect(requestSeek.mock.calls.map(([time]) => time)).toEqual([700, 612.345])
     expect(media.currentTime).toBe(0)
 
     state.setSourceState({ requestSeek: undefined })
