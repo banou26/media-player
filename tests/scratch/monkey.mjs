@@ -53,6 +53,15 @@ const setup = () => {
         super(...rest)
         window.contexts.push(this)
       }
+      note(what) { (this.notes ??= []).push(Math.round(performance.now()) + ' ' + what) }
+      close() { this.note('close'); return super.close() }
+      suspend() { this.note('suspend'); return super.suspend() }
+      resume() { this.note('resume'); return super.resume() }
+      createMediaElementSource(element) {
+        this.note('route ' + this.state + (element.isConnected ? ' in the page' : ' out of it'))
+        this.routed = element
+        return super.createMediaElementSource(element)
+      }
     }
   }
 }
@@ -61,6 +70,7 @@ const look = page => page.evaluate(() => {
   const media = [...document.querySelectorAll('video, audio')].map(one => ({
     paused: one.paused, ended: one.ended, time: +one.currentTime.toFixed(2), duration: +(+one.duration).toFixed(1), ready: one.readyState,
     seeking: one.seeking, rate: one.playbackRate, error: one.error?.message, src: one.currentSrc.slice(0, 40),
+    sound: (window.contexts ?? []).filter(({ routed }) => routed === one).map(({ state, notes, currentTime }) => [state, +currentTime.toFixed(1), ...notes.slice(-9)].join(', ')).join(' / '),
     buffered: Array.from({ length: one.buffered.length }, (_, i) => [+one.buffered.start(i).toFixed(1), +one.buffered.end(i).toFixed(1)]).join(' '),
   }))
   const stage = document.querySelector('.stage')
@@ -330,12 +340,13 @@ const walk = async (browser, seed) => {
     await page.waitForTimeout(3500)
     const end = await page.evaluate(() => ({
       media: document.querySelectorAll('video, audio').length, contexts: window.contexts.map(one => one.state).filter(one => one !== 'closed'),
+      notes: window.contexts.filter(one => one.state !== 'closed').map(one => [one.state, ...(one.notes ?? []).slice(-12), one.routed ? one.routed.localName + (one.routed.isConnected ? ' in the page' : ' out of it') : 'routes nothing'].join(', ')),
     }))
     if (!end.media) {
       if (baseline() - before > 1) await page.waitForTimeout(8000)
       const left = baseline() - before
       if (left > 1) await report('workers left behind', `${left}: ${page.workers().map(one => one.url().split('/').pop().slice(0, 50))}`)
-      if (end.contexts.filter(one => one === 'running').length || end.contexts.length > 1) await report('sound left behind', JSON.stringify(end.contexts))
+      if (end.contexts.filter(one => one === 'running').length || end.contexts.length > 1) await report('sound left behind', JSON.stringify(end.notes))
     } else trace.push('(the player stays open)')
 
     // the library is what it was after a reload
