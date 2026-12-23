@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vite-plus/test'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 
 import { LABELS } from '../../../src/lib/labels'
 import { startPlayback } from '../../../src/lib/engine'
@@ -214,6 +214,22 @@ describe('ManagedMediaSource fallback on engines without MediaSource', () => {
     await expect.poll(() => video.readyState, { timeout: 15_000 }).toBeGreaterThanOrEqual(2)
     expect(video.disableRemotePlayback).toBe(true)
   }, 40_000)
+
+  it('is given up at once, also in the moment in which it hands its source to the element', async () => {
+    const source = await httpSource(SHORT_FILE)
+    const video = document.createElement('video')
+    const subtitles = document.createElement('div')
+    document.body.append(video, subtitles)
+    cleanups.push(() => { video.remove(); subtitles.remove() })
+    const { set } = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src')!
+    vi.spyOn(video, 'src', 'set').mockImplementation((url) => {
+      set!.call(video, url)
+      queueMicrotask(() => cancelStart(video))
+    })
+    await expect(startPlayback({
+      videoElement: video, subtitleContainer: subtitles, length: source.size, read: source.read, ...playerAssets,
+    })).rejects.toThrow('MediaSource closed')
+  }, 10_000)
 
   it('pauses background reads on endstreaming, keeps prepareSeek working, and resumes on startstreaming', async () => {
     const { sources } = installManagedMediaSource()

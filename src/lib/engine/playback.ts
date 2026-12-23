@@ -613,6 +613,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       mediaSource.addEventListener('sourceopen', onSourceOpen, { once: true })
       mediaSource.addEventListener('sourceclose', onFail, { once: true })
       mediaSource.addEventListener('error', onFail, { once: true })
+      // one that has yet to open closes without a word
+      teardown.push(onFail)
     })
 
     await waitForAppleWebKitRenderer(
