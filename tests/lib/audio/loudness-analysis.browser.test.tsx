@@ -685,6 +685,20 @@ describe('the analysis ahead, in the player', () => {
 describe('the analysis, stopped', () => {
   afterEach(() => { vi.unstubAllGlobals() })
 
+  it('leaves the sound to the live stage when its decoder cannot be loaded', async () => {
+    const { analysis } = watchWorkers()
+    const postMessage = vi.fn()
+    startLoudnessAnalysis({
+      node: { port: { postMessage }, context: { currentTime: 0 } } as unknown as AudioWorkletNode,
+      element: document.createElement('video'),
+      scriptUrl: playerAssets.normalizerWorkletUrl,
+      // the one missing file that Vite's server says is missing
+      source: { read: async () => new ArrayBuffer(0), length: 1, publicPath: playerAssets.publicPath, libavWorkerUrl: '/favicon.ico', audioStreamIndex: 1 },
+    })
+    await expect.poll(() => analysis()!.terminated).toBe(true)
+    expect(postMessage).toHaveBeenLastCalledWith({ analysis: null })
+  })
+
   // React's StrictMode runs an effect, cleans it up and runs it again at once, which stops the first analysis here
   it('ends a remuxer that was still starting when it was stopped', async () => {
     const { workers } = watchWorkers()
