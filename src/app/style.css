@@ -583,6 +583,14 @@ button.more { margin: 2.6rem auto; }
 .audio-cover strong { font-size: clamp(2rem, 3vw, 4rem); font-weight: 550; overflow-wrap: anywhere; max-width: 85%; }
 .audio-cover svg { width: 40%; height: 40%; color: #ffa3b6; }
 [data-expanded=false] .audio-cover strong { display: none; }
+.lost {
+  pointer-events: none;
+  position: absolute;
+  inset: auto 0 20%;
+  padding: 0 2rem;
+  text-align: center;
+  text-shadow: 0 0 4px black;
+}
 .player-app button.mobile { display: none; }
 /* what stands to the right of it keeps clear of the notch */
 .player-app:is([data-queue=true], [data-beside=true]) .library { padding-right: 0; }

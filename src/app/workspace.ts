@@ -163,6 +163,11 @@ export const useWorkspace = (store: Collection) => {
     library, items, access: store.access, history, setHistory, setQueue, notify,
     view: navigation.view, setView: navigation.setView,
     reconnect: request => show({ type: 'reconnect', request }),
+    openList: link => {
+      // the playlist takes its place, unless another one has it as an entry
+      if (!library.playlists.some(({ ids }) => ids.includes(link.id))) update(lib => removeMedia(lib, new Set([link.id])))
+      void imports.importList(link.url!)
+    },
   })
   const { current, playing } = playback
   const songs = useSongs(

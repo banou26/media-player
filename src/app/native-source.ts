@@ -1,0 +1,156 @@
+import type Hls from 'hls.js'
+
+import { answers, isOffline, rest } from './links'
+
+/** Seconds before each new try. A server that has answered after all of them has nothing that plays. */
+const RESTS = [1, 2, 5, 10, 20, 20, 20]
+/** A failure so long after the last try is a new one. */
+const SETTLED_MS = 60_000
+
+export type Trouble = 'lost' | 'failed'
+
+/**
+ * Plays a file or a link with what the browser has. A link that had loaded goes on where it was after an outage.
+ * `report` hears of trouble once what had loaded has been played.
+ */
+export const playNative = (
+  element: HTMLMediaElement, input: File | string,
+  { stream = false, play, report }: { stream?: boolean, play: boolean, report: (trouble?: Trouble) => void },
+) => {
+  const url = typeof input === 'string' ? input : URL.createObjectURL(input)
+  const closing = new AbortController()
+  const { signal } = closing
+  // Safari's own player of streams can also send them to a television
+  let own = !stream || 'webkitShowPlaybackTargetPicker' in element
+  let hls: Hls | undefined
+  let undecodable = false
+  let loaded = false
+  let anew = false
+  let place = 0
+  let wanted = play
+  let trouble: Trouble | undefined
+  let trying = false
+  let tries = 0
+  let triedAt = -Infinity
+
+  const tell = () => {
+    const stuck = element.error || element.readyState < HTMLMediaElement.HAVE_FUTURE_DATA
+    report(stuck ? trouble : undefined)
+  }
+  const set = (now?: Trouble) => {
+    trouble = now
+    tell()
+  }
+  const start = () => { if (wanted) void element.play().catch(() => {}) }
+
+  const openStream = async () => {
+    const { default: Hls } = await import('hls.js')
+    if (signal.aborted || !Hls.isSupported()) return false
+    const opened = new Hls({ liveDurationInfinity: true })
+    // the tries after that are made here, once the server answers
+    opened.config.fragLoadPolicy.default.errorRetry!.maxNumRetry = 2
+    let missing = 0
+    opened.on(Hls.Events.FRAG_LOADED, () => {
+      missing = 0
+      set()
+    })
+    opened.on(Hls.Events.ERROR, (_, { fatal, type, frag, response }) => {
+      const status = response?.code ?? 0
+      if (status >= 400 && status < 500 && typeof frag?.sn === 'number' && missing++ < 5) {
+        // What a list says of a piece it does not have. hls.js then goes on behind it, which it does by itself in live streams only.
+        frag.gap = true
+        frag.tagList.push(['GAP'])
+        if (fatal) opened.startLoad()
+      } else if (fatal) {
+        undecodable = type === Hls.ErrorTypes.MEDIA_ERROR
+        void recover()
+      }
+    })
+    opened.loadSource(url)
+    opened.attachMedia(element)
+    hls = opened
+    return true
+  }
+  const open = async () => {
+    hls?.destroy()
+    hls = undefined
+    const opened = !own && await openStream().catch(() => false)
+    if (signal.aborted) return
+    if (!opened) {
+      element.src = url
+      if (place) element.currentTime = place
+    }
+    start()
+  }
+
+  const retry = async () => {
+    set('lost')
+    const seconds = RESTS[tries++]
+    const pressed = () => new Promise(resolve => element.addEventListener('play', resolve, { once: true, signal }))
+    do {
+      await Promise.race([rest(seconds), pressed()])
+    } while (!signal.aborted && !await answers(url))
+    if (signal.aborted) return
+    triedAt = performance.now()
+    if (!hls || !loaded) return open()
+    if (undecodable || element.error) hls.recoverMediaError()
+    else hls.startLoad()
+    start()
+  }
+  const recover = async () => {
+    if (trying || signal.aborted) return
+    trying = true
+    const settled = performance.now() - triedAt > SETTLED_MS
+    if (settled) tries = 0
+    // it has loaded once more, and fails where it did before
+    const damaged = anew && wanted && !settled && element.currentTime - place < 1
+    anew = false
+    // a radio has no end, and starts over
+    if (Number.isFinite(element.duration)) place = element.currentTime
+    const again = typeof input === 'string' && !damaged && tries < RESTS.length && (loaded || await isOffline())
+    if (signal.aborted) return
+    if (again) await retry()
+    else if (!own) {
+      // the browser's own player needs no leave from the server to read a stream
+      own = true
+      await open()
+    } else set('failed')
+    trying = false
+  }
+
+  // Chromium pauses what fails, and tells so after the error
+  let dropped = false
+  const events: Record<string, () => void> = {
+    loadeddata: () => {
+      loaded = anew = true
+      set()
+    },
+    waiting: tell, playing: tell, canplay: tell,
+    error: () => {
+      dropped = wanted && element.paused
+      void recover()
+    },
+    pause: () => {
+      if (!dropped) wanted = false
+      dropped = false
+    },
+    play: () => {
+      wanted = true
+      dropped = false
+      if (trouble !== 'failed') return
+      tries = 0
+      void recover()
+    },
+  }
+  for (const [type, act] of Object.entries(events)) element.addEventListener(type, act, { signal })
+  void open()
+
+  return () => {
+    closing.abort()
+    hls?.destroy()
+    element.pause()
+    element.removeAttribute('src')
+    element.load()
+    if (typeof input !== 'string') URL.revokeObjectURL(url)
+  }
+}

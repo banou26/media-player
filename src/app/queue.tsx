@@ -122,7 +122,7 @@ export const Queue = () => {
                   <GripVertical size={15} className="grip" />
                   <button type="button" className="media-link" title={item.name}
                     aria-label={'Play ' + item.name} aria-current={active}
-                    onClick={() => active ? playback.setExpanded(true) : select(id)}>
+                    onClick={() => playback.open(item)}>
                     <Artwork item={item} compact />
                     <span className="title-block">
                       <strong dir="auto">{fileTitle(item.name)}</strong>

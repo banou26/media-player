@@ -108,8 +108,8 @@ export const chooseFolder = async (page: Page, name: string, contents: Contents)
   await click(page, 'Add folder', '.welcome')
 }
 
-/** The smallest WAV that carries tags: an INFO list and silence, 8000 samples a second. */
-export const wave = (tags: Record<string, string>, samples = 8000) => {
+/** The smallest WAV that carries tags: an INFO list and silence, a byte for each sample. */
+export const wave = (tags: Record<string, string>, samples = 8000, rate = 8000) => {
   const chunk = (id: string, body: Buffer) => {
     const head = Buffer.alloc(8)
     head.write(id)
@@ -119,8 +119,8 @@ export const wave = (tags: Record<string, string>, samples = 8000) => {
   const format = Buffer.alloc(16)
   format.writeUInt16LE(1, 0)
   format.writeUInt16LE(1, 2)
-  format.writeUInt32LE(8000, 4)
-  format.writeUInt32LE(8000, 8)
+  format.writeUInt32LE(rate, 4)
+  format.writeUInt32LE(rate, 8)
   format.writeUInt16LE(1, 12)
   format.writeUInt16LE(8, 14)
   const info = Object.entries(tags).map(([id, value]) => chunk(id, Buffer.from(value + '\0')))

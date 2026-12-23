@@ -3,6 +3,7 @@ import type { Bookmark, MediaPlayerOptions, MediaPlayerRemoteOptions } from '@ba
 import type { Playing } from './use-playback'
 import type { Media } from './library'
 import type { Song } from './music'
+import type { Trouble } from './native-source'
 
 import { useEffect, useRef, useState } from 'react'
 import { exitFullscreen, fullscreenElement, fullscreenEnabled, requestFullscreen } from '@banou/ponyfill/fullscreen'
@@ -15,7 +16,7 @@ import { settings, useSettings } from '../settings'
 import { Button } from './controls'
 import { fileTitle, isWatched } from './library'
 import { readTags } from './music'
-import { isStream } from './playlists'
+import { playNative } from './native-source'
 import { isOver, seekBudget } from './use-playback'
 import { useApp } from './workspace'
 
@@ -49,14 +50,14 @@ const useNowPlaying = (item: Media) => {
 const PlaybackEvents = ({ playing }: { playing: Playing }) => {
   const { playback } = useApp()
   const player = usePlayer()
-  const ready = usePlayer(state => playing.native ? state.duration > 0 : state.ready)
+  const ready = usePlayer(state => playing.source ? state.ready : state.duration > 0)
   const latest = useRef(playback)
   latest.current = playback
   const resumed = useRef(false)
   const played = useRef(false)
   // A failed read is tried again while what is loaded plays. After that a file is lost, but the server of a link can come back.
   const over = usePlayer(({ playbackError, ready, waiting }) => !!playbackError && (!ready || (waiting && !playing.item.url)))
-  useEffect(() => { if (over) playback.giveUp() }, [over])
+  useEffect(() => { if (over) void playback.giveUp(player.state.playbackError) }, [over])
   // A sound file without any sound has no length, so it is never `ready` (Chromium 151).
   const empty = usePlayer(({ ended, duration }) => ended && !duration)
   useEffect(() => { if (empty) playback.ended(false) }, [empty])
@@ -71,7 +72,7 @@ const PlaybackEvents = ({ playing }: { playing: Playing }) => {
     if (!last?.recovered) return
     const { count, at } = streak.current
     streak.current = { count: last.lastAt - at < 60_000 ? count + 1 : 1, at: last.lastAt }
-    if (streak.current.count === 5) playback.giveUp()
+    if (streak.current.count === 5) void playback.giveUp()
   }, [errors])
 
   useEffect(() => {
@@ -201,49 +202,23 @@ const AudioCover = ({ source, title }: { source: File | string, title: string })
   )
 }
 
-const NativePlayer = ({ item, source, options, children }: {
-  item: Playing['item'], source: File | string, options: Omit<MediaPlayerRemoteOptions, 'media'>, children: ReactNode
+const NativePlayer = ({ playing, options, children }: {
+  playing: Playing, options: Omit<MediaPlayerRemoteOptions, 'media'>, children: ReactNode
 }) => {
+  const { item, input, stream } = playing
   const { playback } = useApp()
   const [element, setElement] = useState<HTMLMediaElement | null>(null)
-  const [failed, setFailed] = useState(false)
-  useEffect(() => { if (failed) playback.giveUp() }, [failed])
+  const [trouble, setTrouble] = useState<Trouble>()
+  useEffect(() => { if (trouble === 'failed') void playback.giveUp() }, [trouble])
   useEffect(() => {
-    if (!element) return
-    const url = typeof source === 'string' ? source : URL.createObjectURL(source)
-    let destroy: (() => void) | undefined
-    let active = true
-    const fail = () => { if (active) setFailed(true) }
-    const start = async () => {
-      if (isStream(url) && !element.canPlayType('application/vnd.apple.mpegurl')) {
-        const { default: Hls } = await import('hls.js')
-        if (!active) return
-        if (!Hls.isSupported()) return fail()
-        const stream = new Hls()
-        destroy = () => stream.destroy()
-        stream.on(Hls.Events.ERROR, (_, data) => { if (data.fatal) fail() })
-        stream.loadSource(url)
-        stream.attachMedia(element)
-      } else element.src = url
-      if (!isOver(options.sleepTimer)) void element.play().catch(() => {})
-    }
-    element.onerror = fail
-    void start().catch(fail)
-    return () => {
-      active = false
-      destroy?.()
-      element.onerror = null
-      element.pause()
-      element.removeAttribute('src')
-      element.load()
-      if (typeof source !== 'string') URL.revokeObjectURL(url)
-    }
-  }, [element, source])
+    if (element) return playNative(element, input, { stream, play: !isOver(options.sleepTimer), report: setTrouble })
+  }, [element, input])
   return (
     <MediaPlayer {...options} media={element}>
       {item.audio ? <audio ref={setElement} /> : <video ref={setElement} playsInline />}
-      {failed ? <div className="audio-cover" role="alert">Could not play this source. Try another file or link.</div>
-        : item.audio && <AudioCover source={source} title={item.name} />}
+      {trouble === 'failed' ? <div className="audio-cover" role="alert">Could not play this source. Try another file or link.</div>
+        : item.audio && <AudioCover source={input} title={item.name} />}
+      {trouble === 'lost' && <div className="lost" role="alert">No connection. Trying again.</div>}
       {children}
     </MediaPlayer>
   )
@@ -255,7 +230,7 @@ export const PlayerView = ({ playing, fullscreen, leave }: {
   const { playback, imports, dialog, items, bookmark } = useApp()
   const chosen = useSettings()
   const cadence = usePlayerCadence()
-  const { source, item, native } = playing
+  const { source, item } = playing
   const { expanded, previous, next } = playback
   useNowPlaying(item)
   const options = {
@@ -279,8 +254,7 @@ export const PlayerView = ({ playing, fullscreen, leave }: {
     <PlaybackEvents playing={playing} />
     {!expanded && <Mini item={item} />}
   </>
-  if (native) return <NativePlayer item={item} source={native} options={options}>{observer}</NativePlayer>
-  if (!source) return null
+  if (!source) return <NativePlayer playing={playing} options={options}>{observer}</NativePlayer>
 
   return (
     <MediaPlayer {...playerAssets} {...options} publicPath={source.publicPath}

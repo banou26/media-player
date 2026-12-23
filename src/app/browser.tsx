@@ -103,8 +103,7 @@ const MediaItem = ({ item, index, shown, queue, list, note }: {
         aria-label={'Play ' + name} aria-describedby={['detail', 'time', 'art'].map(part => about + part).join(' ')} aria-current={current || undefined}
         onClick={event => {
           if (event.shiftKey || event.ctrlKey || event.metaKey || selection.length) select(event)
-          else if (current) playback.setExpanded(true)
-          else void playback.play(item, queue())
+          else playback.open(item, queue())
         }}>
         <Artwork item={item} compact={!grid} id={about + 'art'} />
         <span className="title-block">

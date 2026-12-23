@@ -1091,6 +1091,29 @@ const hdrPqFixture = (name, ...codec) => async () => {
   return path
 }
 
+/** An HLS stream of 30 pieces of a second each, `0.ts` and on. */
+export const ensureStreamFixture = async () => {
+  const path = PUBLIC_DIR + 'stream/index.m3u8'
+  if (await exists(path)) return path
+  await mkdir(PUBLIC_DIR + 'stream', { recursive: true })
+  await run('ffmpeg', [
+    '-y', '-loglevel', 'error',
+    '-f', 'lavfi', '-i', 'testsrc=size=160x90:rate=24:duration=30', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=30',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-g', '24', '-sc_threshold', '0', '-c:a', 'aac',
+    '-f', 'hls', '-hls_time', '1', '-hls_list_size', '0', '-hls_segment_filename', PUBLIC_DIR + 'stream/%d.ts', path,
+  ])
+  return path
+}
+
+/** A song in the container of a film. */
+export const ensureSongFixture = async () => {
+  const path = PUBLIC_DIR + 'song.webm'
+  if (await exists(path)) return path
+  await mkdir(PUBLIC_DIR, { recursive: true })
+  await run('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=5', '-c:a', 'libopus', path])
+  return path
+}
+
 const softwareFixtures = [
   softwareFixture('software-hi10', 'libx264', 'yuv420p10le'),
   softwareFixture('software-mpeg4', 'mpeg4', 'yuv420p'),
@@ -1100,7 +1123,7 @@ const softwareFixtures = [
 ]
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  for (const make of [...softwareFixtures, ensureNormalizerFixtures, ensureLoudFixture, ensureCueFixture, ensureStepFixture, ensureLongGopFixture, ensureSparseKeyframesFixture, ensurePictureEndsFixture, ensureShortAudioFixture, ensureShortVideoFixture, ensureShorterAudioFixture, ensureShortGopFixture, ensureEac3Fixture, ensureFixture, ensureHdrFixture, ensureNativeFixture, ensureScaleFixture, ensureSeekFixture, ensureSubRipFixture, ensureMatrixFixture, ensureMatrixDefaultFixture, ensureHeaderFixture, ensureCjkFixture, ensureStallFixture, ensureThumbnailFixture, ensureChapterFixture, ensureAnimeFixture, ensureFrameStepFixture, ensureFrameStep60Fixture, ensurePictureTimeFixture, ensurePictureWideFixture, ensurePictureTallFixture, ensureLanguagesFixture, ensureLanguagesUndFixture]) {
+  for (const make of [...softwareFixtures, ensureNormalizerFixtures, ensureLoudFixture, ensureCueFixture, ensureStepFixture, ensureLongGopFixture, ensureSparseKeyframesFixture, ensurePictureEndsFixture, ensureShortAudioFixture, ensureShortVideoFixture, ensureShorterAudioFixture, ensureShortGopFixture, ensureEac3Fixture, ensureFixture, ensureHdrFixture, ensureNativeFixture, ensureScaleFixture, ensureSeekFixture, ensureSubRipFixture, ensureMatrixFixture, ensureMatrixDefaultFixture, ensureHeaderFixture, ensureCjkFixture, ensureStallFixture, ensureThumbnailFixture, ensureChapterFixture, ensureAnimeFixture, ensureFrameStepFixture, ensureFrameStep60Fixture, ensurePictureTimeFixture, ensurePictureWideFixture, ensurePictureTallFixture, ensureLanguagesFixture, ensureLanguagesUndFixture, ensureStreamFixture, ensureSongFixture]) {
     const path = await make()
     const { size } = await stat(path)
     console.log(`fixture ready: ${path} (${size} bytes)`)

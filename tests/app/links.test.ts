@@ -1,0 +1,257 @@
+/// <reference types="node" />
+import type { IncomingMessage, Server, ServerResponse } from 'node:http'
+import type { Page } from 'playwright'
+
+import { readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { afterAll, beforeAll, beforeEach, expect, it } from 'vite-plus/test'
+
+import { click, fixture, playing, titles, wake, wave, withPage } from './app.fixture'
+
+type Handler = (request: IncomingMessage, response: ServerResponse, name: string) => void
+
+const cors = { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'content-range' }
+const types: Record<string, string> = { mp4: 'video/mp4', webm: 'video/webm', wav: 'audio/wav', ts: 'video/mp2t', m3u8: 'application/vnd.apple.mpegurl' }
+const song = wave({}, 96_000 * 60, 96_000)
+const contents = (name: string) => name === 'song.wav' ? song : readFileSync(fixture(name))
+
+/** Gives a file as an ordinary server does. */
+const give = (request: IncomingMessage, response: ServerResponse, body: Buffer, headers: Record<string, string>) => {
+  const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '') ?? []
+  const start = Number(from ?? 0)
+  const end = Math.min(Number(to || body.length - 1), body.length - 1)
+  response.writeHead(from ? 206 : 200, {
+    'accept-ranges': 'bytes', 'content-length': end - start + 1, ...from && { 'content-range': `bytes ${start}-${end}/${body.length}` }, ...headers,
+  })
+  response.end(request.method === 'HEAD' ? undefined : body.subarray(start, end + 1))
+}
+const file: Handler = (request, response, name) =>
+  give(request, response, contents(name), { ...cors, 'content-type': types[name.split('.').at(-1)!] })
+
+const handlers: Record<string, Handler> = { file }
+let server: Server
+let host: string
+beforeAll(async () => {
+  server = createServer((request, response) => {
+    if (request.method === 'OPTIONS') return response.writeHead(204, { ...cors, 'access-control-allow-headers': 'range' }).end()
+    const [, mode, ...path] = new URL(request.url!, 'http://localhost').pathname.split('/')
+    const handler = handlers[mode]
+    if (handler) handler(request, response, path.join('/'))
+    else response.writeHead(404, cors).end()
+  })
+  await new Promise<void>(resolve => { server.listen(0, '127.0.0.1', resolve) })
+  host = 'http://127.0.0.1:' + (server.address() as { port: number }).port
+})
+afterAll(() => {
+  server.closeAllConnections()
+  server.close()
+})
+
+let away = false
+beforeEach(() => { away = false })
+handlers.flaky = (request, response, name) => {
+  if (away) response.writeHead(503, cors).end()
+  else file(request, response, name)
+}
+const list = (lines: string[]) => ['#EXTM3U', ...lines].join('\n') + '\n'
+
+const openLink = (page: Page, path: string) => page.evaluate(url => {
+  const clipboardData = new DataTransfer()
+  clipboardData.setData('text', url)
+  document.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true }))
+}, new URL(path, host).href)
+const time = (page: Page) => page.evaluate(() => document.querySelector<HTMLMediaElement>('.stage video, .stage audio')?.currentTime ?? 0)
+const reaches = (page: Page, seconds: number) => expect.poll(() => time(page), { timeout: 20_000 }).toBeGreaterThan(seconds)
+const alerts = (page: Page, timeout = 10_000) => expect.poll(() => page.locator('.stage [role=alert]').allTextContents(), { timeout })
+const lost = 'No connection. Trying again.'
+const refused = 'Could not play this source. Try another file or link.'
+
+it('opens what a link leads to when its name does not tell', () => withPage(async page => {
+  handlers.listen = (request, response) => file(request, response, 'song.wav')
+  handlers.watch = (request, response, name) => file(request, response, 'stream/' + (name || 'index.m3u8'))
+  handlers.channels = (_, response) => {
+    response.writeHead(200, { ...cors, 'content-type': 'audio/x-mpegurl' })
+      .end(list(['#EXTINF:-1,First', host + '/file/test-video.mp4', '#EXTINF:-1,Second', host + '/file/song.wav']))
+  }
+  await openLink(page, '/listen?id=1')
+  await playing(page)
+  expect(await page.locator('.stage audio').count()).toBe(1)
+  await openLink(page, '/watch/?id=2')
+  await expect.poll(() => page.locator('.stage video').count()).toBe(1)
+  await reaches(page, 1)
+  for (const path of ['/channels/all.m3u8', '/channels/get.php?type=m3u_plus']) {
+    await openLink(page, path)
+    await expect.poll(() => titles(page)).toEqual(['First', 'Second'])
+    await click(page, 'Links', 'nav')
+  }
+  // the list itself is no link of its own
+  expect(await titles(page)).not.toContain('all')
+  handlers.expired = (_, response) => { response.writeHead(200, { ...cors, 'content-type': 'text/html' }).end('<!doctype html>\n<p>Sign in\n') }
+  await openLink(page, '/expired/more.m3u8')
+  await alerts(page).toEqual([refused])
+  expect(await page.locator('nav').getByText('more').count()).toBe(0)
+}))
+
+it('plays a song that was saved as a film', () => withPage(async page => {
+  await page.locator('input[type=file]').setInputFiles(fixture('song.webm'))
+  await playing(page)
+  expect(await page.locator('.stage audio').count()).toBe(1)
+}))
+
+it('goes on where a song was once its server is back, playing or paused', () => withPage(async page => {
+  // the first answer ends early, and with the server away nothing comes after it
+  let cut = true
+  let refusals = 0
+  handlers.radio = (request, response) => {
+    if (away && request.method === 'GET') refusals++
+    if (away) return void response.writeHead(503, cors).end()
+    const [, from] = /^bytes=(\d+)-/.exec(request.headers.range ?? '') ?? []
+    if (!cut || !from) return file(request, response, 'song.wav')
+    const start = Number(from)
+    response.writeHead(206, { ...cors, 'content-type': 'audio/wav', 'content-length': song.length - start, 'content-range': `bytes ${start}-${song.length - 1}/${song.length}` })
+    response.write(song.subarray(start, start + 500_000))
+    setTimeout(() => {
+      away = true
+      response.destroy()
+    }, 500)
+  }
+  for (const paused of [false, true]) {
+    cut = true
+    away = false
+    refusals = 0
+    await openLink(page, '/radio/song.wav')
+    await playing(page)
+    await page.evaluate(paused => {
+      const audio = document.querySelector('audio')!
+      audio.currentTime = 3
+      if (paused) audio.pause()
+    }, paused)
+    await alerts(page).toEqual([lost])
+    const reached = await time(page)
+    expect(reached).toBeGreaterThan(2.9)
+    // the first try comes too early
+    await expect.poll(() => refusals, { timeout: 20_000 }).toBeGreaterThan(1)
+    cut = away = false
+    await alerts(page, 30_000).toEqual([])
+    if (paused) await page.waitForTimeout(1000)
+    else await reaches(page, reached + 1)
+    expect(await page.evaluate(() => document.querySelector('audio')!.paused)).toBe(paused)
+    if (paused) expect(await time(page)).toBeCloseTo(reached, 1)
+  }
+}), 60_000)
+
+it('gives up on a damaged film soon, which its server gives without leave to read it', () => withPage(async page => {
+  const film = Buffer.from(contents('test-video.mp4')).fill(0, 40_000)
+  handlers.damaged = (request, response) => give(request, response, film, { 'content-type': 'video/mp4' })
+  await openLink(page, '/damaged/film.mp4')
+  await playing(page)
+  await alerts(page).toEqual([lost])
+  await alerts(page).toEqual([refused])
+}))
+
+it('starts a link that had failed when it is pressed again', () => withPage(async page => {
+  away = true
+  await openLink(page, '/flaky/song.wav')
+  await alerts(page).toEqual([refused])
+  away = false
+  await wake(page)
+  await click(page, 'Back to library')
+  await click(page, 'Videos', 'nav')
+  await click(page, 'Music', 'nav')
+  await click(page, 'Play song.wav', '.browser')
+  await playing(page)
+  await alerts(page).toEqual([])
+}))
+
+it('goes past pieces that a stream has lost', () => withPage(async page => {
+  handlers.holes = (request, response, name) => {
+    if (/^[56]\.ts$/.test(name)) response.writeHead(404, cors).end()
+    else file(request, response, 'stream/' + name)
+  }
+  await openLink(page, '/holes/index.m3u8')
+  await reaches(page, 9)
+  await alerts(page).toEqual([])
+}))
+
+it('says that a stream is live, and goes on with it once its server is back', () => withPage(async page => {
+  const born = Date.now()
+  handlers.live = (request, response, name) => {
+    if (away) return void response.writeHead(503, cors).end()
+    if (name !== 'index.m3u8') return file(request, response, 'stream/' + name)
+    const last = Math.min(Math.floor((Date.now() - born) / 1000) + 5, 29)
+    const pieces = Array.from({ length: 6 }, (_, index) => last - 5 + index)
+    response.writeHead(200, { ...cors, 'content-type': types.m3u8, 'cache-control': 'no-store' }).end(list([
+      '#EXT-X-VERSION:3', '#EXT-X-TARGETDURATION:1', '#EXT-X-MEDIA-SEQUENCE:' + pieces[0], ...pieces.flatMap(piece => ['#EXTINF:1.0,', piece + '.ts']),
+    ]))
+  }
+  await openLink(page, '/live/index.m3u8')
+  await reaches(page, 1)
+  await wake(page)
+  await page.locator('.control-bar').getByText('Live', { exact: true }).waitFor()
+  away = true
+  await alerts(page, 30_000).toEqual([lost])
+  const reached = await time(page)
+  away = false
+  await reaches(page, reached + 2)
+  await alerts(page).toEqual([])
+}), 90_000)
+
+it('leaves a stream that no page may read to the browser', () => withPage(async page => {
+  handlers.closed = (request, response, name) => give(request, response, contents('stream/' + name), { 'content-type': types[name.split('.').at(-1)!] })
+  await openLink(page, '/closed/index.m3u8')
+  if (await page.evaluate(() => document.createElement('video').canPlayType('application/vnd.apple.mpegurl'))) await reaches(page, 1)
+  else await alerts(page).toEqual([refused])
+}))
+
+const nearEnd = (page: Page) => page.evaluate(() => {
+  const video = document.querySelector('video')!
+  video.currentTime = video.duration - 0.25
+})
+const current = (page: Page) => expect.poll(() => page.title().then(title => title.replace(' - FKN Player', '')), { timeout: 15_000 })
+const queue = async (page: Page, names: string[], mode = 'file') => {
+  handlers.queue = (_, response) => {
+    response.writeHead(200, cors).end(list(names.flatMap(name => ['#EXTINF:5,' + name, `${host}/${name === names[0] ? 'file' : mode}/test-video.mp4?${name}`])))
+  }
+  await openLink(page, '/queue/all.m3u')
+  await click(page, 'Play ' + names[0])
+  await current(page).toBe(names[0])
+  await playing(page)
+}
+
+it('waits with the queue for a network', () => withPage(async page => {
+  const waiting = page.locator('.notifications').getByText('No connection. Waiting to open Two')
+  await queue(page, ['One', 'Two', 'Three'])
+  await page.context().setOffline(true)
+  await nearEnd(page)
+  await waiting.waitFor()
+  await page.waitForTimeout(700)
+  expect(await page.title()).toBe('One - FKN Player')
+  await page.context().setOffline(false)
+  await current(page).toBe('Two')
+  await playing(page)
+
+  // the network goes away once the link has answered and the decoder is there
+  handlers.vanishing = (request, response, name) => {
+    if (request.headers.range === 'bytes=0-1023') return file(request, response, name)
+    void page.context().setOffline(true)
+    response.destroy()
+  }
+  await queue(page, ['One', 'Two', 'Three'], 'vanishing')
+  await nearEnd(page)
+  await waiting.waitFor()
+  handlers.vanishing = file
+  await page.context().setOffline(false)
+  await current(page).toBe('Two')
+  await playing(page)
+}), 60_000)
+
+it('goes on in the queue past a link whose server never answers', () => withPage(async page => {
+  await page.evaluate(() => {
+    const { timeout } = AbortSignal
+    AbortSignal.timeout = ms => timeout.call(AbortSignal, ms / 20)
+  })
+  handlers.silent = (request, response, name) => { if (!request.url!.endsWith('Two')) file(request, response, name) }
+  await queue(page, ['One', 'Two', 'Three'], 'silent')
+  await nearEnd(page)
+  await current(page).toBe('Three')
+}))

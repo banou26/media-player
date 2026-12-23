@@ -226,13 +226,7 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
 
   const link = (value: string, save = false) => {
     try {
-      const url = new URL(value, location.href)
-      const item = networkItem(url.href, save)
-      if (/\.m3u$/i.test(url.pathname)) {
-        void importList(item.url)
-        return true
-      }
-      receive([item], 'play')
+      receive([networkItem(new URL(value, location.href).href, save)], 'play')
       return true
     } catch {
       notify('Enter an HTTP or HTTPS media link.')
@@ -248,7 +242,7 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
     if (!picked.length || picked.includes(null)) notify('Choose a folder with Add folder.')
   }
 
-  return { chooseFiles, openFiles, chooseFolder, choosePlaylist, chooseSubtitles, refresh, link, drop, scanning, stop }
+  return { chooseFiles, openFiles, chooseFolder, choosePlaylist, chooseSubtitles, importList, refresh, link, drop, scanning, stop }
 }
 
 type DropItem = DataTransferItem & { getAsFileSystemHandle?: () => Promise<FileSystemHandle | null> }

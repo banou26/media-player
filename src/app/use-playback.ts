@@ -11,7 +11,7 @@ import { DecoderLoadError, libavPath } from '../asset-urls'
 import { settings } from '../settings'
 import { asFile, isThere, requestRead, resolveFile } from './files'
 import { resumable, step } from './library'
-import { isStream } from './playlists'
+import { isOffline, lookAt, rest } from './links'
 
 /** Each open has its own identity even if two sources have exactly the same byte length. */
 export type Playing = {
@@ -19,8 +19,11 @@ export type Playing = {
   sequence: number
   /** Whether a person asked for it, and the queue did not come to it by itself. */
   gesture: boolean
+  /** The file or the link itself, for the browser's own player where there is no `source`. */
+  input: File | string
+  /** Whether the link is an HLS stream. */
+  stream?: boolean
   source?: RemuxerInput & { publicPath: string }
-  native?: File | string
   subtitles: ExternalSubtitleTrack[]
   selected?: { id: string, seq: number }
   start: number
@@ -39,15 +42,6 @@ const tracksFor = async (files: LocalFile[]) => {
   return readDroppedSubtitleFiles(loaded.filter(file => file !== null))
 }
 
-const networkSource = async (url: string, name: string) => {
-  const source = await inputToRemuxerInput({ url, name })
-  // Cross-origin servers can expose the two-byte probe's Content-Length but hide Content-Range.
-  if (source.length > 2) return source
-  const head = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(12_000) })
-  const length = Number(head.headers.get('content-length'))
-  if (head.ok && Number.isSafeInteger(length) && length > 2) return inputToRemuxerInput({ url, name, length })
-}
-
 /** Choosing the file or its folder again would not help. */
 class Unplayable extends Error {}
 
@@ -61,7 +55,8 @@ const readFile = async (item: Media, access: Access) => {
   return local
 }
 
-const load = async (item: Media, access: AccessMap, gesture: boolean) => {
+/** Nothing for a link that leads to a playlist. */
+const load = async (item: Media, access: AccessMap, gesture: boolean, offline: () => Promise<void>) => {
   const key = item.folder ?? item.id
   const handle = access.get(key)
   // A new entry tells every preview from this folder that it can be read again.
@@ -69,15 +64,15 @@ const load = async (item: Media, access: AccessMap, gesture: boolean) => {
   const local = handle && await readFile(item, handle)
   const input = item.url ?? local?.file
   if (!input) throw new Error('File unavailable')
-  if (item.audio || (item.url && isStream(item.url))) return { native: input, subtitles: [] }
+  if (item.audio) return { item, input, subtitles: [] }
 
-  const [source, subtitles] = await Promise.all([
-    typeof input === 'string' ? networkSource(input, item.name).catch(() => undefined)
-      : inputToRemuxerInput({ blob: input }),
+  const [{ kind, source }, subtitles] = await Promise.all([
+    typeof input === 'string' ? lookAt(input, item.name, offline)
+      : inputToRemuxerInput({ blob: input }).then(source => ({ kind: 'film', source })),
     local ? tracksFor(local.subtitles).catch(() => []) : [],
   ])
-  // A server may permit native video playback without exposing a byte-range reader to the page.
-  if (!source) return { native: input, subtitles }
+  if (kind === 'list') return
+  if (!source) return { item: { ...item, audio: kind === 'sound' }, input, stream: kind === 'stream', subtitles }
   if (readDelay > 0) {
     const read = source.read
     source.read = async (offset, size) => {
@@ -85,7 +80,7 @@ const load = async (item: Media, access: AccessMap, gesture: boolean) => {
       return read(offset, size)
     }
   }
-  return { source: { ...source, publicPath: await libavPath() }, subtitles }
+  return { item, input, source: { ...source, publicPath: await libavPath() }, subtitles }
 }
 
 /** Preserve the original play request across the user's permission prompt. */
@@ -101,13 +96,17 @@ type Options = {
   view: View
   setView: (view: View) => void
   reconnect: (request: Reconnect) => void
+  openList: (link: Media) => void
   notify: (message: string) => void
 }
 
 /** The queue belongs to the app. Only successfully resolved sources replace the active player. */
-export const usePlayback = ({ access, library, items, history, setHistory, setQueue, view, setView, reconnect, notify }: Options) => {
+export const usePlayback = ({
+  access, library, items, history, setHistory, setQueue, view, setView, reconnect, openList, notify,
+}: Options) => {
   const [playing, setPlaying] = useState<Playing>()
   const [pending, setPending] = useState<Media>()
+  const [offline, setOffline] = useState(false)
   const expanded = !!playing && view !== 'library'
   const beside = expanded && view === 'beside'
   const setExpanded = (expand: boolean) => setView(expand ? 'theater' : 'library')
@@ -134,6 +133,10 @@ export const usePlayback = ({ access, library, items, history, setHistory, setQu
     setPending(undefined)
   }
   useEffect(() => () => { ++ticket.current }, [])
+  const startOf = (item: Media) => {
+    const progress = history[item.id]
+    return library.keepHistory && resumable(item, progress) ? progress.time : 0
+  }
 
   const play = async (item: Media, queue?: string[], resume = true, gesture = true) => {
     const sequence = ++ticket.current
@@ -145,13 +148,18 @@ export const usePlayback = ({ access, library, items, history, setHistory, setQu
       if (isOver(sleepTimer)) setSleepTimer(null)
     }
     setPending(item)
+    setOffline(false)
     try {
-      const content = await load(item, access, gesture)
+      const content = await load(item, access, gesture, async () => {
+        if (sequence !== ticket.current) throw new DOMException('Cancelled', 'AbortError')
+        setOffline(true)
+        await rest(5)
+      })
       if (sequence !== ticket.current) return
-      const progress = history[item.id]
-      const start = resume && library.keepHistory && resumable(item, progress) ? progress.time : 0
+      if (!content && gesture) return openList(item)
+      if (!content) throw new Error('A playlist in the queue')
       if (gesture) failed.clear()
-      setPlaying({ item, sequence, gesture, ...content, start })
+      setPlaying({ sequence, gesture, ...content, start: resume ? startOf(content.item) : 0 })
       if (queue) setQueue(queue)
       if ((queue || !playing) && !beside) {
         setExpanded(true)
@@ -160,13 +168,19 @@ export const usePlayback = ({ access, library, items, history, setHistory, setQu
     } catch (cause) {
       if (sequence !== ticket.current) return
       failed.add(item.id)
-      if (!gesture) latest.current(item)
+      if (!gesture) latest.current.passOver(item)
       else if (cause instanceof Unplayable || cause instanceof DecoderLoadError) notify(cause.message)
       else if (item.url) notify('Could not open the link. Check the address and byte-range support.')
       else reconnect({ item, queue, resume })
     } finally {
       if (sequence === ticket.current) setPending(undefined)
     }
+  }
+
+  /** Shows the player with what is playing. Anything else starts, and so does what has failed. */
+  const open = (item: Media, queue?: string[]) => {
+    if (item.id === current && !failed.has(item.id)) setExpanded(true)
+    else void play(item, queue)
   }
 
   const select = (id: string, gesture = true) => {
@@ -206,8 +220,8 @@ export const usePlayback = ({ access, library, items, history, setHistory, setQu
     notify('Could not play “' + item.name + '”.')
     if (!stay) goOn()
   }
-  const latest = useRef(passOver)
-  latest.current = passOver
+  const latest = useRef({ passOver, play })
+  latest.current = { passOver, play }
 
   /** A file that stopped after its header comes to its end as well, but without having played. */
   const ended = (played: boolean) => {
@@ -217,8 +231,22 @@ export const usePlayback = ({ access, library, items, history, setHistory, setQu
     goOn()
   }
 
-  /** What is playing cannot go on. An item that a person asked for stays, with the player's own message. */
-  const giveUp = () => { if (playing && !playing.gesture && !pending) passOver(playing.item) }
+  /** What is playing cannot go on, or not yet. An item that a person asked for stays, with the player's own message. */
+  const giveUp = async (cause?: unknown) => {
+    if (!playing || pending) return
+    const { item, source, start, gesture } = playing
+    if (source && cause instanceof Error && cause.message.includes('No decodable video track')) {
+      // a song saved as a film, which the browser plays
+      const song = { ...item, audio: true }
+      return setPlaying({ ...playing, item: song, source: undefined, start: start && startOf(song) })
+    }
+    const sequence = ticket.current
+    const again = !!item.url && await isOffline()
+    if (sequence !== ticket.current) return
+    if (again) void latest.current.play(item, undefined, true, gesture)
+    else if (gesture) failed.add(item.id)
+    else latest.current.passOver(item)
+  }
 
   const close = () => {
     cancel()
@@ -228,8 +256,9 @@ export const usePlayback = ({ access, library, items, history, setHistory, setQu
   }
 
   return {
-    playing, pending, current, previous, next, repeat, setRepeat, sleepTimer, setSleepTimer, expanded, setExpanded, beside, setBeside, showQueue, setShowQueue,
-    play, cancel, select, ended, giveUp, close, remember, addSubtitles,
+    playing, pending, offline, current, previous, next, repeat, setRepeat, sleepTimer, setSleepTimer,
+    expanded, setExpanded, beside, setBeside, showQueue, setShowQueue,
+    play, open, cancel, select, ended, giveUp, close, remember, addSubtitles,
   }
 }
 

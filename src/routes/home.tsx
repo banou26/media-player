@@ -113,7 +113,7 @@ const usePageEvents = () => {
 
 const Desk = () => {
   const { playback, imports, message } = useApp()
-  const { playing, expanded, showQueue, pending, beside } = playback
+  const { playing, expanded, showQueue, pending, offline, beside } = playback
   const theater = useTheater()
   const dragging = usePageEvents()
   const { outdated, ignore } = useOutdated(playing)
@@ -142,7 +142,7 @@ const Desk = () => {
       <Dialogs />
       <div className="notifications" role="status">
         {message && <div>{message}</div>}
-        {pending && <div>Opening {pending.name}<Button icon={X} label="Cancel opening" onClick={playback.cancel} /></div>}
+        {pending && <div>{offline ? 'No connection. Waiting to open' : 'Opening'} {pending.name}<Button icon={X} label="Cancel opening" onClick={playback.cancel} /></div>}
         {scanning && <div>Scanning {scanning.name} · {scanning.count}<Button icon={X} label="Stop scanning" onClick={imports.stop} /></div>}
         {outdated && (
           <div>
