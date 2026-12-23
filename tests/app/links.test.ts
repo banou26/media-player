@@ -4,9 +4,10 @@ import type { Page } from 'playwright'
 
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vite-plus/test'
 
-import { click, fixture, playing, titles, wake, wave, withPage } from './app.fixture'
+import { click, fixture, playing, root, titles, wake, wave, withPage } from './app.fixture'
 
 type Handler = (request: IncomingMessage, response: ServerResponse, name: string) => void
 
@@ -219,6 +220,8 @@ const queue = async (page: Page, names: string[], mode = 'file') => {
 }
 
 it('waits with the queue for a network', () => withPage(async page => {
+  // On the site a browser keeps the decoder. Playwright turns the cache off, and the previews can ask for it late.
+  await page.route('**/libav*.wasm*', route => route.fulfill({ path: join(root, new URL(route.request().url()).pathname) }))
   const waiting = page.locator('.notifications').getByText('No connection. Waiting to open Two')
   await queue(page, ['One', 'Two', 'Three'])
   await page.context().setOffline(true)
