@@ -59,7 +59,7 @@ ${popoverStyle}
     &:focus-visible { outline: 2px solid white; outline-offset: -3px; }
     @media (pointer: coarse) { min-height: 44px; }
   }
-  .layer-switch { flex: 1; justify-content: space-between; padding: 8px 4px 8px 12px; }
+  .layer-switch { flex: 1; justify-content: space-between; gap: 12px; padding: 8px 4px 8px 12px; }
   .layer-open { justify-content: center; width: 42px; border-left: 1px solid #555; }
 }
 

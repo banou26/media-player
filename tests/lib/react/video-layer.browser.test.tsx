@@ -1,3 +1,4 @@
+import { page } from 'vite-plus/test/browser'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { render } from 'vitest-browser-react'
 
@@ -199,6 +200,24 @@ it('enables a named layer from Settings without restarting the video and remembe
     await second.unmount()
   } finally {
     localStorage.removeItem(option.preference)
+  }
+})
+
+it('keeps the name of a layer that cannot run apart from the word for that in a narrow player', async () => {
+  await page.viewport(360, 640)
+  // the longest row, so the menu is as narrow as it lets it be
+  const option = { label: 'Frameinterpolation', preference: 'test.layer.missing', available: false, settings: <p />, mount: () => ({ onOutput: () => {}, destroy: () => {} }) }
+  const view = await render(<MediaPlayer {...await source()} {...playerAssets} thumbnailsEnabled={false} videoLayer={option} />)
+  try {
+    document.querySelector<HTMLElement>('.settings')!.click()
+    const row = () => document.querySelector<HTMLElement>('.layer-switch')
+    await expect.poll(() => row()?.textContent).toBe('FrameinterpolationUnavailable')
+    const name = document.createRange()
+    name.selectNode(row()!.firstChild!)
+    expect(row()!.lastElementChild!.getBoundingClientRect().left - name.getBoundingClientRect().right).toBeGreaterThanOrEqual(12)
+  } finally {
+    await view.unmount()
+    await page.viewport(1280, 720)
   }
 })
 
