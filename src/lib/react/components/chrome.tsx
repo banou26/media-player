@@ -151,6 +151,15 @@ const style = css`
     filter: opacity(0.999);
   }
 
+  /* Safari's window has the lines in it. The page would show them twice more: here, and small over Safari's own note, in
+     the box from which the window's are painted, wherever it is. Without opacity the window has none (iPadOS 26.5). */
+  &:not([data-chromium]):has(video:picture-in-picture) > div.subtitles {
+    visibility: hidden;
+  }
+  &:not([data-chromium]) video:picture-in-picture::-webkit-media-text-track-container {
+    margin-top: -200vh;
+  }
+
   &.hide {
     cursor: none;
   }

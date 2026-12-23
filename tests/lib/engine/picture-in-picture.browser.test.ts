@@ -103,7 +103,6 @@ describe('picture in picture mode detection', () => {
   })
 
   it('offers nothing where neither arm can work, rather than a dead control', () => {
-    // Safari: its picture in picture is webkitSetPresentationMode, which neither arm drives.
     stub(HTMLVideoElement.prototype, 'requestPictureInPicture', undefined)
     stub(Document.prototype, 'pictureInPictureEnabled', false)
     hide(HTMLVideoElement.prototype, 'mozCaptureStream')

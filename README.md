@@ -434,8 +434,12 @@ back. Fullscreen is not offered in the window. The page's stylesheets are copied
 app's own overlay keeps its styles, except for a rule that reaches it through the page's own
 ancestors of the player.
 
-Everywhere else (a player in a frame, where that window cannot open, Chrome on Android, Firefox) the
-subtitles are composited into the picture, as follows.
+Safari takes the film's own video into its window. The subtitles go along as text there, with their
+italics, bold and underline, and the window closes once the film changes.
+
+Everywhere else (a player in a frame, where that window cannot open, Chrome on Android, Firefox, and in
+Safari a film that the player decodes itself or turns) the subtitles are composited into the picture, as
+follows.
 
 Subtitles are painted by jassub onto a canvas over the video, and picture in picture takes a video
 element and nothing else, so the browser has no way to composite the two: a plain

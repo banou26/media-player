@@ -1,11 +1,12 @@
-import { describe, expect, it } from 'vite-plus/test'
+import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import { userEvent } from 'vite-plus/test/browser'
 import { render } from 'vitest-browser-react'
 
 import MediaPlayer from '../../../src/lib/react/video-player'
 import { HAND_OVER_MS } from '../../../src/lib/engine/picture-in-picture'
 import { playerAssets } from '../../../src/asset-urls'
-import { FILE, mistakes, photoOf, turned } from './picture.fixture'
+import { FILE, mistakes, photograph, photoOf, turned } from './picture.fixture'
+import { painted } from './subtitle-surface.fixture'
 
 /**
  * Every test that opens a real window lives in this file: the browser has one window, and test files run in
@@ -170,4 +171,97 @@ describe('a picture turned in the page', () => {
       await done()
     }
   }, 90_000)
+})
+
+describe('in Safari', () => {
+  /** It opens a window only in a press, or in a timer which the press has set for within a second (iPadOS 26.5, 2026-12-23). */
+  const likeSafari = () => {
+    const { setTimeout } = window
+    const { prototype } = HTMLVideoElement
+    const { requestPictureInPicture } = prototype
+    let [pressed, allowed] = [false, false]
+    const allow = () => {
+      allowed = true
+      setTimeout(() => { pressed = allowed = false })
+    }
+    const listening = new AbortController()
+    const listen = (type: string, listener: (event: Event) => void) => addEventListener(type, listener, { capture: true, signal: listening.signal })
+    listen('click', () => {
+      pressed = true
+      allow()
+    })
+    for (const type of ['enterpictureinpicture', 'leavepictureinpicture']) {
+      listen(type, ({ target }) => { target!.dispatchEvent(new Event('webkitpresentationmodechanged')) })
+    }
+    Object.defineProperty(prototype, 'webkitPresentationMode', {
+      configurable: true,
+      get(this: HTMLVideoElement) { return document.pictureInPictureElement === this ? 'picture-in-picture' : 'inline' },
+    })
+    const mocks = [
+      vi.spyOn(Navigator.prototype, 'vendor', 'get').mockReturnValue('Apple Computer, Inc.'),
+      vi.spyOn(window, 'setTimeout').mockImplementation(((run: () => void, ms = 0) =>
+        setTimeout(pressed && ms <= 1000 ? () => { allow(); run() } : run, ms)) as typeof setTimeout),
+      vi.spyOn(prototype, 'requestPictureInPicture').mockImplementation(function (this: HTMLVideoElement) {
+        return allowed ? requestPictureInPicture.call(this) : Promise.reject(new DOMException('No press', 'NotAllowedError'))
+      }),
+    ]
+    onTestFinished(() => {
+      listening.abort()
+      Reflect.deleteProperty(prototype, 'webkitPresentationMode')
+      for (const mock of mocks) mock.mockRestore()
+    })
+  }
+
+  it('takes the film itself, with the lines of its subtitle, which the page does not show as well then', async () => {
+    likeSafari()
+    const open = await openWindow(FIRST, NEXT, {
+      externalSubtitles: [{ id: 'en', language: 'en', label: 'English', format: 'srt', content: '1\n00:00:01,000 --> 00:00:09,000\nHello' }],
+      externalSubtitleSelection: { id: 'en', seq: 1 },
+    })
+    if (!open) return
+    const { container, first, opened, done } = open
+    container.querySelector('[data-chromium]')!.removeAttribute('data-chromium')
+    // Safari moves the box of a track's lines by its margin, and Chromium leaves it over the video
+    const moves = [...document.styleSheets].flatMap(({ cssRules }) => [...cssRules]).map(({ cssText }) => cssText)
+      .filter((text) => text.includes('text-track-container')).map((text) => text.replace('margin-top:', 'translate: 0'))
+    container.append(Object.assign(document.createElement('style'), {
+      textContent: [...moves, '.control-bar, .tooltips { opacity: 0 !important }'].join('\n'),
+    }))
+    const inTheWindow = () => [...first.textTracks].flatMap(({ mode, cues }) => mode === 'showing' ? [...cues!].map((cue) => (cue as VTTCue).text) : [])
+    /** White, which neither the film nor what the page shows in its place has in its lower third. */
+    const inThePage = async () => {
+      const { width, data } = await photograph(container)
+      return data.some((_, index) => index % 4 === 0 && index > data.length * 2 / 3 && index / 4 % width > 1 && data[index]! + data[index + 1]! + data[index + 2]! > 700)
+    }
+    try {
+      expect(opened).toBe(first)
+      await expect.poll(inTheWindow).toEqual(['Hello'])
+      first.currentTime = 2
+      expect(await painted(() => container.querySelector('.subtitles canvas'), 10_000), 'its time has come').toBeTruthy()
+      expect(await inThePage()).toBe(false)
+      await userEvent.click(container.querySelector('button.picture-in-picture')!)
+      await expect.poll(() => document.pictureInPictureElement).toBeNull()
+      expect(inTheWindow()).toEqual([])
+      await expect.poll(inThePage, { timeout: 5000 }).toBe(true)
+    } finally {
+      await done()
+    }
+  }, 90_000)
+
+  for (const [file, what] of [['/software-hi10.mkv', 'decodes itself'], ['/picture-turned.mp4', 'turns']] as const) {
+    it('takes the picture of a film that the player ' + what, async () => {
+      likeSafari()
+      const open = await openWindow(file)
+      if (!open) return
+      const { first, opened, done } = open
+      try {
+        expect(opened).not.toBe(first)
+        const { right, bottom } = opened.getBoundingClientRect()
+        expect(Math.min(right, bottom), 'Safari shows nothing of a video outside the view').toBeGreaterThan(0)
+        await expect.poll(() => sample(opened).split(',').some((value, index) => index % 4 < 3 && Number(value) > 100)).toBe(true)
+      } finally {
+        await done()
+      }
+    }, 90_000)
+  }
 })

@@ -1,4 +1,5 @@
 import { drawPicture, pictureChange, pictures, scaleIn, shownSize } from './picture'
+import { isAppleWebKit } from './playback'
 import { softwareFrame, videoSize } from './video-surface'
 /**
  * Picture in picture with the subtitles burned in.
@@ -194,11 +195,7 @@ const canOpenWindow = () =>
 export const isGecko = () =>
   typeof HTMLVideoElement !== 'undefined' && 'mozCaptureStream' in HTMLVideoElement.prototype
 
-/**
- * null means offer no control at all. That covers Safari, whose picture in picture is
- * `webkitSetPresentationMode` and not the W3C API, so neither arm here can drive it. A dead button
- * is worse than no button.
- */
+/** null means offer no control at all. A dead button is worse than no button. */
 export const pictureInPictureMode = (): PictureInPictureMode | null => {
   if (!canComposite()) return null
   if (canOpenWindow()) return 'window'
@@ -569,7 +566,8 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
     // Burn-in gets its real size from `present`. Firefox will not offer its own control below 140px
     // in either dimension, so the 1px parking spot the window arm uses can never qualify.
     if (mode === 'burn-in') present(mirror)
-    else mirror.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:-1px;top:-1px'
+    // inside the view, or Safari's window stays empty (iPadOS 26.5)
+    else mirror.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:0;top:0'
 
     // one frame before the capture starts, so the stream has content from its first moment
     draw(composite, context)
@@ -585,15 +583,11 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
     mirror.addEventListener('play', onBootPlay, { once: true })
     void mirror.play().catch(onBootPlay)
 
-    // requestPictureInPicture rejects while readyState is 0, and the wait is short enough that the
-    // click's transient user activation survives it.
-    if (mirror.readyState === 0) {
-      await new Promise<void>((resolve) => {
-        const done = () => { clearTimeout(timer); resolve() }
-        const timer = setTimeout(done, 1000)
-        mirror.addEventListener('loadedmetadata', done, { once: true })
-      })
-    }
+    // requestPictureInPicture rejects while readyState is 0. Safari takes a timer that the press has set for the press
+    // itself, for a second, and `loadedmetadata` not (iPadOS 26.5, 2026-12-23).
+    await new Promise<void>((resolve) => {
+      for (let ms = 0; ms < 1000; ms += 20) setTimeout(() => { if (mirror.readyState || ms === 980) resolve() }, ms)
+    })
 
     // A destroy or a re-entered toggle can land inside that wait. Binding anyway would leave listeners
     // and a Media Session handler pointing at a dead session for the rest of the page's life.
@@ -633,6 +627,12 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
         }
         await document.exitPictureInPicture().catch(() => {})
         return
+      }
+      if (isAppleWebKit()) {
+        if (document.pictureInPictureElement === video) return await document.exitPictureInPicture()
+        // Safari draws a text track of the video in its window, and a page behind another app draws nothing there. The
+        // window shows the picture as it is in the file, though.
+        if (video.videoWidth && !pictures.has(video)) return void await video.requestPictureInPicture()
       }
       // another element, including our own last mirror, may still hold the single slot
       if (mode !== 'burn-in' && document.pictureInPictureElement) {

@@ -28,13 +28,15 @@ const Lines = ({ track }: { track: TextTrack }) => {
 // a track that was added to an element stays there
 const added = new WeakMap<HTMLVideoElement, TextTrack>()
 
-const CHANGES = ['webkitbeginfullscreen', 'webkitendfullscreen']
+const CHANGES = ['webkitbeginfullscreen', 'webkitendfullscreen', 'webkitpresentationmodechanged']
+
+type WebKitVideo = HTMLVideoElement & { webkitDisplayingFullscreen?: boolean, webkitPresentationMode?: string }
 
 /**
- * An iPhone puts the video element alone in full screen, where nothing drawn beside it can be seen. The lines of the
- * chosen subtitle go along in a text track, which the phone draws by itself.
+ * An iPhone puts the video element alone in full screen, and Safari in its picture in picture window, where nothing drawn
+ * beside it can be seen. The lines of the chosen subtitle go along in a text track, which Safari draws by itself.
  */
-export const NativeFullscreenSubtitles = ({ video }: { video: HTMLVideoElement & { webkitDisplayingFullscreen?: boolean } }) => {
+export const NativeFullscreenSubtitles = ({ video }: { video: WebKitVideo }) => {
   const { format } = useLabels()
   const [track, setTrack] = useState<TextTrack>()
   useEffect(() => {
@@ -44,7 +46,7 @@ export const NativeFullscreenSubtitles = ({ video }: { video: HTMLVideoElement &
       if (track) track.mode = wanted ? 'showing' : 'disabled'
       setTrack(wanted ? track : undefined)
     }
-    const sync = () => show(video.webkitDisplayingFullscreen)
+    const sync = () => show(video.webkitDisplayingFullscreen || video.webkitPresentationMode === 'picture-in-picture')
     // the player before may have left it there
     sync()
     for (const type of CHANGES) video.addEventListener(type, sync)
