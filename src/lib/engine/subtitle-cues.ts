@@ -1,37 +1,59 @@
 import type { ExternalSubtitleFormat } from './subtitle-convert'
 
-import { compile } from 'ass-compiler'
+import { parse } from 'ass-compiler'
+
+import { toAssSubtitles } from './subtitle-convert'
 
 /** One timed subtitle cue, in seconds into playback, ready for DOM overlay rendering. */
 export type SubtitleCue = {
   start: number
   end: number
   text: string
+  /** The text as WebVTT writes it, where some of it is in italics, bold or underlined. */
+  markup?: string
 }
 
-const NAMED_ENTITIES: Readonly<Record<string, string>> = {
-  amp: '&',
-  lt: '<',
-  gt: '>',
-  quot: '"',
-  apos: "'",
-  nbsp: ' ',
-}
+const LOOKS = ['i', 'b', 'u'] as const
+/** What of the look of a line goes along where only its text is shown: italics, bold and underline. */
+export type Look = Partial<Record<typeof LOOKS[number], boolean>>
 
-const decodeEntities = (text: string) =>
-  text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, entity: string) => {
-    const lower = entity.toLowerCase()
-    if (lower in NAMED_ENTITIES) return NAMED_ENTITIES[lower]!
-    if (lower.startsWith('#x')) {
-      const code = Number.parseInt(lower.slice(2), 16)
-      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match
+/** What a style gives to its lines. */
+export const lookOf = ({ Italic, Bold, Underline }: Record<'Italic' | 'Bold' | 'Underline', string>): Look =>
+  ({ i: !!Number(Italic), b: !!Number(Bold), u: !!Number(Underline) })
+
+/** A line of an ASS script without its drawings, its overrides still in it. */
+const writtenPart = (raw: string) => raw
+  .replace(/\{[^}]*\\p[1-9][^}]*\}[\s\S]*?(?=\{[^}]*\\p0[^}]*\}|$)/g, '')
+  .replace(/\\[Nn]/g, '\n')
+  .replace(/\\h/g, ' ')
+  .trim()
+
+/** Strips ASS drawing blocks and override tags, leaving plain display text with newlines. */
+export const stripAssFormatting = (raw: string): string => writtenPart(raw).replace(/\{[^}]*\}/g, '').trim()
+
+export const escapeCueText = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+
+const markupOf = (raw: string, style: Look) => {
+  let look = style
+  return writtenPart(raw).replace(/\{([^}]*)\}|[^{]+/g, (part, overrides?: string) => {
+    if (overrides === undefined) {
+      return LOOKS.reduce((inner, name) => look[name] ? `<${name}>${inner}</${name}>` : inner, escapeCueText(part))
     }
-    if (lower.startsWith('#')) {
-      const code = Number.parseInt(lower.slice(1), 10)
-      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match
+    // `\r` goes back to the style, and so does one without a value. Bold can be a weight too, and `\bord` is none of them.
+    for (const [, name, value] of overrides.matchAll(/\\(?:r|([ibu])(\d*)(?![a-z]))/g)) {
+      look = name ? { ...look, [name]: value ? value === '1' || Number(value) > 500 : style[name as keyof Look] } : style
     }
-    return match
+    return ''
   })
+}
+
+/** The cue of an ASS line in that style, null for one that shows no text. */
+export const assCue = (start: number, end: number, raw: string, style: Look = {}): SubtitleCue | null => {
+  const text = stripAssFormatting(raw)
+  if (!text || !(end > start)) return null
+  const markup = markupOf(raw, style)
+  return { start, end, text, ...markup.includes('<') ? { markup } : {} }
+}
 
 const parseTimestampSec = (raw: string): number | null => {
   const match = /^(?:(\d+):)?(\d{1,2}):(\d{2})(?:[.,](\d{1,3}))?$/.exec(raw.trim())
@@ -44,97 +66,20 @@ const parseTimestampSec = (raw: string): number | null => {
   return (hours * 60 + minutes) * 60 + seconds + ms / 1000
 }
 
-const parseTimingLine = (line: string): { start: number, end: number } | null => {
-  const match = /^(\S+)\s*-->\s*(\S+)/.exec(line.trim())
-  if (!match) return null
-  const start = parseTimestampSec(match[1]!)
-  const end = parseTimestampSec(match[2]!)
-  if (start === null || end === null || end <= start) return null
-  return { start, end }
-}
-
-const cleanTimedCueText = (lines: string[]): string => {
-  const joined = lines.join('\n').replace(/<br\s*\/?>/gi, '\n')
-  const stripped = joined
-    .replace(/\{\\[^}]*\}/g, '')
-    .replace(/<\/?[a-zA-Z][a-zA-Z0-9.-]*(?:\s[^>]*)?>/g, '')
-    .replace(/<\d{1,2}:\d{2}(?::\d{2})?[.,]\d{1,3}>/g, '')
-  return decodeEntities(stripped)
-    .split('\n')
-    .map((line) => line.trimEnd())
-    .join('\n')
-    .trim()
-}
-
-/** Strips ASS drawing blocks and override tags, leaving plain display text with newlines. */
-export const stripAssFormatting = (raw: string): string =>
-  raw
-    .replace(/\{[^}]*\\p[1-9][^}]*\}[\s\S]*?(?=\{[^}]*\\p0[^}]*\}|$)/g, '')
-    .replace(/\{[^}]*\}/g, '')
-    .replace(/\\[Nn]/g, '\n')
-    .replace(/\\h/g, ' ')
-    .trim()
-
-const parseSrtOrVtt = (clean: string, vtt: boolean): SubtitleCue[] => {
-  const normalized = clean.replace(/\r\n?/g, '\n').trim()
-  if (!normalized) return []
-  const blocks = normalized.split(/\n[ \t]*\n+/)
-  const cues: SubtitleCue[] = []
-  for (let index = 0; index < blocks.length; index++) {
-    const block = blocks[index]!.trim()
-    if (!block) continue
-    if (vtt) {
-      if (index === 0 && /^WEBVTT(?:[ \t\n]|$)/.test(block)) continue
-      if (/^(?:NOTE|STYLE|REGION)(?:[ \t\n]|$)/.test(block)) continue
-    }
-    const lines = block.split('\n')
-    const timingIndex = lines.findIndex((line) => line.includes('-->'))
-    if (timingIndex === -1) continue
-    const timing = parseTimingLine(lines[timingIndex]!)
-    if (!timing) continue
-    const text = cleanTimedCueText(lines.slice(timingIndex + 1))
-    if (!text) continue
-    cues.push({ start: timing.start, end: timing.end, text })
-  }
-  return cues
-}
-
-const parseAssFallback = (clean: string): SubtitleCue[] => {
-  const cues: SubtitleCue[] = []
-  for (const line of clean.replace(/\r\n?/g, '\n').split('\n')) {
-    if (!/^Dialogue:/i.test(line)) continue
+const parseAssFallback = (clean: string) =>
+  clean.replace(/\r\n?/g, '\n').split('\n').map((line) => {
     const parts = line.replace(/^Dialogue:\s*/i, '').split(',')
-    if (parts.length < 10) continue
-    const start = parseTimestampSec(parts[1]!)
-    const end = parseTimestampSec(parts[2]!)
-    if (start === null || end === null || end <= start) continue
-    const rawText = parts.slice(9).join(',')
-    // Strip vector drawing blocks ({\p1}...{\p0}) when falling back outside ass-compiler.
-    const text = stripAssFormatting(rawText)
-    if (!text) continue
-    cues.push({ start, end, text })
-  }
-  return cues
-}
+    if (!/^Dialogue:/i.test(line) || parts.length < 10) return null
+    return assCue(parseTimestampSec(parts[1]!) ?? NaN, parseTimestampSec(parts[2]!) ?? NaN, parts.slice(9).join(','))
+  })
 
-const parseAss = (clean: string): SubtitleCue[] => {
+const parseAss = (clean: string) => {
   try {
-    const compiled = compile(clean, {})
-    const cues: SubtitleCue[] = []
-    for (const dialogue of compiled.dialogues) {
-      if (!(dialogue.end > dialogue.start)) continue
-      const text = dialogue.slices
-        .flatMap((slice) => slice.fragments)
-        .filter((fragment) => !fragment.drawing)
-        .map((fragment) => fragment.text)
-        .join('')
-      const cleaned = stripAssFormatting(text)
-      if (!cleaned) continue
-      cues.push({ start: dialogue.start, end: dialogue.end, text: cleaned })
-    }
-    if (cues.length) return cues
+    const { styles, events } = parse(clean)
+    const looks = new Map(styles.style.map((style) => [style.Name, lookOf(style)]))
+    if (events.dialogue.length) return events.dialogue.map(({ Start, End, Style, Text }) => assCue(Start, End, Text.raw, looks.get(Style)))
   } catch {
-    // Minimal ASS snippets missing headers fail `compile`; parse their Dialogue lines directly.
+    // Minimal ASS snippets missing headers fail `parse`; parse their Dialogue lines directly.
   }
   return parseAssFallback(clean)
 }
@@ -143,11 +88,8 @@ const parseAss = (clean: string): SubtitleCue[] => {
  * Parses `.srt`, `.vtt`, or `.ass` text into sorted plain-text cues in seconds for lightweight DOM
  * rendering where libass/jassub WASM assets cannot run (such as cross-document embeds).
  */
-export const parseSubtitleCues = (content: string, format: ExternalSubtitleFormat): SubtitleCue[] => {
-  const clean = content.startsWith('\uFEFF') ? content.slice(1) : content
-  const cues = format === 'ass' ? parseAss(clean) : parseSrtOrVtt(clean, format === 'vtt')
-  return cues.sort((a, b) => a.start - b.start)
-}
+export const parseSubtitleCues = (content: string, format: ExternalSubtitleFormat): SubtitleCue[] =>
+  parseAss(toAssSubtitles(content, format)).filter((cue) => cue !== null).sort((a, b) => a.start - b.start)
 
 /** Returns every cue visible at `time` (in seconds), in file order. */
 export const activeSubtitleCues = (cues: readonly SubtitleCue[], time: number): SubtitleCue[] =>

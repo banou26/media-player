@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 
+import { escapeCueText } from '../../engine/subtitle-cues'
 import { LABELS } from '../../labels'
 import { useLabels } from '../labels'
 import { usePlayer } from '../player'
@@ -11,8 +12,8 @@ const Lines = ({ track }: { track: TextTrack }) => {
   useEffect(() => {
     // off in the phone's own menu
     if (!track.cues) return
-    const wanted = new Map(toLines(cues).map(({ start, end, text }) => {
-      const cue = new VTTCue(start + offset, end + offset, text.replaceAll('&', '&amp;').replaceAll('<', '&lt;'))
+    const wanted = new Map(toLines(cues).map(({ start, end, text, markup }) => {
+      const cue = new VTTCue(start + offset, end + offset, markup ?? escapeCueText(text))
       return [[cue.startTime, cue.endTime, cue.text].join(' '), cue]
     }))
     // what is on the screen stays there while the rest of the file brings more

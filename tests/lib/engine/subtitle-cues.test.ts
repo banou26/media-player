@@ -18,7 +18,7 @@ describe('parseSubtitleCues', () => {
     const cues = parseSubtitleCues(srt, 'srt')
     expect(cues).toEqual([
       { start: 1, end: 3, text: 'First <cue>' },
-      { start: 5.5, end: 8.25, text: 'Second & line\nLine two' },
+      { start: 5.5, end: 8.25, text: 'Second & line\nLine two', markup: '<i>Second &amp; line</i>\nLine two' },
     ])
   })
 
@@ -58,7 +58,7 @@ describe('parseSubtitleCues', () => {
     ].join('\n')
 
     expect(parseSubtitleCues(ass, 'ass')).toEqual([
-      { start: 1.5, end: 3.25, text: 'First\nSecond word' },
+      { start: 1.5, end: 3.25, text: 'First\nSecond word', markup: '<i>First\nSecond word</i>' },
     ])
   })
 
@@ -69,7 +69,31 @@ describe('parseSubtitleCues', () => {
     ].join('\n')
 
     expect(parseSubtitleCues(bare, 'ass')).toEqual([
-      { start: 2, end: 5, text: 'Bare line' },
+      { start: 2, end: 5, text: 'Bare line', markup: '<b>Bare line</b>' },
+    ])
+  })
+
+  it('keeps the italics, bold and underline of a line and of its style, and nothing else of its look', () => {
+    const lines = [
+      ['Default', '{\\an8\\bord2\\blur1}plain, {\\i1}x < y{\\i0} & {\\b700}bold {\\u1}both{\\b400\\u0} again'],
+      ['Thoughts', 'mine, {\\i0}not{\\i} mine {\\b1\\rThoughts}once more'],
+      ['Default', '{\\fs40\\c&HFF&}large and red'],
+    ]
+    const ass = [
+      '[Script Info]',
+      'ScriptType: v4.00+',
+      '[V4+ Styles]',
+      'Format: Name, Bold, Italic, Underline',
+      'Style: Default,0,0,0',
+      'Style: Thoughts,0,-1,0',
+      '[Events]',
+      'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+      ...lines.map(([style, text], index) => `Dialogue: 0,0:00:0${index}.00,0:00:0${index + 1}.00,${style},,0,0,0,,${text}`),
+    ].join('\n')
+    expect(parseSubtitleCues(ass, 'ass').map(({ text, markup }) => [text, markup])).toEqual([
+      ['plain, x < y & bold both again', 'plain, <i>x &lt; y</i> &amp; <b>bold </b><u><b>both</b></u> again'],
+      ['mine, not mine once more', '<i>mine, </i>not<i> mine </i><i>once more</i>'],
+      ['large and red', undefined],
     ])
   })
 })

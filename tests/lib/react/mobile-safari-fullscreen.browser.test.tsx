@@ -452,7 +452,7 @@ describe('Mobile Safari fullscreen on @banou/media-player', () => {
   it('takes the lines of the chosen subtitle along, which only the phone itself can draw there', async () => {
     stubIPhoneFullscreen()
     const bytes = await (await fetch('/test-video.mkv')).arrayBuffer()
-    const tracks = [subtitle('en', 'Tom <3 & Ann,\nas ever', 'Later'), subtitle('fr', 'Tom', 'Later')]
+    const tracks = [subtitle('en', 'Tom <3 & Ann,\n<i>as ever</i>', 'Later'), subtitle('fr', 'Tom', 'Later')]
     let store: SourceState
     const Store = () => { store = usePlayer((state) => state); return null }
     const player = (id: string) => (
@@ -478,7 +478,7 @@ describe('Mobile Safari fullscreen on @banou/media-player', () => {
     expect(lines()).toEqual([])
 
     show(true)
-    await expect.poll(lines).toEqual([[1, 2, 'Tom &lt;3 &amp; Ann,\nas ever'], [2, 3, 'Later']])
+    await expect.poll(lines).toEqual([[1, 2, 'Tom &lt;3 &amp; Ann,\n<i>as ever</i>'], [2, 3, 'Later']])
     const later = video().textTracks[0]!.cues![1]
     await screen.rerender(player('fr'))
     await expect.poll(lines).toEqual([[1, 2, 'Tom'], [2, 3, 'Later']])

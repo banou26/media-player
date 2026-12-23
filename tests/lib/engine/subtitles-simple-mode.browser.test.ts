@@ -16,6 +16,7 @@ const HEADER = [
   '[V4+ Styles]',
   'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
   'Style: Default,Liberation Sans,72,&H000000FF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,2,10,10,48,1',
+  'Style: Thoughts,Liberation Sans,72,&H000000FF,&H000000FF,&H00000000,&H00000000,0,-1,0,0,100,100,0,0,1,2,0,2,10,10,48,1',
   '',
   '[Events]',
   'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
@@ -30,14 +31,14 @@ const headerFragment = (): SubtitleFragment => ({
   title: 'English',
 })
 
-const dialogueFragment = (readOrder: number, start: number, end: number, text: string): SubtitleFragment => ({
+const dialogueFragment = (readOrder: number, start: number, end: number, text: string, style = 'Default'): SubtitleFragment => ({
   type: 'dialogue',
   streamIndex: 0,
   start,
   end,
   dialogueIndex: readOrder,
   layer: 0,
-  content: `${readOrder},0,Default,,0,0,0,,${text}`,
+  content: `${readOrder},0,${style},,0,0,0,,${text}`,
   fields: {},
 })
 
@@ -80,14 +81,14 @@ describe('createSubtitleRenderer simple mode optimization', () => {
     renderer.pushFragments([
       headerFragment(),
       dialogueFragment(0, 5000, 7000, '{\\an8}Third'),
-      dialogueFragment(1, 1000, 3000, 'First'),
+      dialogueFragment(1, 1000, 3000, 'First', 'Thoughts'),
     ])
     await new Promise<void>((resolve) => queueMicrotask(resolve))
 
     expect(container.querySelector('canvas')).toBeNull()
     expect(onSimpleCues).toHaveBeenCalledTimes(1)
     expect(onSimpleCues.mock.calls[0]![0]).toEqual([
-      { start: 1, end: 3, text: 'First' },
+      { start: 1, end: 3, text: 'First', markup: '<i>First</i>' },
       { start: 5, end: 7, text: 'Third' },
     ])
 
