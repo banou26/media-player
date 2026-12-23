@@ -1,9 +1,10 @@
 /// <reference types="@emotion/react/types/css-prop" />
-import { useRef, useEffect } from 'react'
+import { useRef } from 'react'
 import { css } from '@emotion/react'
 
 import { usePlayer } from '../player'
 import { useDragValue } from '../hooks/use-drag-value'
+import { useWheel } from '../hooks/use-wheel'
 import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
 
@@ -78,7 +79,6 @@ export const PlaybackSlider = () => {
   const player = usePlayer()
   const { format, number } = useLabels()
   const playbackRate = usePlayer((state) => state.playbackRate)
-  const sliderRef = useRef<HTMLDivElement>(null)
   const trackRef = useRef<HTMLDivElement>(null)
 
   const MIN_RATE = 0.25
@@ -108,22 +108,7 @@ export const PlaybackSlider = () => {
     slider: { label: format(LABELS.playbackSpeed), min: MIN_RATE, max: MAX_RATE, now: roundedRate, text, onStep: step },
   })
 
-  const handleWheel = (e: WheelEvent) => {
-    e.preventDefault()
-    step(e.deltaY < 0 ? 1 : -1)
-  }
-
-  useEffect(() => {
-    const slider = sliderRef.current
-    if (slider) {
-      slider.addEventListener('wheel', handleWheel, { passive: false })
-    }
-    return () => {
-      if (slider) {
-        slider.removeEventListener('wheel', handleWheel)
-      }
-    }
-  }, [playbackRate])
+  const wheel = useWheel(step)
 
   const handlePosition = getHandlePosition(roundedRate)
   const fillColor = '#fff'
@@ -136,7 +121,7 @@ export const PlaybackSlider = () => {
       </div>
       <div
         className="playback-slider"
-        ref={sliderRef}
+        ref={wheel}
         {...handlers}
       >
         <div

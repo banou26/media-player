@@ -1,5 +1,5 @@
 /// <reference types="@emotion/react/types/css-prop" />
-import { useRef, useEffect } from 'react'
+import { useRef } from 'react'
 import { css } from '@emotion/react'
 
 import { TooltipDisplay } from './tooltip-display'
@@ -8,6 +8,7 @@ import { usePlayer } from '../player'
 import { useLabels } from '../labels'
 import { stepVolume } from '../shortcuts'
 import { useDragValue } from '../hooks/use-drag-value'
+import { useWheel } from '../hooks/use-wheel'
 import { logToLinearVolume } from '../../utils/volume-utils'
 
 const style = css`
@@ -76,7 +77,7 @@ export const VolumeSlider = ({ value, onChange }: VolumeSliderType) => {
   const volume = usePlayer((state) => state.volume)
   const muted = usePlayer((state) => state.muted)
 
-  const sliderRef = useRef<HTMLDivElement>(null)
+  const wheel = useWheel((direction) => stepVolume(player, direction))
   const trackRef = useRef<HTMLDivElement>(null)
 
   const percent = Math.round(muted ? 0 : logToLinearVolume(volume) * 100)
@@ -89,16 +90,6 @@ export const VolumeSlider = ({ value, onChange }: VolumeSliderType) => {
     slider: { label: format(LABELS.volume), min: 0, max: 100, now: percent, text, onStep: (direction) => stepVolume(player, direction) },
   })
 
-  useEffect(() => {
-    const slider = sliderRef.current
-    const handleWheel = (e: WheelEvent) => {
-      e.preventDefault()
-      stepVolume(player, e.deltaY < 0 ? 1 : -1)
-    }
-    slider?.addEventListener('wheel', handleWheel, { passive: false })
-    return () => slider?.removeEventListener('wheel', handleWheel)
-  }, [player])
-
   const fillPercent = value * 100
   const fillColor = '#fff'
   const emptyColor = '#3A3A3A'
@@ -108,7 +99,7 @@ export const VolumeSlider = ({ value, onChange }: VolumeSliderType) => {
       id='volume-slider'
       text={
         <div
-          ref={sliderRef}
+          ref={wheel}
           css={style}
           {...handlers}
         >

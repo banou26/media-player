@@ -362,6 +362,31 @@ describe('the sliders', () => {
     expect(media.muted).toBe(true)
   })
 
+  it.each<[string, WheelEventInit[], number]>([
+    ['three notches of a mouse', Array(3).fill({ deltaY: 100 }), 0.35],
+    // Firefox tells these in lines
+    ['three notches in Firefox', Array(3).fill({ deltaY: 3, deltaMode: 1 }), 0.35],
+    ['two fingers that move by less than a notch', Array(20).fill({ deltaY: 4 }), 0.45],
+    ['two fingers that move by three notches', Array(30).fill({ deltaY: 10 }), 0.35],
+    ['two fingers that move there and back', [...Array(15).fill({ deltaY: 10 }), ...Array(15).fill({ deltaY: -10 })], 0.45],
+    ['two fingers that move sideways', Array(20).fill({ deltaX: 10, deltaY: 1 }), 0.5],
+  ])('take %s over the sound button for what they are', async (_, moves, level) => {
+    const { media, one } = await mount()
+    media.volume = 0.5 ** 2
+    for (const move of moves) one('button.sound').dispatchEvent(new WheelEvent('wheel', { ...move, bubbles: true, cancelable: true }))
+    await expect.poll(() => Math.sqrt(media.volume!)).toBeCloseTo(level)
+  })
+
+  it('take a step for each notch that is turned slowly, however few pixels a Mac makes of it', async () => {
+    const { media, one } = await mount()
+    media.volume = 0.5 ** 2
+    for (let notch = 0; notch < 3; notch++) {
+      one('button.sound').dispatchEvent(new WheelEvent('wheel', { deltaY: 4, bubbles: true, cancelable: true }))
+      await wait(250)
+    }
+    expect(Math.sqrt(media.volume!)).toBeCloseTo(0.35)
+  })
+
   it.each<[string, (media: ReturnType<typeof sounding>) => unknown]>([
     ['the keys set', (media) => {
       media.volume = 0.2 ** 2

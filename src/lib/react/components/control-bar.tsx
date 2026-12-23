@@ -3,7 +3,7 @@ import type { RefObject } from 'react'
 import type { PlayerMedia } from '../media'
 import type { EpisodeNavigation, HostFullscreen, SourceSwitch } from '../video-player'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { css } from '@emotion/react'
 import { Layers, Maximize, Minimize, Pause, Play, RotateCcw, SkipBack, SkipForward } from 'lucide-react'
 
@@ -11,6 +11,7 @@ import { formatMediaTime } from '../../utils/time'
 import { fonts } from '../../utils/fonts'
 import { jumpTo, usePlayer, togglePlayerPlayback } from '../player'
 import { usePlayerWindow } from '../player-window'
+import { useWheel } from '../hooks/use-wheel'
 import { keyOf, SHORTCUTS, stepVolume } from '../shortcuts'
 import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
@@ -248,7 +249,7 @@ export const ControlBar = (
   const view = usePlayerWindow()
   const passThrough = usePlayer((state) => state.passThroughPictureInPicture)
   const subtitleTracks = usePlayer((state) => state.subtitleTracks)
-  const [volumeElement, setVolumeElement] = useState<HTMLButtonElement | null>(null)
+  const wheel = useWheel((direction) => stepVolume(player, direction))
   const passThroughButton = useRef<HTMLButtonElement>(null)
   const refocus = useRef<ReturnType<typeof setInterval>>(undefined)
 
@@ -332,17 +333,6 @@ export const ControlBar = (
       }
     }
   }, [player, shortcuts, root, toggleFullscreen, view, inWindow])
-
-  const handleWheel = useCallback((e: WheelEvent) => {
-    e.preventDefault()
-    stepVolume(player, e.deltaY < 0 ? 1 : -1)
-  }, [player])
-
-  useEffect(() => {
-    if (!volumeElement) return
-    volumeElement.addEventListener('wheel', handleWheel, { passive: false })
-    return () => volumeElement.removeEventListener('wheel', handleWheel)
-  }, [volumeElement, handleWheel])
 
   // Moving too (not only entering): after leaving picture in picture the pointer is often still on
   // the control, and entering fired long ago. Never for a finger, whose tap is already on its way to
@@ -458,7 +448,7 @@ export const ControlBar = (
               )
             })()
             : null}
-          <Sound ref={setVolumeElement}/>
+          <Sound ref={wheel}/>
           {isLive ? (
             <>
               <TooltipDisplay
