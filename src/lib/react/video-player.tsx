@@ -426,15 +426,15 @@ export type MediaPlayerLocalOptions =
     preferredAudioLanguage?: string
     /**
      * As `preferredAudioLanguage`, for subtitles, where signs and songs or forced tracks count as partial and a file
-     * with none starts on its first track. null starts every file with subtitles off, and a preference that names no
-     * language starts on the track titled as it is, else on the file's default, else on an external track that names
-     * none either, unless there are several of different names.
+     * with none starts on its default: the full track it marks as that, else its first full one. null starts every file
+     * with subtitles off, and a preference that names no language starts on the track titled as it is, else on the
+     * file's default, else on an external track that names none either, unless there are several of different names.
      */
     preferredSubtitleLanguage?: string | null
     /**
      * The language the media was made in, as its source knows it (`ja` for anime): a file with no full track in
-     * `preferredAudioLanguage` plays its full track in this one, else its default, its first track. Read as the
-     * preferences are.
+     * `preferredAudioLanguage` plays its full track in this one, else its default, the track it marks as that or its
+     * first. Read as the preferences are.
      */
     originalLanguage?: string
     /**

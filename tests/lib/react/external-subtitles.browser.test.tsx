@@ -449,7 +449,7 @@ describe('external subtitle tracks', () => {
   it('auto-selects matching external tracks when muxed tracks miss preference, respects alwaysShowSubtitles, and switches cleanly between muxed and external', async () => {
     const nativeSource = await httpSource(NATIVE_FIXTURE)
     const lateTracks: ExternalSubtitleTrack[] = [
-      { id: 'es', language: 'es', label: 'Spanish', format: 'srt', content: BAND_SRT('#00ff00', 'Hola') },
+      { id: 'es', language: 'es', label: 'Spanish', format: 'srt', content: BAND_SRT('#ffffff', 'Hola') },
     ]
     const nativeScreen = await render(
       <MediaPlayer {...nativeSource} {...playerAssets} preferredSubtitleLanguage='es' />,
@@ -461,7 +461,7 @@ describe('external subtitle tracks', () => {
     await nativeScreen.rerender(
       <MediaPlayer {...nativeSource} {...playerAssets} preferredSubtitleLanguage='es' externalSubtitles={lateTracks} />,
     )
-    await expect.poll(() => colourOf(nativeScreen.container), { timeout: 20_000 }).toBe('green')
+    await expect.poll(() => colourOf(nativeScreen.container), { timeout: 20_000 }).toBe('white')
     await nativeScreen.unmount()
 
     // On a file with English, Japanese, and Signs muxed tracks + Japanese audio:
@@ -477,7 +477,7 @@ describe('external subtitle tracks', () => {
       />,
       sized(),
     )
-    await expect.poll(() => colourOf(langScreen.container), { timeout: 30_000 }).toBe('green')
+    await expect.poll(() => colourOf(langScreen.container), { timeout: 30_000 }).toBe('white')
     await openSubtitles(langScreen.container)
     expect(ticked(langScreen.container)).toBe('Spanish')
 
@@ -486,7 +486,7 @@ describe('external subtitle tracks', () => {
 
     await openSubtitles(langScreen.container)
     selectRow(langScreen.container, 'Spanish')
-    await expect.poll(() => colourOf(langScreen.container), { timeout: 15_000 }).toBe('green')
+    await expect.poll(() => colourOf(langScreen.container), { timeout: 15_000 }).toBe('white')
 
     await openSubtitles(langScreen.container)
     selectRow(langScreen.container, 'Disable')
@@ -529,9 +529,9 @@ describe('external subtitle tracks', () => {
   }, 120_000)
 
   it.each([
-    ['a preference without a name', '', NATIVE_FIXTURE, 'green'],
-    ['the name of the file that was on before', 'Show 1', NATIVE_FIXTURE, 'green'],
-    ['a video that has tracks of its own', '', LANGUAGES_FIXTURE, 'red'],
+    ['a preference without a name', '', NATIVE_FIXTURE, 'red'],
+    ['the name of the file that was on before', 'Show 1', NATIVE_FIXTURE, 'red'],
+    ['a video that has tracks of its own', '', LANGUAGES_FIXTURE, 'green'],
   ])('starts a viewer of subtitles that name no language on the full ones of the next video: %s', async (_, preferred, video, colour) => {
     const track = (label: string, language: string, color: string): ExternalSubtitleTrack =>
       ({ id: label, language, label, format: 'srt', content: BAND_SRT(color, label) })
@@ -539,7 +539,7 @@ describe('external subtitle tracks', () => {
       <MediaPlayer
         {...await httpSource(video)}
         {...playerAssets}
-        externalSubtitles={[track('Show 2.fr', 'fr', '#0000ff'), track('Show 2.forced', 'und', '#ffffff'), track('Show 2', 'und', '#00ff00')]}
+        externalSubtitles={[track('Show 2.fr', 'fr', '#0000ff'), track('Show 2.forced', 'und', '#ffffff'), track('Show 2', 'und', '#ff0000')]}
         preferredSubtitleLanguage={preferred}
       />,
       sized(),
