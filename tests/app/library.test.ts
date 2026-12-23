@@ -130,6 +130,8 @@ describe('library', () => {
 
   it.each([
     ['ÉTÉ', 'ete'], ['Ёлки', 'елки'], ['Άνοιξη', 'ανοιξη'], ['İstanbul', 'istanbul'], ['が', 'か\u3099'], ['Straße', 'straße'],
+    ['IŞIK', 'isik'], ['ışık', 'isik'], ['ΟΔΥΣΣΕΥΣ', 'οδυσσευσ'], ['Đừng Đốt', 'dung dot'], ['Łódź', 'lodz'], ['Smørrebrød', 'smorrebrod'],
+    ['ＮＨＫ 第１回', 'nhk 第1回'], ['ｶﾞ', 'カ\u3099'],
   ])('searches %s as %s', (text, plain) => {
     for (const form of ['NFC', 'NFD']) expect(searchable(text.normalize(form))).toBe(plain)
   })
