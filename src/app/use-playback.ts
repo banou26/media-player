@@ -203,7 +203,8 @@ export const usePlayback = ({
   }
 
   const remember = (progress: Progress) => {
-    if (current && library.keepHistory && !playing?.item.temporary) {
+    // what another tab has removed from the library plays on here
+    if (current && items.has(current) && library.keepHistory && !playing?.item.temporary) {
       setHistory(entries => ({ ...entries, [current]: progress }))
     }
   }

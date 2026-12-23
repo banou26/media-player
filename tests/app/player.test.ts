@@ -2,7 +2,7 @@ import type { Page } from 'playwright'
 
 import { expect, it } from 'vite-plus/test'
 
-import { chooseFolder, click, playing, wake, withPage } from './app.fixture'
+import { chooseFolder, click, playing, stored, wake, withPage } from './app.fixture'
 
 const buttons = (view: Page, root: string) =>
   expect.poll(() => view.locator(root + ' button').evaluateAll(all => all.map(button => button.ariaLabel ?? button.textContent)))
@@ -61,4 +61,28 @@ it('takes the mark off a watched film only once it has played for a minute again
   await click(page, 'Play', '.mini')
   await past(1)
   expect(await mark.count()).toBe(1)
+}))
+
+it('keeps no trace of a film that plays on after another tab has cleared the library', () => withPage(async page => {
+  const other = await page.context().newPage()
+  await other.goto(page.url())
+  await other.locator('.player-app').waitFor()
+  await chooseFolder(page, 'Films', { 'A.mp4': '/normalizer-aac.mp4' })
+  await click(page, 'Play A.mp4')
+  await stored(page, 'history').toContain('A.mp4')
+  await wake(page)
+  await click(page, 'Back to library')
+
+  await click(other, 'Settings', 'nav')
+  await click(other, 'Storage and privacy', 'dialog')
+  await click(other, 'Clear library', 'dialog')
+  await click(other, 'Clear library', 'dialog')
+  await page.locator('.welcome').waitFor()
+  await page.evaluate(() => { document.querySelector('video')!.pause() })
+  // saved after anything the film leaves
+  await click(page, 'New playlist', 'nav')
+  await page.fill('#playlist-name', 'Weekend')
+  await click(page, 'Create playlist', 'dialog')
+  await stored(page, 'library').toContain('Weekend')
+  await stored(page, 'history').toBe('{}')
 }))
