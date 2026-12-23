@@ -839,6 +839,19 @@ it('has the buttons of Open link above the keyboard of a phone', () => withPage(
   }
 }, '', true))
 
+it('has the film and its subtitle end above the line of a phone on its side, but for full screen', () => withPage(async page => {
+  await page.setViewportSize({ width: 914, height: 411 })
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: 24 } })
+  await page.locator('input[type=file]').setInputFiles(fixture('test-video.mkv'))
+  await playing(page)
+  const ends = () => page.locator('.media-player-stage > div > :is(.video, .subtitles)').evaluateAll(parts => parts.map(part => innerHeight - part.getBoundingClientRect().bottom))
+  expect(await ends()).toEqual([24, 24])
+  await wake(page)
+  await click(page, 'Full screen')
+  await expect.poll(ends).toEqual([0, 0])
+}, '', true))
+
 it('keeps clear of the notch of a phone on its side, and has text that no phone zooms in on', () => withPage(async page => {
   await page.setViewportSize({ width: 844, height: 390 })
   const cdp = await page.context().newCDPSession(page)

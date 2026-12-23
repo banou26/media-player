@@ -728,6 +728,11 @@ button.more { margin: 2.6rem auto; }
 @media (pointer: coarse) and (max-width: 399px) {
   .player-app .player-head > strong { font-size: 1.2rem; -webkit-line-clamp: 3; }
 }
+@media (pointer: coarse) and (orientation: landscape) {
+  /* a phone's own line lies over the end of the page, across the lowest row of a subtitle */
+  .player-app[data-expanded=true] .media-player-stage > div:not([data-fullscreen]) > .subtitles { bottom: env(safe-area-inset-bottom); }
+  .player-app[data-expanded=true] .media-player-stage > div:not([data-fullscreen]) > .video { align-self: flex-start; height: calc(100% - env(safe-area-inset-bottom)); }
+}
 @media (forced-colors: active) {
   .player-app :is(button[aria-pressed=true], .nav-item[aria-current]) { forced-color-adjust: none; color: HighlightText; background: Highlight; }
 }
