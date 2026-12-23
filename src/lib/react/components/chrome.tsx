@@ -7,7 +7,7 @@ import type { EpisodeNavigation, HostFullscreen, SourceSwitch } from '../video-p
 import { Children, Fragment, isValidElement, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { css } from '@emotion/react'
 
-import { freeVideo } from '../../engine/autoplay'
+import { leaveVideo, takeVideo } from '../../engine/autoplay'
 import { usePlayer, togglePlayerPlayback } from '../player'
 import { usePlayerWindow } from '../player-window'
 import { useLabels } from '../labels'
@@ -214,17 +214,23 @@ const overlayItems = (node: ReactNode, prefix = ''): { key: string, item: ReactN
 const OwnVideo = ({ onVideoRef }: { onVideoRef: (element: HTMLVideoElement | null) => void }) => {
   const place = useRef<HTMLElement>(null)
   const own = useRef<HTMLVideoElement>(null)
+  const video = useRef<HTMLVideoElement>(null)
   useLayoutEffect(() => {
-    const video = freeVideo() ?? (own.current ??= document.createElement('video'))
-    video.playsInline = true
-    video.playbackRate = video.defaultPlaybackRate
-    place.current!.after(video)
-    onVideoRef(video)
+    // it is still there where React had only hidden the player, whose film plays on
+    if (video.current?.previousSibling !== place.current) {
+      video.current = takeVideo(() => own.current ??= Object.assign(document.createElement('video'), { playsInline: true }))
+      place.current!.after(video.current)
+    }
+    onVideoRef(video.current)
+  }, [onVideoRef])
+  // not in the effect above, which ends for a player that is only hidden too
+  useEffect(() => {
+    const parent = place.current!.parentNode!
     return () => {
       onVideoRef(null)
-      video.remove()
+      leaveVideo(video.current!, parent)
     }
-  }, [onVideoRef])
+  }, [])
   // where React would have it, for what it puts before and after
   return <i hidden ref={place} />
 }

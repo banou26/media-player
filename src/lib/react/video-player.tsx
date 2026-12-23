@@ -557,6 +557,8 @@ const PlayerRoot = ({
 
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
   const [subtitleLayer, setSubtitleLayer] = useState<HTMLDivElement | null>(null)
+  // React lets go of a ref in a player that it only hides too, and without its layer the film would start over
+  const keepSubtitleLayer = useCallback((element: HTMLDivElement | null) => { if (element) setSubtitleLayer(element) }, [])
   const player = usePlayer()
   const [droppedSubtitles, setDroppedSubtitles] = useState<ExternalSubtitleTrack[]>([])
   const [subtitleOffset, setSubtitleOffset] = useState(0)
@@ -1048,7 +1050,7 @@ const PlayerRoot = ({
           // No element in the remote arm: the media is somebody else's, and whatever renders it is
           // passed in as children. Rendering an idle <video> here would sit over it.
           onVideoRef={remote ? undefined : setVideo}
-          onSubtitleRef={setSubtitleLayer}
+          onSubtitleRef={keepSubtitleLayer}
           onSubtitleFileDrop={handleSubtitleFileDrop}
           subtitleOverlay={overlayCues.length ? (
             <SubtitleCueOverlay

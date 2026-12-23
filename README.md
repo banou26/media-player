@@ -98,9 +98,10 @@ import { allowAutoplay } from '@banou/media-player'
 }}>Open file</button>
 ```
 
-It keeps one video element for the page, and each player takes it while no other has it. The films after the first start
-by themselves too, however late they come, and Apple's full screen player stays open from one to the next, also where each
-has a player of its own. For a song that your app plays itself through `media`, `allowAutoplay('audio')` returns the element.
+It allows a player that waits for its file in the page, and keeps one video element for those that come later: each takes
+it while no other has it. The films after the first start by themselves too, however late they come, and Apple's full screen
+player stays open from one to the next, also where each has a player of its own. For a song that your app plays itself
+through `media`, `allowAutoplay('audio')` returns the element.
 
 The package's types need `"moduleResolution": "bundler"` in your `tsconfig.json`.
 
