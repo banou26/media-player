@@ -11,8 +11,8 @@ import { painted } from '../react/subtitle-surface.fixture'
 const cleanups: (() => void)[] = []
 afterEach(() => { while (cleanups.length) cleanups.pop()?.() })
 
-const open = async (fixture: string, videoDecode?: PlaybackOptions['videoDecode'], slow?: { bufferSize: number, load: () => Promise<void> }) => {
-  const bytes = await (await fetch('/' + fixture + '.mkv')).arrayBuffer()
+const open = async (fixture: string, videoDecode?: PlaybackOptions['videoDecode'], slow?: { bufferSize: number, load: () => Promise<void> }, container = 'mkv') => {
+  const bytes = await (await fetch('/' + fixture + '.' + container)).arrayBuffer()
   const stage = document.createElement('div')
   stage.style.cssText = 'position:relative;width:640px;height:480px'
   const video = document.createElement('video')
@@ -98,6 +98,19 @@ it('keeps a native clock for forced software video without audio through pause, 
   await expect.poll(() => video.ended, { timeout: 4000 }).toBe(true)
   expect(video.currentTime).toBeCloseTo(4, 1)
 }, 15000)
+
+it('shows each part of a broadcast in the shape it has, with the subtitles over just that', async () => {
+  const { video, canvas, subtitles } = await open('two-shapes', 'software', undefined, 'ts')
+  const shown = expect.poll(() => [canvas!.width, canvas!.height, subtitles.clientWidth, subtitles.clientHeight], { timeout: 8000 })
+  const [wide, narrow] = [[427, 240, 640, 360], [320, 240, 640, 480]]
+  await shown.toEqual(wide)
+  video.currentTime = 3
+  await shown.toEqual(narrow)
+  video.currentTime = 1.5
+  await shown.toEqual(wide)
+  await video.play()
+  await shown.toEqual(narrow)
+}, 40_000)
 
 it('does not start on the sound of a film whose picture it cannot decode', async () => {
   await expect(open('software-rgb', 'software')).rejects.toThrow('This browser cannot play the codecs in this file: H264')
