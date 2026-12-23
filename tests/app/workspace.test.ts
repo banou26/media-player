@@ -968,17 +968,17 @@ it('asks for the next film of a queue that the browser gives only after a tap', 
     })
     const showOpenFilePicker = async () => {
       const disk = await (await navigator.storage.getDirectory()).getDirectoryHandle('Disk')
-      const files = await Promise.all([1, 2, 3].map(number => disk.getFileHandle('Film ' + number + '.mp4')))
+      const files = await Promise.all([1, 2, 3, 4].map(number => disk.getFileHandle('Film ' + number + '.mp4')))
       for (const { name } of files) given.add(name)
       return files
     }
     Object.assign(window, { showOpenFilePicker })
   })
-  await writeFolder(page, 'Disk', films(3))
+  await writeFolder(page, 'Disk', films(4))
   await page.reload()
   await click(page, 'Open files', '.welcome')
   await playing(page)
-  await saved(page, 'Film 3.mp4')
+  await saved(page, 'Film 4.mp4')
   await page.reload()
   await click(page, 'Videos', 'nav')
   await click(page, 'Play Film 1.mp4')
@@ -994,6 +994,13 @@ it('asks for the next film of a queue that the browser gives only after a tap', 
   await click(page, 'Next', '.stage')
   await expect.poll(() => current(page)).toBe('Film 3')
   await playing(page)
+  await page.goBack()
+  await click(page, 'New playlist', 'nav')
+  await page.locator('#playlist-name').fill('Half a name')
+  await nearEnd(page)
+  await page.waitForFunction(() => document.querySelector('video')!.ended)
+  await page.waitForTimeout(500)
+  expect(await page.locator('#playlist-name').inputValue(), 'what was being typed').toBe('Half a name')
 }))
 
 it('does not start the next video once the time to sleep has come in between, and plays on by hand', () => withPage(async page => {
