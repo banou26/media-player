@@ -506,7 +506,8 @@ button.more { margin: 2.6rem auto; }
 .queue-actions { justify-content: flex-start; gap: .45rem; margin: .6rem 0 1rem; }
 .queue-actions button:last-child { margin-left: auto; }
 .queue-scroll { overflow-y: auto; overflow-x: hidden; overflow-anchor: none; min-height: 0; }
-.queued { gap: .75rem; padding: .35rem .35rem; }
+.queue-scroll > div { position: relative; }
+.queued { position: absolute; inset-inline: 0; gap: .75rem; padding: .35rem .35rem; }
 .queued:hover, .queued[data-current=true] { background: #242424; }
 .queued .art { width: 6.8rem; border-radius: .45rem; }
 .queued .media-link { gap: 1rem; }

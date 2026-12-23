@@ -471,6 +471,23 @@ it('has the keyboard back at its film, on the same button of the next one, and b
   await focused(page).toBe('Search library')
 }))
 
+it('stays at its entry in a long queue, however far that is scrolled away', () => withPage(async page => {
+  await chooseFolder(page, 'Shows', films(60))
+  await click(page, 'Play Film 40.mp4')
+  await playing(page)
+  await page.evaluate(() => document.querySelector('video')!.pause())
+  await page.keyboard.press('q')
+  await focused(page).toBe('Play Film 40.mp4')
+  const panel = page.locator('.queue-scroll')
+  for (const top of [1320, 720, 0, 2400]) {
+    await panel.evaluate((node, top) => { node.scrollTop = top }, top)
+    await panel.getByRole('button', { name: `Play Film ${top / 60 + 5}.mp4` }).waitFor()
+    expect(await panel.evaluate(node => node.scrollTop)).toBe(top)
+    await focused(page).toBe('Play Film 40.mp4')
+    expect(await page.locator('.queued').count()).toBeLessThan(40)
+  }
+}))
+
 it('moves for keys only, also where the browser would show it after a touch', () => withPage(async page => {
   // as Safari answers
   await page.evaluate(() => {

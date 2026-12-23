@@ -15,7 +15,10 @@ const useQueueWindow = (length: number, active: number, current?: string) => {
   const ref = useRef<HTMLDivElement>(null)
   // 6rem, which is more than 60 px where the browser's text is set larger
   const [rowHeight] = useState(() => 6 * parseFloat(getComputedStyle(document.documentElement).fontSize))
-  const [range, setRange] = useState({ start: 0, end: 24 })
+  const [range, setRange] = useState(() => {
+    const start = Math.max(0, active - 12)
+    return { start, end: start + 24 }
+  })
   // once per item, since an edit of the queue changes the place of the active one too
   useLayoutEffect(() => {
     const panel = ref.current
@@ -49,6 +52,12 @@ export const Queue = () => {
   const { library: { queue }, items, setQueue, playback, imports, show, add, reorder, notify } = useApp()
   const { current, repeat, setRepeat, select, setShowQueue } = playback
   const { ref, rowHeight, start, end } = useQueueWindow(queue.length, current ? queue.indexOf(current) : -1, current)
+  // stays there while it is scrolled out of view, or the focus would be lost with it
+  const [focused, setFocused] = useState('')
+  const drawn = Array.from({ length: end - start }, (_, offset) => start + offset)
+  const kept = queue.indexOf(focused)
+  if (kept >= end) drawn.push(kept)
+  else if (kept >= 0 && kept < start) drawn.unshift(kept)
   const toggleRepeat = () => setRepeat(repeat === 'off' ? 'all' : repeat === 'all' ? 'one' : 'off')
   const remove = (id: string) => setQueue(queue.filter(key => key !== id))
   const panel = useRef<HTMLElement>(null)
@@ -93,17 +102,17 @@ export const Queue = () => {
             <Button icon={Trash2} label="Clear queue" disabled={queue.length === 1 && !!current} onClick={() => setQueue(current ? [current] : [])} />
           </div>
           <div className="queue-scroll" ref={ref} role="list" aria-label="Queue order">
-            {/* As high as all of its entries: Safari 26.5 lays it out before those that come into view have a box, and would
-                lose the place that is scrolled to. */}
-            <div style={{ boxSizing: 'border-box', height: queue.length * rowHeight, paddingTop: start * rowHeight }}>
-              {queue.slice(start, end).map((id, offset) => {
-                const index = start + offset
+            <div style={{ height: queue.length * rowHeight }}>
+              {drawn.map(index => {
+                const id = queue[index]
                 const item = items.get(id)
                 if (!item) return null
                 const active = id === current
                 return (
-                  <div key={id} className="queued" data-current={active} draggable style={{ height: rowHeight }}
+                  <div key={id} className="queued" data-current={active} draggable
+                    style={{ top: index * rowHeight, height: rowHeight }}
                     role="listitem" aria-posinset={index + 1} aria-setsize={queue.length}
+                    onFocus={() => setFocused(id)}
                     onDragStart={event => {
                       event.dataTransfer.setData(mediaType, id)
                       event.dataTransfer.effectAllowed = 'move'
