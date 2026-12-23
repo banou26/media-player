@@ -45,11 +45,11 @@ export const takeVideo = (place: Element, own: () => HTMLVideoElement) => {
   return video
 }
 
-/** For a player that is gone. The next one may have taken its video already. */
+/** For a player that is gone, or shows the video of the page now. The next one may have taken its video already. */
 export const leaveVideo = (place: Element) => {
-  const video = inPlayers.get(place)
-  if (video?.previousSibling === place) video.remove()
+  const video = inPlayers.get(place)!
   inPlayers.delete(place)
+  if (![...inPlayers.values()].includes(video)) video.remove()
 }
 
 /** For an element that is of no use to the next player, which then has one of its own. */
