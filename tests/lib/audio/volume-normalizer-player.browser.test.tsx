@@ -209,6 +209,17 @@ describe('normalizeVolume', () => {
     }
   }, 60_000)
 
+  it('leaves it another one too after a press on the page while the film of the first was still opening', async () => {
+    const { routed } = watchWebAudio()
+    allowAutoplay()
+    const first = await render(<MediaPlayer size={1_000_000} read={() => new Promise<never>(() => {})} {...playerAssets} autoplay />)
+    await expect.poll(() => routed.mock.calls.length, { timeout: 10_000 }).toBe(1)
+    allowAutoplay()
+    await first.unmount()
+    const { video } = await mount({})
+    expect(video).not.toBe(routed.mock.calls[0]![0])
+  }, 60_000)
+
   // a closed context would stop the element in Chrome, and it cannot be routed again
   it('suspends, never closes, for an element still in the document, and attaching it again resumes', async () => {
     const { contexts, routed } = watchWebAudio()

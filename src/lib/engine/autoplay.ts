@@ -4,6 +4,9 @@ const allowed: Partial<Pick<HTMLElementTagNameMap, 'audio' | 'video'>> = {}
 /** The videos of the players in the page, by the element that each stands behind. */
 const inPlayers = new Map<Element, HTMLVideoElement>()
 
+/** What no other player can take. */
+const spent = new WeakSet<HTMLMediaElement>()
+
 /**
  * Lets what a tap opens start by itself, with sound, however long it takes to come. Safari starts an element by itself
  * only once a tap has loaded or played that very element, and the file from a picker comes long after the tap.
@@ -17,7 +20,7 @@ export const allowAutoplay = <Kind extends 'audio' | 'video' = 'video'>(kind = '
   const videos = (kind === 'video' ? [...inPlayers.values()] : []) as HTMLElementTagNameMap[Kind][]
   // what has a source had its tap before, and would start over
   const waiting = videos.filter(({ networkState }) => networkState === HTMLMediaElement.NETWORK_EMPTY)
-  const element = allowed[kind] ??= waiting[0] ?? document.createElement(kind)
+  const element = allowed[kind] ??= waiting.find((one) => !spent.has(one)) ?? document.createElement(kind)
   // or it opens an iPhone's own player whenever it starts
   element.setAttribute('playsinline', '')
   for (const one of new Set([element, ...waiting])) {
@@ -54,6 +57,7 @@ export const leaveVideo = (place: Element) => {
 
 /** For an element that is of no use to the next player, which then has one of its own. */
 export const forget = (element: HTMLMediaElement) => {
+  spent.add(element)
   const kind = element.localName as 'audio' | 'video'
   if (allowed[kind] === element) delete allowed[kind]
 }
