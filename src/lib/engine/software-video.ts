@@ -37,9 +37,8 @@ export const createSoftwareVideo = (
     subtitles.style.height = canvas.height * scale + 'px'
     subtitles.style.margin = 'auto'
   }
-  const resize = ({ width, height }: { width: number, height: number }) => {
-    const sar = info.sarNum > 0 && info.sarDen > 0 ? info.sarNum / info.sarDen : 1
-    const display = Math.max(1, Math.round(width * sar))
+  const resize = ({ width, height, sarNum, sarDen }: VideoInfo | DecodedVideoFrame) => {
+    const display = Math.max(1, Math.round(width * sarNum / sarDen))
     if (canvas.width === display && canvas.height === height) return
     canvas.width = display
     canvas.height = height

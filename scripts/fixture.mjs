@@ -864,6 +864,29 @@ const pictureFixture = (name, size) => async () => {
 export const ensurePictureWideFixture = pictureFixture(PICTURE_WIDE_FIXTURE, '160x90')
 export const ensurePictureTallFixture = pictureFixture(PICTURE_TALL_FIXTURE, '90x160')
 
+/**
+ * Four seconds of a broadcast that goes from 16:9 to 4:3 in the middle. The picture has 320 by 240 pixels all along, and
+ * only their shape changes, of which a transport stream says nothing by itself.
+ */
+export const ensureTwoShapesFixture = async () => {
+  const path = PUBLIC_DIR + 'two-shapes.ts'
+  if (await exists(path)) return path
+  await mkdir(PUBLIC_DIR, { recursive: true })
+  const parts = []
+  for (const shape of ['16:9', '4:3']) {
+    const { stdout } = await run('ffmpeg', [
+      '-loglevel', 'error',
+      '-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=25:duration=2',
+      '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2',
+      '-c:v', 'mpeg2video', '-aspect', shape, '-c:a', 'aac',
+      '-output_ts_offset', String(parts.length * 2), '-f', 'mpegts', '-',
+    ], { encoding: 'buffer' })
+    parts.push(stdout)
+  }
+  await writeFile(path, Buffer.concat(parts))
+  return path
+}
+
 /** The tall picture as a phone held upright films it: it lies on its side in the file, which asks for a quarter turn. */
 const turnedPictureFixture = (name, format) => async () => {
   const path = PUBLIC_DIR + name
@@ -1171,7 +1194,7 @@ const softwareFixtures = [
 ]
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  for (const make of [...softwareFixtures, ensureNormalizerFixtures, ensureLoudFixture, ensureCueFixture, ensureStepFixture, ensureOpenGroupsFixture, ensureLongGopFixture, ensureSparseKeyframesFixture, ensurePictureEndsFixture, ensureShortAudioFixture, ensureShortVideoFixture, ensureShorterAudioFixture, ensureShortGopFixture, ensureEac3Fixture, ensureFixture, ensureHdrFixture, ensureNativeFixture, ensureScaleFixture, ensureSeekFixture, ensureSubRipFixture, ensureMatrixFixture, ensureMatrixDefaultFixture, ensureHeaderFixture, ensureCjkFixture, ensureStallFixture, ensureThumbnailFixture, ensureChapterFixture, ensureAnimeFixture, ensureFrameStepFixture, ensureFrameStep60Fixture, ensurePictureTimeFixture, ensurePictureWideFixture, ensurePictureTallFixture, ensurePictureTurnedFixture, ensurePictureTurnedHi10Fixture, ensureLanguagesFixture, ensureLanguagesUndFixture, ensureMarkedTracksFixture, ensureStreamFixture, ensureSongFixture]) {
+  for (const make of [...softwareFixtures, ensureNormalizerFixtures, ensureLoudFixture, ensureCueFixture, ensureStepFixture, ensureOpenGroupsFixture, ensureLongGopFixture, ensureSparseKeyframesFixture, ensurePictureEndsFixture, ensureShortAudioFixture, ensureShortVideoFixture, ensureShorterAudioFixture, ensureShortGopFixture, ensureEac3Fixture, ensureFixture, ensureHdrFixture, ensureNativeFixture, ensureScaleFixture, ensureSeekFixture, ensureSubRipFixture, ensureMatrixFixture, ensureMatrixDefaultFixture, ensureHeaderFixture, ensureCjkFixture, ensureStallFixture, ensureThumbnailFixture, ensureChapterFixture, ensureAnimeFixture, ensureFrameStepFixture, ensureFrameStep60Fixture, ensurePictureTimeFixture, ensurePictureWideFixture, ensurePictureTallFixture, ensurePictureTurnedFixture, ensurePictureTurnedHi10Fixture, ensureTwoShapesFixture, ensureLanguagesFixture, ensureLanguagesUndFixture, ensureMarkedTracksFixture, ensureStreamFixture, ensureSongFixture]) {
     const path = await make()
     const { size } = await stat(path)
     console.log(`fixture ready: ${path} (${size} bytes)`)
