@@ -16,6 +16,14 @@ import { readSurface } from './subtitle-surface.fixture'
 const FIXTURE = '/languages.mkv'
 /** The same streams over seven seconds, plus a white subtitle track tagged und and titled SDH. */
 const UND_FIXTURE = '/languages-und.mkv'
+/**
+ * The same streams over eight seconds, untitled, told apart by what the file marks them as: audio in English, a
+ * commentary and a description, then Japanese, the default; subtitles all in English, forced (red), for the hard of
+ * hearing (green), then the default (blue).
+ */
+const MARKED_FIXTURE = '/marked-tracks.mkv'
+/** How long the player says each of them is. */
+const LENGTHS: Record<string, string> = { [FIXTURE]: '0:06', [UND_FIXTURE]: '0:07', [MARKED_FIXTURE]: '0:08' }
 
 const sized = () => {
   const container = document.createElement('div')
@@ -96,7 +104,7 @@ const openAudio = async (root: Element) => {
 
 const mount = async (props: Local, fixture = FIXTURE) => {
   const screen = await render(<MediaPlayer {...await httpSource(fixture)} {...playerAssets} {...props} />, sized())
-  await expect.element(screen.getByText(fixture === FIXTURE ? '0:06' : '0:07'), { timeout: 30_000 }).toBeInTheDocument()
+  await expect.element(screen.getByText(LENGTHS[fixture]!), { timeout: 30_000 }).toBeInTheDocument()
   return screen.container
 }
 
@@ -114,16 +122,16 @@ describe('preferred languages, on a file the player plays', () => {
     const root = await mount({ preferredSubtitleLanguage: null })
     await openSubtitles(root)
     expect(ticked(root)).toBe('Disable')
-    // the renderer has to be told: it starts on the first track by itself
+    // the renderer has to be told: it starts on the file's default by itself
     await new Promise((resolve) => setTimeout(resolve, 1_500))
     expect(colour(root)).toBeNull()
   })
 
-  it('starts on the first tracks when the file has nothing in the preferred languages', async () => {
+  it('starts on the first full tracks when the file has nothing in the preferred languages', async () => {
     const root = await mount({ preferredAudioLanguage: 'fr', preferredSubtitleLanguage: 'fr' })
     await openSubtitles(root)
-    expect(ticked(root)).toBe('English (Signs & Songs)')
-    await expect.poll(() => colour(root), { timeout: 10_000 }).toBe('red')
+    expect(ticked(root)).toBe('English (Full Subtitles)')
+    await expect.poll(() => colour(root), { timeout: 10_000 }).toBe('green')
     await openAudio(root)
     expect(ticked(root)).toBe('English')
   })
@@ -146,7 +154,7 @@ describe('preferred languages, on a file the player plays', () => {
     await openAudio(root)
     click(row(root, 'Japanese (Commentary)'))
     expect(audio).toEqual(['jpn'])
-    // the switch rebuilds the pipeline, whose renderer starts on the first track again
+    // the switch rebuilds the pipeline, whose renderer starts on the file's default again
     await expect.element(root.querySelector('video')!, { timeout: 30_000 }).toBeInTheDocument()
     await new Promise((resolve) => setTimeout(resolve, 3_000))
     await openSubtitles(root)
@@ -198,6 +206,22 @@ describe('preferred languages, on a file the player plays', () => {
     const root = await mount({ preferredSubtitleLanguage: 'SDH' }, UND_FIXTURE)
     await openSubtitles(root)
     expect(ticked(root)).toBe('SDH')
+  })
+})
+
+describe('a file that marks its tracks', () => {
+  it('starts on the ones marked as default without a preference', async () => {
+    const root = await mount({}, MARKED_FIXTURE)
+    await expect.poll(() => colour(root), { timeout: 10_000 }).toBe('blue')
+    await openAudio(root)
+    expect(ticked(root)).toBe('Japanese')
+  })
+
+  it('starts on the full track in each preferred language, else on its default', async () => {
+    const root = await mount({ preferredAudioLanguage: 'en', preferredSubtitleLanguage: 'en' }, MARKED_FIXTURE)
+    await expect.poll(() => colour(root), { timeout: 10_000 }).toBe('blue')
+    await openAudio(root)
+    expect(ticked(root)).toBe('Japanese')
   })
 })
 
