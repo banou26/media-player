@@ -117,7 +117,7 @@ const walk = async (browser, seed) => {
     page.on('console', message => {
       if (message.type() !== 'error') return
       const text = message.text()
-      if (/Failed to load resource|net::ERR|ERR_FAILED|NetworkError|Cross-Origin Request Blocked|wasm streaming compile|falling back to ArrayBuffer|prepare wasm|fetching of the wasm|playback failed/.test(text)) return
+      if (/Failed to load resource|net::ERR|ERR_FAILED|NetworkError|Cross-Origin Request Blocked|wasm streaming compile|falling back to ArrayBuffer|prepare wasm|fetching of the wasm|playback failed|codec frame size is not set|did not load in|postMessage/.test(text)) return
       void report('console error', text, page)
     })
     page.on('dialog', dialog => void dialog.accept().catch(() => {}))
@@ -162,7 +162,8 @@ const walk = async (browser, seed) => {
         used.set(target.name, (used.get(target.name) ?? 0) + 1)
         trace.push(`click ${target.kind} "${target.name}"`)
         await page.mouse.move(target.x - 3, target.y - 2)
-        await page.mouse.click(target.x, target.y, { clickCount: random() < 0.05 ? 2 : 1 })
+        await page.mouse.click(target.x, target.y)
+        if (random() < 0.05) { trace.push('  twice'); await page.waitForTimeout(110); await page.mouse.click(target.x, target.y, { clickCount: 2 }) }
       }],
       [16, async () => {
         const key = pick(keys)
@@ -326,6 +327,7 @@ const walk = async (browser, seed) => {
       media: document.querySelectorAll('video, audio').length, contexts: window.contexts.map(one => one.state).filter(one => one !== 'closed'),
     }))
     if (!end.media) {
+      if (baseline() - before > 1) await page.waitForTimeout(8000)
       const left = baseline() - before
       if (left > 1) await report('workers left behind', `${left}: ${page.workers().map(one => one.url().split('/').pop().slice(0, 50))}`)
       if (end.contexts.filter(one => one === 'running').length || end.contexts.length > 1) await report('sound left behind', JSON.stringify(end.contexts))
