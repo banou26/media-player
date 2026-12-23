@@ -318,3 +318,16 @@ it('goes on in the queue past a link whose server never answers', () => withPage
   await nearEnd(page)
   await current(page).toBe('Three')
 }))
+
+it('goes on in the queue past a link to a film that is damaged from somewhere on', () => withPage(async page => {
+  const film = Buffer.from(contents('test-video.mp4')).fill(0, 40_000)
+  handlers.hurt = (request, response, name) => {
+    if (request.url!.endsWith('Two')) give(request, response, film, { ...cors, 'content-type': 'video/mp4' })
+    else file(request, response, name)
+  }
+  await queue(page, ['One', 'Two', 'Three'], 'hurt')
+  await nearEnd(page)
+  await current(page).toBe('Two')
+  await playing(page)
+  await current(page).toBe('Three')
+}))

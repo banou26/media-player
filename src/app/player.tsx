@@ -70,28 +70,16 @@ const PlaybackEvents = ({ playing, onAway }: { playing: Playing, onAway: (away: 
   /** The seconds that a watched film has yet to play until it counts as being watched again. */
   const grace = useRef(60)
   if (!history[playing.item.id]?.finished) grace.current = 0
-  // A failed read is tried again while what is loaded plays. After that a file is lost, but the server of a link can come back.
-  // Safari does not tell that it is waiting on its way to a place that is not loaded.
+  // A failed read is tried again while what is loaded plays. After that a file is lost, but the server of a link can come back,
+  // unless the film itself is at fault. Safari does not tell that it is waiting on its way to a place that is not loaded.
   const waits = usePlayer(({ waiting, seeking, paused, buffered, currentTime }) =>
     waiting || (seeking && !paused && !buffered.some(([start, end]) => start <= currentTime && currentTime < end)))
-  const over = usePlayer(({ playbackError, ready }) => !!playbackError && (!ready || (waits && !playing.item.url)))
+  const over = usePlayer(({ playbackError, ready }) =>
+    !!playbackError && (!ready || (waits && (!playing.item.url || (playbackError as Error).message === 'Playback failed'))))
   useEffect(() => { if (over) void playback.giveUp(player.state.playbackError) }, [over])
   // A sound file without any sound has no length, so it is never `ready` (Chromium 151).
   const empty = usePlayer(({ ended, duration }) => ended && !duration)
   useEffect(() => { if (empty) playback.ended(false) }, [empty])
-
-  // A failed element is rebuilt without end, and with damaged sound or pictures it fails again at the same place. Firefox names
-  // the one or the other in turn, so every failure counts that follows the last one within a minute. From a slow source they
-  // come every half a minute (Chromium 151 and Firefox 153, 2026-12-23).
-  const errors = usePlayer(state => state.playbackErrors)
-  const streak = useRef({ count: 0, at: 0 })
-  useEffect(() => {
-    const last = errors.at(-1)
-    if (!last?.recovered) return
-    const { count, at } = streak.current
-    streak.current = { count: last.lastAt - at < 60_000 ? count + 1 : 1, at: last.lastAt }
-    if (streak.current.count === 5) void playback.giveUp()
-  }, [errors])
 
   useEffect(() => {
     const media = player.target?.media as HTMLMediaElement | undefined
