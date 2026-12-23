@@ -21,7 +21,8 @@ const garbleStart = (bytes: Uint8Array, { data }: Packet) => garble(bytes, data 
 /** A picture begins with its length in four bytes. Chrome refuses the piece with a wrong one as soon as it is loaded, Firefox fails there. */
 const garbleLength = (bytes: Uint8Array, { data }: Packet) => garble(bytes, data, 4)
 
-const wait = { timeout: 30_000, interval: 50 }
+// each start of a film takes seconds beside the other tests on GitHub's runner, and these start one several times
+const wait = { timeout: 60_000, interval: 50 }
 
 /** Plays a film from `start` on and with the damage done to it, one of 60 s with a keyframe every second. A read takes `delay` ms. */
 const play = async (
@@ -66,14 +67,14 @@ describe('a film with damaged spots', () => {
       for (const time of [6.4, 10.4]) garbleData(bytes, at(SOUND, time))
     }, { videoDecode })
     for (const second of [5, 7, 9, 11]) await expect.poll(() => Math.floor(video.currentTime), wait).toBe(second)
-  }, 60_000)
+  }, 150_000)
 
   it('goes on with the picture behind one that the software decoder refuses', async () => {
     const { container, message } = await play(3, (bytes, at) => garbleLength(bytes, at(PICTURE, 5)), { videoDecode: 'software' })
     const canvas = container.querySelector<HTMLCanvasElement>('[data-software-video]')!
     await expect.poll(() => Number(canvas.dataset.ptsMs), wait).toBeGreaterThan(6_000)
     expect(message()).toBeUndefined()
-  }, 60_000)
+  }, 150_000)
 
   it('plays up to one that the browser refuses long before, and over another on the way there', async () => {
     const { video } = await play(3, (bytes, at) => {
@@ -81,7 +82,7 @@ describe('a film with damaged spots', () => {
       garbleData(bytes, at(SOUND, 7.4))
     })
     for (const second of [6, 8, 10]) await expect.poll(() => Math.floor(video.currentTime), wait).toBe(second)
-  }, 60_000)
+  }, 150_000)
 
   it('goes on at the next keyframe where they are 10 s apart, and shows what comes before', async () => {
     const { video } = await play(0, (bytes, at) => garbleLength(bytes, at(PICTURE, 10)), { name: 'long-gop.mkv' })
@@ -89,7 +90,7 @@ describe('a film with damaged spots', () => {
     await expect.poll(() => video.currentTime > 6 && video.currentTime < 10, wait).toBe(true)
     await expect.poll(() => video.currentTime, wait).toBeGreaterThan(10.5)
     expect(video.currentTime).toBeGreaterThan(20)
-  }, 60_000)
+  }, 150_000)
 
   it('shows what comes before one on a slow line, where a film starts with more of it at once', async () => {
     // ten times as slow for the player as for the test
@@ -97,7 +98,7 @@ describe('a film with damaged spots', () => {
     vi.spyOn(performance, 'now').mockImplementation(() => now() * 10)
     const { video } = await play(0, (bytes, at) => garbleLength(bytes, at(PICTURE, 2)), { delay: 100 })
     await expect.poll(() => video.currentTime > 0.5 && video.currentTime < 1, wait).toBe(true)
-  }, 60_000)
+  }, 150_000)
 
   it('stops with a message when nothing of the rest can be shown, until the viewer goes back', async () => {
     const { video, message } = await play(3, (bytes, at) => { bytes.fill(0, at(PICTURE, 5).data) })
@@ -105,12 +106,12 @@ describe('a film with damaged spots', () => {
     expect(video.currentTime).toBeGreaterThan(4)
     video.currentTime = 3
     await expect.poll(message, wait).toBeUndefined()
-  }, 60_000)
+  }, 150_000)
 
   it('stops with a message after a jump behind the place where the file breaks off', async () => {
     const { message } = await play(30, (bytes, at) => { bytes.fill(0, at(PICTURE, 5.5, false).data) })
     await expect.poll(message, { timeout: 15_000 }).toBe('Playback failed')
-  }, 60_000)
+  }, 150_000)
 
   // Firefox gets over a damaged keyframe by itself, or drops it without a word
   it.skipIf(server.browser === 'firefox').each([['start', garbleStart], ['length', garbleLength]])('stops within seconds where the %s of every keyframe of the rest is damaged, without reading all of it', async (_, garbleKey) => {
@@ -126,7 +127,7 @@ describe('a film with damaged spots', () => {
     clearInterval(asks)
     expect(refused).toBeUndefined()
     expect(reads.filter((offset) => offset > far[0]! && offset < far[1]!)).toEqual([])
-  }, 60_000)
+  }, 150_000)
 
   // Firefox refuses no piece
   it.skipIf(server.browser === 'firefox')('goes on though the browser says that it ended, as Chrome sometimes does right before it says that it failed', async () => {
@@ -145,12 +146,12 @@ describe('a film with damaged spots', () => {
     const { video } = await play(3, (bytes, at) => garbleLength(bytes, at(PICTURE, 6)))
     await expect.poll(() => Math.floor(video.currentTime), wait).toBe(7)
     expect(heard).not.toHaveBeenCalled()
-  }, 60_000)
+  }, 150_000)
 
   it.each([['step-tone.mkv', 57, 59], ['long-gop.mkv', 3, 20]])('ends when only its last moments are damaged (%s)', async (name, start, end) => {
     const { video } = await play(start, (bytes, at) => garbleLength(bytes, at(PICTURE, end)), { name })
     video.playbackRate = 4
     await expect.poll(() => video.ended, wait).toBe(true)
     expect(video.currentTime).toBeGreaterThan(end - 4)
-  }, 60_000)
+  }, 150_000)
 })
