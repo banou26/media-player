@@ -95,7 +95,8 @@ export type SubtitleRendererOptions = {
 const workerFetched = (url: string | undefined) =>
   url === undefined ? undefined : new URL(url, document.baseURI).toString()
 
-const convertTimestamp = (ms: number) => new Date(ms).toISOString().slice(11, 22)
+// a line can begin before the first picture, where a recording was cut
+const convertTimestamp = (ms: number) => new Date(Math.max(0, ms)).toISOString().slice(11, 22)
 
 /**
  * jassub's libass has no system font fallback (`ASS_FONTPROVIDER_NONE`): a glyph the style's face lacks
@@ -165,7 +166,7 @@ const toHeaderPart = (fragment: SubtitleFragment & { type: 'header' }): Subtitle
 }
 
 const toDialoguePart = (header: SubtitleHeaderPart, fragment: SubtitleFragment & { type: 'dialogue' }): SubtitleDialoguePart => {
-  const [dialogueIndexString, layer] = fragment.content.split(',')
+  const [dialogueIndexString, layer, , , , , , effect] = fragment.content.split(',')
   const dialogueIndex = Number(dialogueIndexString)
   const start = convertTimestamp(fragment.start)
   const end = convertTimestamp(fragment.end)
@@ -178,12 +179,8 @@ const toDialoguePart = (header: SubtitleHeaderPart, fragment: SubtitleFragment &
     streamIndex: fragment.streamIndex,
     assEvent: {
       Name: event.Name ?? '',
-      // libass wants the raw effect field and ass-compiler has already destructured it into an
-      // object, so only the name survives the round trip. That is parity rather than a regression:
-      // jassub 1 was handed the object itself, which reached libass's `char*` as "[object Object]",
-      // and libass matches an effect by a "Banner;" or "Scroll up;" prefix, so neither form has ever
-      // selected one.
-      Effect: event.Effect?.name ?? '',
+      // as it is written, since ass-compiler takes it apart and libass reads `Banner;5;0;50` itself
+      Effect: effect ?? '',
       Layer: event.Layer,
       MarginL: event.MarginL,
       MarginR: event.MarginR,
