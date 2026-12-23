@@ -13,6 +13,10 @@ export const videoSize = (video: { videoWidth?: number, videoHeight?: number }) 
   }
 }
 
+/** A picture's size after a turn of that many degrees. */
+export const turnedSize = ({ width, height }: { width: number, height: number }, turn = 0) =>
+  turn % 180 ? { width: height, height: width } : { width, height }
+
 /**
  * How far the player turns the picture of a video, in degrees clockwise, because its file asks for it. Only where nothing
  * else does: Safari with Media Source Extensions, and the canvas of a software decoder.
@@ -20,10 +24,7 @@ export const videoSize = (video: { videoWidth?: number, videoHeight?: number }) 
 export const fileTurns = new WeakMap<object, number>()
 
 /** The size of the picture the right way up, as the browsers tell it that turn it themselves. */
-export const uprightSize = (video: { videoWidth?: number, videoHeight?: number }) => {
-  const { width, height } = videoSize(video)
-  return (fileTurns.get(video) ?? 0) % 180 ? { width: height, height: width } : { width, height }
-}
+export const uprightSize = (video: { videoWidth?: number, videoHeight?: number }) => turnedSize(videoSize(video), fileTurns.get(video))
 
 export const hasVideoFrame = (video: HTMLVideoElement) => {
   const canvas = softwareSurfaces.get(video)
