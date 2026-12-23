@@ -1,6 +1,6 @@
 import type { Packet } from '../engine/matroska.fixture'
 
-import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { afterEach, describe, expect, it, onTestFailed, vi } from 'vite-plus/test'
 import { server } from 'vite-plus/test/browser'
 import { render } from 'vitest-browser-react'
 
@@ -52,6 +52,12 @@ const play = async (
   )
   const video = container.querySelector('video')!
   video.muted = true
+  const log: string[] = []
+  const t0 = performance.now()
+  const state = () => `${Math.round(performance.now() - t0)} at ${video.currentTime.toFixed(2)} paused ${video.paused} ready ${video.readyState} seeking ${video.seeking} error ${video.error?.code ?? 0} rate ${video.playbackRate} buffered ${Array.from({ length: video.buffered.length }, (_, i) => video.buffered.start(i).toFixed(2) + '-' + video.buffered.end(i).toFixed(2)).join(' ')} reads ${reads.length}`
+  for (const type of ['error', 'emptied', 'loadedmetadata', 'seeking', 'seeked', 'waiting', 'playing', 'pause', 'play', 'ended']) video.addEventListener(type, () => log.push(type + ' ' + state()))
+  const every = setInterval(() => log.push('- ' + state()), 2000)
+  onTestFailed(() => { clearInterval(every); console.log('STATES of ' + name + ' ' + start + '\n' + log.join('\n')) })
   await expect.poll(() => video.readyState, wait).toBeGreaterThan(HTMLMediaElement.HAVE_CURRENT_DATA)
   if (start) video.currentTime = start
   return { container, video, reads, message: () => container.querySelector('[role=alert]')?.textContent }
