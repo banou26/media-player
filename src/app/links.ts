@@ -43,8 +43,7 @@ const beginning = async (response: Response) => {
   return text
 }
 
-const read = async (url: string, name: string): Promise<Found> => {
-  const signal = AbortSignal.timeout(PATIENCE_MS)
+const read = async (url: string, name: string, signal: AbortSignal): Promise<Found> => {
   const response = await fetch(url, { headers: { Range: 'bytes=0-1023' }, signal })
   const text = await beginning(response)
   if (!response.ok) throw new Error('HTTP ' + response.status)
@@ -70,11 +69,14 @@ const read = async (url: string, name: string): Promise<Found> => {
  */
 export const lookAt = async (url: string, name: string, offline: () => Promise<void>): Promise<Found> => {
   while (true) {
+    const patience = AbortSignal.timeout(PATIENCE_MS)
     try {
-      return await read(url, name)
+      return await read(url, name, patience)
     } catch (cause) {
+      // the error does not tell: WebKit 26.5 names it AbortError
+      const silent = patience.aborted
       if (await isOffline()) await offline()
-      else if (cause instanceof DOMException && cause.name === 'TimeoutError') throw cause
+      else if (silent) throw cause
       else return { kind: isStream(url) ? 'stream' : isPlaylist(url.replace(/[?#].*/, '')) ? 'list' : 'film' }
     }
   }

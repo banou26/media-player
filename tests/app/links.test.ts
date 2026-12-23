@@ -252,6 +252,11 @@ it('goes on in the queue past a link whose server never answers', () => withPage
   await page.evaluate(() => {
     const { timeout } = AbortSignal
     AbortSignal.timeout = ms => timeout.call(AbortSignal, ms / 20)
+    // WebKit does not say that the time is over
+    const { fetch } = window
+    window.fetch = (input, init) => fetch(input, init).catch(cause => {
+      throw init?.signal?.aborted ? new DOMException('Fetch is aborted', 'AbortError') : cause
+    })
   })
   handlers.silent = (request, response, name) => { if (!request.url!.endsWith('Two')) file(request, response, name) }
   await queue(page, ['One', 'Two', 'Three'], 'silent')
