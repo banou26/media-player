@@ -86,6 +86,18 @@ it('has a source that gives at once for itself after a read has failed', async (
   expect(filling.slice(8)).not.toContain(false)
 })
 
+it('rests once the decoder of a film cannot be loaded', async () => {
+  const video = document.createElement('video')
+  const opened = startPlayback({
+    // the one missing file that Vite's server says is missing
+    ...playerAssets, libavWorkerUrl: '/favicon.ico', videoElement: video, subtitleContainer: document.createElement('div'),
+    length: 1, read: async () => new ArrayBuffer(0),
+  })
+  expect(isFilling(video)).toBe(true)
+  await expect(opened).rejects.toThrow('could not be loaded')
+  expect(isFilling(video)).toBe(false)
+})
+
 it('rests in a film whose picture the player decodes itself', async () => {
   const { video } = await start('software')
   expect(isFilling(video)).toBe(true)
