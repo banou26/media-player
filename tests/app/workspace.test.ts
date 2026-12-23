@@ -1384,11 +1384,10 @@ it('plays again what is added to the queue after its turn, though the queue went
 
 it('names the tab, answers the media keys and comes back at the same volume', () => withPage(async page => {
   await page.addInitScript(() => {
-    const { mediaSession } = navigator
-    const set = mediaSession.setActionHandler.bind(mediaSession)
-    mediaSession.setActionHandler = (action, handler) => {
+    const set = MediaSession.prototype.setActionHandler
+    MediaSession.prototype.setActionHandler = function (action, handler) {
       Object.assign(window, { [action]: handler })
-      set(action, handler)
+      set.call(this, action, handler)
     }
   })
   await page.reload()
