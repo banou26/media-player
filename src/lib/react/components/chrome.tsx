@@ -218,17 +218,16 @@ const OwnVideo = ({ onVideoRef }: { onVideoRef: (element: HTMLVideoElement | nul
   useLayoutEffect(() => {
     // it is still there where React had only hidden the player, whose film plays on
     if (video.current?.previousSibling !== place.current) {
-      video.current = takeVideo(() => own.current ??= Object.assign(document.createElement('video'), { playsInline: true }))
-      place.current!.after(video.current)
+      video.current = takeVideo(place.current!, () => own.current ??= Object.assign(document.createElement('video'), { playsInline: true }))
     }
     onVideoRef(video.current)
   }, [onVideoRef])
   // not in the effect above, which ends for a player that is only hidden too
   useEffect(() => {
-    const parent = place.current!.parentNode!
+    const { current } = place
     return () => {
       onVideoRef(null)
-      leaveVideo(video.current!, parent)
+      leaveVideo(current!)
     }
   }, [])
   // where React would have it, for what it puts before and after

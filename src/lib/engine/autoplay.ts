@@ -1,8 +1,8 @@
 /** What taps have allowed to play, one element of each kind for as long as the page lives. */
 const allowed: Partial<Pick<HTMLElementTagNameMap, 'audio' | 'video'>> = {}
 
-/** The videos of the players in the page. */
-const inPlayers = new Set<HTMLVideoElement>()
+/** The videos of the players in the page, by the element that each stands behind. */
+const inPlayers = new Map<Element, HTMLVideoElement>()
 
 /**
  * Lets what a tap opens start by itself, with sound, however long it takes to come. Safari starts an element by itself
@@ -14,7 +14,7 @@ const inPlayers = new Set<HTMLVideoElement>()
  * a host that plays on it itself.
  */
 export const allowAutoplay = <Kind extends 'audio' | 'video' = 'video'>(kind = 'video' as Kind): HTMLElementTagNameMap[Kind] => {
-  const videos = (kind === 'video' ? [...inPlayers] : []) as HTMLElementTagNameMap[Kind][]
+  const videos = (kind === 'video' ? [...inPlayers.values()] : []) as HTMLElementTagNameMap[Kind][]
   // what has a source had its tap before, and would start over
   const waiting = videos.filter(({ networkState }) => networkState === HTMLMediaElement.NETWORK_EMPTY)
   const element = allowed[kind] ??= waiting[0] ?? document.createElement(kind)
@@ -30,8 +30,8 @@ export const allowAutoplay = <Kind extends 'audio' | 'video' = 'video'>(kind = '
   return element
 }
 
-/** The video for a player that comes into the page: the allowed one, as new, while no other has it, or else its `own`. */
-export const takeVideo = (own: () => HTMLVideoElement) => {
+/** Puts a player's video behind `place`: the allowed one, as new, while no other has it, or else its `own`. */
+export const takeVideo = (place: Element, own: () => HTMLVideoElement) => {
   // in the commit that replaces a player React has the old one out of the page by now, and what it only hides stays there
   const free = allowed.video && !allowed.video.isConnected
   const video = free ? allowed.video! : own()
@@ -40,15 +40,16 @@ export const takeVideo = (own: () => HTMLVideoElement) => {
     video.loop = video.controls = false
     video.playbackRate = video.defaultPlaybackRate
   }
-  inPlayers.add(video)
+  inPlayers.set(place, video)
+  place.after(video)
   return video
 }
 
-/** For a player that is gone from `parent`, where the next one may have taken its video already. */
-export const leaveVideo = (video: HTMLVideoElement, parent: ParentNode) => {
-  if (video.parentNode !== parent) return
-  video.remove()
-  inPlayers.delete(video)
+/** For a player that is gone. The next one may have taken its video already. */
+export const leaveVideo = (place: Element) => {
+  const video = inPlayers.get(place)
+  if (video?.previousSibling === place) video.remove()
+  inPlayers.delete(place)
 }
 
 /** For an element that is of no use to the next player, which then has one of its own. */
