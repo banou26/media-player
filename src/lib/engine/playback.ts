@@ -1061,13 +1061,15 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
               if (result.subtitles?.length) subtitles.pushFragments(result.subtitles)
               readDone = result.finished
             }
-            const start = Math.max(filled, bufferAnchor())
+            // what is loaded stays: it can be sound, and Firefox never ends a film whose last sound it gets a second time
+            const from = Math.max(filled, bufferAnchor())
+            filled = getTimeRanges(sourceBuffer).find((range) => range.start <= from && from < range.end)?.end ?? from
             const end = pictures.end ?? namedEnd
             // after sound that ended only the next second is filled: a file that was cut still names its old length
             const ahead = silent && end < Infinity ? end : Math.ceil(bufferAnchor() + 1)
-            const piece = silence(start, Math.min(end, ahead))
+            const piece = silence(filled, Math.min(end, ahead))
             if (!piece) {
-              if (pictures.ended || end - start < 0.01) { finished = true; trackAppendedEnd() }
+              if (pictures.ended || end - filled < 0.01) { finished = true; trackAppendedEnd() }
               return
             }
             pending = piece

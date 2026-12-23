@@ -11,9 +11,11 @@ const PICTURE = 1
 const SOUND = 2
 type Film = Awaited<ReturnType<typeof openFilm>>
 
-/** Plays the 4 s film whose picture the player draws itself, without the packets of its sound that `missing` picks. */
-const play = async (missing: (packet: Packet) => boolean, change?: (film: Film) => Promise<Film['bytes']>) => {
-  const film = await openFilm('software-mpeg4.mkv')
+/** Plays a 4 s film whose picture the player draws itself, without the packets of its sound that `missing` picks. */
+const play = async (
+  missing: (packet: Packet) => boolean, change?: (film: Film) => Promise<Film['bytes']>, name = 'software-mpeg4.mkv',
+) => {
+  const film = await openFilm(name)
   film.packets.filter((packet) => packet.track === SOUND && missing(packet)).forEach(film.drop)
   const bytes = await change?.(film) ?? film.bytes
   const stage = document.createElement('div')
@@ -44,6 +46,13 @@ it('ends a film that was cut with its last picture, not where the file says that
   await expect.poll(() => video.ended, { timeout: 10_000 }).toBe(true)
   expect(video.duration - picture()).toBeLessThan(2.1)
 }, 15_000)
+
+it('ends a film without sound after a jump close to its end', async () => {
+  const { video } = await play(() => false, undefined, 'software-hdr-pq.mkv')
+  await expect.poll(() => video.buffered.length && video.buffered.end(0), { timeout: 10_000 }).toBeGreaterThan(3.9)
+  video.currentTime = 2
+  await expect.poll(() => video.ended, { timeout: 8_000 }).toBe(true)
+}, 20_000)
 
 it('starts a film at once though its sound begins later', async () => {
   const { video, picture } = await play(({ time }) => time < 1.5)
