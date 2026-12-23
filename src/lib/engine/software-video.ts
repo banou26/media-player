@@ -125,9 +125,23 @@ export const createSoftwareVideo = (
     raf = 0
   }
 
+  // The browser keeps the screen on for a video with a picture, and this one has only the sound.
+  let lock: Promise<WakeLockSentinel | void> | undefined
+  const keepScreenOn = () => {
+    const page = video.ownerDocument
+    const wanted = !destroyed && !video.paused && !page.hidden
+    if (wanted === !!lock) return
+    void lock?.then((held) => held?.release())
+    const asked = wanted ? page.defaultView?.navigator.wakeLock?.request('screen').catch(() => {}) : undefined
+    lock = asked
+    // a lock ends with the window that it is from, and with a look at another tab, while the film can go on elsewhere
+    void asked?.then((held) => held?.addEventListener('release', () => { if (lock === asked) lock = undefined }))
+  }
+
   let preparing = false
   const tick = () => {
     if (destroyed || generation === undefined) return
+    keepScreenOn()
     if (!preparing && !video.seeking) present()
     if (queue.length <= 2) void fill()
     // The stage can move to a Document PiP window while the opener is hidden.
@@ -142,23 +156,11 @@ export const createSoftwareVideo = (
     }
   }
 
-  // The browser keeps the screen on for a video with a picture, and this one has only the sound.
-  let lock: Promise<WakeLockSentinel | void> | undefined
-  const keepScreenOn = () => {
-    const page = video.ownerDocument
-    const wanted = !destroyed && !video.paused && !page.hidden
-    if (wanted === !!lock) return
-    void lock?.then((held) => held?.release())
-    lock = wanted ? page.defaultView?.navigator.wakeLock?.request('screen').catch(() => {}) : undefined
-  }
-
   const listening = new AbortController()
   const { signal } = listening
   video.addEventListener('playing', tick, { signal })
   video.addEventListener('seeked', tick, { signal })
-  video.addEventListener('playing', keepScreenOn, { signal })
   video.addEventListener('pause', keepScreenOn, { signal })
-  video.ownerDocument.addEventListener('visibilitychange', keepScreenOn, { signal })
 
   const invalidate = () => {
     ++epoch

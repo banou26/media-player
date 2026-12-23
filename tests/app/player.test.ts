@@ -47,6 +47,39 @@ it('has the whole player in a window of its own, and the way to the library in t
   await buttons(page, '.stage').toEqual(['Expand player', 'Play', 'D', 'Next', 'Toggle queue', 'Close player'])
 }))
 
+it('keeps the screen on for a film of our own decoder in its own window, and in the page once that is closed', () => withPage(async page => {
+  // the browser's own locks, as long as each is held
+  await page.context().addInitScript(() => {
+    const locks: Set<WakeLockSentinel> = window.opener?.locks ?? new Set()
+    Object.assign(window, { locks })
+    const { prototype } = WakeLock
+    const { request } = prototype
+    prototype.request = async function (type) {
+      const lock = await request.call(this, type)
+      locks.add(lock)
+      lock.addEventListener('release', () => locks.delete(lock))
+      return lock
+    }
+  })
+  await page.reload()
+  const held = () => page.evaluate(() => (window as unknown as { locks: Set<object> }).locks.size)
+  await page.locator('input[type=file]').setInputFiles(fixture('software-mpeg4.mkv'))
+  await playing(page)
+  await page.evaluate(() => { document.querySelector('video')!.playbackRate = 0.1 })
+  await expect.poll(held).toBe(1)
+  await wake(page)
+  const [pip] = await Promise.all([page.context().waitForEvent('page'), click(page, 'Picture in picture')])
+  await pip.locator('.control-bar').waitFor()
+  await pip.keyboard.press('Space')
+  await expect.poll(held).toBe(0)
+  await pip.keyboard.press('Space')
+  await expect.poll(held).toBe(1)
+  await pip.close()
+  await playing(page)
+  await page.waitForTimeout(300)
+  await expect.poll(held).toBe(1)
+}))
+
 it('takes the mark off a watched film only once it has played for a minute again', () => withPage(async page => {
   const mark = page.getByTitle('Watched')
   const go = (time: number, speed = 1) => page.evaluate(([time, speed]) => {
