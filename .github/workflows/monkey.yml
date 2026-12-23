@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        seed: [21000, 22000, 23000, 24000, 25000]
+        seed: [31000, 32000, 33000, 34000, 35000]
         engine: [chrome, firefox]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -15,7 +15,7 @@ const films = [
   'test-video.mkv', 'test-video.mp4', 'normalizer-aac.mp4', 'normalizer-opus.webm', 'software-hi10.mkv', 'software-mpeg4.mkv', 'song.webm',
   'languages.mkv', 'anime-chapters.mkv', 'chapters.mkv', 'short-audio-tone.mkv', 'short-video-tone.mkv', 'picture-tall.mkv', 'picture-wide.mkv',
   'subtitle-subrip.mkv', 'subtitle-cjk.mkv', 'hdr-pq.mkv', 'native-hdr-pq.webm', 'software-silent.mkv', 'frame-step.mkv', 'normalizer-signal.wav',
-  'long-gop.mkv', 'loud-tone.mkv',
+  'long-gop.mkv', 'loud-tone.mkv', 'damaged-spot.mkv', 'damaged-hole.mkv', 'damaged-rest.mkv', 'damaged-own.mkv', 'cut-off.mp4',
 ]
 const keys = [
   ' ', 'k', 'm', 'f', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '<', '>', '?', 'q', '/', 'Escape', 'Escape', 'Enter', 'Tab', 'Tab',
@@ -312,7 +312,7 @@ const walk = async (browser, seed) => {
       if (state.media.filter(({ paused, ended }) => !paused && !ended).length > 1) await report('two films at once', JSON.stringify(state.media), page)
       if (state.dialogs > 1) await report('two dialogs', state.dialogs, page)
       if (state.wide > 1) await report('wider than the window', state.wide + ' at ' + JSON.stringify(page.viewportSize()), page)
-      for (const alert of state.alerts) if (state.media.length && !/nothing|webmanifest/.test(state.title) && !/^Enter an HTTP/.test(alert)) await report('an alert', state.title + ': ' + alert, page)
+      for (const alert of state.alerts) if (state.media.length && !/nothing|webmanifest|damaged|cut-off/.test(state.title) && !/^Enter an HTTP/.test(alert)) await report('an alert', state.title + ': ' + alert, page)
       if (step % 20 === 19) await settle()
     }
 
