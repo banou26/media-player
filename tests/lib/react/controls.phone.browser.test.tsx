@@ -5,7 +5,8 @@ import { cdp, page } from 'vite-plus/test/browser'
 import { render } from 'vitest-browser-react'
 
 import MediaPlayer from '../../../src/lib/react/video-player'
-import { touch } from './cdp-input'
+import { installPhoneBack } from '../../phone-back'
+import { tap, touch } from './cdp-input'
 import { createFakeRemoteMedia } from './remote-media.fixture'
 
 beforeAll(async () => {
@@ -74,4 +75,26 @@ it('keeps the seek bar out of the sides, where a swipe is Back, and moves nothin
   await expect.poll(() => media.currentTime).not.toBe(600)
   await touch('touchCancel')
   await expect.poll(() => media.currentTime).toBe(600)
+})
+
+it('closes a menu page by page with Back, by a swipe from the side too', async () => {
+  installPhoneBack()
+  const { all } = await mount({ duration: 1200 })
+  const row = (text: string) => all('.popover > div').find((element) => element.textContent!.startsWith(text))
+  all('button.settings')[0].click()
+  await expect.poll(() => row('Playback speed')).toBeTruthy()
+  row('Playback speed')!.click()
+  await expect.poll(() => all('.playback-rate').length).toBe(1)
+  await touch('touchStart', [5, 5])
+  await touch('touchCancel')
+  expect(window.phoneBack()).toBe(true)
+  await expect.poll(() => row('Playback speed')).toBeTruthy()
+  expect(window.phoneBack()).toBe(true)
+  await expect.poll(() => all('.popover').length).toBe(0)
+  expect(window.phoneBack()).toBe(false)
+
+  all('button.settings')[0].click()
+  await expect.poll(() => all('.popover').length).toBe(1)
+  await tap(5, 5)
+  await expect.poll(() => all('.popover').length).toBe(0)
 })

@@ -10,6 +10,7 @@ import { fonts } from '../../utils/fonts'
 import { usePlayer } from '../player'
 import { useLabels } from '../labels'
 import { usePlayerWindow } from '../player-window'
+import { useBack } from '../hooks/use-back'
 import { LABELS } from '../../labels'
 import { pressable } from './menu'
 
@@ -508,6 +509,9 @@ export const useMenu = <Page extends string>(first: Page, asks?: Page) => {
 
   const go = (page: Page) => show([...trail, page])
   const back = () => show(trail.length > 1 ? trail.slice(0, -1) : [first])
+  /** For Escape, and Back on a phone. */
+  const up = () => trail.length > 1 ? back() : leave()
+  useBack(open && trail.join(), up)
 
   useEffect(() => {
     if (lastBlurSeq.current === menuBlurSeq) return
@@ -542,22 +546,27 @@ export const useMenu = <Page extends string>(first: Page, asks?: Page) => {
       if (event.key !== 'Escape' || typing()) return
       event.preventDefault()
       event.stopPropagation()
-      if (trail.length > 1) return back()
-      leave()
+      up()
     }
     const closeOutside = (ev: Event) => {
       // the path, not ev.target, which a shadow root around the player retargets to its host
       if (containerRef.current && !containerRef.current.contains(ev.composedPath()[0] as Node)) close()
     }
+    // A finger once it is lifted, for it may go on to swipe, and a swipe from the side of a phone is Back.
+    const closeOnPress = (ev: PointerEvent) => {
+      if ((ev.pointerType === 'touch') === (ev.type === 'pointerup')) closeOutside(ev)
+    }
     const handleBlur = () => { if (trail.at(-1) !== asks) close() }
     document.addEventListener('keydown', handleKey, true)
-    // pointerdown, because a touch device synthesizes mousedown too late to close reliably
-    document.addEventListener('pointerdown', closeOutside)
+    // no mousedown, which a touch device synthesizes too late to close reliably
+    document.addEventListener('pointerdown', closeOnPress)
+    document.addEventListener('pointerup', closeOnPress)
     document.addEventListener('focusin', closeOutside)
     view.addEventListener('blur', handleBlur)
     return () => {
       document.removeEventListener('keydown', handleKey, true)
-      document.removeEventListener('pointerdown', closeOutside)
+      document.removeEventListener('pointerdown', closeOnPress)
+      document.removeEventListener('pointerup', closeOnPress)
       document.removeEventListener('focusin', closeOutside)
       view.removeEventListener('blur', handleBlur)
     }
