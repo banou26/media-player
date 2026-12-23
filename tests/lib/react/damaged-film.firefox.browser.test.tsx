@@ -22,12 +22,12 @@ const wait = { timeout: 30_000, interval: 50 }
 
 /** Plays a film from `start` on and with the damage done to it, one of 60 s with a keyframe every second. A read takes `delay` ms. */
 const play = async (
-  start: number, damage: (bytes: Uint8Array, at: (track: number, time: number) => Packet) => void,
+  start: number, damage: (bytes: Uint8Array, at: (track: number, time: number, key?: boolean) => Packet) => void,
   { name = 'step-tone.mkv', delay = 0, videoDecode = 'passthrough' }: { name?: string, delay?: number, videoDecode?: 'passthrough' | 'software' } = {},
 ) => {
   const { bytes, packets } = await openFilm(name)
   const reads: number[] = []
-  damage(bytes, (track, time) => packets.find((packet) => packet.track === track && packet.time >= time && (track === SOUND || packet.key))!)
+  damage(bytes, (track, time, key = true) => packets.find((packet) => packet.track === track && packet.time >= time && packet.key === key)!)
   const container = document.createElement('div')
   container.style.cssText = 'width: 640px; height: 360px;'
   document.body.append(container)
@@ -102,6 +102,11 @@ describe('a film with damaged spots', () => {
     expect(video.currentTime).toBeGreaterThan(4)
     video.currentTime = 3
     await expect.poll(message, wait).toBeUndefined()
+  }, 60_000)
+
+  it('stops with a message after a jump behind the place where the file breaks off', async () => {
+    const { message } = await play(30, (bytes, at) => { bytes.fill(0, at(PICTURE, 5.5, false).data) })
+    await expect.poll(message, { timeout: 15_000 }).toBe('Playback failed')
   }, 60_000)
 
   // Firefox gets over a damaged keyframe by itself, or drops it without a word

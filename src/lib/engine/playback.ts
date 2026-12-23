@@ -955,7 +955,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     /** Whether a piece is not to be shown, since it is one that the element failed at. Its place is a hole then, or silence fills it. */
     const leaveOut = (piece: Fragment) => {
       const { pts } = piece
-      const end = pts + piece.duration
+      // the sound of the last piece can go on behind it
+      const end = readDone ? Infinity : pts + piece.duration
       // right after a seek a piece is a second long, else it is all from a keyframe to the next, most of which can be sound
       const damaged = damage.spots.concat(damage.to > damage.from ? damage : [])
       if (!pictures && piece.duration > 1.5 && !parted.has(pts) && damaged.some(({ from, to }) => from < end - 0.05 && to > pts - 0.05)) {
