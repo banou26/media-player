@@ -199,8 +199,9 @@ lyrics, draws as empty boxes. It is fetched only once the selected track shows C
 and draws only the glyphs that face lacks.
 
 The two fonts have Latin, Greek, Cyrillic, Hebrew and Japanese letters. An SRT or WebVTT file, or a text track of the
-media, with any other letter (Korean, Chinese, Arabic, Thai, Hindi) is shown as page text, which has the system's fonts.
-An ASS track stays with jassub and the fonts it brings.
+media, with any other letter (Korean, Chinese, Arabic, Thai, Hindi) or an emoji is shown as page text, which has the
+system's fonts. An ASS track stays with jassub and the fonts that the media brings. A file beside the media brings none,
+so it is page text too when most of its lines have such letters, as is a track of a media without fonts.
 
 `normalizerWorkletUrl` is this package's own `dist/volume-normalizer-worklet.js`, one plain module with no imports
 that copies fine or imports as a url; see [the volume normalizer](#the-volume-normalizer).

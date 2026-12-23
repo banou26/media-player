@@ -361,7 +361,7 @@ describe('external subtitle tracks', () => {
     await expect.poll(() => compareLines()?.differing ?? 0, { timeout: 30_000 }).toBeGreaterThan(200)
   }, 120_000)
 
-  it('shows letters its fonts lack as page text, unless the file is ASS, which brings its own fonts', async () => {
+  it('shows letters its fonts lack as page text, and in a styled file only when most of its lines have them', async () => {
     const source = await httpSource(NATIVE_FIXTURE)
     let choiceOfLook: boolean | undefined
     const Reader = () => {
@@ -375,7 +375,8 @@ describe('external subtitle tracks', () => {
         externalSubtitles={[
           { id: 'ko', language: 'ko', label: 'Korean', format: 'srt', content: BAND_SRT('#ff0000', '안녕하세요') },
           { id: 'en', language: 'en', label: 'English', format: 'srt', content: BAND_SRT('#ff0000', 'Hello') },
-          { id: 'ass', language: 'ko', label: 'Korean (ASS)', format: 'ass', content: BLUE_ASS.replace('ASS blue cue', '안녕하세요') },
+          { id: 'ass', language: 'ko', label: 'Korean (ASS)', format: 'ass', content: BLUE_ASS.replace('ASS blue cue', '{\\i1}안녕') },
+          { id: 'sign', language: 'en', label: 'English (ASS)', format: 'ass', content: BLUE_ASS + '\nDialogue: 0,0:01:00.00,0:01:10.00,Default,,0,0,0,,안녕' },
         ]}
         preferredSubtitleLanguage='ko'
       >
@@ -405,9 +406,14 @@ describe('external subtitle tracks', () => {
     expect(drawn()).toBeNull()
 
     await openSubtitles(screen.container)
-    selectRow(screen.container, 'Korean (ASS)')
+    selectRow(screen.container, 'English (ASS)')
     await expect.poll(drawn, { timeout: 15_000 }).toBe('blue')
     expect(pageText()).toBeUndefined()
+
+    await openSubtitles(screen.container)
+    selectRow(screen.container, 'Korean (ASS)')
+    await expect.poll(pageText).toBe('안녕')
+    expect(drawn()).toBeNull()
   }, 120_000)
 
   it('ends a Hebrew line on its left', async () => {

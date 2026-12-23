@@ -121,6 +121,48 @@ describe('createSubtitleRenderer simple mode optimization', () => {
     expect(onSimpleCues.mock.calls.at(-1)![0]).toEqual([{ start: 1, end: 2, text: 'External' }])
   })
 
+  it('shows a styled track as page text while most of its lines have letters that no font has', async () => {
+    const open = (attachments: { filename: string, data: ArrayBuffer }[] = []) => {
+      const { video, container } = mountVideoWithContainer()
+      const onSimpleCues = vi.fn<(cues: SubtitleCue[], textOnly: boolean) => void>()
+      const renderer = createSubtitleRenderer({
+        video,
+        container,
+        workerUrl: playerAssets.jassubWorkerUrl,
+        wasmUrl: playerAssets.jassubWasmUrl,
+        wasmWorkerUrl: playerAssets.jassubWasmWorkerUrl,
+        legacyWasmUrl: playerAssets.jassubLegacyWasmUrl,
+        legacyWasmWorkerUrl: playerAssets.jassubLegacyWasmWorkerUrl,
+        defaultFontUrl: playerAssets.defaultFontUrl,
+        cjkFontUrl: playerAssets.cjkFontUrl,
+        onSimpleCues,
+      })
+      cleanups.push(() => renderer.destroy())
+      renderer.pushAttachments(attachments as Parameters<typeof renderer.pushAttachments>[0])
+      const look = () => {
+        const [cues = [], textOnly = false] = onSimpleCues.mock.lastCall ?? []
+        return { page: cues.map((cue) => cue.text), textOnly, drawn: container.querySelector('canvas')?.style.display !== 'none' }
+      }
+      return { renderer, look }
+    }
+    const drawn = { page: [], textOnly: false, drawn: true }
+    const { renderer, look } = open()
+
+    renderer.pushFragments([headerFragment(), dialogueFragment(0, 0, 5000, '{\\fad(200,200)}안녕하세요')])
+    expect(look()).toEqual({ page: ['안녕하세요'], textOnly: true, drawn: false })
+    renderer.pushFragments([dialogueFragment(1, 5000, 6000, '{\\fn맑은 고딕}Hello')])
+    expect(look()).toEqual(drawn)
+    renderer.setExternalTrack(`${HEADER}\r\nDialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,안녕, 세상`)
+    expect(look()).toEqual({ page: ['안녕, 세상'], textOnly: true, drawn: false })
+    renderer.selectStream(0)
+    expect(look()).toEqual(drawn)
+
+    const font = await (await fetch(playerAssets.defaultFontUrl!)).arrayBuffer()
+    const withFont = open([{ filename: 'font.woff2', data: font }])
+    withFont.renderer.pushFragments([headerFragment(), dialogueFragment(0, 0, 5000, '안녕하세요')])
+    expect(withFont.look()).toEqual(drawn)
+  }, 60_000)
+
   it('lazily boots JASSUB and replays buffered events when switching from simple mode to canvas mode', async () => {
     const { video, container } = mountVideoWithContainer()
     await expect.poll(() => video.readyState, { timeout: 10_000 }).toBeGreaterThanOrEqual(1)
