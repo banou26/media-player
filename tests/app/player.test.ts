@@ -27,3 +27,38 @@ it('has the whole player in a window of its own, and the way to the library in t
   await click(page, 'Exit picture in picture')
   await buttons(page, '.stage').toEqual(['Expand player', 'Play', 'A', 'Next', 'Toggle queue', 'Close player'])
 }))
+
+it('takes the mark off a watched film only once it has played for a minute again', () => withPage(async page => {
+  const mark = page.getByTitle('Watched')
+  const go = (time: number, speed = 1) => page.evaluate(([time, speed]) => {
+    const video = document.querySelector('video')!
+    Object.assign(video, { currentTime: time, playbackRate: speed })
+    void video.play()
+  }, [time, speed])
+  const past = (time: number) => page.waitForFunction(time => {
+    const { ended, currentTime } = document.querySelector('video')!
+    return !ended && currentTime > time
+  }, time)
+  await chooseFolder(page, 'Films', { 'A.mkv': '/anime-chapters.mkv' })
+  await click(page, 'Actions for A.mkv')
+  await click(page, 'Mark as watched')
+  await click(page, 'Play A.mkv')
+  await playing(page)
+  await wake(page)
+  await click(page, 'Back to library')
+  await go(30)
+  await past(31)
+  expect(await mark.count()).toBe(1)
+  await go(0, 8)
+  await mark.waitFor({ state: 'detached' })
+  await click(page, 'Pause', '.mini')
+  expect(await page.evaluate(() => document.querySelector('video')!.currentTime)).toBeGreaterThan(50)
+  await click(page, 'Home', 'nav')
+  await page.getByRole('button', { name: 'Continue playing' }).waitFor()
+
+  await go(99)
+  await page.waitForFunction(() => document.querySelector('video')!.ended)
+  await click(page, 'Play', '.mini')
+  await past(1)
+  expect(await mark.count()).toBe(1)
+}))

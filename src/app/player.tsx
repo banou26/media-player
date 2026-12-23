@@ -48,7 +48,7 @@ const useNowPlaying = (item: Media) => {
 }
 
 const PlaybackEvents = ({ playing, onAway }: { playing: Playing, onAway: (away: boolean) => void }) => {
-  const { playback } = useApp()
+  const { playback, history } = useApp()
   const player = usePlayer()
   const away = usePlayer(state => state.inPictureInPictureWindow)
   useEffect(() => onAway(away), [away])
@@ -57,6 +57,8 @@ const PlaybackEvents = ({ playing, onAway }: { playing: Playing, onAway: (away: 
   latest.current = playback
   const resumed = useRef(false)
   const played = useRef(false)
+  /** The seconds that a watched film has yet to play until it counts as being watched again. */
+  const grace = useRef(history[playing.item.id]?.finished ? 60 : 0)
   // A failed read is tried again while what is loaded plays. After that a file is lost, but the server of a link can come back.
   const over = usePlayer(({ playbackError, ready, waiting }) => !!playbackError && (!ready || (waiting && !playing.item.url)))
   useEffect(() => { if (over) void playback.giveUp(player.state.playbackError) }, [over])
@@ -81,6 +83,7 @@ const PlaybackEvents = ({ playing, onAway }: { playing: Playing, onAway: (away: 
     const media = player.target?.media as HTMLMediaElement | undefined
     if (!media || !ready) return
     let savedAt = -1
+    let last = media.currentTime
     let completed = false
     const resume = () => {
       if (resumed.current || !media.duration) return
@@ -92,20 +95,27 @@ const PlaybackEvents = ({ playing, onAway }: { playing: Playing, onAway: (away: 
     const record = () => {
       const { duration, currentTime: time } = media
       if (!Number.isFinite(duration) || duration <= 0 || (!time && !media.ended) || media.seeking) return
+      const finished = media.ended || isWatched(playing.item, time, duration)
+      if (grace.current > 0 && !finished) return
       savedAt = time
-      latest.current.remember({ duration, time, played: Date.now(), finished: media.ended || isWatched(playing.item, time, duration) })
+      latest.current.remember({ duration, time, played: Date.now(), finished })
     }
     const tick = () => {
       // after a failure the time is told once more, still at 0 (Chromium 151)
       if (media.ended || !media.currentTime) return
       played.current = true
       completed = false
+      const step = media.currentTime - last
+      last = media.currentTime
+      // a longer one is a jump, at every speed
+      if (step > 0 && step < 5) grace.current -= step
       if (savedAt < 0 || Math.abs(media.currentTime - savedAt) >= 5) record()
     }
     const end = () => {
       if (completed) return
       completed = true
       record()
+      grace.current = 60
       // The time is told four times a second, and a short sound ends before that, one of 0.8 s at the highest speed (Chromium 151).
       latest.current.ended(played.current || (media.duration > 0 && media.duration < 2))
     }
