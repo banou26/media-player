@@ -1,4 +1,4 @@
-import { hasVideoFrame, softwareSurfaces, videoSize } from './video-surface'
+import { hasVideoFrame, softwareSurfaces, turnedSize, videoSize } from './video-surface'
 
 /** How a viewer has the picture of a video shown. */
 export type Picture = {
@@ -25,10 +25,7 @@ export const scaleIn = (box: Size, size: Size, fill = false) =>
   Math[fill ? 'max' : 'min'](box.width / size.width, box.height / size.height)
 
 /** The size of the picture as it is shown, which is on its side after a quarter turn. */
-export const shownSize = (video: HTMLVideoElement, picture = pictures.get(video)) => {
-  const { width, height } = videoSize(video)
-  return picture && picture.turn % 180 ? { width: height, height: width } : { width, height }
-}
+export const shownSize = (video: HTMLVideoElement, picture = pictures.get(video)) => turnedSize(videoSize(video), picture?.turn)
 
 /** The CSS transform that shows the picture in the video's box, where `object-fit: contain` fits it as the file has it. */
 export const pictureTransform = (video: HTMLVideoElement, picture: Picture) => {
