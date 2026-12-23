@@ -218,6 +218,7 @@ export default defineConfig({
                 exclude: ['tests/**/*.{autoplay,phone}.browser.test.{ts,tsx}', ...chromiumOnlyTests],
               }
               : {}),
+            setupFiles: ['tests/keep-focus.ts'],
             browser: browser('firefox'),
           },
         }]
