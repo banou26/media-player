@@ -60,7 +60,8 @@ export const searchable = (text: string) => text.toLowerCase().normalize('NFD').
 export const fileTitle = (name: string) => name.replace(/\.[a-z\d]{2,5}$/i, '') || name
 export const extension = (name: string) => /\.([a-z\d]{2,5})$/i.exec(name)?.[1]?.toUpperCase()
 export const timeLabel = (value: number) => {
-  const seconds = Math.max(Math.floor(value), 0)
+  // loaded to its end, a film of a minute can be 59.999999 s long
+  const seconds = Math.max(Math.floor(value + 0.001), 0)
   const hours = Math.floor(seconds / 3600)
   const pad = (num: number) => String(num).padStart(2, '0')
   return (hours ? hours + ':' : '') + pad(Math.floor(seconds / 60) % 60) + ':' + pad(seconds % 60)

@@ -6,7 +6,7 @@ import type { Song } from '../../src/app/music'
 import { importFiles, requestRead, scanFolder } from '../../src/app/files'
 import {
   adopt, append, emptyLibrary, isWatched, mergeMedia, move, ordered, playNext, removeMedia, resumable, searchable, selectThrough,
-  shuffled, siblings, step, upNext,
+  shuffled, siblings, step, timeLabel, upNext,
 } from '../../src/app/library'
 import { inAlbumOrder, musicGroups } from '../../src/app/music'
 import { formatPlaylist, parsePlaylist, readPlaylist } from '../../src/app/playlists'
@@ -262,6 +262,10 @@ describe('music', () => {
     expect(inAlbumOrder(groups[1].tracks, tags).map(item => item.name)).toEqual(['3', '2', '1'])
     expect(musicGroups([...tags.keys()], tags, 'artist').map(({ name }) => name)).toContain('Nadia')
   })
+})
+
+it('writes how long a film is, to the whole second it is meant to last', () => {
+  expect([59.999999, 59.99, 3661.5].map(timeLabel)).toEqual(['01:00', '00:59', '1:01:01'])
 })
 
 describe('selection', () => {
