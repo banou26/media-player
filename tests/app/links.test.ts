@@ -252,24 +252,25 @@ it('goes on by itself from film to film and song to song, however late the serve
   handlers.late = (request, response, name) => {
     setTimeout(() => file(request, response, name), request.headers.range === 'bytes=0-1023' ? 1500 : 0)
   }
-  const names = ['Film', 'Same film', 'Song', 'Film again', 'Another song']
+  const names = ['Film', 'Same film', 'Song', 'Another song', 'Film again']
   handlers.mixed = (_, response) => {
     response.writeHead(200, cors).end(list(names.flatMap(name =>
       ['#EXTINF:5,' + name, `${host}/late/${name.endsWith('ong') ? 'song.wav' : 'test-video.mp4'}?${name}`])))
   }
   await openLink(page, '/mixed/all.m3u')
   await click(page, 'Play Film')
+  const speeds: number[] = []
   for (const name of names) {
     await current(page).toBe(name)
     await playing(page)
-    const speed = await page.evaluate(first => {
+    speeds.push(await page.evaluate(speed => {
       const media = document.querySelector<HTMLMediaElement>('.stage video, .stage audio')!
-      if (first) media.playbackRate = 1.5
+      media.playbackRate = speed ?? media.playbackRate
       media.currentTime = media.duration - 0.5
       return media.playbackRate
-    }, name === names[0])
-    expect(speed, name).toBe(1.5)
+    }, { Film: 1.5, Song: 2 }[name]))
   }
+  expect(speeds, 'a chosen speed holds').toEqual([1.5, 1.5, 2, 2, 2])
 }), 60_000)
 
 it('waits with the queue for a network', () => withPage(async page => {
