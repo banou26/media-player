@@ -353,6 +353,11 @@ it('leaves a long queue where it is when an entry is removed, and shows the entr
     await panel.getByRole('button', { name: 'Play ' + name, exact: true }).waitFor({ state: 'detached' })
     expect(await panel.evaluate(node => node.scrollTop), name).toBe(top)
   }
+  // Safari lays the list out before its rows
+  const rows = await page.addStyleTag({ content: '.queued { display: none !important }' })
+  expect(await panel.evaluate(node => node.scrollTop)).toBe(2400)
+  await rows.evaluate(style => (style as Element).remove())
+
   await wake(page)
   await click(page, 'Next', '.stage')
   await page.locator('.queued[data-current=true] strong').getByText('Episode 31').waitFor()

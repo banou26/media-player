@@ -93,53 +93,55 @@ export const Queue = () => {
             <Button icon={Trash2} label="Clear queue" disabled={queue.length === 1 && !!current} onClick={() => setQueue(current ? [current] : [])} />
           </div>
           <div className="queue-scroll" ref={ref} role="list" aria-label="Queue order">
-            <div style={{ height: start * rowHeight }} />
-            {queue.slice(start, end).map((id, offset) => {
-              const index = start + offset
-              const item = items.get(id)
-              if (!item) return null
-              const active = id === current
-              return (
-                <div key={id} className="queued" data-current={active} draggable style={{ height: rowHeight }}
-                  role="listitem" aria-posinset={index + 1} aria-setsize={queue.length}
-                  onDragStart={event => {
-                    event.dataTransfer.setData(mediaType, id)
-                    event.dataTransfer.effectAllowed = 'move'
-                  }}
-                  onDragOver={allowMedia}
-                  onDrop={event => {
-                    const ids = draggedIds(event.dataTransfer, items)
-                    if (!ids.length) return
-                    event.stopPropagation()
-                    if (ids.length === 1 && queue.includes(ids[0])) reorder('queue', queue.indexOf(ids[0]), index)
-                    else {
-                      const inserting = new Set(ids)
-                      const rest = queue.filter(key => !inserting.has(key))
-                      rest.splice(index, 0, ...ids)
-                      setQueue(rest)
-                    }
-                  }}>
-                  <GripVertical size={15} className="grip" />
-                  <button type="button" className="media-link" title={item.name}
-                    aria-label={'Play ' + item.name} aria-current={active}
-                    onClick={() => playback.open(item)}>
-                    <Artwork item={item} compact />
-                    <span className="title-block">
-                      <strong dir="auto">{fileTitle(item.name)}</strong>
-                      {active && <small>Now playing</small>}
-                    </span>
-                  </button>
-                  <Menu label={'Queue actions for ' + item.name}>
-                    {!active && <Button icon={ListStart} onClick={() => add([id], 'next')}>Play next</Button>}
-                    <Button icon={ArrowUp} disabled={!index} onClick={() => reorder('queue', index, index - 1)}>Move up</Button>
-                    <Button icon={ArrowDown} disabled={index === queue.length - 1} onClick={() => reorder('queue', index, index + 1)}>Move down</Button>
-                    <Button icon={ListMusic} onClick={() => show({ type: 'add', ids: [id] })}>Add to playlist</Button>
-                    {!active && <Button icon={X} onClick={() => remove(id)}>Remove from queue</Button>}
-                  </Menu>
-                </div>
-              )
-            })}
-            <div style={{ height: (queue.length - end) * rowHeight }} />
+            {/* As high as all of its entries: Safari 26.5 lays it out before those that come into view have a box, and would
+                lose the place that is scrolled to. */}
+            <div style={{ boxSizing: 'border-box', height: queue.length * rowHeight, paddingTop: start * rowHeight }}>
+              {queue.slice(start, end).map((id, offset) => {
+                const index = start + offset
+                const item = items.get(id)
+                if (!item) return null
+                const active = id === current
+                return (
+                  <div key={id} className="queued" data-current={active} draggable style={{ height: rowHeight }}
+                    role="listitem" aria-posinset={index + 1} aria-setsize={queue.length}
+                    onDragStart={event => {
+                      event.dataTransfer.setData(mediaType, id)
+                      event.dataTransfer.effectAllowed = 'move'
+                    }}
+                    onDragOver={allowMedia}
+                    onDrop={event => {
+                      const ids = draggedIds(event.dataTransfer, items)
+                      if (!ids.length) return
+                      event.stopPropagation()
+                      if (ids.length === 1 && queue.includes(ids[0])) reorder('queue', queue.indexOf(ids[0]), index)
+                      else {
+                        const inserting = new Set(ids)
+                        const rest = queue.filter(key => !inserting.has(key))
+                        rest.splice(index, 0, ...ids)
+                        setQueue(rest)
+                      }
+                    }}>
+                    <GripVertical size={15} className="grip" />
+                    <button type="button" className="media-link" title={item.name}
+                      aria-label={'Play ' + item.name} aria-current={active}
+                      onClick={() => playback.open(item)}>
+                      <Artwork item={item} compact />
+                      <span className="title-block">
+                        <strong dir="auto">{fileTitle(item.name)}</strong>
+                        {active && <small>Now playing</small>}
+                      </span>
+                    </button>
+                    <Menu label={'Queue actions for ' + item.name}>
+                      {!active && <Button icon={ListStart} onClick={() => add([id], 'next')}>Play next</Button>}
+                      <Button icon={ArrowUp} disabled={!index} onClick={() => reorder('queue', index, index - 1)}>Move up</Button>
+                      <Button icon={ArrowDown} disabled={index === queue.length - 1} onClick={() => reorder('queue', index, index + 1)}>Move down</Button>
+                      <Button icon={ListMusic} onClick={() => show({ type: 'add', ids: [id] })}>Add to playlist</Button>
+                      {!active && <Button icon={X} onClick={() => remove(id)}>Remove from queue</Button>}
+                    </Menu>
+                  </div>
+                )
+              })}
+            </div>
           </div>
         </>
       )}
