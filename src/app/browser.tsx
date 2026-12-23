@@ -186,6 +186,8 @@ const Selection = ({ all }: { all: Media[] }) => {
   const picked = new Set(selection)
   const chosen = all.filter(item => picked.has(item.id))
   const ids = chosen.map(item => item.id)
+  // one that has left the page is no longer selected
+  useLayoutEffect(() => { if (ids.length < selection.length) setSelection(ids) })
   return (
     <div className="selection">
       <Button label="Cancel selection" icon={X} onClick={() => setSelection([])} />

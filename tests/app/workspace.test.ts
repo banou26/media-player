@@ -1646,6 +1646,20 @@ it('drops what was selected in a search along with the search', () => withPage(a
   expect(await page.locator('.selection').count()).toBe(0)
 }))
 
+it('drops what was selected once it has left the page', () => withPage(async page => {
+  await chooseFolder(page, 'Films', { 'A.mp4': '/test-video.mp4', 'B.mp4': '/test-video.mp4' })
+  await click(page, 'List view')
+  const names = ['A.mp4', 'B.mp4']
+  for (const name of names) await click(page, 'Favorite ' + name)
+  await click(page, 'Favorites', 'nav')
+  for (const name of names) await click(page, 'Select ' + name)
+  await click(page, 'Unfavorite A.mp4')
+  await expect.poll(() => page.locator('.selection strong').innerText()).toBe('1 selected')
+  await click(page, 'Unfavorite B.mp4')
+  await page.getByText('No favorites yet').waitFor()
+  expect(await page.locator('.selection').count()).toBe(0)
+}))
+
 it('finds music by artist from any page', () => withPage(async page => {
   await chooseFolder(page, 'Music', {
     'Track 1.wav': wave({ IART: 'Nadia Wells', INAM: 'Harbor' }), 'Track 2.wav': wave({ IART: 'Oslo Trio', INAM: 'Night' }),
