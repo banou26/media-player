@@ -970,6 +970,41 @@ it('offers to remove a loose file and one that is gone from its folder, but no f
   expect(await page.locator('.unavailable').allTextContents()).toEqual(['Missing'])
 }))
 
+it('closes the player for a removal only if what is removed plays by then', () => withPage(async page => {
+  // slow to open
+  await page.evaluate(() => {
+    const { arrayBuffer } = Blob.prototype
+    Blob.prototype.arrayBuffer = async function () {
+      if (this instanceof File && this.name === 'normalizer-aac.srt') await new Promise(answer => Object.assign(window, { answer }))
+      return arrayBuffer.call(this)
+    }
+  })
+  const captions = join(work, 'normalizer-aac.srt')
+  writeFileSync(captions, subtitle)
+  await page.locator('input[type=file]').setInputFiles([fixture('test-video.mp4'), fixture('normalizer-aac.mp4'), captions, fixture('chapters.mkv')])
+  await playing(page)
+  await wake(page)
+  await click(page, 'Back to library')
+  await click(page, 'Videos', 'nav')
+  const ask = async (name: string) => {
+    await click(page, 'Actions for ' + name)
+    await click(page, 'Remove from library')
+  }
+  await ask('test-video.mp4')
+  await nearEnd(page)
+  await page.locator('.notifications').getByText('Opening normalizer-aac.mp4').waitFor()
+  await click(page, 'Remove', 'dialog')
+  await page.evaluate(() => { (window as unknown as { answer: () => void }).answer() })
+  await expect.poll(() => current(page)).toBe('normalizer-aac')
+  await playing(page)
+
+  await ask('chapters.mkv')
+  await nearEnd(page)
+  await expect.poll(() => current(page)).toBe('chapters')
+  await click(page, 'Remove', 'dialog')
+  await page.locator('.stage').waitFor({ state: 'detached' })
+}))
+
 it('keeps the moments saved in a temporary link for this visit alone', () => withPage(async page => {
   await playing(page)
   await openMoments(page)

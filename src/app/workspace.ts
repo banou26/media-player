@@ -169,7 +169,7 @@ export const useWorkspace = (store: Collection) => {
       void imports.importList(link.url!)
     },
   })
-  const { current, playing } = playback
+  const { playing } = playback
   /** Something else can play by the time that a file has been chosen, or a question answered. */
   const now = useRef(playback)
   now.current = playback
@@ -222,7 +222,10 @@ export const useWorkspace = (store: Collection) => {
       + ' from your library and playlists?', action: 'Remove',
     accept: () => {
       const removed = new Set(ids)
-      if ((current && removed.has(current)) || (playback.pending && removed.has(playback.pending.id))) playback.close()
+      const { current, pending, close } = now.current
+      // what is being opened takes the place of what plays
+      const on = pending?.id ?? current
+      if (on && removed.has(on)) close()
       update(lib => {
         const next = removeMedia(lib, removed)
         return root ? { ...next, folders: next.folders.filter(f => f.id !== root.id) } : next
