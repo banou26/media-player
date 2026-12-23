@@ -103,13 +103,15 @@ type Options = {
   view: View
   setView: (view: View) => void
   reconnect: (request: Reconnect) => void
+  /** A file that the browser gives only after a press, where nobody made one. */
+  ask: (item: Media) => void
   openList: (link: Media) => void
   notify: (message: string) => void
 }
 
 /** The queue belongs to the app. Only successfully resolved sources replace the active player. */
 export const usePlayback = ({
-  access, library, items, history, setHistory, setQueue, view, setView, reconnect, openList, notify,
+  access, library, items, history, setHistory, setQueue, view, setView, reconnect, ask, openList, notify,
 }: Options) => {
   const [playing, setPlaying] = useState<Playing>()
   const [pending, setPending] = useState<Media>()
@@ -174,6 +176,7 @@ export const usePlayback = ({
       }
     } catch (cause) {
       if (sequence !== ticket.current) return
+      if (!gesture && (cause as Error).name === 'NotAllowedError') return ask(item)
       failed.add(item.id)
       if (!gesture) latest.current.passOver(item)
       else if (cause instanceof Unplayable || cause instanceof DecoderLoadError) notify(cause.message)

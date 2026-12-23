@@ -849,6 +849,54 @@ const nearEnd = (page: Page) => page.evaluate(() => {
 })
 const current = (page: Page) => page.title().then(title => title.replace(' - FKN Player', ''))
 
+it('asks for the next film of a queue that the browser gives only after a tap', () => withPage(async page => {
+  // Chrome 149 on Android: leave is for one file and until the page is loaded anew, and only a tap can give it again
+  await page.addInitScript(() => {
+    const given = new Set<string>()
+    const { prototype } = FileSystemFileHandle
+    const { getFile } = prototype
+    Object.assign(prototype, {
+      async queryPermission(this: FileSystemFileHandle) { return given.has(this.name) ? 'granted' : 'prompt' },
+      async requestPermission(this: FileSystemFileHandle) {
+        if (!navigator.userActivation.isActive) throw new DOMException('No tap', 'SecurityError')
+        given.add(this.name)
+        return 'granted'
+      },
+      async getFile(this: FileSystemFileHandle) {
+        if (this.name.startsWith('Film') && !given.has(this.name)) throw new DOMException('Not given', 'NotAllowedError')
+        return getFile.call(this)
+      },
+    })
+    const showOpenFilePicker = async () => {
+      const disk = await (await navigator.storage.getDirectory()).getDirectoryHandle('Disk')
+      const files = await Promise.all([1, 2, 3].map(number => disk.getFileHandle('Film ' + number + '.mp4')))
+      for (const { name } of files) given.add(name)
+      return files
+    }
+    Object.assign(window, { showOpenFilePicker })
+  })
+  await writeFolder(page, 'Disk', films(3))
+  await page.reload()
+  await click(page, 'Open files', '.welcome')
+  await playing(page)
+  await saved(page, 'Film 3.mp4')
+  await page.reload()
+  await click(page, 'Videos', 'nav')
+  await click(page, 'Play Film 1.mp4')
+  await playing(page)
+  await nearEnd(page)
+  await page.locator('dialog').getByText('Play “Film 2.mp4”?').waitFor()
+  await click(page, 'Play', 'dialog')
+  await expect.poll(() => current(page)).toBe('Film 2')
+  await playing(page)
+  await nearEnd(page)
+  await click(page, 'Cancel', 'dialog')
+  await wake(page)
+  await click(page, 'Next', '.stage')
+  await expect.poll(() => current(page)).toBe('Film 3')
+  await playing(page)
+}))
+
 it('does not start the next video once the time to sleep has come in between, and plays on by hand', () => withPage(async page => {
   await page.route('**/night.m3u', route => route.fulfill({
     status: 200, body: '#EXTM3U\n#EXTINF:5,One\n/test-video.mp4\n#EXTINF:60,Two\n/normalizer-aac.mp4\n#EXTINF:5,Three\n/normalizer-dialogue.wav',

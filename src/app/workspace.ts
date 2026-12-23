@@ -164,6 +164,7 @@ export const useWorkspace = (store: Collection) => {
     library, items, access: store.access, history, setHistory, setQueue, notify,
     view: navigation.view, setView: navigation.setView,
     reconnect: request => show({ type: 'reconnect', request }),
+    ask: item => show({ type: 'confirm', title: 'Play “' + item.name + '”?', action: 'Play', accept: () => void now.current.play(item) }),
     openList: link => {
       // the playlist takes its place, unless another one has it as an entry
       if (!library.playlists.some(({ ids }) => ids.includes(link.id))) update(lib => removeMedia(lib, new Set([link.id])))
