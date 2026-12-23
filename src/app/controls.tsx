@@ -72,11 +72,12 @@ let dragged: string[] = []
 /** For an element that can be dragged there. */
 export const dragMedia = (ids: string[], effect: 'move' | 'copyMove') => ({
   draggable: true,
-  onDragStart: ({ dataTransfer }: React.DragEvent) => {
+  onDragStart: ({ dataTransfer, currentTarget }: React.DragEvent) => {
     dataTransfer.setData(mediaType, ids.join('\n'))
     dataTransfer.effectAllowed = effect
     dragged = ids
-    addEventListener('dragend', () => { dragged = [] }, { once: true })
+    // an entry of the queue can have scrolled out of the page by then, and the window hears nothing of its end
+    currentTarget.addEventListener('dragend', () => { dragged = [] }, { once: true })
   },
 })
 

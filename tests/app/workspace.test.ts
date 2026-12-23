@@ -217,6 +217,23 @@ it('puts what a finger carries where it is let go, an entry of the queue as well
   await expect.poll(() => titles(page)).toEqual(['Film 1', 'Film 2'])
 }))
 
+it('is done with an entry of the queue that has scrolled away before it is let go', () => withPage(async page => {
+  await chooseFolder(page, 'Shows', films(60))
+  await click(page, 'Show queue')
+  await click(page, 'Add all to queue')
+  const takes = () => page.evaluate(() => !document.querySelector('.queue')!.dispatchEvent(
+    new DragEvent('dragenter', { dataTransfer: new DataTransfer(), bubbles: true, cancelable: true })))
+  const entry = (await page.locator('.queued').first().elementHandle())!
+  const send = (type: string) => entry.evaluate((node, type) =>
+    node.dispatchEvent(new DragEvent(type, { dataTransfer: new DataTransfer(), bubbles: true })), type)
+  await send('dragstart')
+  expect(await takes()).toBe(true)
+  await page.locator('.queue-scroll').evaluate(list => { list.scrollTop = list.scrollHeight })
+  await expect.poll(() => entry.evaluate(node => node.isConnected)).toBe(false)
+  await send('dragend')
+  expect(await takes()).toBe(false)
+}))
+
 it('points to Add folder where a folder cannot be dropped, and opens the files dropped with it', () => withPage(async page => {
   await page.evaluate(() => { Reflect.deleteProperty(DataTransferItem.prototype, 'getAsFileSystemHandle') })
   const client = await page.context().newCDPSession(page)
