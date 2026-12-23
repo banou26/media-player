@@ -339,8 +339,9 @@ export const cancelStart = (video: HTMLVideoElement) => {
 }
 
 /**
- * Where an element failed last in the film of that length, which is a stretch when the browser rejected a piece, how often in a row, and what is
- * left out of the film since. An element that failed has to be started again, so this outlives a start.
+ * Where an element failed last in the film of that length, which is a stretch when the browser rejected a piece, how
+ * often in a row, and what is left out of the film since. An element that failed has to be started again, so this
+ * outlives a start.
  */
 type Damage = { length: number, from: number, to: number, when: number, count: number, spots: { from: number, to: number }[] }
 const damages = new WeakMap<HTMLVideoElement, Damage>()
@@ -367,7 +368,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
   const known = damages.get(videoElement)
   const damage: Damage = known?.length === length ? known : { length, from: -1, to: -1, when: 0, count: 0, spots: [] }
   damages.set(videoElement, damage)
-  // a decoder that is gone for some seconds fails everywhere, and without a pause that would leave out minutes of a sound film
+  // a decoder that is gone for some seconds fails everywhere, and without a pause that would leave out minutes of a
+  // sound film
   if (damage.count > 4) await new Promise((resolve) => setTimeout(resolve, damage.when + 1_000 - performance.now()))
   const mode = options.videoDecode ?? 'auto'
   let software = mode === 'software'
@@ -528,9 +530,9 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     // the piece that the browser rejected, which it can long before the playhead gets there, and where that was then
     let rejected: { pts: number, duration: number, playhead: number } | undefined
     /**
-     * Leaves the piece that the element keeps failing at out of the film. The browser's decoder can fail on a sound film as well, and a new
-     * one gets over that, but what fails again and again is damaged. Each failure right behind doubles what is left out, so that a film
-     * without a sound part left comes to its end after some seconds.
+     * Leaves the piece that the element keeps failing at out of the film. The browser's decoder can fail on a sound
+     * film as well, and a new one gets over that, but what fails again and again is damaged. Each failure right behind
+     * doubles what is left out, so that a film without a sound part left comes to its end after some seconds.
      */
     const noteFailure = () => {
       const from = rejected?.pts ?? videoElement.currentTime
@@ -554,8 +556,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     }
 
     /**
-     * Whether the film did not end, though the element says so. When Chrome rejects a piece that it was waiting for it sometimes goes to the end
-     * of the film, right before it says that it failed (151, 2026-12-23).
+     * Whether the film did not end, though the element says so. When Chrome rejects a piece that it was waiting for it
+     * sometimes goes to the end of the film, right before it says that it failed (151, 2026-12-23).
      */
     const endsFalsely = () => !!rejected && videoElement.ended
     const onFalseEnd = (event: Event) => { if (endsFalsely()) event.stopImmediatePropagation() }
@@ -907,15 +909,16 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     /** Whether the film ends with the sound that ends at `time`. A picture drawn here can go on after it. */
     const overAt = (time: number) => !pictures || namedEnd - time < 0.1
     /**
-     * Whether no sound comes for a picture drawn here: the file has none, or none left, or its reader found none in all it may
-     * hold back for the pictures, and those are not late.
+     * Whether no sound comes for a picture drawn here: the file has none, or none left, or its reader found none in all
+     * it may hold back for the pictures, and those are not late.
      */
     const soundless = () => !!pictures && (silent || readDone
       || (pictures.audioBlocked && !pictures.ended && pictures.horizon > bufferAnchor()))
 
     /**
-     * The stretches with neither a picture nor sound: where each one ends, and where it begins. A recording has one where two parts were joined
-     * whose clock jumps ahead. `buffered` does not show it, since libav lets a packet of each track last as long as the jump.
+     * The stretches with neither a picture nor sound: where each one ends, and where it begins. A recording has one
+     * where two parts were joined whose clock jumps ahead. `buffered` does not show it, since libav lets a packet of
+     * each track last as long as the jump.
      */
     const holes = new Map<number, number>()
     // the tracks of the last piece that have such a packet
@@ -948,7 +951,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       filled = end
       starting = false
     }
-    // where the reader goes on instead of behind the last piece, how far it skipped so far, and the long pieces that it read again
+    // where the reader goes on instead of behind the last piece, how far it skipped so far, and the long pieces that it
+    // read again
     let skipTo: number | undefined
     let skipped = 0
     const parted = new Set<number>()
@@ -969,13 +973,15 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       const spots = damage.spots.filter(({ from, to }) => Math.min(end, to + 0.05) - Math.max(pts, from) > 0.005)
       if (!spots.length) return false
       const to = Math.max(end, Math.min(namedEnd, Math.max(...spots.map((spot) => spot.to))))
-      // what fails right behind the spot that failed last is the same damage. Others are left out too, far ahead of the playhead
+      // what fails right behind the spot that failed last is the same damage. Others are left out too, far ahead of the
+      // playhead
       if (pts < damage.from + 0.5 && to > damage.from) damage.from = damage.to = to
       if (pictures) {
         finished = false
         return true
       }
-      // a long spot is not read, for that could be most of the film. Once, since the last keyframe before its end can be the one of this piece
+      // a long spot is not read, for that could be most of the film. Once, since the last keyframe before its end can
+      // be the one of this piece
       if (to > end && to > skipped) skipTo = skipped = to
       lose(piece)
       return true
@@ -1408,8 +1414,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     const stopsBefore = (place: number) => place - videoElement.currentTime < 0.25 * Math.max(1, videoElement.playbackRate)
     let stoodAt: number | undefined
     /**
-     * Where the film goes on for a playhead that stands before a stretch which the reader has passed, and found nothing for. The place itself
-     * where a read from there may still bring something.
+     * Where the film goes on for a playhead that stands before a stretch which the reader has passed, and found nothing
+     * for. The place itself where a read from there may still bring something.
      */
     const afterHole = () => {
       const time = videoElement.currentTime
@@ -1434,8 +1440,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       return Math.abs(time - lastSeekPosition) > 0.1 ? time : next
     }
     /**
-     * Moves the playhead over a hole. The reader is behind it already, and reads on from there: a seek of its own could land past the
-     * keyframe in a transport stream.
+     * Moves the playhead over a hole. The reader is behind it already, and reads on from there: a seek of its own could
+     * land past the keyframe in a transport stream.
      */
     const crossHole = async () => {
       const end = afterHole()
@@ -1468,8 +1474,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     }
 
     /**
-     * Whether the end of the film must not be signalled, since nothing of the rest can be shown. Where that is no more than its last moments it
-     * ends there as if it was whole, else it stops with a message.
+     * Whether the end of the film must not be signalled, since nothing of the rest can be shown. Where that is no more
+     * than its last moments it ends there as if it was whole, else it stops with a message.
      */
     const stopsShort = () => {
       if (lostFrom === undefined) return false
