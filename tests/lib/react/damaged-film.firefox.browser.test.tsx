@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { server } from 'vite-plus/test/browser'
 import { render } from 'vitest-browser-react'
 
+import { isFilling } from '../../../src/lib/engine/playback'
 import MediaPlayer from '../../../src/lib/react/video-player'
 import { playerAssets } from '../../../src/asset-urls'
 import { openFilm } from '../engine/matroska.fixture'
@@ -114,11 +115,16 @@ describe('a film with damaged spots', () => {
   // Firefox gets over a damaged keyframe by itself, or drops it without a word
   it.skipIf(server.browser === 'firefox').each([['start', garbleStart], ['length', garbleLength]])('stops within seconds where the %s of every keyframe of the rest is damaged, without reading all of it', async (_, garbleKey) => {
     let far: number[] = []
-    const { reads, message } = await play(3, (bytes, at) => {
+    const { video, reads, message } = await play(3, (bytes, at) => {
       for (let time = 5; time < 60; time++) garbleKey(bytes, at(PICTURE, time))
       far = [at(PICTURE, 45).element, at(PICTURE, 50).element]
     })
+    // the previews ask at any time, also between two of its attempts
+    let refused: unknown
+    const asks = setInterval(() => { try { isFilling(video) } catch (error) { refused = error } }, 20)
     await expect.poll(message, wait).toBe('Playback failed')
+    clearInterval(asks)
+    expect(refused).toBeUndefined()
     expect(reads.filter((offset) => offset > far[0]! && offset < far[1]!)).toEqual([])
   }, 60_000)
 

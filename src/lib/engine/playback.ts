@@ -368,9 +368,6 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
   const known = damages.get(videoElement)
   const damage: Damage = known?.length === length ? known : { length, from: -1, to: -1, when: 0, count: 0, spots: [] }
   damages.set(videoElement, damage)
-  // a decoder that is gone for some seconds fails everywhere, and without a pause that would leave out minutes of a
-  // sound film
-  if (damage.count > 4) await new Promise((resolve) => setTimeout(resolve, damage.when + 1_000 - performance.now()))
   const mode = options.videoDecode ?? 'auto'
   let software = mode === 'software'
   const openedAt = performance.now()
@@ -417,6 +414,9 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     audioStreamIndex: streamIndex,
     read: timedRead,
   })
+  // a decoder that is gone for some seconds fails everywhere, and without a pause that would leave out minutes of a
+  // sound film
+  if (damage.count > 4) await new Promise((resolve) => setTimeout(resolve, damage.when + 1_000 - performance.now()))
   let remuxer = await make(audioStreamIndex)
 
   const teardown: (() => void)[] = []
