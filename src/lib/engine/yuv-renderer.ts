@@ -129,6 +129,10 @@ const planes = (frame: Frame) => {
   ]
 }
 
+/** The code value of a row between two of its columns, `part` of the way from `left` to `right`. */
+const between = (data: Uint8Array | Uint16Array, row: number, left: number, right: number, part: number) =>
+  part ? data[row + left] * (1 - part) + data[row + right] * part : data[row + left]
+
 const cpuRenderer = (canvas: HTMLCanvasElement) => {
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Cannot create a canvas for video playback')
@@ -137,16 +141,18 @@ const cpuRenderer = (canvas: HTMLCanvasElement) => {
     const [y, u, v] = planes(frame)
     const m = conversion(frame)
     const { width, height } = canvas
+    const half = frame.chromaSubsampling === '444' ? 0 : 1
     if (image?.width !== width || image.height !== height) image = ctx.createImageData(width, height)
     let i = 0
     for (let row = 0; row < height; ++row) {
       const cy = frame.chromaSubsampling === '420' ? row >> 1 : row
       for (let col = 0; col < width; ++col) {
-        const x = Math.floor((col + 0.5) * frame.width / width)
-        const cx = frame.chromaSubsampling === '444' ? x : x >> 1
-        const luma = (y.data[row * y.stride + x] / m.max - m.black) * m.y
-        const cb = u.data[cy * u.stride + cx] / m.max - m.neutral
-        const cr = v.data[cy * v.stride + cx] / m.max - m.neutral
+        // a canvas for pixels that are not square is narrower or wider than the film, and has to show all of its columns
+        const x = Math.max(0, (col + 0.5) * frame.width / width - 0.5)
+        const left = Math.floor(x), right = Math.min(left + 1, frame.width - 1), part = x - left
+        const luma = (between(y.data, row * y.stride, left, right, part) / m.max - m.black) * m.y
+        const cb = between(u.data, cy * u.stride, left >> half, right >> half, part) / m.max - m.neutral
+        const cr = between(v.data, cy * v.stride, left >> half, right >> half, part) / m.max - m.neutral
         let r = luma + m.red * cr
         let g = luma + m.greenU * cb + m.greenV * cr
         let b = luma + m.blue * cb
@@ -238,10 +244,17 @@ const gpuRenderer = (gl: WebGL2RenderingContext, ten: boolean) => {
         + (-2.0 * t3 + 3.0 * t2) * BT2390_MAX_LUM;
       return pqToNits(p * BT2390_E_MAX) / (peak * 203.0);
     }
-    void main() {
-      ivec2 p = ivec2(uv * vec2(textureSize(Y, 0)));
+    vec3 codeAt(ivec2 p) {
       ivec2 c = ivec2(vec2(p) / subsampling);
-      vec3 yuv = vec3(texelFetch(Y,p,0).r, texelFetch(U,c,0).r, texelFetch(V,c,0).r)${ten ? ' / 1023.0' : ''};
+      return vec3(texelFetch(Y,p,0).r, texelFetch(U,c,0).r, texelFetch(V,c,0).r)${ten ? ' / 1023.0' : ''};
+    }
+    void main() {
+      ivec2 size = textureSize(Y, 0);
+      // As in cpuRenderer. In steps of 1/256, or the error of a float would mix columns where pixels are square.
+      float x = max(round((uv.x * float(size.x) - 0.5) * 256.0) / 256.0, 0.0);
+      ivec2 p = ivec2(x, uv.y * float(size.y));
+      vec3 yuv = codeAt(p);
+      if (fract(x) > 0.0) yuv = mix(yuv, codeAt(ivec2(min(p.x + 1, size.x - 1), p.y)), fract(x));
       vec3 outRgb = rgb * (yuv - offset);
       if (transferMode != 0) {
         vec3 lin;

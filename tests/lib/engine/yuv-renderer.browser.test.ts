@@ -54,6 +54,31 @@ it('matches 2D and integer WebGL2 sampling through depth, chroma and matrix chan
   } finally { renderers.forEach(renderer => renderer.destroy()) }
 })
 
+it.each([
+  ['narrower, as an American DVD in 4:3', 64],
+  ['wider, as a European one in 16:9', 102],
+])('shows every column alike of a film whose pixels are %s', (_, width) => {
+  const gpu = Object.assign(document.createElement('canvas'), { width, height: 3 })
+  const cpu = gpu.cloneNode() as HTMLCanvasElement
+  cpu.getContext('2d')
+  const gray = new Uint8Array(36 * 3).fill(128)
+  const frame = { ...picture(8, '422'), width: 72, u: gray, v: gray, yStride: 72, uStride: 36, vStride: 36 }
+  const ctx = Object.assign(document.createElement('canvas'), { width }).getContext('2d', { willReadFrequently: true })!
+  for (const canvas of [gpu, cpu]) {
+    const renderer = createYuvRenderer(canvas)
+    try {
+      for (let line = 2; line < 70; line++) {
+        renderer.draw({ ...frame, y: Uint8Array.from({ length: 72 * 3 }, (_, i) => i % 72 === line ? 235 : 16) })
+        ctx.drawImage(canvas, 0, 0)
+        const { data } = ctx.getImageData(0, 1, width, 1)
+        const light = data.reduce((sum, value, i) => i % 4 ? sum : sum + value / 255, 0)
+        expect(light / (width / 72), `a white line in column ${line}`).toBeGreaterThan(0.8)
+        expect(light / (width / 72), `a white line in column ${line}`).toBeLessThan(1.2)
+      }
+    } finally { renderer.destroy() }
+  }
+})
+
 it('takes untagged widescreen 720p for HD, as browsers do', () => {
   const canvas = Object.assign(document.createElement('canvas'), { width: 4, height: 3 })
   canvas.getContext('2d')
