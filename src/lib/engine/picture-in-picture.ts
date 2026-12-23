@@ -1,13 +1,13 @@
 import { drawPicture, pictureChange, pictures, scaleIn, shownSize } from './picture'
 import { isAppleWebKit } from './playback'
-import { softwareFrame, videoSize } from './video-surface'
+import { softwareFrame, softwareSurfaces, videoSize } from './video-surface'
 /**
  * Picture in picture with the subtitles burned in.
  *
  * The window takes a video element and nothing else, so subtitles painted on a canvas over the video
- * cannot come along. Each frame is composited with the subtitle canvas onto an offscreen canvas, and
- * `captureStream()` backs a hidden mirror element, which is the one that enters the window. The
- * original element keeps playing and stays the only audio source.
+ * cannot come along. Each frame is composited with the subtitle canvas onto an offscreen canvas, whose
+ * stream backs a hidden mirror element, which is the one that enters the window. The original element
+ * keeps playing and stays the only audio source.
  */
 
 const DEFAULT_MAX_WIDTH = 1280
@@ -19,14 +19,15 @@ const BURN_IN_MAX_WIDTH = 1920
 /**
  * Frame callbacks follow the BROWSER window's rendering, not the picture in picture window's: none with that window
  * minimized or off screen (one a second on niri), while the picture in picture window is still shown. A timer paints
- * once they have been silent this long. A paused video presents no frames either, and is repainted only every
- * `PAUSED_REPAINT_MS`, for a seek or a subtitle change. `scripts/measure-picture-in-picture.mjs`, 2026-11-09, Chrome 156
- * on weston, a 24 fps video, minimized or off screen: 0 different frames a second in the window before, 24 with this
- * and `hidePicture`.
+ * once they have been silent this long. A picture that it has painted already is painted again only every
+ * `SAME_REPAINT_MS`, for a subtitle change. `scripts/measure-picture-in-picture.mjs`, 2026-11-09, Chrome 156 on weston,
+ * a 24 fps video, minimized or off screen: 0 different frames a second in the window before, 24 with this and `hidePicture`.
  */
 const STALLED_MS = 100
 const REPAINT_TICK_MS = 1000 / 60
-const PAUSED_REPAINT_MS = 250
+const SAME_REPAINT_MS = 250
+/** How far apart in the film the timer's pictures are on a phone: 30 a second, which a file may round to 32 ms. */
+const PHONE_STEP_US = 32_000
 /**
  * The subtitle surface is rendered on the same frame callbacks, from a worker whose frames reach the page only while
  * the page renders, so with the browser window off screen it keeps its last line. Drawn only while it is at most this
@@ -140,7 +141,35 @@ type Session = {
   composite: HTMLCanvasElement
   context: CanvasRenderingContext2D
   stream: MediaStream
+  /** Has the stream take what is on the composite. */
+  push: () => void
   mirror: HTMLVideoElement
+}
+
+const onPhone = () => matchMedia('(pointer: coarse)').matches
+
+/** Chromium's own, so the types of the DOM do not have it. */
+declare class MediaStreamTrackGenerator extends MediaStreamTrack {
+  constructor(options: { kind: 'video' })
+  readonly writable: WritableStream<VideoFrame>
+}
+
+/**
+ * Chrome on Android takes 14 to 28 frames a second from the `captureStream()` of a page behind another app, and keeps the
+ * others in memory, 0.5 MB each, until the page falls over. A track that is written to says when its last frame was
+ * taken, so none waits behind it (Chrome 149, 2026-12-23). A computer keeps `captureStream()`, for a 60 fps video: it
+ * showed 56 frames a second and such a track 35 (Chrome 151 on macOS, 2026-12-23).
+ */
+const streamOf = (composite: HTMLCanvasElement) => {
+  if (!onPhone() || !('MediaStreamTrackGenerator' in globalThis)) return { stream: composite.captureStream(), push: () => {} }
+  const track = new MediaStreamTrackGenerator({ kind: 'video' })
+  const writer = track.writable.getWriter()
+  const push = () => {
+    if (!writer.desiredSize) return
+    const frame = new VideoFrame(composite, { timestamp: performance.now() * 1000 })
+    writer.write(frame).catch(() => frame.close())
+  }
+  return { stream: new MediaStream([track]), push }
 }
 
 /** How long a destroyed controller's window waits for the next one; a remounted player asks within a few frames. */
@@ -214,6 +243,8 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
   let repaint: ReturnType<typeof setInterval> | undefined
   let lastFrame = 0
   let lastPaint = 0
+  /** The `pictureTime` of the timer's last paint. */
+  let painted = NaN
   /** The video's time at the last frame callback, which the subtitle surface was rendered for. */
   let frameTime = 0
   let syncing = false
@@ -301,6 +332,19 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
     }
     lastPaint = performance.now()
     draw(composite, context)
+    session.push()
+  }
+
+  /** When the picture that is on is due in the film, in microseconds. NaN where the browser does not tell: Firefox says 0. */
+  const pictureTime = () => {
+    try {
+      const frame = new VideoFrame(video)
+      const { timestamp } = frame
+      frame.close()
+      return timestamp || NaN
+    } catch {
+      return NaN
+    }
   }
 
   const useFrameCallback = 'requestVideoFrameCallback' in video
@@ -451,9 +495,15 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
   const start = () => {
     frameTime = video.currentTime
     schedule()
+    const step = onPhone() ? PHONE_STEP_US : 1
     repaint = setInterval(() => {
       const now = performance.now()
-      if (now - lastFrame < STALLED_MS || (video.paused && now - lastPaint < PAUSED_REPAINT_MS)) return
+      if (now - lastFrame < STALLED_MS) return
+      const picture = pictureTime()
+      // a software decoder tells of each picture itself, so none of them is new here
+      const same = video.paused || softwareSurfaces.has(video) || Math.abs(picture - painted) < step * video.playbackRate
+      if (same && now - lastPaint < SAME_REPAINT_MS) return
+      painted = picture
       paint()
     }, REPAINT_TICK_MS)
   }
@@ -572,8 +622,9 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
     // one frame before the capture starts, so the stream has content from its first moment
     draw(composite, context)
 
-    const mine: Session = { composite, context, stream: composite.captureStream(), mirror }
+    const mine: Session = { composite, context, ...streamOf(composite), mirror }
     session = mine
+    mine.push()
     mirror.srcObject = mine.stream
     ;(options.container ?? (mode === 'burn-in' ? video.parentElement : null) ?? document.body).appendChild(mirror)
 
@@ -658,6 +709,7 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
     session = taken
     // the last frame of the video before would otherwise stay up until this one has a frame
     taken.context.fillRect(0, 0, taken.composite.width, taken.composite.height)
+    taken.push()
     start()
     listen(taken.mirror)
     hidePicture()

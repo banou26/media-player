@@ -59,6 +59,7 @@ export const createSoftwareVideo = (
   // how many pictures in a row could not be decoded
   let damaged = 0
   let raf = 0
+  let timer: ReturnType<typeof setTimeout> | undefined
   let view: Window | null = null
   let destroyed = false
   let horizon = 0
@@ -118,6 +119,12 @@ export const createSoftwareVideo = (
     }
   }
 
+  const stopTicking = () => {
+    view?.cancelAnimationFrame(raf)
+    clearTimeout(timer)
+    raf = 0
+  }
+
   let preparing = false
   const tick = () => {
     if (destroyed || generation === undefined) return
@@ -125,10 +132,13 @@ export const createSoftwareVideo = (
     if (queue.length <= 2) void fill()
     // The stage can move to a Document PiP window while the opener is hidden.
     const next = video.ownerDocument.defaultView
-    if (view !== next && raf) { view?.cancelAnimationFrame(raf); raf = 0 }
+    if (view !== next) stopTicking()
     view = next
     if (view && !raf && !video.paused && !video.ended && (!ended || queue.length)) {
-      raf = view.requestAnimationFrame(() => { raf = 0; tick() })
+      const again = () => { stopTicking(); tick() }
+      raf = view.requestAnimationFrame(again)
+      // A hidden page gets no animation frame, and its film can be on in a picture in picture window.
+      if (view.document.pictureInPictureElement) timer = setTimeout(again, 1000 / 30)
     }
   }
   video.addEventListener('playing', tick)
@@ -144,8 +154,7 @@ export const createSoftwareVideo = (
     horizon = 0
     end = undefined
     renderer.clear()
-    if (raf) view?.cancelAnimationFrame(raf)
-    raf = 0
+    stopTicking()
   }
   return {
     tick, layout, invalidate,

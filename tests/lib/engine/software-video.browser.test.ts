@@ -1,10 +1,11 @@
-import { afterEach, expect, it } from 'vite-plus/test'
+import { afterEach, expect, it, vi } from 'vite-plus/test'
 
 import { AMBIENT_BARS_FILTER_DEFAULT } from '../../../src/lib/ambient'
 import { playerAssets } from '../../../src/asset-urls'
 import { startPlayback, type PlaybackOptions } from '../../../src/lib/engine/playback'
 import { subscribeAmbientVideo } from '../../../src/lib/engine/ambient'
 import { createPictureInPicture } from '../../../src/lib/engine/picture-in-picture'
+import { softwareFrame } from '../../../src/lib/engine/video-surface'
 import { painted } from '../react/subtitle-surface.fixture'
 
 const cleanups: (() => void)[] = []
@@ -121,6 +122,20 @@ it('samples the software picture for ambient light and burn-in PiP', async () =>
   await expect.poll(() => pixel(mirror)[1], { timeout: 4000 }).toBeGreaterThan(200)
   await expect.poll(() => pixel(glow)[1]).toBeGreaterThan(120)
 }, 15000)
+
+it('shows every picture in a picture in picture window whose page is hidden', async () => {
+  const { video } = await open('software-mpeg4')
+  // a hidden page gets no animation frame
+  const frames = vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1)
+  Object.defineProperty(document, 'pictureInPictureElement', { value: video, configurable: true })
+  cleanups.push(() => { frames.mockRestore(); Reflect.deleteProperty(document, 'pictureInPictureElement') })
+  let shown = 0
+  video.addEventListener(softwareFrame, () => { shown++ })
+  await video.play()
+  await expect.poll(() => video.currentTime).toBeGreaterThan(2)
+  // of 24 a second
+  expect(shown / video.currentTime).toBeGreaterThan(18)
+})
 
 it('tone-maps 10-bit PQ HDR frames through software decode onto the SDR canvas', async () => {
   const { video, canvas } = await open('software-hdr-pq', 'software')
