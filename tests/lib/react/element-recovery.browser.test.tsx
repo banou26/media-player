@@ -20,8 +20,8 @@ import { playerAssets } from '../../../src/asset-urls'
  * nothing shown to the viewer, and a count kept so the session is still reportable afterwards.
  *
  * There is deliberately NO ceiling on the rebuilds. A viewer forty minutes into an episode is not
- * helped by a budget running out on a fault that is not the file's, so the guard against a source
- * that fails deterministically is the backoff plus the visible record, not a refusal to try.
+ * helped by a budget running out on a fault that is not the file's, so what fails again and again at
+ * one place is left out of the film, and every failure stays on record.
  */
 const FIXTURE = '/test-video.mkv'
 
@@ -135,4 +135,20 @@ describe('a media element that has failed', () => {
     expect(screen.container.querySelector('.error-list .count')?.textContent).toBe('×4')
     // Four rebuilds means four libav loads, hence the generous budget on the whole test.
   }, 420_000)
+
+  it('is given time when it does not even start, and nothing of the film is lost', async () => {
+    const screen = await render(<MediaPlayer {...(await httpSource())!} {...playerAssets} />, sized())
+    const video = screen.container.querySelector('video')!
+    await expect.poll(() => video.readyState, { timeout: 30_000 }).toBeGreaterThan(HTMLMediaElement.HAVE_METADATA)
+
+    const starts: number[] = []
+    video.addEventListener('loadstart', () => {
+      starts.push(performance.now())
+      if (starts.length < 5) video.dispatchEvent(new Event('error'))
+    })
+    video.dispatchEvent(new Event('error'))
+    await expect.poll(() => starts.length === 5 && video.readyState, { timeout: 60_000 }).toBeGreaterThan(HTMLMediaElement.HAVE_METADATA)
+    expect(starts[4]! - starts[3]!).toBeGreaterThan(900)
+    expect(video.currentTime).toBe(0)
+  }, 120_000)
 })

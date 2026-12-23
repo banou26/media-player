@@ -16,23 +16,6 @@ import { toNamedTracks } from '../../utils/track-label'
 import { languageOf, languageTag, playsIn, startingTracks } from '../../language'
 
 /**
- * A wedged element is rebuilt, however many times it takes.
- *
- * There is deliberately no ceiling. The failure this exists for is a firefox decoder that will not
- * take another packet, it is not the file's fault, and a viewer forty minutes into an episode is
- * not helped by a budget running out. Every rebuild is recorded instead, and the control bar offers
- * the record, so a file that genuinely cannot play is visible as a wall of identical entries rather
- * than hidden behind a counter.
- *
- * The backoff is the whole guard: rebuilds that keep failing immediately slow down, so a source that
- * fails deterministically settles into a slow retry instead of a hot loop that pins a core and
- * reloads libav as fast as it can.
- */
-const RESTART_BACKOFF_MS = [0, 250, 1_000, 3_000, 10_000]
-// far enough back that an unrelated hiccup later in an episode starts from no delay again
-const RESTART_SETTLED_MS = 60_000
-
-/**
  * How long a seek may wait for its data before the playhead moves anyway.
  *
  * The prevention only works while the wait is honoured, and a read over a torrent has no ceiling, so
@@ -135,19 +118,21 @@ export const usePlayback = (
    *
    * Rebuilding is the cure, and this hook already does exactly that for an audio track change,
    * position and all, so the recovery is a dep rather than a second teardown path.
+   *
+   * There is deliberately no ceiling here: a viewer forty minutes into an episode is not helped by a
+   * budget running out. Where the file is to blame, the engine leaves out what the element keeps
+   * failing at, and says with an error of another kind when nothing is left. Every rebuild is
+   * recorded, and the control bar offers the record.
    */
   const [restartToken, setRestartToken] = useState(0)
-  const restarts = useRef({ count: 0, at: 0 })
   const restartTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  // The streak belongs to one media, not to the player, and a pending rebuild of the old one must
-  // not land on the new one. Nor may a seek still on its way to the old one stay on the clock: cleared
-  // here and not on `emptied`, which a rebuild of the same media fires too.
+  // A pending rebuild belongs to one media, not to the player, and must not land on the next one. Nor may a seek still on
+  // its way to the old one stay on the clock: cleared here and not on `emptied`, which a rebuild of the same media fires too.
   const loadedExternalRef = useRef(new Map<string, { raw: string, ass: string }>())
   const activeExternalRef = useRef<{ id: string, ass: string } | null>(null)
   const subtitleSelectionGen = useRef(0)
 
   useEffect(() => {
-    restarts.current = { count: 0, at: 0 }
     streams.current = { audio: [], subtitles: [] }
     activeExternalRef.current = null
     loadedExternalRef.current.clear()
@@ -585,7 +570,7 @@ export const usePlayback = (
     pausedBeforeLoadRef.current = false
     // Chrome sets `video.paused = true` before dispatching `error` and then queues one `pause` event,
     // while Firefox and WebKit leave `paused` false. Latch only that single error-induced pause so a
-    // real pause right before a MediaError or during recovery backoff is never dropped.
+    // real pause right before a MediaError or during the recovery is never dropped.
     let wantPlaying = false
     let pausedByError = false
     let ignoreErrorPause = false
@@ -673,16 +658,10 @@ export const usePlayback = (
       // Not something the viewer can act on and not something an append can survive: rebuild the
       // element instead of putting a dead player behind an error message.
       if (recoverable) {
-        const now = performance.now()
-        // a failure long after the last one is not part of a streak, so it pays no delay
-        if (now - restarts.current.at > RESTART_SETTLED_MS) restarts.current = { count: 0, at: now }
-        const delay = RESTART_BACKOFF_MS[Math.min(restarts.current.count, RESTART_BACKOFF_MS.length - 1)]!
-        restarts.current = { count: restarts.current.count + 1, at: now }
-        console.warn(`the media element failed; rebuilding the pipeline${delay ? ` in ${delay}ms` : ''}`, error)
+        console.warn('the media element failed; rebuilding the pipeline', error)
         if (restartTimer.current) clearTimeout(restartTimer.current)
-        // still queued through a timer at zero delay, so the rebuild never runs inside the callback
-        // that reported the failure
-        restartTimer.current = setTimeout(() => setRestartToken((token) => token + 1), delay)
+        // through a timer, so the rebuild never runs inside the callback that reported the failure
+        restartTimer.current = setTimeout(() => setRestartToken((token) => token + 1))
         return
       }
       console.error('playback failed', error)

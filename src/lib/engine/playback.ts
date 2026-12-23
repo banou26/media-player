@@ -152,6 +152,8 @@ export type PlaybackController = {
  * the element is finished and no append will ever succeed against it again, so reporting it to the
  * viewer is pointless and only a rebuilt element clears it. The flag rather than an `instanceof`
  * is what survives the error crossing a module boundary.
+ *
+ * Start the same film on the same element again: what it fails at again and again is left out then.
  */
 export class MediaElementError extends Error {
   readonly mediaElement = true
@@ -253,6 +255,10 @@ const BOUNDARY_SLACK = 1
  * does. Measured in production, six seeks that all reported themselves prepared still wedged.
  */
 const SEEK_RUNWAY = 3
+// a failure after this long is not the last one again, though at the same place
+const SAME_FAILURE_MS = 60_000
+// how much of a film may be missing at its end, in seconds, for it to end there as if it was whole
+const LAST_MOMENTS = 15
 // the longest a start waits for that much film. One that loads slower than it plays stops later whatever it starts with
 const START_WAIT_MS = 10_000
 // how long a read that failed is left before it is tried again
@@ -332,6 +338,13 @@ export const cancelStart = (video: HTMLVideoElement) => {
   latestStart.delete(video)
 }
 
+/**
+ * Where an element failed last in the film of that length, which is a stretch when the browser rejected a piece, how often in a row, and what is
+ * left out of the film since. An element that failed has to be started again, so this outlives a start.
+ */
+type Damage = { length: number, from: number, to: number, when: number, count: number, spots: { from: number, to: number }[] }
+const damages = new WeakMap<HTMLVideoElement, Damage>()
+
 /** Opens a file and plays it on an element. A newer start on the same element wins: one still opening rejects with `Cancelled`. */
 export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackController> => {
   const {
@@ -351,6 +364,11 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     loadTime: () => loadTime(videoElement.duration),
   }
   latestStart.set(videoElement, start)
+  const known = damages.get(videoElement)
+  const damage: Damage = known?.length === length ? known : { length, from: -1, to: -1, when: 0, count: 0, spots: [] }
+  damages.set(videoElement, damage)
+  // a decoder that is gone for some seconds fails everywhere, and without a pause that would leave out minutes of a sound film
+  if (damage.count > 4) await new Promise((resolve) => setTimeout(resolve, damage.when + 1_000 - performance.now()))
   const mode = options.videoDecode ?? 'auto'
   let software = mode === 'software'
   const openedAt = performance.now()
@@ -507,15 +525,50 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       onRecovered?.()
     }
 
+    // the piece that the browser rejected, which it can long before the playhead gets there, and where that was then
+    let rejected: { pts: number, duration: number, playhead: number } | undefined
+    /**
+     * Leaves the piece that the element keeps failing at out of the film. The browser's decoder can fail on a sound film as well, and a new
+     * one gets over that, but what fails again and again is damaged. Each failure right behind doubles what is left out, so that a film
+     * without a sound part left comes to its end after some seconds.
+     */
+    const noteFailure = () => {
+      const from = rejected?.pts ?? videoElement.currentTime
+      const to = from + (rejected?.duration ?? 0)
+      const when = performance.now()
+      const again = damage.to > from - 0.5 && damage.from < to + 0.5 && when - damage.when < SAME_FAILURE_MS
+      const count = again ? damage.count + 1 : 1
+      const more = count - (rejected ? 2 : 3)
+      // a decoder that does not even start says nothing of the film
+      if (more >= 0 && (rejected || videoElement.buffered.length)) {
+        damage.spots.push({ from, to: (again ? Math.max(from, damage.from) : from) + Math.max(0, 2 ** (more - 1) - 1) })
+      }
+      Object.assign(damage, { from, to, when, count })
+      return more
+    }
+
+    /** Stops with the player's own message. The next start tries all of the film again. */
+    const giveUp = (cause?: Error) => {
+      damages.delete(videoElement)
+      reportError(labelledError('Playback failed', undefined, { cause }), false, true)
+    }
+
+    /**
+     * Whether the film did not end, though the element says so. When Chrome rejects a piece that it was waiting for it sometimes goes to the end
+     * of the film, right before it says that it failed (151, 2026-12-23).
+     */
+    const endsFalsely = () => !!rejected && videoElement.ended
+    const onFalseEnd = (event: Event) => { if (endsFalsely()) event.stopImmediatePropagation() }
+
     const onElementError = () => {
       if (elementFailed || destroyed) return
       elementFailed = true
+      if (endsFalsely()) videoElement.currentTime = rejected!.playhead
       const error = videoElement.error
-      reportError(
-        new MediaElementError(`the media element failed: ${error?.message ?? 'unknown'}`, { cause: error }),
-        false,
-        true,
-      )
+      const failure = new MediaElementError(`the media element failed: ${error?.message ?? 'unknown'}`, { cause: error })
+      // by then more was left out than any film lasts, so it does not even start
+      if (noteFailure() > 16) giveUp(failure)
+      else reportError(failure, false, true)
     }
 
     const pictures = software ? createSoftwareVideo(
@@ -586,6 +639,10 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     // Pushed AFTER the load() reset so reversed teardown detaches the error listener first.
     videoElement.addEventListener('error', onElementError)
     teardown.push(() => videoElement.removeEventListener('error', onElementError))
+    for (const type of ['timeupdate', 'pause', 'ended']) {
+      videoElement.addEventListener(type, onFalseEnd, true)
+      teardown.push(() => videoElement.removeEventListener(type, onFalseEnd, true))
+    }
 
     const sourceBuffer = await new Promise<SourceBuffer>((resolve, reject) => {
       const timeout = setTimeout(() => { cleanup(); reject(labelledError('The MediaSource never opened')) }, SOURCE_OPEN_TIMEOUT)
@@ -664,7 +721,9 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
      * target instant, and nowhere near enough to play from.
      */
     let prepareTarget: number | undefined
-    const bufferAnchor = () => prepareTarget ?? videoElement.currentTime
+    // where the playhead is about to go over a hole, which any other jump takes back
+    let crossing: number | undefined
+    const bufferAnchor = () => crossing ?? prepareTarget ?? videoElement.currentTime
     let finished = false
     // whether the end of the file was ever appended, which unlike `finished` a seek does not clear
     let endAppended = false
@@ -785,7 +844,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     const trackAppendedEnd = () => {
       const ends = getTimeRanges(sourceBuffer).map((r) => r.end)
       if (ends.length) lastAppendedEnd = Math.max(lastAppendedEnd, ...ends)
-      if (finished) endAppended = true
+      if (finished && lostFrom === undefined) endAppended = true
     }
     /*
      * Whether the end of the file is in the buffer. A seek clears `finished`, so past one it is read back
@@ -877,15 +936,60 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       return pts + duration - (longest > HOLE ? longest : 0)
     }
 
+    // where the last pieces begin that cannot be shown, until something behind them can
+    let lostFrom: number | undefined
+    /** Makes one hole of a piece that cannot be shown and those right before it. */
+    const lose = ({ pts, duration }: Fragment) => {
+      const end = Math.max(filled, pts + duration)
+      lostFrom ??= pts
+      holes.delete(filled)
+      holes.set(end, lostFrom)
+      if (crossing === filled) crossing = end
+      filled = end
+      starting = false
+    }
+    // where the reader goes on instead of behind the last piece, how far it skipped so far, and the long pieces that it read again
+    let skipTo: number | undefined
+    let skipped = 0
+    const parted = new Set<number>()
+    /** Whether a piece is not to be shown, since it is one that the element failed at. Its place is a hole then, or silence fills it. */
+    const leaveOut = (piece: Fragment) => {
+      const { pts } = piece
+      const end = pts + piece.duration
+      // right after a seek a piece is a second long, else it is all from a keyframe to the next, most of which can be sound
+      const damaged = damage.spots.concat(damage.to > damage.from ? damage : [])
+      if (!pictures && piece.duration > 1.5 && !parted.has(pts) && damaged.some(({ from, to }) => from < end - 0.05 && to > pts - 0.05)) {
+        parted.add(pts)
+        skipTo = pts
+        finished = starting = false
+        return true
+      }
+      // two pieces that touch may share some of their time, which is rounded
+      const spots = damage.spots.filter(({ from, to }) => Math.min(end, to + 0.05) - Math.max(pts, from) > 0.005)
+      if (!spots.length) return false
+      const to = Math.max(end, Math.min(namedEnd, Math.max(...spots.map((spot) => spot.to))))
+      // what fails right behind the spot that failed last is the same damage. Others are left out too, far ahead of the playhead
+      if (pts < damage.from + 0.5 && to > damage.from) damage.from = damage.to = to
+      if (pictures) {
+        finished = false
+        return true
+      }
+      // a long spot is not read, for that could be most of the film. Once, since the last keyframe before its end can be the one of this piece
+      if (to > end && to > skipped) skipTo = skipped = to
+      lose(piece)
+      return true
+    }
+
     let preparedVideoTime: number | undefined
-    // whether the playhead is about to be moved over a hole, which any other jump takes back
-    let crossing = false
     const seekTo = async (time: number) => {
-      crossing = false
+      crossing = undefined
       pictures?.invalidate()
       readDone = false
       filled = time
       stretched = []
+      lostFrom = skipTo = undefined
+      skipped = 0
+      parted.clear()
       reanchorOnPump = false
       failedAt = undefined
       pendingBufferedEnd = undefined
@@ -920,7 +1024,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         if (data.byteLength) onOutput?.({ type: 'fragment', data })
         if (done) onOutput?.({ type: 'end' })
         if (data.byteLength) {
-          pending = { data, pts, duration }
+          const piece = { data, pts, duration }
+          if (!leaveOut(piece)) pending = piece
           await newRun()
           if (!gathering()) await flushPending()
         }
@@ -945,7 +1050,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       const next = loadTime(metadata.info.input.duration)
       return next && Math.max(...recentReads.map((read) => read.ms)) / 1000 + next
     }
-    let starting = true
+    // a rejection does not tell which of several joined pieces is damaged
+    let starting = damage.to <= damage.from
     // whether the film is about to play by itself with too little of it read. A paused one shows its picture at once
     const gathering = () =>
       starting && !!pending && !finished && !pictures && (videoElement.autoplay || !videoElement.paused)
@@ -988,6 +1094,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       const segment = pending
       if (!segment) return
       const generation = seekGeneration
+      const playhead = videoElement.currentTime
       const append = async () => {
         const before = getTimeRanges(sourceBuffer)
         // the clock needs sound from where it stands, and the film's can begin later than its picture
@@ -1005,6 +1112,12 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         // the pictures drawn here may go on in there, with silence
         if (pictures && reached < end) await unbufferRange(reached - 0.001, end)
         starting = false
+        rejected = undefined
+        if (lostFrom !== undefined && segment.pts > lostFrom) {
+          // a browser drops what it knows no keyframe for without a word
+          if (getTimeRanges(sourceBuffer).some((range) => range.end > segment.pts + 0.005)) lostFrom = undefined
+          else lose(segment)
+        }
         trackAppendedEnd()
         quotaAnchor = undefined
         if (pending === segment) {
@@ -1029,6 +1142,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
           quotaAnchor = { time: ct, keyframe: activeKeyframe(ct), at: Date.now() }
           return
         }
+        // what appendBuffer() throws says nothing of the piece
+        if (!(error instanceof DOMException)) rejected = { pts: segment.pts, duration: segment.duration, playhead }
         pendingAttempts += 1
         if (pendingAttempts < MAX_APPEND_ATTEMPTS) return
         pending = null
@@ -1096,7 +1211,9 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
             }
             pending = piece
           } else {
-            const next = remuxer.read()
+            const over = skipTo
+            skipTo = undefined
+            const next = over === undefined ? remuxer.read() : remuxer.seek(over)
             resting = false
             if (pending) {
               // a read that hangs holds back neither what is there nor a viewer who pauses
@@ -1106,6 +1223,10 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
             }
             const { data, offset, pts, duration, subtitles: fragments, finished: done, backpressure } = await next
             if (stale() || readFailed()) return
+            if (over !== undefined) {
+              onOutput?.({ type: 'run', pts: metadata.timestampOffset, from: pts })
+              newRun().catch(() => {})
+            }
             guessDuration(pts, offset)
             pictures?.audioRead(backpressure)
             readDone = done
@@ -1116,10 +1237,11 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
             if (fragments?.length) subtitles.pushFragments(fragments)
             if (data.byteLength) onOutput?.({ type: 'fragment', data })
             if (done) onOutput?.({ type: 'end' })
-            if (data.byteLength) pending = pending ? joined(pending, { data, pts, duration }) : { data, pts, duration }
+            const piece = { data, pts, duration }
+            if (data.byteLength && !leaveOut(piece)) pending = pending ? joined(pending, piece) : piece
             else if (!pending) {
               if (done) trackAppendedEnd()
-              return
+              return finished || !data.byteLength ? undefined : bufferAnchor()
             }
             noteHole(pending)
           }
@@ -1322,23 +1444,49 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         if (!destroyed && videoElement.currentTime === end && hasRunway(end)) videoElement.currentTime = end
         return
       }
-      const landing = () => getTimeRanges(sourceBuffer).find((r) => r.end > end)
-      const ready = () => {
-        const range = landing()
-        return !!range && (finished || range.end - Math.max(end, range.start) >= SEEK_RUNWAY)
+      // whether no more is loaded before the playhead has moved: another hole can follow at once
+      const held = () => pending ? behindHole(pending) : finished
+      const landing = () => {
+        const range = getTimeRanges(sourceBuffer).find((r) => r.end > bufferAnchor())
+        const start = Math.max(bufferAnchor(), range?.start ?? 0)
+        return range && (held() || range.end - start >= SEEK_RUNWAY) ? start : undefined
       }
-      const waits = () => crossing && !destroyed && !elementFailed && !ready() && !(finished && !pending)
-      crossing = true
-      preparing++
-      prepareTarget = end
+      crossing = end
       filled = Math.max(filled, end)
-      while (waits()) await new Promise((resolve) => setTimeout(resolve, 50))
+      preparing++
+      while (crossing !== undefined && !destroyed && !elementFailed && !held() && landing() === undefined) {
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      }
       preparing--
-      if (prepareTarget === end) prepareTarget = undefined
-      if (!crossing || destroyed || !ready()) return
-      const time = Math.max(end, landing()!.start)
+      const time = crossing === undefined || destroyed ? undefined : landing()
+      crossing = undefined
+      if (time === undefined) return
+      damage.from = damage.to = time
       if (pictures) preparedVideoTime = time
       videoElement.currentTime = time
+    }
+
+    /**
+     * Whether the end of the film must not be signalled, since nothing of the rest can be shown. Where that is no more than its last moments it
+     * ends there as if it was whole, else it stops with a message.
+     */
+    const stopsShort = () => {
+      if (lostFrom === undefined) return false
+      const moments = Math.max(filled, metadata.info.input.duration) - lostFrom < Math.min(LAST_MOMENTS, lostFrom)
+      if (moments && rangeAt(lostFrom - BOUNDARY_SLACK)) {
+        endAppended = true
+        // the sound that was kept of the rest is not played out either
+        unbufferRange(lostFrom, Infinity).catch(() => {})
+        return false
+      }
+      if (moments && lastSeekPosition > 0) {
+        // the film gets the length of what is loaded, and the browser moves the playhead back to there
+        if (dragTimer === undefined) void prepareSeek(Math.max(0, Math.min(lostFrom, lastSeekPosition) - 0.1))
+      } else if (getTimeRanges(sourceBuffer).some((range) => !stopsBefore(range.end))) {
+        // the viewer may have gone back into it
+        recovered()
+      } else if (!outstandingError) giveUp()
+      return true
     }
 
     /**
@@ -1394,7 +1542,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
 
     const onSeeking = () => {
       if (destroyed || elementFailed || videoElement.error) return
-      crossing = false
+      crossing = undefined
       const time = videoElement.currentTime
       const duration = metadata.info.input.duration || videoElement.duration
       if (duration > 0) reportSeek(Math.min(Math.max(time / duration, 0), 1))
@@ -1504,7 +1652,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         // Every remove() puts the MediaSource back to 'open', so the end has to be re-armed, though not while a remuxer
         // seek runs: queued behind a remove() and run after a move had started one, it came before that seek's append over
         // the end, and Firefox 151 then sometimes waited at the end for good (4 of 1060 end moves, measured 2026-10-12)
-        if (endInBuffer() && !pending && atEnd() && mediaSource.readyState === 'open') endOfStream(() => !seeking).catch(() => {})
+        if (endInBuffer() && !pending && atEnd() && mediaSource.readyState === 'open' && !stopsShort()) endOfStream(() => !seeking).catch(() => {})
       }, PUMP_MS)
       teardown.push(() => clearInterval(interval))
     }

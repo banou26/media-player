@@ -117,6 +117,8 @@ it.each([...FIXTURES, '/shorter-audio-tone.mkv'])('plays %s to the end from a se
   await reopen()
   video.currentTime = video.duration - 2
   await expect.poll(() => video.ended, { timeout: 8_000 }).toBe(true)
+  // where the longer track ends
+  expect(video.currentTime).toBeGreaterThan(29.9)
 })
 
 it.each(['/loud-tone.mkv', '/short-audio-tone.mkv'])('plays %s to the end from a seek 2 s before its buffered end while the front is re-read', async (fixture) => {

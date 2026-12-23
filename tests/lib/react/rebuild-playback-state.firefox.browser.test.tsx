@@ -166,13 +166,11 @@ describe('pipeline rebuilds preserve play/pause state', () => {
         await video().play()
         await expect.poll(() => video().currentTime > 0.3, { timeout: 10_000 }).toBe(true)
 
-        // First MediaError (0 ms backoff)
         const firstSrc = video().src
         await triggerDecodeError(sources.at(-1)!)
         await expect.poll(() => video().src.startsWith('blob:') && video().src !== firstSrc && video().readyState >= 2, { timeout: 30_000 }).toBe(true)
         await expect.poll(() => !video().paused && video().currentTime > 0.5, { timeout: 10_000 }).toBe(true)
 
-        // Second MediaError within the streak (250 ms backoff, long enough for Chrome's error-triggered pause event to fire)
         const secondSrc = video().src
         await triggerDecodeError(sources.at(-1)!)
         await expect.poll(() => video().src.startsWith('blob:') && video().src !== secondSrc && video().readyState >= 2, { timeout: 30_000 }).toBe(true)
@@ -183,37 +181,32 @@ describe('pipeline rebuilds preserve play/pause state', () => {
     }
   }, 60_000)
 
-  it('honours a viewer pause during recovery backoff', async () => {
+  it('honours a viewer pause during a recovery', async () => {
     const source = await openEndedSource()
     try {
       await capturingMediaSources(async (sources) => {
         const screen = await render(
-          <MediaPlayer size={source.size} read={source.read} bufferSize={65_536} {...playerAssets} autoplay normalizeVolume={false} title="Pause during backoff" />,
+          <MediaPlayer size={source.size} read={source.read} bufferSize={65_536} {...playerAssets} autoplay normalizeVolume={false} title="Pause during a recovery" />,
           sized(),
         )
         const video = () => screen.container.querySelector('video')!
         await expect.poll(() => !!video() && !video().paused && video().currentTime > 0.3, { timeout: 30_000 }).toBe(true)
 
-        // Spend the 0 ms backoff so the next error waits 250 ms before tearing down
+        // the error event comes before the element is taken down
         const firstSrc = video().src
-        await triggerDecodeError(sources.at(-1)!)
-        await expect.poll(() => video().src.startsWith('blob:') && video().src !== firstSrc && video().readyState >= 2 && !video().paused, { timeout: 30_000 }).toBe(true)
-
-        // Trigger the 250 ms backoff error and wait for the error event so we are genuinely inside the backoff window
-        const secondSrc = video().src
-        const secondError = new Promise<void>((resolve) => {
+        const failed = new Promise<void>((resolve) => {
           video().addEventListener('error', () => resolve(), { once: true })
         })
         await triggerDecodeError(sources.at(-1)!)
-        await secondError
+        await failed
         if (!video().paused) {
           video().pause()
-          await expect.poll(() => video().src.startsWith('blob:') && video().src !== secondSrc && video().readyState >= 2, { timeout: 30_000 }).toBe(true)
+          await expect.poll(() => video().src.startsWith('blob:') && video().src !== firstSrc && video().readyState >= 2, { timeout: 30_000 }).toBe(true)
           await wait(400)
-          expect(video().paused, 'viewer pause during recovery backoff was lost').toBe(true)
+          expect(video().paused, 'viewer pause during a recovery was lost').toBe(true)
         } else {
           // On Chrome the element is already paused by the MediaError itself; verify recovery still completes cleanly
-          await expect.poll(() => video().src.startsWith('blob:') && video().src !== secondSrc && video().readyState >= 2, { timeout: 30_000 }).toBe(true)
+          await expect.poll(() => video().src.startsWith('blob:') && video().src !== firstSrc && video().readyState >= 2, { timeout: 30_000 }).toBe(true)
         }
       })
     } finally {
@@ -525,34 +518,29 @@ describe('pipeline rebuilds preserve play/pause state', () => {
     }
   }, 60_000)
 
-  it('stays paused when pause() is called during error recovery backoff even if the element is already paused', async () => {
+  it('stays paused when pause() is called during a recovery even if the element is already paused', async () => {
     const source = await openEndedSource()
     try {
       await capturingMediaSources(async (sources) => {
         const screen = await render(
-          <MediaPlayer size={source.size} read={source.read} bufferSize={65_536} {...playerAssets} autoplay normalizeVolume={false} title="Pause during backoff" />,
+          <MediaPlayer size={source.size} read={source.read} bufferSize={65_536} {...playerAssets} autoplay normalizeVolume={false} title="Pause during a recovery" />,
           sized(),
         )
         const video = () => screen.container.querySelector('video')!
         await expect.poll(() => !!video() && !video().paused && video().currentTime > 0.3, { timeout: 30_000 }).toBe(true)
 
-        // Spend the 0 ms first-error backoff so the next error enters the 250 ms backoff window
         const firstSrc = video().src
-        await triggerDecodeError(sources.at(-1)!)
-        await expect.poll(() => video().src.startsWith('blob:') && video().src !== firstSrc && video().readyState >= 2 && !video().paused, { timeout: 30_000 }).toBe(true)
-
-        const secondSrc = video().src
-        const secondError = new Promise<void>((resolve) => {
+        const failed = new Promise<void>((resolve) => {
           video().addEventListener('error', () => resolve(), { once: true })
         })
         await triggerDecodeError(sources.at(-1)!)
-        await secondError
+        await failed
         // Unconditional pause(): on Chrome video.paused is already true on MediaError, so no 'pause' event fires
         video().pause()
 
-        await expect.poll(() => video().src.startsWith('blob:') && video().src !== secondSrc && video().readyState >= 2, { timeout: 30_000 }).toBe(true)
+        await expect.poll(() => video().src.startsWith('blob:') && video().src !== firstSrc && video().readyState >= 2, { timeout: 30_000 }).toBe(true)
         await wait(400)
-        expect(video().paused, 'error recovery resumed playback after pause() during backoff').toBe(true)
+        expect(video().paused, 'error recovery resumed playback after pause()').toBe(true)
       })
     } finally {
       source.release()

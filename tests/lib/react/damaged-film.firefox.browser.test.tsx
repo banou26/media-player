@@ -1,0 +1,136 @@
+import type { Packet } from '../engine/matroska.fixture'
+
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { server } from 'vite-plus/test/browser'
+import { render } from 'vitest-browser-react'
+
+import MediaPlayer from '../../../src/lib/react/video-player'
+import { playerAssets } from '../../../src/asset-urls'
+import { openFilm } from '../engine/matroska.fixture'
+
+const PICTURE = 1
+const SOUND = 2
+
+const garble = (bytes: Uint8Array, from: number, size: number) => {
+  for (let i = 0; i < size; i++) bytes[from + i] = i * 73 + 19
+}
+const garbleData = (bytes: Uint8Array, { data, size }: Packet) => garble(bytes, data + (size >> 1), Math.min(400, size >> 1))
+/** A picture begins with its length in four bytes. Chrome refuses the piece with a wrong one as soon as it is loaded, Firefox fails there. */
+const garbleLength = (bytes: Uint8Array, { data }: Packet) => garble(bytes, data, 4)
+
+const wait = { timeout: 30_000, interval: 50 }
+
+/** Plays a film from `start` on and with the damage done to it, one of 60 s with a keyframe every second. A read takes `delay` ms. */
+const play = async (
+  start: number, damage: (bytes: Uint8Array, at: (track: number, time: number) => Packet) => void,
+  { name = 'step-tone.mkv', delay = 0, videoDecode = 'passthrough' }: { name?: string, delay?: number, videoDecode?: 'passthrough' | 'software' } = {},
+) => {
+  const { bytes, packets } = await openFilm(name)
+  const reads: number[] = []
+  damage(bytes, (track, time) => packets.find((packet) => packet.track === track && packet.time >= time && (track === SOUND || packet.key))!)
+  const container = document.createElement('div')
+  container.style.cssText = 'width: 640px; height: 360px;'
+  document.body.append(container)
+  await render(
+    <MediaPlayer
+      {...playerAssets}
+      size={bytes.byteLength}
+      read={async (offset, size) => {
+        reads.push(offset)
+        await new Promise((resolve) => setTimeout(resolve, delay))
+        return bytes.slice(offset, offset + size).buffer
+      }}
+      bufferSize={16_384}
+      videoDecode={videoDecode}
+      autoplay
+      thumbnailsEnabled={false}
+    />,
+    { container },
+  )
+  const video = container.querySelector('video')!
+  video.muted = true
+  await expect.poll(() => video.readyState, wait).toBeGreaterThan(HTMLMediaElement.HAVE_CURRENT_DATA)
+  if (start) video.currentTime = start
+  return { container, video, reads, message: () => container.querySelector('[role=alert]')?.textContent }
+}
+
+afterEach(() => { vi.restoreAllMocks() })
+
+describe('a film with damaged spots', () => {
+  it.each(['passthrough', 'software'] as const)('goes on behind each of them, and shows what lies between (%s)', async (videoDecode) => {
+    const { video } = await play(3, (bytes, at) => {
+      for (const time of [4, 8]) garbleData(bytes, at(PICTURE, time))
+      for (const time of [6.4, 10.4]) garbleData(bytes, at(SOUND, time))
+    }, { videoDecode })
+    for (const second of [5, 7, 9, 11]) await expect.poll(() => Math.floor(video.currentTime), wait).toBe(second)
+  }, 60_000)
+
+  it('plays up to one that the browser refuses long before, and over another on the way there', async () => {
+    const { video } = await play(3, (bytes, at) => {
+      garbleLength(bytes, at(PICTURE, 9))
+      garbleData(bytes, at(SOUND, 7.4))
+    })
+    for (const second of [6, 8, 10]) await expect.poll(() => Math.floor(video.currentTime), wait).toBe(second)
+  }, 60_000)
+
+  it('goes on at the next keyframe where they are 10 s apart, and shows what comes before', async () => {
+    const { video } = await play(0, (bytes, at) => garbleLength(bytes, at(PICTURE, 10)), { name: 'long-gop.mkv' })
+    video.playbackRate = 4
+    await expect.poll(() => video.currentTime > 6 && video.currentTime < 10, wait).toBe(true)
+    await expect.poll(() => video.currentTime, wait).toBeGreaterThan(10.5)
+    expect(video.currentTime).toBeGreaterThan(20)
+  }, 60_000)
+
+  it('shows what comes before one on a slow line, where a film starts with more of it at once', async () => {
+    // ten times as slow for the player as for the test
+    const now = performance.now.bind(performance)
+    vi.spyOn(performance, 'now').mockImplementation(() => now() * 10)
+    const { video } = await play(0, (bytes, at) => garbleLength(bytes, at(PICTURE, 2)), { delay: 100 })
+    await expect.poll(() => video.currentTime > 0.5 && video.currentTime < 1, wait).toBe(true)
+  }, 60_000)
+
+  it('stops with a message when nothing of the rest can be shown, until the viewer goes back', async () => {
+    const { video, message } = await play(3, (bytes, at) => { bytes.fill(0, at(PICTURE, 5).data) })
+    await expect.poll(message, wait).toBe('Playback failed')
+    expect(video.currentTime).toBeGreaterThan(4)
+    video.currentTime = 3
+    await expect.poll(message, wait).toBeUndefined()
+  }, 60_000)
+
+  // Firefox gets over a damaged keyframe by itself, or drops it without a word
+  it.skipIf(server.browser === 'firefox').each([['data', garbleData], ['length', garbleLength]])('stops within seconds where the %s of every keyframe of the rest is damaged, without reading all of it', async (_, garbleKey) => {
+    let far: number[] = []
+    const { reads, message } = await play(3, (bytes, at) => {
+      for (let time = 5; time < 60; time++) garbleKey(bytes, at(PICTURE, time))
+      far = [at(PICTURE, 45).element, at(PICTURE, 50).element]
+    })
+    await expect.poll(message, wait).toBe('Playback failed')
+    expect(reads.filter((offset) => offset > far[0]! && offset < far[1]!)).toEqual([])
+  }, 60_000)
+
+  // Firefox refuses no piece
+  it.skipIf(server.browser === 'firefox')('goes on though the browser says that it ended, as Chrome sometimes does right before it says that it failed', async () => {
+    const heard = vi.fn()
+    const { get, set } = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime')!
+    document.addEventListener('error', ({ target }) => {
+      const video = target as HTMLVideoElement
+      let ended = true
+      Object.defineProperties(video, {
+        ended: { get: () => ended },
+        currentTime: { get: () => ended ? video.duration : get!.call(video), set: (time: number) => { ended = false; set!.call(video, time) } },
+      })
+      video.addEventListener('ended', heard)
+      for (const type of ['pause', 'ended']) video.dispatchEvent(new Event(type))
+    }, { capture: true, once: true })
+    const { video } = await play(3, (bytes, at) => garbleLength(bytes, at(PICTURE, 6)))
+    await expect.poll(() => Math.floor(video.currentTime), wait).toBe(7)
+    expect(heard).not.toHaveBeenCalled()
+  }, 60_000)
+
+  it.each([['step-tone.mkv', 57, 59], ['long-gop.mkv', 3, 20]])('ends when only its last moments are damaged (%s)', async (name, start, end) => {
+    const { video } = await play(start, (bytes, at) => garbleLength(bytes, at(PICTURE, end)), { name })
+    video.playbackRate = 4
+    await expect.poll(() => video.ended, wait).toBe(true)
+    expect(video.currentTime).toBeGreaterThan(end - 4)
+  }, 60_000)
+})
