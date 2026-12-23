@@ -466,6 +466,18 @@ it('has the keyboard back at its film, on the same button of the next one, and b
   await focused(page).toBe('Search library')
 }))
 
+it('takes no notice of a title that the mouse has left', () => withPage(async page => {
+  await chooseFolder(page, 'Shows', { 'One/A.mp4': '/test-video.mp4' })
+  await press(page, 'One')
+  await focused(page).toBe('One')
+  const { x, y, width, height } = (await page.locator('.browser').boundingBox())!
+  await page.mouse.click(x + width / 2, y + height - 10)
+  await focused(page).toBe('')
+  // by script, which moves the focus no more than the mouse does in Safari
+  await page.getByRole('button', { name: 'List view' }).evaluate(button => (button as HTMLElement).click())
+  await page.locator('.browser .rows').waitFor()
+}))
+
 it('opens the navigation of a narrow page under the keyboard, and closes it once that moves on', () => withPage(async page => {
   await page.setViewportSize({ width: 640, height: 400 })
   await chooseFolder(page, 'Shows', { 'One/A.mp4': '/test-video.mp4', 'Two/B.mp4': '/test-video.mp4' })

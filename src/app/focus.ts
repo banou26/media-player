@@ -28,7 +28,8 @@ export const useSteadyFocus = () => {
       const region = target.closest('.browser, .queue, .stage')
       if (!region) return
       const stops = [...region.querySelectorAll('button:enabled, [tabindex="0"]')].filter(isThere)
-      last = { region, stops, index: stops.indexOf(target), label: target.ariaLabel ?? '' }
+      const index = stops.indexOf(target)
+      if (index >= 0) last = { region, stops, index, label: target.ariaLabel ?? '' }
     }
     const look = () => {
       if (!last || document.activeElement !== document.body || !isThere(last.region)) return
