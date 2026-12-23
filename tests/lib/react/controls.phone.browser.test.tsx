@@ -5,10 +5,12 @@ import { cdp, page } from 'vite-plus/test/browser'
 import { render } from 'vitest-browser-react'
 
 import MediaPlayer from '../../../src/lib/react/video-player'
+import { touch } from './cdp-input'
 import { createFakeRemoteMedia } from './remote-media.fixture'
 
 beforeAll(async () => {
-  await page.viewport(360, 800)
+  // no higher than the page around it, which would scale it, and move every touch
+  await page.viewport(360, 720)
   await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true })
   expect(matchMedia('(pointer: coarse)').matches).toBe(true)
 })
@@ -17,10 +19,11 @@ const mount = async ({ duration, ...props }: { duration?: number } & Omit<MediaP
   const container = document.createElement('div')
   container.style.cssText = 'position: fixed; top: 0; left: 0; width: 360px; height: 203px;'
   document.body.append(container)
-  await render(<MediaPlayer media={createFakeRemoteMedia({ duration })} {...props} />, { container })
+  const media = createFakeRemoteMedia({ duration })
+  await render(<MediaPlayer media={media} {...props} />, { container })
   const all = (selector: string) => [...container.querySelectorAll<HTMLElement>(selector)]
   await expect.poll(() => all('.control-bar button').length).toBeGreaterThan(0)
-  return { container, all }
+  return { container, media, all }
 }
 
 it('fits every control in, with the offer to skip above the seek bar', async () => {
@@ -52,4 +55,23 @@ it('has subtitle settings that are large enough for a finger', async () => {
   all('.subtitle-options-btn')[0].click()
   await expect.poll(() => all('.sub-pill').length).toBeGreaterThan(3)
   expect(Math.min(...all('.sub-pill').map((pill) => pill.getBoundingClientRect().height))).toBeGreaterThanOrEqual(36)
+})
+
+it('keeps the seek bar out of the sides, where a swipe is Back, and moves nothing for a touch that the phone takes away', async () => {
+  const { media, all } = await mount({ duration: 1200 })
+  media.advanceTo(600)
+  const { left, right, top } = all('.progress-bar')[0].getBoundingClientRect()
+  expect(Math.min(left, 360 - right)).toBeGreaterThanOrEqual(30)
+  // the row below begins and ends where it does
+  const icons = all('.control-bar .actions button svg').map((icon) => icon.getBoundingClientRect())
+  expect([icons[0].left, icons.at(-1)!.right]).toEqual([left, right])
+  await touch('touchStart', [right - 5, top])
+  await touch('touchCancel')
+  await new Promise(requestAnimationFrame)
+  expect(media.currentTime).toBe(600)
+  await touch('touchStart', [right - 5, top])
+  await touch('touchMove', [right - 100, top])
+  await expect.poll(() => media.currentTime).not.toBe(600)
+  await touch('touchCancel')
+  await expect.poll(() => media.currentTime).toBe(600)
 })

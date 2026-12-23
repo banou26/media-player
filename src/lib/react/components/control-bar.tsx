@@ -59,6 +59,14 @@ const style = css`
         justify-content: space-evenly;
       }
     }
+    /* as far from the sides as the ends of the seek bar, where a phone has the room */
+    @media (pointer: coarse) and (max-width: 480px) {
+      &::before, &::after {
+        content: '';
+        flex: 1 0 0;
+        max-width: 17px;
+      }
+    }
 
     /* repeated per breakpoint: nested at-rules are hoisted after the rule, so a shorthand inside a
        media query would override a longhand above it and silently drop the safe-area inset */

@@ -10,7 +10,7 @@ type Point = readonly [x: number, y: number]
  * delivered to whatever it is dispatched on, and brings none of the compatibility mouse events the
  * browser follows a real tap with.
  */
-export const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: Point) =>
+export const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', at?: Point) =>
   cdp().send('Input.dispatchTouchEvent', { type, touchPoints: at ? [{ x: at[0], y: at[1] }] : [] })
 
 export const tap = async (x: number, y: number) => {

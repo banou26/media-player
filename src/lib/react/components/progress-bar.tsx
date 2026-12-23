@@ -264,6 +264,9 @@ const style = css`
       height: 44px;
       bottom: 0;
     }
+
+    /* A swipe that begins less than 30px from the side of the screen is Back on a phone, so the playhead stays out of there. */
+    margin: 0 calc(30px + env(safe-area-inset-right, 0px)) 0 calc(30px + env(safe-area-inset-left, 0px));
   }
 
   /* the clamp only holds the preview inside the bar while the bar is the wider of the two, so
@@ -432,6 +435,7 @@ export const ProgressBar = () => {
   const changesThisPress = useRef(0)
   const latestFraction = useRef<number | undefined>(undefined)
   const pressFraction = useRef<number | undefined>(undefined)
+  const pressedAt = useRef(0)
   /*
    * Whether this gesture has become a scrub, latched once it has.
    *
@@ -473,6 +477,7 @@ export const ProgressBar = () => {
 
   const onDragStart: DOMAttributes<HTMLDivElement>['onPointerDown'] = (ev) => {
     dragPointerType.current = ev.pointerType
+    pressedAt.current = at
     changesThisPress.current = 0
     pressFraction.current = undefined
     isScrub.current = false
@@ -488,12 +493,15 @@ export const ProgressBar = () => {
      * `requestSeek` so the data is in place before the element demuxes there. A seek into a hole is
      * what wedges firefox's decoder, and the whole gesture exists to arrive at this one moment.
      */
+    // a finger that the phone takes for a gesture of its own, like Back, has chosen no place
+    const taken = ev.type === 'pointercancel'
     // a pointerup with no press behind it is not this gesture, and must not seek anywhere
-    const fraction = changesThisPress.current > 0 ? latestFraction.current : undefined
+    const fraction = changesThisPress.current > 0 && !taken ? latestFraction.current : undefined
     // before the seek, since playing at the very end starts the film over
     if (pausedByScrub.current) void player.play().catch(() => {})
     pausedByScrub.current = false
     if (fraction !== undefined) seekToFraction(fraction)
+    else if (isScrub.current) jumpTo(player, pressedAt.current)
     changesThisPress.current = 0
     isScrub.current = false
     pressFraction.current = undefined
