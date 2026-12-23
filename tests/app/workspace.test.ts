@@ -1460,23 +1460,48 @@ it('shows the same settings in its own panel and in the player, and keeps them w
   expect(await kept(page)).toEqual({ normalizeVolume: true, ambientMode: false, ...chosen, soundPreset: null })
 }))
 
+const openSubtitles = async (page: Page, name: string) => {
+  await wake(page)
+  await page.locator('.control-bar button.subtitles').click()
+  const [picker] = await Promise.all([page.waitForEvent('filechooser'), click(page, 'Open subtitles', '.popover')])
+  await picker.setFiles([{ name, mimeType: 'application/x-subrip', buffer: Buffer.from(subtitle) }])
+}
+
+it('offers for a film that Safari has to turn what others have, and starts the next one as new', () => withPage(async page => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'vendor', { value: 'Apple Computer, Inc.' })
+    Object.defineProperty(window, 'showOpenFilePicker', { value: undefined })
+  })
+  await page.reload()
+  const buffer = readFileSync(fixture('picture-turned.mp4'))
+  await page.locator('input[type=file]').setInputFiles(['One', 'Two'].map(name => ({ name: name + '.mp4', mimeType: 'video/mp4', buffer })))
+  await playing(page)
+  // as the browser's own menu does
+  await page.evaluate(() => { Object.assign(document.querySelector('video')!, { loop: true, controls: true }) })
+  await openSubtitles(page, 'Holiday.srt')
+  await page.locator('.stage').getByText('Hello there').waitFor()
+  await wake(page)
+  await page.getByRole('button', { name: 'Picture in picture', exact: true }).waitFor()
+  await click(page, 'Next', '.stage')
+  await page.waitForFunction(() => document.title.startsWith('Two'))
+  await playing(page)
+  expect(await page.evaluate(() => {
+    const { loop, controls } = document.querySelector('video')!
+    return { loop, controls }
+  })).toEqual({ loop: false, controls: false })
+}))
+
 it('takes a subtitle file the viewer opens for their choice of language, but not its name', () => withPage(async page => {
   await page.addInitScript(() => Object.defineProperty(window, 'showOpenFilePicker', { value: undefined }))
   await page.reload()
   await page.locator('input[type=file]').setInputFiles([fixture('test-video.mp4')])
   await playing(page)
-  const openSubtitles = async (name: string) => {
-    await wake(page)
-    await page.locator('.control-bar button.subtitles').click()
-    const [picker] = await Promise.all([page.waitForEvent('filechooser'), click(page, 'Open subtitles', '.popover')])
-    await picker.setFiles([{ name, mimeType: 'application/x-subrip', buffer: Buffer.from(subtitle) }])
-  }
-  await openSubtitles('Holiday 2018.srt')
+  await openSubtitles(page, 'Holiday 2018.srt')
   await expect.poll(() => kept(page)).toEqual({ subtitleLanguage: '' })
-  await openSubtitles('Holiday.fr.srt')
+  await openSubtitles(page, 'Holiday.fr.srt')
   await expect.poll(() => kept(page)).toEqual({ subtitleLanguage: 'fr' })
   await page.locator('.subtitle-cue-line, canvas').first().waitFor()
-  await openSubtitles('Holiday 2019.srt')
+  await openSubtitles(page, 'Holiday 2019.srt')
   await expect.poll(() => page.locator('.notifications').innerText()).toBe('')
   expect(await kept(page)).toEqual({ subtitleLanguage: 'fr' })
 }))

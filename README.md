@@ -481,8 +481,10 @@ Where that path is unavailable the player offers no picture in picture control.
 
 ### Picture in picture for a media you do not own
 
-A browser opens picture in picture only for a click in the document that owns the `<video>`, so a
-remote media gets the control only when the host opts in to taking that click:
+In Safari a `media` that is a `<video>` of the page has the control as well, since the window takes the
+video itself. Elsewhere, and for a video in a frame, it has none unless the host opts in: a browser opens
+picture in picture only for a click in the document that owns the `<video>`, so the host has to take
+that click:
 
 ```tsx
 // `.frame` sets `pointer-events: none`, so clicks reach the chrome everywhere else

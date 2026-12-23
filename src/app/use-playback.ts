@@ -198,7 +198,7 @@ export const usePlayback = ({
   const addSubtitles = async (files: LocalFile[]) => {
     try {
       const tracks = await tracksFor(files)
-      if (!tracks.length || !playing?.source) return notify('Open a video and choose a supported subtitle file.')
+      if (!tracks.length || !playing || playing.item.audio) return notify('Open a video and choose a supported subtitle file.')
       setPlaying(active => active?.sequence === playing.sequence ? {
         ...active, subtitles: [...active.subtitles, ...tracks].slice(-64),
         selected: { id: tracks[0].id, seq: (active.selected?.seq ?? 0) + 1 },

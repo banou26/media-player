@@ -239,6 +239,8 @@ const NativePlayer = ({ playing, options, children }: {
   // put in its place by hand, since it goes on from one item to the next
   useLayoutEffect(() => {
     const media = allowAutoplay(item.audio ? 'audio' : 'video')
+    // the browser's own menu may have set them for the item before
+    media.loop = media.controls = false
     place.current!.after(media)
     setElement(media)
     return () => media.remove()
@@ -285,6 +287,7 @@ export const PlayerView = ({ playing, fullscreen, leave }: {
     // from the library, since what is playing is the item as it was when it was opened
     bookmarks: items.get(item.id)?.bookmarks,
     onBookmarksChange: (bookmarks: Bookmark[]) => bookmark(item.id, bookmarks),
+    browseSubtitles: item.audio ? undefined : { title: 'Open subtitles', request: () => void imports.chooseSubtitles() },
     sleepTimer: playback.sleepTimer, onSleepTimerChange: playback.setSleepTimer,
   } as const
 
@@ -299,7 +302,6 @@ export const PlayerView = ({ playing, fullscreen, leave }: {
       <MediaPlayer {...playerAssets} {...options} publicPath={source.publicPath}
         read={source.read} size={source.length} readsDownload={source.readsDownload}
         externalSubtitles={playing.subtitles} externalSubtitleSelection={playing.selected}
-        browseSubtitles={{ title: 'Open subtitles', request: () => void imports.chooseSubtitles() }}
         seekPrepareBudgetMs={seekBudget} videoLayer={cadence} autoplay>
         {observer}
       </MediaPlayer>

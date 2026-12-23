@@ -796,18 +796,19 @@ const PlayerRoot = ({
     filling: () => !!video && isFilling(video),
   })
   const thumbnails = externalThumbnails?.all ?? generatedThumbnails
+  // `ambientVideo` is null in a window of the player's own, whose `HTMLVideoElement` the player's video is not an instance
+  // of, and may be a frame's, which the player's styles do not reach
+  const ownVideo = video ?? (ambientVideo?.ownerDocument === stage.ownerDocument ? ambientVideo : null)
   const {
     toggle: togglePictureInPicture,
     mode: pictureInPictureMode,
     burnedIn: burnedInSubtitles,
     window: pictureInPictureWindow,
-  } = usePictureInPicture(video, subtitleLayer, remote ? undefined : stage)
+    // Safari's window takes the video itself, so it works for one of the page as well
+  } = usePictureInPicture(isAppleWebKit() ? ownVideo : video, subtitleLayer, remote ? undefined : stage)
   const inPictureInPictureWindow = !!pictureInPictureWindow
   const playerWindow = pictureInPictureWindow ?? stage.ownerDocument.defaultView
-  // `ambientVideo` is null in that window, whose own `HTMLVideoElement` the player's video is not an instance of, and
-  // may be a frame's, which the player's styles do not reach
-  const ownVideo = video ?? (ambientVideo?.ownerDocument === stage.ownerDocument ? ambientVideo : null)
-  const picture = usePicture(ownVideo, mediaIdentity, playerWindow, fileTurn)
+  const picture = usePicture(ownVideo, mediaIdentity, playerWindow, video ? fileTurn : 0)
   // not in its own window, whose page, where the browser would ask, may be hidden
   const soundOutput = useSoundOutput(media, !inPictureInPictureWindow && (!routed || canSwitchRouted()))
 

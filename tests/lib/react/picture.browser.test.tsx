@@ -165,6 +165,14 @@ describe('the picture on screen', () => {
 
       await rerender(<MediaPlayer {...local} {...await source('/picture-wide.mkv')} />)
       await shows(root, FILE, WIDE)
+
+      await rerender(<MediaPlayer {...local} {...await source(file)} />)
+      await shows(root, FILE, TALL)
+      const { video, stop } = await cornersVideo(160, 90)
+      const onPage = <div style={{ height: '100%' }} ref={(slot) => { slot?.replaceChildren(video) }} />
+      await rerender(<MediaPlayer media={video}>{onPage}</MediaPlayer>)
+      await shows(root, FILE, WIDE)
+      stop()
     }, 60_000)
   }
 
