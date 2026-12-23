@@ -8,7 +8,7 @@ import { showDirectoryPicker, showOpenFilePicker } from '@banou/ponyfill/file-sy
 
 import { warmDecoder } from '../asset-urls'
 import { asFile, canRead, importFiles, isFolder, isSubtitle, networkItem, requestRead, scanFolder } from './files'
-import { mergeMedia } from './library'
+import { mergeMedia, natural } from './library'
 import { isPlaylist, parsePlaylist, readPlaylist } from './playlists'
 import { rememberAccess } from './storage'
 
@@ -50,7 +50,7 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
     void rememberAccess(access, id, ref).catch(() => notify('Choose the files again next time to reconnect.'))
   }
 
-  const openFolder = async (root: FileSystemDirectoryHandle, existing?: Folder, request?: Reconnect) => {
+  const openFolder = async (root: FileSystemDirectoryHandle, destination: Destination, existing?: Folder, request?: Reconnect) => {
     stop()
     const controller = new AbortController()
     scanningRef.current = controller
@@ -77,13 +77,17 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
       // removed in the meantime
       if (id && !now.current.folders.some(known => known.id === id)) return
       if (!folder.name) return notify('Choose a folder that contains media.')
-      const found = request && mergeMedia(library, items, folder).media.find(item => item.id === request.item.id && !item.missing)
+      const files = mergeMedia(now.current, items, folder).media.filter(item => item.folder === folder.id && !item.missing)
+      const found = request && files.find(item => item.id === request.item.id)
       if (request && !found) return notify('File missing. Select the folder that contains it.')
       save(folder.id, { entry: root })
       update(lib => mergeMedia(lib, items, folder))
       if (request && found) void playback.play(found, request.queue, request.resume)
-      else if (!existing) go({ folder: folder.id, directory: '' })
-      else notify('Folder refreshed')
+      else if (existing) notify('Folder refreshed')
+      else if (destination === 'play' || destination === 'library') go({ folder: folder.id, directory: '' })
+      else if (files.length) {
+        add(files.sort((a, b) => natural(a.directory!, b.directory!) || natural(a.name, b.name)).map(item => item.id), destination)
+      } else notify('No media in this folder')
     } catch (cause) {
       if (!cancelled(cause)) notify('Could not read the folder. Choose it again.')
     } finally {
@@ -99,7 +103,7 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
     try {
       const root = await showDirectoryPicker({ id: 'player-folders', mode: 'read' })
       if (existing && root.name.normalize() !== existing.name.normalize()) return notify('Choose “' + existing.name + '” to reconnect.')
-      await openFolder(root, existing, request)
+      await openFolder(root, 'library', existing, request)
     } catch (cause) {
       if (!cancelled(cause)) notify('Folder unavailable. Try opening files instead.')
     }
@@ -110,7 +114,7 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
     if (!root || !isFolder(root) || !('requestPermission' in root)) return chooseFolder(folder)
     try {
       await requestRead(root)
-      await openFolder(root, folder)
+      await openFolder(root, 'library', folder)
     } catch (cause) {
       if (!cancelled(cause)) notify('Access denied. Reconnect the folder to try again.')
     }
@@ -236,7 +240,7 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
 
   const drop = async (transfer: DataTransfer, destination: Destination) => {
     const picked = await droppedEntries(transfer)
-    for (const item of picked) if (item && isFolder(item)) await openFolder(item)
+    for (const item of picked) if (item && isFolder(item)) await openFolder(item, destination)
     const files = picked.filter(item => item && !isFolder(item)) as LocalFile[]
     if (files.length) await openFiles(files, destination)
     if (!picked.length || picked.includes(null)) notify('Choose a folder with Add folder.')

@@ -38,6 +38,41 @@ it('knows a folder that is added again, where the browser keeps no handle of it,
   expect(await titles(page)).toEqual(['Lights', 'Night', 'Pilot'])
 }))
 
+it('adds a folder dropped on the queue or on a playlist to it, and opens one dropped anywhere else', () => withPage(async page => {
+  const season = join(work, 'Season 2')
+  mkdirSync(join(season, 'Extras'), { recursive: true })
+  for (const name of ['Show 10.mp4', 'Show 9.mp4', 'Extras/Bloopers.mp4']) copyFileSync(fixture('test-video.mp4'), join(season, name))
+  const client = await page.context().newCDPSession(page)
+  const dropOn = async (target: string) => {
+    const { x, y, width, height } = (await page.locator(target).boundingBox())!
+    const data = { items: [], files: [season], dragOperationsMask: 1 }
+    for (const type of ['dragEnter', 'dragOver', 'drop'] as const) {
+      await client.send('Input.dispatchDragEvent', { type, x: x + width / 2, y: y + height / 2, data })
+    }
+  }
+  const files = ['Show 9', 'Show 10', 'Bloopers']
+  await page.locator('input[type=file]').setInputFiles([fixture('normalizer-aac.mp4')])
+  await playing(page)
+  await wake(page)
+  await click(page, 'Show queue')
+  await dropOn('.queue')
+  await expect.poll(() => titles(page, '.queue')).toEqual(['normalizer-aac', ...files])
+  await wake(page)
+  await click(page, 'Back to library')
+
+  await inSidebar(page, 'Season 2').waitFor()
+  await click(page, 'New playlist', 'nav')
+  await page.fill('#playlist-name', 'Weekend')
+  await click(page, 'Create playlist', 'dialog')
+  await dropOn('.browser')
+  await expect.poll(() => titles(page)).toEqual(files)
+  expect(await page.locator('h1').innerText()).toBe('Weekend')
+
+  await click(page, 'Home', 'nav')
+  await dropOn('.browser')
+  await page.locator('h1').getByText('Season 2', { exact: true }).waitFor()
+}))
+
 it('keeps a folder away that was removed while it was being scanned', () => withPage(async page => {
   await chooseFolder(page, 'Films', { 'One.mp4': '/test-video.mp4' })
   await inSidebar(page, 'Films').waitFor()
