@@ -139,7 +139,7 @@
   font-size: 1.4rem;
 }
 .nav-item span, .player-app h1, .breadcrumbs button, .collections span, .title-block > *, .mini-title,
-.player-head strong, .library-return span, .playlist-choices span, .notifications > div {
+.player-head strong, .library-return span, .playlist-choices span {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -472,6 +472,7 @@ button.more { margin: 2.6rem auto; }
   flex-direction: column;
   gap: .8rem;
   z-index: 12;
+  width: max-content;
   max-width: calc(100% - 3.2rem);
   pointer-events: none;
 }
@@ -704,6 +705,8 @@ button.more { margin: 2.6rem auto; }
   .player-app button.action { min-height: 4.4rem; }
   .player-app button.icon-only { min-width: 4.2rem; }
   .player-app button.select-item { opacity: 1; background: #0007; min-height: 3rem; min-width: 3rem; }
+  .player-app .rows button.select-item { position: static; order: -1; transform: none; }
+  .player-app :is(.welcome p, .search kbd, .nav-bottom button.icon-only) { display: none; }
   /* iOS zooms the page in on a field with smaller text */
   .player-app :is(.modal, .search) :is(input, select) { font-size: 1.6rem; }
   .player-app .search input::placeholder { font-size: 1.3rem; }

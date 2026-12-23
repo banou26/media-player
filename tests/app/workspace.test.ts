@@ -629,6 +629,27 @@ it('keeps deep folder names and every playback action in view on a touch screen'
   expect(rows).toBe(1)
 }, '', true))
 
+it('fits a touch screen: whole pictures in the list view, whole notices, and no words for a mouse or a keyboard', () => withPage(async page => {
+  await page.setViewportSize({ width: 402, height: 714 })
+  await click(page, 'Show navigation')
+  for (const words of ['.welcome p', '.search kbd', '[aria-label="Library shortcuts"]']) {
+    expect(await page.locator(words).isVisible(), words).toBe(false)
+  }
+  await click(page, 'Close sidebar')
+  await chooseFolder(page, 'Shows', films(1))
+  await click(page, 'List view')
+  const [picture, box] = await Promise.all(['.art', '.select-item'].map(part => page.locator('.media-item ' + part).boundingBox()))
+  expect(box!.x + box!.width).toBeLessThanOrEqual(picture!.x)
+  await page.route('**/gone.mp4', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }))
+  await click(page, 'Add media')
+  await click(page, 'Open link', '.menu')
+  await page.fill('#media-url', new URL('/gone.mp4', page.url()).href)
+  await click(page, 'Open', 'dialog')
+  const notice = page.locator('.notifications').getByText('Could not open the link.')
+  await notice.waitFor()
+  expect(await notice.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0)
+}, '', true))
+
 it('closes the queue and the navigation over a phone\'s page with Back, and nothing else', () => withPage(async page => {
   await page.setViewportSize({ width: 360, height: 740 })
   await chooseFolder(page, 'Shows', films(2))
