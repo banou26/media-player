@@ -88,7 +88,8 @@ describe('a player in another document', () => {
     // not necessarily the one mounted above; and every way the script can fail is reported, so a
     // sibling that never asked is not mistaken for one that was refused
     sibling.srcdoc = `<!doctype html><meta charset="utf-8"><script type="module">
-      const report = verdict => parent.postMessage({ sibling: verdict }, '*')
+      // a block, no concise body: Safari names the receiver as the source of a message sent in a tail call
+      const report = verdict => { parent.postMessage({ sibling: verdict }, '*') }
       addEventListener('error', event => report('error: ' + event.message))
       addEventListener('unhandledrejection', event => report('error: ' + String(event.reason)))
       const { mediaPlayer } = await import('/src/lib/remote/index.ts')
