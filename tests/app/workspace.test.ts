@@ -601,6 +601,42 @@ it('has room for larger text in the queue, which Q opens with Caps Lock on too',
   expect([await page.locator('.queued').count(), outside]).toEqual([6, 0])
 }))
 
+it('opens files for Ctrl+O, also on a keyboard without Latin letters', () => withPage(async page => {
+  expect(await page.evaluate(() => ['o', 'щ', 'خ', 'p'].map(key => {
+    let asked = false
+    Object.assign(window, { showOpenFilePicker: () => {
+      asked = true
+      return Promise.reject(new DOMException('', 'AbortError'))
+    } })
+    window.dispatchEvent(new KeyboardEvent('keydown', { key, code: key === 'p' ? 'KeyP' : 'KeyO', ctrlKey: true }))
+    return asked
+  }))).toEqual([true, true, true, false])
+}))
+
+it('shows where a long folder name begins, also one written from the right', () => withPage(async page => {
+  const folder = 'أفلام العائلة القديمة من البيت الكبير '.repeat(4).trim()
+  const begins = (where: string) => page.locator(where).first().evaluate(element => {
+    const range = document.createRange()
+    range.setStart(element.firstChild!, 0)
+    range.setEnd(element.firstChild!, 5)
+    const [word, box] = [range, element].map(part => part.getBoundingClientRect())
+    return element.scrollWidth > element.clientWidth && word.left >= box.left - 1 && word.right <= box.right + 1
+  })
+  await chooseFolder(page, folder, { 'One.mp4': '/test-video.mp4', 'Season/Two.mp4': '/test-video.mp4' })
+  await click(page, 'Season')
+  expect(await begins('.breadcrumbs button')).toBe(true)
+  await click(page, 'Play Two.mp4')
+  await playing(page)
+  await wake(page)
+  expect(await begins('.library-return span')).toBe(true)
+  await click(page, 'Back to library')
+  await click(page, 'Save as playlist')
+  await page.locator('#playlist-name').fill('Weekend')
+  await click(page, 'Create playlist', 'dialog')
+  await click(page, 'Add from library')
+  expect(await begins('dialog small')).toBe(true)
+}))
+
 it('closes a dialog for a press outside it, but not for one that began in it', () => withPage(async page => {
   await click(page, 'Open link', '.welcome')
   const { x, y } = (await page.locator('#media-url').boundingBox())!

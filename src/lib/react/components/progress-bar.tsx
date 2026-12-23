@@ -726,7 +726,7 @@ export const ProgressBar = () => {
               <span className="cursor-time-value">
                 {isLive ? formatLiveOffset(liveWindow, progressBarHoverTime, format(LABELS.live)) : formatTime(progressBarHoverTime)}
               </span>
-              {hoveredName ? <span className="chapter-title">{hoveredName}</span> : undefined}
+              {hoveredName ? <span className="chapter-title" dir="auto">{hoveredName}</span> : undefined}
             </div>
           )
           : undefined

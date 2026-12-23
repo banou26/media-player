@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { render } from 'vitest-browser-react'
 
 import { SubtitleCueOverlay } from '../../../src/lib/react/components/cue-overlay'
+import { leftOf } from './text.fixture'
 
 type FakeCueMedia = SubtitleCueMedia & EventTarget & {
   currentTime: number
@@ -78,6 +79,15 @@ it('writes a line once that a styled track draws in two layers', async () => {
   const container = await mountOverlay([layer, layer, { start: 2, end: 3, text: 'Home.' }], makeMedia({ currentTime: 2 }))
   await expect.poll(() => [...container.querySelectorAll('.subtitle-cue-line')].map((line) => line.textContent), { timeout: 2000 })
     .toEqual(['Where are you going?', 'Home.'])
+})
+
+it('ends a Hebrew line at the left, whatever stands above it', async () => {
+  const container = await mountOverlay(
+    ['NETFLIX', 'לאן הלכת?', 'Netflix:\nלאן הלכת?'].map((text) => ({ start: 1, end: 3, text })), makeMedia({ currentTime: 2 }),
+  )
+  const lines = () => [...container.querySelectorAll('.subtitle-cue-line')]
+  await expect.poll(() => lines().length, { timeout: 2000 }).toBe(3)
+  for (const line of lines().slice(1)) expect(leftOf(line, '?'), line.textContent!).toBeLessThan(leftOf(line, 'לאן'))
 })
 
 describe('SubtitleCueOverlay drag lifecycle and stall extrapolation', () => {

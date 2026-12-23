@@ -12,6 +12,7 @@ import { LABELS, labelledError } from '../../../src/lib/labels'
 import { LANGUAGES } from '../../../src/lib/react/labels'
 import { playerAssets } from '../../../src/asset-urls'
 import { createFakeRemoteMedia } from './remote-media.fixture'
+import { leftOf } from './text.fixture'
 
 /**
  * Every label the chrome shows, read off one player walked through every state that shows one.
@@ -521,20 +522,6 @@ const overflowing = (root: HTMLElement) => {
   ]
 }
 
-/** The left edge of the last `text` inside `element`'s text nodes, the same for a Latin word and a right to left run. */
-const leftOf = (element: Element, text: string) => {
-  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
-  while (walker.nextNode()) {
-    const at = walker.currentNode.textContent!.lastIndexOf(text)
-    if (at < 0) continue
-    const range = document.createRange()
-    range.setStart(walker.currentNode, at)
-    range.setEnd(walker.currentNode, at + text.length)
-    return range.getBoundingClientRect().left
-  }
-  throw new Error(`no ${text} in ${element.textContent}`)
-}
-
 /** The player the way a right to left host mounts it: the chrome stays left to right, the page around it does not. */
 const inLeftToRight = () => {
   const container = document.createElement('div')
@@ -592,7 +579,7 @@ describe('a right to left language in a left to right player', () => {
   })
 })
 
-describe('the details page in a right to left language', () => {
+describe('the menus in a right to left language', () => {
   it.each([['ar', 'في'], ['he', 'לשנייה']])('%s reads the frame rate from its number, at the right', async (language, word) => {
     const { root } = await mount({ language })
     await translated(root)
@@ -603,6 +590,27 @@ describe('the details page in a right to left language', () => {
     const rate = () => [...root.querySelectorAll('.popover .secondary')].find((value) => value.textContent!.includes(word))
     await expect.poll(rate).toBeTruthy()
     expect(leftOf(rate()!, new Intl.NumberFormat(language).format(25))).toBeGreaterThan(leftOf(rate()!, word))
+  })
+
+  it.each([['ar', 'دقيقة'], ['he', 'דקות']])('%s reads the times of the sleep timer and of an error from their numbers, at the right', async (language, minutes) => {
+    const { root } = await mount({ language })
+    await translated(root)
+    const words = await CATALOGUES[`../../../src/lib/locales/${language}.json`]!()
+    store.set!({ sleepTimer: { value: null, setValue: nothing }, playbackErrors: ERRORS })
+    button(root, 'settings').click()
+    await settle()
+    const opens = [...root.querySelectorAll<HTMLElement>('.popover.menu > div')].find((row) => row.firstElementChild!.textContent === words[LABELS.sleepTimer])!
+    opens.click()
+    await settle()
+    const quarter = [...root.querySelectorAll('.track-label')].find((label) => label.textContent!.includes('15'))!
+    expect(leftOf(quarter, '15')).toBeGreaterThan(leftOf(quarter, minutes))
+    // the row begins where every other does
+    expect(leftOf(quarter, minutes) - quarter.getBoundingClientRect().left).toBeLessThan(2)
+
+    button(root, 'errors').click()
+    await settle()
+    const when = root.querySelector('.error-list .when')!
+    expect(leftOf(when, ':49:24')).toBeGreaterThan(leftOf(when, '13:39'))
   })
 })
 

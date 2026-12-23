@@ -62,7 +62,7 @@ const LibraryChoices = ({ selected, onSelect, exclude = [] }: {
               <input type="checkbox" checked={selected.includes(item.id)} onChange={() => onSelect(toggle(selected, item.id))} />
               <span className="title-block">
                 <strong title={item.name} dir="auto">{item.name}</strong>
-                {item.folder && <small>{path(item)}</small>}
+                {item.folder && <small dir="auto">{path(item)}</small>}
               </span>
             </label>
           )

@@ -111,7 +111,7 @@ export const Breadcrumbs = () => {
       {[folder.name, ...parts].map((name, index) =>
         index === parts.length ? <h1 key={index} tabIndex={-1} dir="auto">{name}</h1> : (
           <div key={index}>
-            <button type="button" title={name} onClick={() => go({ folder: folder.id, directory: parts.slice(0, index).join('/') + (index ? '/' : '') })}>
+            <button type="button" title={name} dir="auto" onClick={() => go({ folder: folder.id, directory: parts.slice(0, index).join('/') + (index ? '/' : '') })}>
               {name}
             </button>
             <ChevronRight size={14} />

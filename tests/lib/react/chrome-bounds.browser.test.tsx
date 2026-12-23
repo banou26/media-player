@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-react'
 
 import MediaPlayer from '../../../src/lib/react/video-player'
 import { createFakeRemoteMedia } from './remote-media.fixture'
+import { leftOf } from './text.fixture'
 
 /**
  * Two things that must stay inside the player box.
@@ -67,6 +68,22 @@ describe('the seekbar hover readout', () => {
 
     hoverAt(bar, 0)
     expect(box(screen.container, '.cursor-time').left).toBeGreaterThanOrEqual(player.left)
+  })
+
+  it.each([
+    ['The', 'The long way home across the hills, the sea and the great desert'],
+    ['الطريق', 'الطريق الطويل إلى البيت عبر الجبال والبحر والصحراء الكبرى'],
+  ])('shows where a long chapter name begins (%s)', async (first, title) => {
+    const chapters = [{ start: 0, end: 7200, title }]
+    const screen = await render(<MediaPlayer media={createFakeRemoteMedia({ duration: 7200 })} chapters={chapters} />, sized())
+    const bar = screen.container.querySelector('.progress-bar') as HTMLElement
+    await expect.poll(() => bar.getBoundingClientRect().width > 0, { timeout: 5000 }).toBe(true)
+    hoverAt(bar, 0.5)
+    const name = () => screen.container.querySelector('.chapter-title')
+    await expect.poll(() => !!name() && name()!.scrollWidth > name()!.clientWidth, { timeout: 2000 }).toBe(true)
+    const { left, right } = name()!.getBoundingClientRect()
+    expect(leftOf(name()!, first)).toBeGreaterThanOrEqual(left - 1)
+    expect(leftOf(name()!, first)).toBeLessThan(right)
   })
 })
 

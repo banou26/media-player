@@ -77,6 +77,12 @@ export const popoverStyle = css`
   }
   ${fonts.bMedium.regular}
 
+  /* A text reads in its own direction, though the player around it stays left to right. */
+  text-align: left;
+  * {
+    unicode-bidi: plaintext;
+  }
+
   z-index: 4;
 
   > div {
@@ -271,7 +277,6 @@ export const popoverStyle = css`
   .track-label {
     min-width: 0;
     flex: 1;
-    text-align: start;
   }
 
   .track-end {

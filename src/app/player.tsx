@@ -156,7 +156,7 @@ const PlayerHeader = ({ item, leave }: { item: Playing['item'], leave: () => voi
           playback.setBeside(!playback.beside)
           if (!playback.beside && folder && !playlist) go({ folder: folder.id, directory: item.directory ?? '' })
         }}>
-        <span>{playlist?.name ?? folder?.name ?? 'Library'}</span>
+        <span dir="auto">{playlist?.name ?? folder?.name ?? 'Library'}</span>
       </Button>
       <strong dir="auto">{item.name}</strong>
       <Button icon={ListVideo} label={playback.showQueue ? 'Hide queue' : 'Show queue'} aria-pressed={playback.showQueue}

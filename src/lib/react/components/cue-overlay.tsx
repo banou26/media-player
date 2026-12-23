@@ -71,6 +71,8 @@ const containerStyle = css`
     font-size: calc(clamp(2.4cqw, 14px, 4.5cqw) * var(--mp-sub-scale, 1));
     line-height: 1.35;
     text-align: center;
+    /* each line of a text by its own first letter */
+    unicode-bidi: plaintext;
     white-space: pre-line;
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 4px rgba(0, 0, 0, 0.7);
   }
@@ -325,7 +327,7 @@ export const SubtitleCueOverlay = ({
   }
 
   return (
-    <div className="subtitle-cues" css={containerStyle} dir="auto">
+    <div className="subtitle-cues" css={containerStyle}>
       <div className="subtitle-cues-stage" ref={stageRef}>
         <div
           ref={boxRef}
@@ -343,7 +345,7 @@ export const SubtitleCueOverlay = ({
           }}
         >
           {active.map((cue, index) => (
-            <div key={`${cue.start}:${index}`} className="subtitle-cue-line">{cue.text}</div>
+            <div key={`${cue.start}:${index}`} className="subtitle-cue-line" dir="auto">{cue.text}</div>
           ))}
         </div>
       </div>
