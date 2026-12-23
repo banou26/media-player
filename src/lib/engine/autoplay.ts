@@ -48,11 +48,14 @@ export const takeVideo = (place: Element, own: () => HTMLVideoElement) => {
   return video
 }
 
-/** For a player that is gone, or shows the video of the page now. The next one may have taken its video already. */
-export const leaveVideo = (place: Element) => {
+/**
+ * For a player that is gone, or shows the video of the page now. Its video stays where the next one, or the page, has put
+ * it already: `parent` is what this player had it in.
+ */
+export const leaveVideo = (place: Element, parent: Node | null) => {
   const video = inPlayers.get(place)!
   inPlayers.delete(place)
-  if (![...inPlayers.values()].includes(video)) video.remove()
+  if (video.parentNode === parent && ![...inPlayers.values()].includes(video)) video.remove()
 }
 
 /** For an element that is of no use to the next player, which then has one of its own. */

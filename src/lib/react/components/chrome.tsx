@@ -225,9 +225,10 @@ const OwnVideo = ({ onVideoRef }: { onVideoRef: (element: HTMLVideoElement | nul
   // not in the effect above, which ends for a player that is only hidden too
   useEffect(() => {
     const { current } = place
+    const { parentNode } = current!
     return () => {
       onVideoRef(null)
-      leaveVideo(current!)
+      leaveVideo(current!, parentNode)
     }
   }, [])
   // where React would have it, for what it puts before and after

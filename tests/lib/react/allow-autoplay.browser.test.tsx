@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { userEvent } from 'vite-plus/test/browser'
-import { Suspense, use } from 'react'
+import { Suspense, use, useLayoutEffect, useRef } from 'react'
 import { render } from 'vitest-browser-react'
 
 import { playerAssets } from '../../../src/asset-urls'
@@ -74,6 +74,19 @@ it('leaves the element alone once its player is gone, though the film opens only
   await expect.poll(() => ended.mock.calls.length, { timeout: 20_000 }).toBeGreaterThan(0)
   expect(src).not.toHaveBeenCalled()
   expect(element.hasAttribute('src')).toBe(false)
+})
+
+it('leaves its video to a page that plays on it itself from the moment the player goes', async () => {
+  const element = allowAutoplay()
+  const Page = () => {
+    const place = useRef<HTMLElement>(null)
+    useLayoutEffect(() => { place.current!.after(allowAutoplay()) }, [])
+    return <i ref={place} />
+  }
+  const { container, rerender } = await render(player('one'), boxed())
+  expect(container.querySelector('video')).toBe(element)
+  await rerender(<Page />)
+  expect(container.querySelector('video')).toBe(element)
 })
 
 it('plays on while React hides it for something beside it that loads', async () => {
