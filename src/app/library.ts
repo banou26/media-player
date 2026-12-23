@@ -192,11 +192,19 @@ export const removeMedia = (library: Library, removed: Set<string>): Library => 
   }
 }
 
-/** Take what another tab saved, except what belongs to this one: its queue and its unsaved links. */
+/** Take what another tab saved, except what belongs to this one: its queue and its unsaved links, in every list they are in. */
 export const adopt = (own: Library, saved: Library): Library => {
-  const media = [...saved.media, ...own.media.filter(item => item.temporary)]
+  const links = own.media.filter(item => item.temporary)
+  const media = [...saved.media, ...links]
   const ids = new Set(media.map(item => item.id))
-  return { ...saved, media, queue: own.queue.filter(id => ids.has(id)) }
+  /** Each link goes behind the entry it stood behind. */
+  const rejoin = (list: string[], old: string[] = []) => old.reduce((next, id, index) =>
+    links.some(link => link.id === id) ? next.toSpliced(next.indexOf(old[index - 1]) + 1, 0, id) : next, list)
+  return {
+    ...saved, media, queue: own.queue.filter(id => ids.has(id)),
+    favorites: rejoin(saved.favorites, own.favorites),
+    playlists: saved.playlists.map(list => ({ ...list, ids: rejoin(list.ids, own.playlists.find(({ id }) => id === list.id)?.ids) })),
+  }
 }
 
 const kept = <T>(old: T, next: T) => JSON.stringify(old) === JSON.stringify(next) ? old : next

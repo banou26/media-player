@@ -176,9 +176,19 @@ describe('library', () => {
 
   it('takes another tab\'s library without losing this tab\'s queue or temporary links', () => {
     const link: Media = { id: 'link', name: 'Clip', added: 1, url: 'https://media.example/clip?once=1', temporary: true }
-    const own = { ...emptyLibrary(), media: [first, second, link], queue: [second.id, link.id, first.id] }
-    const saved = { ...emptyLibrary(), media: [second, third], queue: [third.id], playlists: [{ id: 'list', name: 'New', ids: [third.id] }] }
-    expect(adopt(own, saved)).toEqual({ ...saved, media: [second, third, link], queue: [second.id, link.id] })
+    const list = (id: string, name: string, ...items: Media[]) => ({ id, name, ids: items.map(item => item.id) })
+    const own = {
+      ...emptyLibrary(), media: [first, second, link], queue: [second.id, link.id, first.id],
+      favorites: [link.id], playlists: [list('a', 'Old', first, second, link)],
+    }
+    const saved = {
+      ...emptyLibrary(), media: [second, third], queue: [third.id],
+      favorites: [third.id], playlists: [list('a', 'New', second, third), list('b', 'Other', second)],
+    }
+    expect(adopt(own, saved)).toEqual({
+      ...saved, media: [second, third, link], queue: [second.id, link.id],
+      favorites: [link.id, third.id], playlists: [list('a', 'New', second, link, third), list('b', 'Other', second)],
+    })
   })
 
   it('uses episode order for unplayed items and respects watch state', () => {
