@@ -73,7 +73,7 @@ it('still says what it skipped once the rest plays', () => withPage(async page =
 }))
 
 it('keeps one video alive while browsing, even beside the queue, then advances between same-size files', () => withPage(async page => {
-  await page.locator('input[type=file]').setInputFiles([fixture('test-video.mp4'), join(folder, 'Season 1', 'Episode 10.mp4')])
+  await page.locator('input[type=file]').setInputFiles([join(folder, 'Season 1', 'Episode 10.mp4'), fixture('test-video.mp4')])
   await playing(page)
   await page.locator('video').evaluate(video => video.setAttribute('data-original', ''))
   await wake(page)
@@ -86,13 +86,13 @@ it('keeps one video alive while browsing, even beside the queue, then advances b
     const video = document.querySelector('video')!
     video.currentTime = video.duration - 0.25
   })
-  await page.locator('.queued[data-current=true] strong').getByText('Episode 10').waitFor()
+  await page.locator('.queued[data-current=true] strong').getByText('test-video').waitFor()
   await playing(page)
   expect(await page.locator('video[data-original]').count()).toBe(0)
   await click(page, 'Expand player')
   await wake(page)
   await click(page, 'Previous', '.stage')
-  await page.locator('.queued[data-current=true] strong').getByText('test-video').waitFor()
+  await page.locator('.queued[data-current=true] strong').getByText('Episode 10').waitFor()
 }))
 
 const removeFiles = (page: Page, folder: string, names: string[]) => page.evaluate(async ([folder, names]) => {
@@ -288,14 +288,14 @@ it('keeps a speed chosen while the file is still opening', () => withPage(async 
   expect(await speed()).toEqual({ opened: true, playbackRate: 1.5 })
 }, '?readDelay=300'))
 
-it('accepts a batch of handles in one installed-app launch without a second picker', () => withPage(async page => {
+it('accepts a batch of handles in one installed-app launch without a second picker, in the order of their names', () => withPage(async page => {
   const manifest = await (await page.request.get(new URL('/player.webmanifest', page.url()).href)).json()
   expect(manifest.start_url).toBe('/')
   expect(manifest.file_handlers[0].accept['video/mp4']).toContain('.mp4')
   await page.evaluate(async () => {
     const dir = await navigator.storage.getDirectory()
     const data = await (await fetch('/normalizer-aac.mp4')).blob()
-    for (const name of ['First.mp4', 'Second.mp4']) {
+    for (const name of ['Part 2.mp4', 'Part 10.mp4']) {
       const handle = await dir.getFileHandle(name, { create: true })
       const writable = await handle.createWritable()
       await writable.write(data)
@@ -307,7 +307,7 @@ it('accepts a batch of handles in one installed-app launch without a second pick
       value: {
         setConsumer: async (consume: (files: { files: FileSystemFileHandle[] }) => void) => {
           const dir = await navigator.storage.getDirectory()
-          consume({ files: [await dir.getFileHandle('First.mp4'), await dir.getFileHandle('Second.mp4')] })
+          consume({ files: [await dir.getFileHandle('Part 10.mp4'), await dir.getFileHandle('Part 2.mp4')] })
         },
       },
     })
@@ -316,7 +316,7 @@ it('accepts a batch of handles in one installed-app launch without a second pick
   await playing(page)
   await wake(page)
   await click(page, 'Show queue')
-  expect(await page.locator('.queued strong').allTextContents()).toEqual(['First', 'Second'])
+  expect(await page.locator('.queued strong').allTextContents()).toEqual(['Part 2', 'Part 10'])
 }))
 
 it('renders a bounded part of a long queue and reorders by the absolute index at the end', () => withPage(async page => {
@@ -613,7 +613,7 @@ it('keeps deep folder names and every playback action in view on a touch screen'
   const rows = await page.locator('.collection-actions > button').evaluateAll(
     buttons => new Set(buttons.filter(b => b.clientWidth).map(b => Math.round(b.getBoundingClientRect().y))).size,
   )
-  await page.locator('input[type=file]').setInputFiles([fixture('test-video.mkv'), fixture('normalizer-aac.mp4'), fixture('test-video.mp4')])
+  await page.locator('input[type=file]').setInputFiles(['chapters.mkv', 'normalizer-aac.mp4', 'test-video.mp4'].map(fixture))
   await playing(page)
   await wake(page)
   await click(page, 'Next')
@@ -813,7 +813,7 @@ it('pauses in the middle of a video when it is time to sleep, once, and has forg
 }))
 
 it('stops at the end of an episode once, whether the next one or the same would follow', () => withPage(async page => {
-  await page.locator('input[type=file]').setInputFiles([fixture('test-video.mp4'), join(folder, 'Season 1', 'Episode 10.mp4'), fixture('normalizer-aac.mp4')])
+  await page.locator('input[type=file]').setInputFiles([join(folder, 'Season 1', 'Episode 10.mp4'), fixture('normalizer-aac.mp4'), fixture('test-video.mp4')])
   await playing(page)
   const atItsEnd = async (name: string) => {
     await page.waitForFunction(() => document.querySelector('video')!.ended)
@@ -823,15 +823,15 @@ it('stops at the end of an episode once, whether the next one or the same would 
   }
   await setSleepTimer(page, 'End of this episode')
   await nearEnd(page)
-  await atItsEnd('test-video')
+  await atItsEnd('Episode 10')
 
   // the next one ends as usual
   await wake(page)
   await click(page, 'Next', '.stage')
-  await expect.poll(() => current(page)).toBe('Episode 10')
+  await expect.poll(() => current(page)).toBe('normalizer-aac')
   await playing(page)
   await nearEnd(page)
-  await expect.poll(() => current(page)).toBe('normalizer-aac')
+  await expect.poll(() => current(page)).toBe('test-video')
   await playing(page)
 
   await wake(page)
@@ -840,7 +840,7 @@ it('stops at the end of an episode once, whether the next one or the same would 
   await click(page, 'Repeat all')
   await setSleepTimer(page, 'End of this episode')
   await nearEnd(page)
-  await atItsEnd('normalizer-aac')
+  await atItsEnd('test-video')
   await page.evaluate(() => document.querySelector('video')!.setAttribute('data-original', ''))
   await wake(page)
   await click(page, 'Replay', '.stage')
@@ -848,7 +848,7 @@ it('stops at the end of an episode once, whether the next one or the same would 
   await nearEnd(page)
   await page.waitForFunction(() => !document.querySelector('video[data-original]'))
   await playing(page)
-  expect(await current(page)).toBe('normalizer-aac')
+  expect(await current(page)).toBe('test-video')
 }))
 
 it('stops a slow thumbnail worker from requesting new file bytes after navigation starts', () => withPage(async page => {
@@ -1056,7 +1056,7 @@ it('closes the player for a removal only if what is removed plays by then', () =
   })
   const captions = join(work, 'normalizer-aac.srt')
   writeFileSync(captions, subtitle)
-  await page.locator('input[type=file]').setInputFiles([fixture('test-video.mp4'), fixture('normalizer-aac.mp4'), captions, fixture('chapters.mkv')])
+  await page.locator('input[type=file]').setInputFiles([fixture('chapters.mkv'), fixture('normalizer-aac.mp4'), captions, fixture('test-video.mp4')])
   await playing(page)
   await wake(page)
   await click(page, 'Back to library')
@@ -1065,7 +1065,7 @@ it('closes the player for a removal only if what is removed plays by then', () =
     await click(page, 'Actions for ' + name)
     await click(page, 'Remove from library')
   }
-  await ask('test-video.mp4')
+  await ask('chapters.mkv')
   await nearEnd(page)
   await page.locator('.notifications').getByText('Opening normalizer-aac.mp4').waitFor()
   await click(page, 'Remove', 'dialog')
@@ -1073,9 +1073,9 @@ it('closes the player for a removal only if what is removed plays by then', () =
   await expect.poll(() => current(page)).toBe('normalizer-aac')
   await playing(page)
 
-  await ask('chapters.mkv')
+  await ask('test-video.mp4')
   await nearEnd(page)
-  await expect.poll(() => current(page)).toBe('chapters')
+  await expect.poll(() => current(page)).toBe('test-video')
   await click(page, 'Remove', 'dialog')
   await page.locator('.stage').waitFor({ state: 'detached' })
 }))
@@ -1357,7 +1357,7 @@ it('leaves the queue once the player is closed or something else is chosen', () 
 it('plays again what is added to the queue after its turn, though the queue went on while it was chosen', () => withPage(async page => {
   await page.addInitScript(() => Object.defineProperty(window, 'showOpenFilePicker', { value: undefined }))
   await page.reload()
-  const films = ['test-video.mp4', 'normalizer-aac.mp4', 'chapters.mkv'].map(fixture)
+  const films = ['chapters.mkv', 'normalizer-aac.mp4', 'test-video.mp4'].map(fixture)
   await page.locator('input[type=file]').setInputFiles(films)
   await playing(page)
   await wake(page)
@@ -1366,7 +1366,7 @@ it('plays again what is added to the queue after its turn, though the queue went
   await nearEnd(page)
   await expect.poll(() => current(page)).toBe('normalizer-aac')
   await picker.setFiles(films[0])
-  await expect.poll(() => titles(page, '.queue')).toEqual(['normalizer-aac', 'chapters', 'test-video'])
+  await expect.poll(() => titles(page, '.queue')).toEqual(['normalizer-aac', 'test-video', 'chapters'])
 }))
 
 it('names the tab, answers the media keys and comes back at the same volume', () => withPage(async page => {

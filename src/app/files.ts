@@ -114,7 +114,8 @@ export const scanFolder = async (
 export const importFiles = async (files: LocalFile[]) => {
   const subtitles = files.filter(isSubtitle)
   const candidates = files.filter(file => !isSubtitle(file))
-  const media = candidates.filter(file => isPlayable(file.name, 'type' in file ? file.type : ''))
+  // the picker of an iPhone gives them in no order (iOS 26.5)
+  const media = candidates.filter(file => isPlayable(file.name, 'type' in file ? file.type : '')).sort((a, b) => natural(a.name, b.name))
   const pairs = pairSubtitles(media.map(file => file.name), subtitles.map(file => [file.name, file]))
   const items: Media[] = []
   const access: AccessMap = new Map()
