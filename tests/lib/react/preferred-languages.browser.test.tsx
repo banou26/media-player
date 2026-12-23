@@ -223,6 +223,15 @@ describe('a file that marks its tracks', () => {
     await openAudio(root)
     expect(ticked(root)).toBe('Japanese')
   })
+
+  it('tells the tracks of one language apart by the marks in its menus', async () => {
+    const names = (root: Element) => [...root.querySelectorAll('.track-list .track-label')].map(({ textContent }) => textContent)
+    const root = await mount({}, MARKED_FIXTURE)
+    await openSubtitles(root)
+    expect(names(root)).toEqual(['Disable', 'English (Forced)', 'English (SDH)', 'English'])
+    await openAudio(root)
+    expect(names(root)).toEqual(['English (Commentary)', 'English (Audio description)', 'Japanese'])
+  })
 })
 
 describe('the viewer\'s own language, on a file the player plays', () => {
