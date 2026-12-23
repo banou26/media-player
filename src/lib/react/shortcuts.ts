@@ -7,11 +7,16 @@ import { clampToWindow, resolveMediaSeekWindow } from '../utils/seek-window'
 import { linearToLogVolume, logToLinearVolume } from '../utils/volume-utils'
 import { jumpTo, keepVolume, togglePlayerPlayback } from './player'
 
+// what the keys give with Shift on a keyboard with Latin letters
+const SIGNS: Record<string, string> = { Comma: '<', Period: '>', Slash: '?' }
+
 /** The key as the shortcuts name it, also with Caps Lock on or on a keyboard without Latin letters. */
-export const keyOf = ({ key, code, shiftKey }: KeyboardEvent) =>
-  key.length > 1 || shiftKey ? key
-    : key > '~' && code.startsWith('Key') ? code.slice(3).toLowerCase()
-      : key.toLowerCase()
+export const keyOf = ({ key, code, shiftKey }: Pick<KeyboardEvent, 'key' | 'code' | 'shiftKey'>) => {
+  if (key.length > 1) return key
+  const byPlace = key > '~'
+  if (shiftKey) return byPlace && SIGNS[code] || key
+  return (byPlace && code.startsWith('Key') ? code.slice(3) : key).toLowerCase()
+}
 
 const VOLUME_STEP = 0.05
 const SEEK_STEP = 5

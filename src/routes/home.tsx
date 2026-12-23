@@ -46,7 +46,7 @@ const usePageEvents = () => {
       const { dialog, sidebar, setSidebar, selection, setSelection, playback, imports } = latest.current
       if (dialog || editing(event) || event.defaultPrevented || event.altKey || event.isComposing) return
       if (event.metaKey || event.ctrlKey) {
-        if (event.key.toLowerCase() !== 'o') return
+        if (keyOf({ key: event.key, code: event.code, shiftKey: false }) !== 'o') return
         event.preventDefault()
         if (event.shiftKey) void imports.chooseFolder()
         else void imports.chooseFiles()
