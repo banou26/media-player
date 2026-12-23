@@ -50,6 +50,11 @@ describe('a picture', () => {
       width: 3840, height: 2160, hdr, videoCodec: 'hevc', videoMimeType: 'hev1.2.4.L150.b0', software: false, sound: undefined,
     })
   })
+
+  it.each([[0, 3840, 2160], [90, 2160, 3840], [180, 3840, 2160], [270, 2160, 3840]])('that has to be turned by %d degrees: %dx%d', (rotation, width, height) => {
+    const metadata = { videoInfo: { width: 3840, height: 2160, rotation }, info: { input: {} }, data: new ArrayBuffer(0) }
+    expect(detailsOf(metadata as RemuxerInitResult, false)).toMatchObject({ width, height, rotation })
+  })
 })
 
 describe('who decodes a picture', () => {
@@ -97,6 +102,13 @@ describe('who decodes a picture', () => {
   it('is the graphics card for a small HEVC picture in Chromium, which has no decoder of its own for it', async () => {
     browser('Chromium', 'yes')
     expect(await decoder(320, 240, 'hevc')).toBe('graphics card')
+  })
+
+  it('is told by the picture as it lies in the file, which has 270 lines for one of 270x480 that a phone filmed upright', async () => {
+    browser('Chromium', 'yes')
+    const details = { width: 270, height: 480, videoCodec: 'h264', videoMimeType: 'avc1.640028' }
+    expect(await decoderOf(details)).toBe('graphics card')
+    expect(await decoderOf({ ...details, rotation: 90 })).toBe('processor')
   })
 
   it('is not said when the browser denies playing what it plays', async () => {
