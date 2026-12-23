@@ -542,7 +542,9 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       const from = rejected?.pts ?? videoElement.currentTime
       const to = from + (rejected?.duration ?? 0)
       const when = performance.now()
-      const again = damage.to > from - 0.5 && damage.from < to + 0.5 && when - damage.when < SAME_FAILURE_MS
+      // silence has taken the place of what was left out of a film drawn here, so nothing there is damaged
+      const places = pictures ? [damage, ...damage.spots] : [damage]
+      const again = when - damage.when < SAME_FAILURE_MS && places.some((place) => place.to > from - 0.5 && place.from < to + 0.5)
       const count = again ? damage.count + 1 : 1
       const more = count - (rejected ? 2 : 3)
       // a decoder that does not even start says nothing of the film

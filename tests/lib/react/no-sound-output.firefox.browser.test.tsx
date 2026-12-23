@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from 'vite-plus/test'
+import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { userEvent } from 'vite-plus/test/browser'
 import { render } from 'vitest-browser-react'
 
@@ -7,7 +7,10 @@ import MediaPlayer from '../../../src/lib/react/video-player'
 import { photograph } from './picture.fixture'
 
 const added: Element[] = []
-afterEach(() => { for (const element of added.splice(0)) element.remove() })
+afterEach(() => {
+  vi.restoreAllMocks()
+  for (const element of added.splice(0)) element.remove()
+})
 // or it may not play aloud, and what is muted asks for no sound output
 beforeEach(() => userEvent.click(document.body))
 
@@ -36,6 +39,14 @@ const play = async (name: string) => {
     next: async (film: string) => screen.rerender(await player(film)),
   }
 }
+
+// first, since from the others on the player knows that there is none
+it('stops with a message when a film cannot be played with no sound output and the browser does not say why', async () => {
+  vi.spyOn(MediaError.prototype, 'message', 'get').mockReturnValue('')
+  const { video, told } = await play('software-mpeg4.mkv')
+  // Chromium plays it
+  await expect.poll(() => video.ended || told.map(String).join(), { timeout: 80_000 }).toEqual(expect.toBeOneOf([true, 'Error: Playback failed']))
+}, 100_000)
 
 it('plays a film to its end with no sound output, and the next one from its first start', async () => {
   const { container, video, starts, picture, next } = await play('software-mpeg4.mkv')
