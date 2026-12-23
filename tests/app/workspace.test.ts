@@ -5,7 +5,7 @@ import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'no
 import { join } from 'node:path'
 import { beforeAll, expect, it } from 'vite-plus/test'
 
-import { chooseFolder, click, fixture, playing, root, stored, titles, wake, wave, withPage, work, writeFolder } from './app.fixture'
+import { chooseFolder, click, fixture, likeSafari, playing, root, stored, titles, wake, wave, withPage, work, writeFolder } from './app.fixture'
 
 const folder = join(work, 'Shows')
 const subtitle = '1\n00:00:00,000 --> 00:00:03,000\nHello there\n'
@@ -29,9 +29,22 @@ const saved = (page: Page, text: string) => stored(page, 'library').toContain(te
 /** The player settings this browser remembers. */
 const kept = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('player-settings') ?? '{}').device)
 
+it('starts by itself what a person chooses, long after their press', () => withPage(async page => {
+  await page.addInitScript(() => Object.defineProperty(window, 'showOpenFilePicker', { value: undefined }))
+  await likeSafari(page)
+  const choose = async (kind: string, name: string, press: Promise<void>) => {
+    const [picker] = await Promise.all([page.waitForEvent('filechooser'), press])
+    await picker.setFiles(fixture(name))
+    await page.locator('.stage ' + kind).waitFor({ state: 'attached' })
+    await playing(page)
+  }
+  await choose('video', 'test-video.mkv', click(page, 'Open files', '.welcome'))
+  await choose('audio', 'normalizer-dialogue.wav', page.keyboard.press('Control+o'))
+}))
+
 it('restores a playlist, its order and the playback position after reconnecting a snapshot folder', () => withPage(async page => {
   await page.addInitScript(() => Object.defineProperty(window, 'showDirectoryPicker', { value: undefined }))
-  await page.reload()
+  await likeSafari(page)
   await pickFolder(page, 'Add folder', '.welcome')
   await click(page, 'Season 1')
   const names = () => page.locator('.browser .media-link strong').allTextContents()

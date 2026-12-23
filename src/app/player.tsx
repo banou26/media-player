@@ -7,7 +7,7 @@ import type { Trouble } from './native-source'
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { exitFullscreen, fullscreenElement, fullscreenEnabled, requestFullscreen } from '@banou/ponyfill/fullscreen'
-import MediaPlayer, { usePlayer } from '@banou/media-player'
+import MediaPlayer, { allowAutoplay, usePlayer } from '@banou/media-player'
 import { ArrowLeft, Disc3, Expand, ListVideo, PanelLeft, Pause, Play, SkipForward, X } from 'lucide-react'
 
 import { usePlayerCadence } from '../cadence'
@@ -21,6 +21,13 @@ import { isOver, seekBudget } from './use-playback'
 import { useApp } from './workspace'
 
 const mediaSession = navigator.mediaSession as MediaSession | undefined
+
+for (const press of ['click', 'keydown']) {
+  addEventListener(press, () => {
+    allowAutoplay('audio')
+    allowAutoplay('video')
+  }, true)
+}
 
 /** The tab title, the system's media controls and the media keys follow what is playing. */
 const useNowPlaying = (item: Media) => {
@@ -228,6 +235,14 @@ const NativePlayer = ({ playing, options, children }: {
   const { item, input, stream } = playing
   const { playback } = useApp()
   const [element, setElement] = useState<HTMLMediaElement | null>(null)
+  const place = useRef<HTMLElement>(null)
+  // put in its place by hand, since it goes on from one item to the next
+  useLayoutEffect(() => {
+    const media = allowAutoplay(item.audio ? 'audio' : 'video')
+    place.current!.after(media)
+    setElement(media)
+    return () => media.remove()
+  }, [])
   const [trouble, setTrouble] = useState<Trouble>()
   useEffect(() => { if (trouble === 'failed') void playback.giveUp() }, [trouble])
   useEffect(() => {
@@ -235,7 +250,7 @@ const NativePlayer = ({ playing, options, children }: {
   }, [element, input])
   return (
     <MediaPlayer {...options} media={element}>
-      {item.audio ? <audio ref={setElement} /> : <video ref={setElement} playsInline />}
+      <i hidden ref={place} />
       {trouble === 'failed' ? <div className="audio-cover" role="alert">Could not play this source. Try another file or link.</div>
         : item.audio && <AudioCover source={input} title={item.name} />}
       {trouble === 'lost' && <div className="lost" role="alert">No connection. Trying again.</div>}
@@ -307,7 +322,8 @@ export const useTheater = () => {
       target.playbackRate = rate.current
     },
     onRateChangeCapture: ({ target }: React.SyntheticEvent) => {
-      if (target instanceof HTMLMediaElement) rate.current = target.playbackRate
+      // the default is what an element comes back to between two items
+      if (target instanceof HTMLMediaElement) rate.current = target.defaultPlaybackRate = target.playbackRate
     },
   }
   useEffect(() => {

@@ -7,7 +7,7 @@ import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vite-plus/test'
 
-import { click, fixture, playing, root, titles, wake, wave, withPage } from './app.fixture'
+import { click, fixture, likeSafari, playing, root, titles, wake, wave, withPage } from './app.fixture'
 
 type Handler = (request: IncomingMessage, response: ServerResponse, name: string) => void
 
@@ -220,6 +220,32 @@ const queue = async (page: Page, names: string[], mode = 'file') => {
   await current(page).toBe(names[0])
   await playing(page)
 }
+
+it('goes on by itself from film to film and song to song, however late the server answers', () => withPage(async page => {
+  await likeSafari(page)
+  // longer after the end of one than a new element may start by itself
+  handlers.late = (request, response, name) => {
+    setTimeout(() => file(request, response, name), request.headers.range === 'bytes=0-1023' ? 1500 : 0)
+  }
+  const names = ['Film', 'Same film', 'Song', 'Film again', 'Another song']
+  handlers.mixed = (_, response) => {
+    response.writeHead(200, cors).end(list(names.flatMap(name =>
+      ['#EXTINF:5,' + name, `${host}/late/${name.endsWith('ong') ? 'song.wav' : 'test-video.mp4'}?${name}`])))
+  }
+  await openLink(page, '/mixed/all.m3u')
+  await click(page, 'Play Film')
+  for (const name of names) {
+    await current(page).toBe(name)
+    await playing(page)
+    const speed = await page.evaluate(first => {
+      const media = document.querySelector<HTMLMediaElement>('.stage video, .stage audio')!
+      if (first) media.playbackRate = 1.5
+      media.currentTime = media.duration - 0.5
+      return media.playbackRate
+    }, name === names[0])
+    expect(speed, name).toBe(1.5)
+  }
+}), 60_000)
 
 it('waits with the queue for a network', () => withPage(async page => {
   // On the site a browser keeps the decoder. Playwright turns the cache off, and the previews can ask for it late.

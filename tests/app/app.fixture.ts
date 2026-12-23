@@ -74,6 +74,49 @@ export const withPage = async (check: (page: Page) => Promise<void>, suffix = ''
   }
 }
 
+/**
+ * Opens the page again under Safari's rule for what starts by itself (iOS 26.5, 2026-12-23): an element that a press has
+ * loaded or played, or that came to its source within 1 s after the end of another such one. That passes the right on.
+ */
+export const likeSafari = async (page: Page) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'vendor', { value: 'Apple Computer, Inc.' })
+    const allowed = new WeakSet<EventTarget>()
+    let pressed = false
+    let endedAt = -Infinity
+    const allow = (element: HTMLMediaElement) => {
+      if (pressed || performance.now() - endedAt < 1000) allowed.add(element)
+    }
+    for (const type of ['click', 'keydown']) {
+      addEventListener(type, ({ isTrusted }) => {
+        pressed ||= isTrusted
+        setTimeout(() => { pressed = false })
+      }, true)
+    }
+    addEventListener('ended', ({ target }) => { if (allowed.has(target!)) endedAt = performance.now() }, true)
+    const { prototype } = HTMLMediaElement
+    const { load, play } = prototype
+    const src = Object.getOwnPropertyDescriptor(prototype, 'src')!
+    Object.defineProperty(prototype, 'src', {
+      ...src,
+      set(this: HTMLMediaElement, url: string) {
+        allow(this)
+        src.set!.call(this, url)
+      },
+    })
+    prototype.load = function () {
+      allow(this)
+      load.call(this)
+    }
+    prototype.play = function () {
+      allow(this)
+      return allowed.has(this) ? play.call(this) : Promise.reject(new DOMException('No tap', 'NotAllowedError'))
+    }
+  })
+  await page.reload()
+  await page.locator('.player-app').waitFor()
+}
+
 export const click = async (page: Page, name: string, root = 'body') =>
   page.locator(root).getByRole('button', { name, exact: true }).click()
 
