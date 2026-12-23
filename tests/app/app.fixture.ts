@@ -64,6 +64,8 @@ export const withPage = async (check: (page: Page) => Promise<void>, suffix = ''
   const page = await context.newPage()
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
+  // or Playwright takes the pickers only while it waits for one, and a press right after that finds the browser's own
+  page.on('filechooser', () => {})
   try {
     await page.goto('/' + suffix)
     await page.locator('.player-app').waitFor()
