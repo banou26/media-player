@@ -1,16 +1,16 @@
 import { useEffect } from 'react'
 
+// `:focus-visible` does not tell: in Safari it holds for every focus by script, after a click or a touch too
+let byKeys = true
+
 /**
- * Moves the focus to where a person who works with keys goes on. It stays where it is for everyone else: a browser that
- * would show no ring there takes them for someone with a mouse, whose Space is not meant to press anything.
+ * Moves the focus to where a person who works with keys goes on. It stays where it is after a click or a touch, for
+ * someone whose Space is not meant to press anything.
  */
 export const refocus = (element?: Element | null) => {
-  const before = document.activeElement
-  if (!(element instanceof HTMLElement) || element === before) return
+  if (!byKeys || !(element instanceof HTMLElement) || element === document.activeElement) return
   element.focus({ preventScroll: true })
-  if (element.matches(':focus-visible')) return element.scrollIntoView({ block: 'nearest' })
-  element.blur()
-  if (before instanceof HTMLElement) before.focus({ preventScroll: true })
+  element.scrollIntoView({ block: 'nearest' })
 }
 
 const isThere = (element: Element) => element.isConnected && element.checkVisibility()
@@ -41,10 +41,16 @@ export const useSteadyFocus = () => {
     }
     const observer = new MutationObserver(look)
     observer.observe(document.querySelector('.player-app')!, { childList: true, subtree: true })
-    document.addEventListener('focusin', note)
+    const stopped = new AbortController()
+    const options = { capture: true, signal: stopped.signal }
+    document.addEventListener('focusin', note, options)
+    document.addEventListener('pointerdown', () => { byKeys = false }, options)
+    document.addEventListener('keydown', ({ altKey, ctrlKey, metaKey }) => {
+      if (!altKey && !ctrlKey && !metaKey) byKeys = true
+    }, options)
     return () => {
       observer.disconnect()
-      document.removeEventListener('focusin', note)
+      stopped.abort()
     }
   }, [])
 }

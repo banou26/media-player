@@ -471,6 +471,23 @@ it('has the keyboard back at its film, on the same button of the next one, and b
   await focused(page).toBe('Search library')
 }))
 
+it('moves for keys only, also where the browser would show it after a touch', () => withPage(async page => {
+  // as Safari answers
+  await page.evaluate(() => {
+    const { matches } = Element.prototype
+    Element.prototype.matches = function (this: Element, selector: string) {
+      return selector === ':focus-visible' ? this === document.activeElement : matches.call(this, selector)
+    } as typeof matches
+  })
+  await chooseFolder(page, 'Shows', films(2))
+  await page.getByRole('button', { name: 'Play Film 1.mp4', exact: true }).tap()
+  await playing(page)
+  await wake(page)
+  await page.getByRole('button', { name: 'Back to library', exact: true }).tap()
+  await page.locator('[data-expanded=false]').waitFor()
+  await focused(page).toBe('')
+}, '', true))
+
 it('takes no notice of a title that the mouse has left', () => withPage(async page => {
   await chooseFolder(page, 'Shows', { 'One/A.mp4': '/test-video.mp4' })
   await press(page, 'One')
