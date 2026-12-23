@@ -27,7 +27,9 @@ export const useSteadyFocus = () => {
       if (!(target instanceof Element) || !target.matches(':focus-visible')) return
       const region = target.closest('.browser, .queue, .stage')
       if (!region) return
-      const stops = [...region.querySelectorAll('button:enabled, [tabindex="0"]')].filter(isThere)
+      // the page's buttons beside a player in a window of its own go with that window
+      const near = target.closest('.media-player-frame') ?? region
+      const stops = [...near.querySelectorAll('button:enabled, [tabindex="0"]')].filter(isThere)
       const index = stops.indexOf(target)
       if (index >= 0) last = { region, stops, index, label: target.ariaLabel ?? '' }
     }

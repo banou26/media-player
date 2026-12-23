@@ -443,6 +443,9 @@ it('has the keyboard back at its film, on the same button of the next one, and b
   await page.keyboard.press('Enter')
   await expect.poll(() => current(page)).toBe('Film 3')
   await focused(page).toMatch(/^(Play|Pause)$/)
+  await Promise.all([page.context().waitForEvent('page'), press(page, 'Picture in picture')])
+  await press(page, 'Exit picture in picture')
+  await focused(page).toMatch(/^(Play|Pause)$/)
 
   await press(page, 'Browse library', '.stage')
   await focused(page).toBe('Play Film 3.mp4')
