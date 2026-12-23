@@ -372,11 +372,13 @@ export const usePlayback = (
     const extStart = startingTracks(audioList, tracks, preferencesRef.current).subtitles
     if (extStart === null) return
     let match = ext[extStart]
-    // A preference that names no language stands for a track that named none, as a file called like its video does. The
-    // media's own first track is on already, if it has one.
+    // A preference that names no language stands for a track that named none, as a file called like its video does. Under
+    // several names it could be any of them. The media's own first track is on already, if it has one.
     if (!match && !languageTag(pref) && !streams.current.subtitles.length) {
       const unnamed = ext.filter((_, index) => !languageOf(tracks[index]))
-      match = unnamed.find(({ label }) => !SUBTITLE_NOTE.test(label)) ?? unnamed[0]
+      const full = unnamed.filter(({ label }) => !SUBTITLE_NOTE.test(label))
+      const [first, ...others] = full.length ? full : unnamed
+      if (others.every(({ label }) => label === first.label)) match = first
     }
     if (!match) return
     const storeId = toExternalTrackId(match.id)

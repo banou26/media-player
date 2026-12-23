@@ -2,6 +2,7 @@ import type { ExternalSubtitleFormat } from '../engine'
 import type { ExternalSubtitleTrack } from '../react/video-player'
 
 import { hasLines, toAssSubtitles } from '../engine/subtitle-convert'
+import { languageOf, languageTag } from '../language'
 import { decodeText } from './decode-text'
 
 export const EXT_SUBTITLE_PREFIX = 'ext:'
@@ -153,12 +154,14 @@ const languageInName = (stem: string): string | undefined => {
   // for the hearing impaired after a language, and Hindi on its own
   const noted = /^(.+?)[._ [(-]+hi[\])]?$/i.exec(stem)?.[1]
   const code = /(?:^|[._[(])([a-z]{2,3}(?:[-_](?:[a-z]{2,4}|\d{3}))?)[\])]?$/i.exec(stem)?.[1]
-  return (noted && languageInName(noted)) ?? (code && normalizeLanguageToken(code))
+  const name = /(?:^|[._[(])([^._[(]+?)[\])]?$/.exec(stem)?.[1]
+  return (noted && languageInName(noted)) ?? (code && normalizeLanguageToken(code)) ?? languageTag(languageOf({ title: name }))
 }
 
 /**
- * Infers a readable menu label and BCP 47 language hint from a dropped subtitle filename. A language counts after a dot,
- * an underscore or a bracket, or as the whole name, since a film's own name can end in a word that is a code (`Iron Man`).
+ * Infers a readable menu label and BCP 47 language hint from a dropped subtitle filename. A language, by its code or its
+ * name, counts after a dot, an underscore or a bracket, or as the whole name, since a film's own name can end in a word
+ * that is one (`Iron Man`, `Johnny English`).
  */
 export const subtitleLabelFromFilename = (filename: string): { label: string, language: string } => {
   const trimmed = filename.trim()

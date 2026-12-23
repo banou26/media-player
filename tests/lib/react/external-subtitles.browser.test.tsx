@@ -79,6 +79,30 @@ const colourOf = (root: ParentNode) => {
   return count > 50 ? name : null
 }
 
+/** The subtitles that a video starts on. The player turns them on at the moment the details of the video are known. */
+const startsOn = async (externalSubtitles: ExternalSubtitleTrack[], preferredSubtitleLanguage: string) => {
+  let started = false
+  let selected: string | number | undefined
+  const Reader = () => {
+    started = usePlayer((state) => !!state.details)
+    selected = usePlayer((state) => state.selectedSubtitleTrack)
+    return null
+  }
+  await render(
+    <MediaPlayer
+      {...await httpSource()}
+      {...playerAssets}
+      externalSubtitles={externalSubtitles}
+      preferredSubtitleLanguage={preferredSubtitleLanguage}
+    >
+      <Reader />
+    </MediaPlayer>,
+    sized(),
+  )
+  await expect.poll(() => started, { timeout: 30_000 }).toBe(true)
+  return selected
+}
+
 const alpha = (surface: SubtitleSurface, box: NonNullable<ReturnType<typeof ink>>) => {
   const out = new Uint8Array(box.width * box.height)
   for (let y = 0; y < box.height; y++) {
@@ -292,28 +316,8 @@ describe('external subtitle tracks', () => {
     }, 60_000)
 
   it('leaves a file that is no subtitle off, even in the language the viewer prefers', async () => {
-    const source = await httpSource(NATIVE_FIXTURE)
-    let started = false
-    let selected: string | number | undefined
-    const Reader = () => {
-      // the details of the film are known at the moment a track in the language is turned on
-      started = usePlayer((state) => !!state.details)
-      selected = usePlayer((state) => state.selectedSubtitleTrack)
-      return null
-    }
-    await render(
-      <MediaPlayer
-        {...source}
-        {...playerAssets}
-        externalSubtitles={[{ id: 'en', language: 'en', label: 'Page', format: 'srt', content: '<!doctype html><title>Not found</title>' }]}
-        preferredSubtitleLanguage='en'
-      >
-        <Reader />
-      </MediaPlayer>,
-      sized(),
-    )
-    await expect.poll(() => started, { timeout: 30_000 }).toBe(true)
-    expect(selected).toBeUndefined()
+    const page = { id: 'en', language: 'en', label: 'Page', format: 'srt', content: '<!doctype html><title>Not found</title>' } as const
+    expect(await startsOn([page], 'en')).toBeUndefined()
   }, 60_000)
 
   it('loads the CJK fallback font when an external SRT track carries Japanese text', async () => {
@@ -535,6 +539,14 @@ describe('external subtitle tracks', () => {
       sized(),
     )
     await expect.poll(() => colourOf(container), { timeout: 30_000 }).toBe(colour)
+  }, 60_000)
+
+  it('starts them on none where tracks of several names name no language', async () => {
+    const named = (...labels: string[]) => startsOn(labels.map((label, index) =>
+      ({ id: String(index), language: 'und', label, format: 'srt', content: BAND_SRT('#00ff00', label) })), '')
+    // the same ones in two formats
+    expect(await named('Show 2', 'Show 2')).toBe('ext:0')
+    expect(await named('Show 2 (1)', 'Show 2 (2)')).toBeUndefined()
   }, 60_000)
 
   it('loads and renders remote external subtitles over the MessagePort protocol', async () => {

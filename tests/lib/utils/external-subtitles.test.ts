@@ -103,9 +103,11 @@ describe('dropped subtitle file helpers', () => {
 
   it.each([
     ['en', 'Film.en.hi.srt', 'Film.en-HI.srt', 'Film.en.sdh.srt', 'Film.en.cc.forced.srt', 'Film [en] (SDH).srt', 'Film_en.srt', 'en.srt'],
+    ['en', '2_English.srt', 'Film.English.hi.srt', 'Film (English) [SDH].srt', 'English.srt'],
+    ['fr', '3_French.srt', 'Film.Français.srt'],
     ['hi', 'Film.hi.srt', 'Film.WEB.hi.srt', 'Film.hi.sdh.srt', 'Film.en.hin.srt'],
     ['pt-BR', 'Film.pt-BR.forced.srt', 'Film_pt_BR.srt'],
-    ['und', 'Iron Man.srt', 'Spider-Man.srt', 'Let It Be.srt', 'Film.sdh.srt', 'Film.cc.srt', 'Film.forced.srt'],
+    ['und', 'Iron Man.srt', 'Johnny English.srt', 'Spider-Man.srt', 'Let It Be.srt', 'Film.sdh.srt', 'Film.cc.srt', 'Film.forced.srt', 'sdh.srt'],
   ])('reads %s from %s', (language, ...names) => {
     expect(names.map((name) => subtitleLabelFromFilename(name))).toEqual(names.map((name) => ({ label: name.slice(0, -4), language })))
   })
