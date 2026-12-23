@@ -821,7 +821,7 @@ it('closes one thing at a time with Escape on a tablet, where the browser takes 
 
 it('shows the number of an episode behind a long name on a phone, wherever the name stands', () => withPage(async page => {
   const name = '[Group] Long Walk to the Blue Mountains - 01 (1080p) [ABCD1234]'
-  const number = (place: string) => page.locator(place + ' strong').evaluate(node => {
+  const number = (place: string) => page.locator(place + ' strong', { hasText: 'Long' }).evaluate(node => {
     const range = document.createRange()
     const at = node.textContent!.indexOf('01')
     range.setStart(node.firstChild!, at)
@@ -830,11 +830,14 @@ it('shows the number of an episode behind a long name on a phone, wherever the n
     return inside.right <= whole.right && inside.bottom <= whole.bottom
   })
   await page.setViewportSize({ width: 411, height: 840 })
-  await chooseFolder(page, 'Shows', { [name + '.mp4']: '/test-video.mp4' })
+  await chooseFolder(page, 'Shows', { [name + '.mp4']: '/test-video.mp4', 'Short.mp4': '/test-video.mp4' })
   for (const width of [411, 360]) {
     await page.setViewportSize({ width, height: 840 })
     await click(page, 'Grid view')
     expect(await number('.tiles'), 'on a card at ' + width).toBe(true)
+    const [short, buttons] = await page.locator('.tiles .media-item', { hasText: 'Short' }).locator('strong, .item-actions button:not(.like) svg')
+      .evaluateAll(parts => parts.map(part => part.getBoundingClientRect()).map(({ top, bottom }) => (top + bottom) / 2))
+    expect(Math.abs(buttons - short), 'from a short name to its buttons at ' + width).toBeLessThan(10)
     await click(page, 'List view')
     expect(await number('.rows'), 'in the list at ' + width).toBe(true)
     await click(page, 'Play ' + name + '.mp4')

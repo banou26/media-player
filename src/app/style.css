@@ -722,6 +722,8 @@ button.more { margin: 2.6rem auto; }
     overflow-wrap: anywhere;
   }
   .player-app .queued .title-block > strong, .player-app .player-head > strong { -webkit-line-clamp: 2; }
+  /* the buttons of a card stand at its end, beside a short name too */
+  .player-app .tiles { align-items: start; }
   /* a phone's keyboard lies over the lower half of the page */
   .player-app .modal:has(input:not([type=checkbox])) { margin-top: max(1.6rem, env(safe-area-inset-top)); }
 }
