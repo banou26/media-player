@@ -713,6 +713,18 @@ button.more { margin: 2.6rem auto; }
   /* iOS zooms the page in on a field with smaller text */
   .player-app :is(.modal, .search) :is(input, select) { font-size: 1.6rem; }
   .player-app .search input::placeholder { font-size: 1.3rem; }
+  /* the number of an episode stands behind the name of its show, and a finger has no tooltip for the rest */
+  .player-app :is(.title-block, .player-head) > strong {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .player-app .queued .title-block > strong, .player-app .player-head > strong { -webkit-line-clamp: 2; }
+}
+@media (pointer: coarse) and (max-width: 399px) {
+  .player-app .player-head > strong { font-size: 1.2rem; -webkit-line-clamp: 3; }
 }
 @media (forced-colors: active) {
   .player-app :is(button[aria-pressed=true], .nav-item[aria-current]) { forced-color-adjust: none; color: HighlightText; background: Highlight; }

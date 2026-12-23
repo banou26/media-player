@@ -773,6 +773,33 @@ it('closes one thing at a time with Escape on a tablet, where the browser takes 
   await expect.poll(open).toEqual(['.selection'])
 }, '', true))
 
+it('shows the number of an episode behind a long name on a phone, wherever the name stands', () => withPage(async page => {
+  const name = '[Group] Long Walk to the Blue Mountains - 01 (1080p) [ABCD1234]'
+  const number = (place: string) => page.locator(place + ' strong').evaluate(node => {
+    const range = document.createRange()
+    const at = node.textContent!.indexOf('01')
+    range.setStart(node.firstChild!, at)
+    range.setEnd(node.firstChild!, at + 2)
+    const [inside, whole] = [range, node].map(part => part.getBoundingClientRect())
+    return inside.right <= whole.right && inside.bottom <= whole.bottom
+  })
+  await page.setViewportSize({ width: 411, height: 840 })
+  await chooseFolder(page, 'Shows', { [name + '.mp4']: '/test-video.mp4' })
+  for (const width of [411, 360]) {
+    await page.setViewportSize({ width, height: 840 })
+    await click(page, 'Grid view')
+    expect(await number('.tiles'), 'on a card at ' + width).toBe(true)
+    await click(page, 'List view')
+    expect(await number('.rows'), 'in the list at ' + width).toBe(true)
+    await click(page, 'Play ' + name + '.mp4')
+    expect(await number('.player-head'), 'over the film at ' + width).toBe(true)
+    await page.goBack()
+    await click(page, 'Show queue', '.toolbar')
+    expect(await number('.queued'), 'in the queue at ' + width).toBe(true)
+    await click(page, 'Close queue')
+  }
+}, '', true))
+
 it('keeps clear of the notch of a phone on its side, and has text that no phone zooms in on', () => withPage(async page => {
   await page.setViewportSize({ width: 844, height: 390 })
   const cdp = await page.context().newCDPSession(page)
