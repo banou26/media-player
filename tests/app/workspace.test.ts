@@ -1173,6 +1173,13 @@ it('goes on past files that are gone, empty, refused or broken, and stops once n
   await expect.poll(() => current(page)).toBe('7')
   await playing(page)
   await removeFiles(page, 'Songs', ['7.mkv'])
+  // as Safari has it, which does not tell that it is waiting then
+  await page.evaluate(() => {
+    const { get } = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'readyState')!
+    Object.defineProperty(HTMLMediaElement.prototype, 'readyState', {
+      get(this: HTMLMediaElement) { return this.seeking ? HTMLMediaElement.HAVE_ENOUGH_DATA : get!.call(this) },
+    })
+  })
   await nearEnd(page)
   await said(page).toBe('Could not play “7.mkv”.')
   await expect.poll(() => current(page)).toBe('8')

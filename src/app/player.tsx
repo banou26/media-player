@@ -60,7 +60,10 @@ const PlaybackEvents = ({ playing, onAway }: { playing: Playing, onAway: (away: 
   /** The seconds that a watched film has yet to play until it counts as being watched again. */
   const grace = useRef(history[playing.item.id]?.finished ? 60 : 0)
   // A failed read is tried again while what is loaded plays. After that a file is lost, but the server of a link can come back.
-  const over = usePlayer(({ playbackError, ready, waiting }) => !!playbackError && (!ready || (waiting && !playing.item.url)))
+  // Safari does not tell that it is waiting on its way to a place that is not loaded.
+  const waits = usePlayer(({ waiting, seeking, paused, buffered, currentTime }) =>
+    waiting || (seeking && !paused && !buffered.some(([start, end]) => start <= currentTime && currentTime < end)))
+  const over = usePlayer(({ playbackError, ready }) => !!playbackError && (!ready || (waits && !playing.item.url)))
   useEffect(() => { if (over) void playback.giveUp(player.state.playbackError) }, [over])
   // A sound file without any sound has no length, so it is never `ready` (Chromium 151).
   const empty = usePlayer(({ ended, duration }) => ended && !duration)
