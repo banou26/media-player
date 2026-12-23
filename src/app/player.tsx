@@ -47,9 +47,11 @@ const useNowPlaying = (item: Media) => {
   }, [previous, next])
 }
 
-const PlaybackEvents = ({ playing }: { playing: Playing }) => {
+const PlaybackEvents = ({ playing, onAway }: { playing: Playing, onAway: (away: boolean) => void }) => {
   const { playback } = useApp()
   const player = usePlayer()
+  const away = usePlayer(state => state.inPictureInPictureWindow)
+  useEffect(() => onAway(away), [away])
   const ready = usePlayer(state => playing.source ? state.ready : state.duration > 0)
   const latest = useRef(playback)
   latest.current = playback
@@ -129,8 +131,6 @@ const PlaybackEvents = ({ playing }: { playing: Playing }) => {
 
 const PlayerHeader = ({ item, leave }: { item: Playing['item'], leave: () => void }) => {
   const { playback, library, go, playlist } = useApp()
-  const away = usePlayer(state => state.inPictureInPictureWindow)
-  if (away) return null
   const folder = library.folders.find(root => root.id === item.folder)
   return (
     <div className="player-head">
@@ -232,12 +232,15 @@ export const PlayerView = ({ playing, fullscreen, leave }: {
   const cadence = usePlayerCadence()
   const { source, item } = playing
   const { expanded, previous, next } = playback
+  /** In a window of its own, which keeps the whole player whatever this page shows. */
+  const [away, setAway] = useState(false)
   useNowPlaying(item)
+  const header = expanded && <PlayerHeader item={item} leave={leave} />
   const options = {
-    controls: expanded,
+    controls: expanded || away,
     shortcuts: expanded && !playback.beside && !playback.showQueue && !dialog ? 'window' : 'player',
     fullscreen,
-    overlay: expanded ? <PlayerHeader item={item} leave={leave} /> : undefined,
+    overlay: !away && header,
     episodeNavigation: {
       previous: previous ? { title: 'Previous', request: () => playback.select(previous) } : undefined,
       next: next ? { title: 'Next', request: () => playback.select(next) } : undefined,
@@ -251,19 +254,22 @@ export const PlayerView = ({ playing, fullscreen, leave }: {
   } as const
 
   const observer = <>
-    <PlaybackEvents playing={playing} />
-    {!expanded && <Mini item={item} />}
+    <PlaybackEvents playing={playing} onAway={setAway} />
+    {!expanded && !away && <Mini item={item} />}
   </>
   if (!source) return <NativePlayer playing={playing} options={options}>{observer}</NativePlayer>
 
   return (
-    <MediaPlayer {...playerAssets} {...options} publicPath={source.publicPath}
-      read={source.read} size={source.length} readsDownload={source.readsDownload}
-      externalSubtitles={playing.subtitles} externalSubtitleSelection={playing.selected}
-      browseSubtitles={{ title: 'Open subtitles', request: () => void imports.chooseSubtitles() }}
-      seekPrepareBudgetMs={seekBudget} videoLayer={cadence} autoplay>
-      {observer}
-    </MediaPlayer>
+    <>
+      <MediaPlayer {...playerAssets} {...options} publicPath={source.publicPath}
+        read={source.read} size={source.length} readsDownload={source.readsDownload}
+        externalSubtitles={playing.subtitles} externalSubtitleSelection={playing.selected}
+        browseSubtitles={{ title: 'Open subtitles', request: () => void imports.chooseSubtitles() }}
+        seekPrepareBudgetMs={seekBudget} videoLayer={cadence} autoplay>
+        {observer}
+      </MediaPlayer>
+      {away && header}
+    </>
   )
 }
 
