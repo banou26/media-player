@@ -1080,7 +1080,7 @@ const PlayerRoot = ({
           {video && layer.mount && size && !(layer.renderer && (inPictureInPictureWindow || burnedInSubtitles)) ? (
             <VideoLayerCanvas key={size + '/' + (layer.renderer ?? '')} video={video} tap={tap} mount={layer.mount} />
           ) : null}
-          {media instanceof HTMLVideoElement ? <NativeFullscreenSubtitles video={media} /> : null}
+          {media instanceof HTMLVideoElement ? <NativeFullscreenSubtitles video={media} layer={subtitleLayer} /> : null}
           {children}
         </Chrome>
       </LayersContext.Provider>

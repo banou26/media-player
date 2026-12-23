@@ -33,10 +33,11 @@ const CHANGES = ['webkitbeginfullscreen', 'webkitendfullscreen', 'webkitpresenta
 type WebKitVideo = HTMLVideoElement & { webkitDisplayingFullscreen?: boolean, webkitPresentationMode?: string }
 
 /**
- * An iPhone puts the video element alone in full screen, and Safari in its picture in picture window, where nothing drawn
- * beside it can be seen. The lines of the chosen subtitle go along in a text track, which Safari draws by itself.
+ * An iPhone puts the video element alone in full screen, Safari in its picture in picture window, and Chrome on Android in
+ * the window that it makes of a page in full screen when another app opens. Nothing drawn beside it can be seen there. The
+ * lines of the chosen subtitle go along in a text track, which the browser draws by itself.
  */
-export const NativeFullscreenSubtitles = ({ video }: { video: WebKitVideo }) => {
+export const NativeFullscreenSubtitles = ({ video, layer }: { video: WebKitVideo, layer: HTMLElement | null }) => {
   const { format } = useLabels()
   const [track, setTrack] = useState<TextTrack>()
   useEffect(() => {
@@ -46,14 +47,21 @@ export const NativeFullscreenSubtitles = ({ video }: { video: WebKitVideo }) => 
       if (track) track.mode = wanted ? 'showing' : 'disabled'
       setTrack(wanted ? track : undefined)
     }
-    const sync = () => show(video.webkitDisplayingFullscreen || video.webkitPresentationMode === 'picture-in-picture')
+    const sync = () => show(
+      video.webkitDisplayingFullscreen || video.webkitPresentationMode === 'picture-in-picture'
+      // Chrome tells nothing of its window, but hides all that is beside the video (149, 2026-12-23)
+      || (!!document.fullscreenElement && layer?.getClientRects().length === 0),
+    )
     // the player before may have left it there
     sync()
     for (const type of CHANGES) video.addEventListener(type, sync)
+    const hides = new ResizeObserver(sync)
+    if (layer) hides.observe(layer)
     return () => {
+      hides.disconnect()
       for (const type of CHANGES) video.removeEventListener(type, sync)
       show(false)
     }
-  }, [video])
+  }, [video, layer])
   return track ? <Lines track={track} /> : null
 }

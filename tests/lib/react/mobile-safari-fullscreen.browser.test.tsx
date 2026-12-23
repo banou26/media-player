@@ -493,6 +493,31 @@ describe('Mobile Safari fullscreen on @banou/media-player', () => {
     expect(video().textTracks.length).toBe(1)
   })
 
+  it('takes them along into the window that Chrome on Android makes of a page in full screen', async () => {
+    const bytes = await (await fetch('/test-video.mkv')).arrayBuffer()
+    const container = document.createElement('div')
+    container.style.cssText = 'position: fixed; inset: 0 auto auto 0; width: 390px; height: 220px;'
+    document.body.append(container)
+    restores.push(() => container.remove())
+    await render(
+      <MediaPlayer {...playerAssets} size={bytes.byteLength} read={async (offset, size) => bytes.slice(offset, offset + size)}
+        externalSubtitles={[subtitle('en', 'One')]} externalSubtitleSelection={{ id: 'en', seq: 1 }} />,
+      { container },
+    )
+    const lines = () => linesOf(container.querySelector('video')!)
+    await expect.poll(() => container.querySelector('canvas')).toBeTruthy()
+    Object.defineProperty(document, 'fullscreenElement', { value: container, configurable: true })
+    expect(lines()).toEqual([])
+    // all that tells of it: the style sheet that Chrome gives the page
+    const alone = document.createElement('style')
+    alone.textContent = ':has(video) > :not(:has(video), video) { display: none !important }'
+    document.head.append(alone)
+    await expect.poll(lines).toEqual([[1, 2, 'One']])
+    alone.remove()
+    await expect.poll(lines).toEqual([])
+    Reflect.deleteProperty(document, 'fullscreenElement')
+  })
+
   it('stays open from one player to the next on the element of a tap, with the lines of each', async () => {
     stubIPhoneFullscreen()
     const bytes = await (await fetch('/test-video.mkv')).arrayBuffer()

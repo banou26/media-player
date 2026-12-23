@@ -635,7 +635,8 @@ The player then calls no `requestFullscreen`. The button, `f` and a double click
 press's own event, so the page's `requestFullscreen` has the press's activation, and the button and
 `shortcuts="player"` follow `active`, which the page keeps up to date from its `fullscreenchange`. Without the prop
 the player fullscreens itself. An iPhone fullscreens nothing but the video element, so the subtitles go along as text
-there, with their italics, bold and underline. Where nothing can go fullscreen, as with music on an iPhone, the button is
+there, with their italics, bold and underline, as they do in the small window that Chrome on Android makes of a player in
+full screen once another app opens. Where nothing can go fullscreen, as with music on an iPhone, the button is
 left out. A player in another document hands its fullscreen over through [`<MediaPlayer expose>`](#layout), to a mirror
 that asks for it.
 
