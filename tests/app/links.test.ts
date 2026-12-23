@@ -263,14 +263,15 @@ it('goes on by itself from film to film and song to song, however late the serve
   for (const name of names) {
     await current(page).toBe(name)
     await playing(page)
-    speeds.push(await page.evaluate(speed => {
+    speeds.push(await page.evaluate(() => {
       const media = document.querySelector<HTMLMediaElement>('.stage video, .stage audio')!
-      media.playbackRate = speed ?? media.playbackRate
+      const { playbackRate } = media
+      media.playbackRate += 0.25
       media.currentTime = media.duration - 0.5
-      return media.playbackRate
-    }, { Film: 1.5, Song: 2 }[name]))
+      return playbackRate
+    }))
   }
-  expect(speeds, 'a chosen speed holds').toEqual([1.5, 1.5, 2, 2, 2])
+  expect(speeds, 'each comes at the speed chosen for the one before').toEqual([1, 1.25, 1.5, 1.75, 2])
 }), 60_000)
 
 it('waits with the queue for a network', () => withPage(async page => {

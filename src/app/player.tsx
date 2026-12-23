@@ -322,7 +322,8 @@ export const useTheater = () => {
       target.playbackRate = rate.current
     },
     onRateChangeCapture: ({ target }: React.SyntheticEvent) => {
-      if (target instanceof HTMLMediaElement) rate.current = target.playbackRate
+      // the default is what an element comes back to between two items
+      if (target instanceof HTMLMediaElement) rate.current = target.defaultPlaybackRate = target.playbackRate
     },
   }
   useEffect(() => {
