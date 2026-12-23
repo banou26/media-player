@@ -1113,6 +1113,22 @@ it('keeps the moments saved in a temporary link for this visit alone', () => wit
   await stored(page, 'library').not.toContain('bookmarks')
 }, '?src=/normalizer-aac.mp4?temporary=yes'))
 
+it('goes on from a saved place also once no new ones are saved', () => withPage(async page => {
+  await page.locator('input[type=file]').setInputFiles(fixture('normalizer-aac.mp4'))
+  await playing(page)
+  await page.evaluate(() => { document.querySelector('video')!.currentTime = 30 })
+  await stored(page, 'history').toMatch(/"time":3\d/)
+  await wake(page)
+  await click(page, 'Close player')
+  await click(page, 'Settings', 'nav')
+  await page.getByRole('switch', { name: 'Remember playback progress' }).uncheck()
+  await page.keyboard.press('Escape')
+  await click(page, 'Videos', 'nav')
+  await click(page, 'Play normalizer-aac.mp4', '.browser')
+  await playing(page)
+  expect(await page.evaluate(() => document.querySelector('video')!.currentTime)).toBeGreaterThan(29)
+}))
+
 it('carries on with the same show from Continue playing, and offers its next episode', () => withPage(async page => {
   await chooseFolder(page, 'Shows', {
     'Alpha/Alpha 1.mp4': '/test-video.mp4', 'Alpha/Alpha 2.mp4': '/test-video.mp4',

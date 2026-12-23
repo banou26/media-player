@@ -142,7 +142,7 @@ export const usePlayback = ({
   useEffect(() => () => { ++ticket.current }, [])
   const startOf = (item: Media) => {
     const progress = history[item.id]
-    return library.keepHistory && resumable(item, progress) ? progress.time : 0
+    return resumable(item, progress) ? progress.time : 0
   }
 
   const play = async (item: Media, queue?: string[], resume = true, gesture = true) => {
