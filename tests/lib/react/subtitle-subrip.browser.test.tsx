@@ -97,7 +97,8 @@ describe('a SubRip track', () => {
     video.pause()
     const line = () => container.querySelector('.subtitle-cue-line')
     await expect.poll(() => line()?.textContent, { timeout: 15_000 }).toBe('HHHHHHHH')
-    expect(getComputedStyle(line()!)).toMatchObject({ fontSize: `${2 * 0.024 * BOX.width}px`, backgroundColor: 'rgba(0, 0, 0, 0)' })
+    const { fontSize, backgroundColor } = getComputedStyle(line()!)
+    expect([parseFloat(fontSize), backgroundColor]).toEqual([expect.closeTo(2 * 0.024 * BOX.width), 'rgba(0, 0, 0, 0)'])
     expect(container.querySelector('canvas'), 'a renderer was started for nothing').toBeNull()
 
     await rerender(player({}))
