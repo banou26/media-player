@@ -33,7 +33,7 @@ it('makes a preview once its server is no longer busy, however often it asked', 
   const from = performance.now()
   const { made, failed } = await start(20, (offset) =>
     offset > 1_000_000 && offset < INDEX && performance.now() - from < 6_000 && busy())
-  await expect.poll(made).toEqual([0, 20])
+  await expect.poll(made).toEqual([0, 20, 40])
   expect(failed()).toBeLessThan(20)
 })
 
@@ -43,10 +43,10 @@ it('does not take the part of an index that a busy server gave for all of it', a
 
 it('makes the others beside one whose place cannot be read, and leaves that one after some tries', async () => {
   const { made, failed } = await start(10, (offset) => offset > 3_500_000 && offset < 5_000_000 && new TypeError('Failed to fetch'))
-  await expect.poll(made).toEqual([0, 10, 30, 40])
+  await expect.poll(made).toEqual([0, 10, 30, 40, 50])
   await new Promise((resolve) => setTimeout(resolve, 4_000))
   const tried = failed()
   await new Promise((resolve) => setTimeout(resolve, 2_500))
   expect(failed()).toBe(tried)
-  expect(made()).toHaveLength(4)
+  expect(made()).toHaveLength(5)
 })
