@@ -31,7 +31,10 @@ const give = (request: IncomingMessage, response: ServerResponse, body: Buffer, 
 const file: Handler = (request, response, name) =>
   give(request, response, contents(name), { ...cors, 'content-type': types[name.split('.').at(-1)!] })
 
-const handlers: Record<string, Handler> = { file }
+/** Gives a file without leave for a page to read it, so that the browser's own player gets it. */
+const closed: Handler = (request, response, name) => give(request, response, contents(name), { 'content-type': types[name.split('.').at(-1)!] })
+
+const handlers: Record<string, Handler> = { file, closed }
 let server: Server
 let host: string
 beforeAll(async () => {
@@ -197,6 +200,31 @@ it('gives up on a damaged film soon, which its server gives without leave to rea
   await alerts(page).toEqual([refused])
 }))
 
+it('stops a film that Safari plays in the dark, and not one that only begins so', () => withPage(async page => {
+  // how Safari counts the pictures of one that its decoder refuses, and of one whose first seconds are damaged
+  const count = (until: number) => page.evaluate(until => {
+    HTMLVideoElement.prototype.getVideoPlaybackQuality = function () {
+      const [totalVideoFrames, corruptedVideoFrames] = this.currentTime < 0.5 ? [0, 0] : [this.currentTime < until ? 80 : 160, 82]
+      return { totalVideoFrames, corruptedVideoFrames } as VideoPlaybackQuality
+    }
+  }, until)
+  await count(2)
+  await openLink(page, '/closed/test-video.mp4')
+  await reaches(page, 4)
+  await alerts(page).toEqual([])
+
+  await count(Infinity)
+  await openLink(page, '/closed/test-video.mp4?dark')
+  await alerts(page).toEqual([refused])
+  expect(await page.evaluate(() => document.querySelector('video')!.paused)).toBe(true)
+  // by then they had gone
+  await expect.poll(() => page.locator('.control-bar').evaluate(bar => getComputedStyle(bar).opacity)).toBe('1')
+  // its sound may do
+  await click(page, 'Play', '.control-bar')
+  await reaches(page, await time(page) + 0.5)
+  await alerts(page).toEqual([refused])
+}))
+
 it('starts a link that had failed when it is pressed again', () => withPage(async page => {
   away = true
   handlers.gone = (request, response, name) => {
@@ -352,8 +380,7 @@ it('says that a stream is live, and goes on with it once its server is back', ()
 }), 90_000)
 
 it('leaves a stream that no page may read to the browser', () => withPage(async page => {
-  handlers.closed = (request, response, name) => give(request, response, contents('stream/' + name), { 'content-type': types[name.split('.').at(-1)!] })
-  await openLink(page, '/closed/index.m3u8')
+  await openLink(page, '/closed/stream/index.m3u8')
   if (await page.evaluate(() => document.createElement('video').canPlayType('application/vnd.apple.mpegurl'))) await reaches(page, 1)
   else await alerts(page).toEqual([refused])
 }))

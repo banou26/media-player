@@ -217,6 +217,13 @@ const AudioCover = ({ source, title }: { source: File | string, title: string })
   )
 }
 
+const Failed = () => {
+  const setHideUI = usePlayer(state => state.setHideUI)
+  // a film can have hidden the controls by the time it fails, and they lead to another one
+  useEffect(() => setHideUI(false), [])
+  return <div className="audio-cover" role="alert">Could not play this source. Try another file or link.</div>
+}
+
 const NativePlayer = ({ playing, options, children }: {
   playing: Playing, options: Omit<MediaPlayerRemoteOptions, 'media'>, children: ReactNode
 }) => {
@@ -241,8 +248,7 @@ const NativePlayer = ({ playing, options, children }: {
   return (
     <MediaPlayer {...options} media={element} externalSubtitles={playing.subtitles} externalSubtitleSelection={playing.selected}>
       <i hidden ref={place} />
-      {trouble === 'failed' ? <div className="audio-cover" role="alert">Could not play this source. Try another file or link.</div>
-        : item.audio && <AudioCover source={input} title={item.name} />}
+      {trouble === 'failed' ? <Failed /> : item.audio && <AudioCover source={input} title={item.name} />}
       {trouble === 'lost' && <div className="lost" role="alert">No connection. Trying again.</div>}
       {children}
     </MediaPlayer>

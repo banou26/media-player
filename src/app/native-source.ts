@@ -34,9 +34,11 @@ export const playNative = (
   let trying = false
   let tries = 0
   let triedAt = -Infinity
+  // how often in a row it was seen to have decoded no picture
+  let dark = 0
 
   const tell = () => {
-    const stuck = element.error || element.readyState < HTMLMediaElement.HAVE_FUTURE_DATA
+    const stuck = trouble === 'failed' || element.error || element.readyState < HTMLMediaElement.HAVE_FUTURE_DATA
     report(stuck ? trouble : undefined)
   }
   const set = (now?: Trouble) => {
@@ -44,6 +46,11 @@ export const playNative = (
     tell()
   }
   const start = () => { if (wanted) void element.play().catch(() => {}) }
+  const giveUp = () => {
+    // only Chromium does that by itself, and what is not paused counts as loading
+    element.pause()
+    set('failed')
+  }
 
   const openStream = async () => {
     const { default: Hls } = await import('hls.js')
@@ -122,11 +129,7 @@ export const playNative = (
       // the browser's own player needs no leave from the server to read a stream
       own = true
       await open()
-    } else {
-      // only Chromium does that by itself, and what is not paused counts as loading
-      element.pause()
-      set('failed')
-    }
+    } else giveUp()
     trying = false
   }
 
@@ -150,9 +153,18 @@ export const playNative = (
     play: () => {
       wanted = true
       dropped = false
-      if (trouble !== 'failed') return
+      // without an error it is only the picture that is missing, and the sound may still do
+      if (trouble !== 'failed' || !element.error) return
       tries = 0
       void recover()
+    },
+    // Safari plays on in the dark when it cannot decode the picture, as on an iPhone H.264 in 10 bits. All that tells is that
+    // it counts every picture as corrupted, some even twice (WebKit 26.5). That has to hold for 3 s, for the counts are up to
+    // 2 s old and a film can begin damaged.
+    timeupdate: () => {
+      const { totalVideoFrames: all = 0, corruptedVideoFrames: lost = 0 } = (element as Partial<HTMLVideoElement>).getVideoPlaybackQuality?.() ?? {}
+      dark = lost && lost >= all ? dark + 1 : 0
+      if (dark === 12 || (dark && element.ended)) giveUp()
     },
   }
   for (const [type, act] of Object.entries(events)) element.addEventListener(type, act, { signal })
