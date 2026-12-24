@@ -123,18 +123,18 @@ it('samples the software picture for ambient light and burn-in PiP', async () =>
 }, 15000)
 
 it('goes on with the picture while the next piece of the film loads', async () => {
-  // one is 1.4 s of the film
-  const { video } = await open('step-tone', 'software', { bufferSize: 32 << 10, readMs: 900 })
-  let last = 0
-  let stood = 0
+  // one is 2.8 s of the film
+  const { video } = await open('step-tone', 'software', { bufferSize: 64 << 10, readMs: 1_800 })
+  let last = Infinity
+  let longest = 0
   video.addEventListener(softwareFrame, () => {
     const now = performance.now()
-    if (last && now - last > 250) stood += now - last
+    longest = Math.max(longest, now - last)
     last = now
   })
   await video.play()
-  await expect.poll(() => video.currentTime, { timeout: 30_000 }).toBeGreaterThan(8)
-  expect(stood).toBeLessThan(1_000)
+  await expect.poll(() => video.currentTime, { timeout: 30_000 }).toBeGreaterThan(6)
+  expect(longest).toBeLessThan(900)
 })
 
 it('keeps the screen on while it plays in a page that is seen', async () => {

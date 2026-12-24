@@ -285,7 +285,7 @@ const PUMP_MS = 100
 
 type Read = (offset: number, size: number) => Promise<ArrayBuffer>
 /** Nothing in it once it is there says that it could not be read. */
-type Piece = { offset: number, size: number, data: Promise<ArrayBuffer | void>, there?: boolean }
+type Piece = { offset: number, size: number, data?: Promise<ArrayBuffer | void>, there?: boolean }
 const readers = new WeakMap<Worker, () => void>()
 
 /** Calls without recording the stack. The recording holds every function on it, and through them their player. */
@@ -411,9 +411,9 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
   // The piece behind the last one, for a film whose picture is drawn here: libav decodes none while it waits for a read. On a
   // line three times as fast as the film the picture stood for 14 s of 23 (2026-12-24).
   let ahead: Piece | undefined
-  const loadAhead = (offset: number, size: number) => {
-    const piece: Piece = { offset, size, data: timedRead(offset, size).catch(() => {}).finally(() => { piece.there = true }) }
-    return piece
+  const loadAhead = () => {
+    const piece = ahead
+    if (piece) piece.data ??= timedRead(piece.offset, piece.size).catch(() => {}).finally(() => { piece.there = true })
   }
   const readPiece: Read = async (offset, size) => {
     const generation = seekGeneration
@@ -422,8 +422,11 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         const loaded = ahead?.offset === offset && ahead.size === size ? await ahead.data : undefined
         const data = loaded ?? await timedRead(offset, size)
         failing = undefined
-        if (software && !opening && !destroyed && generation === seekGeneration) {
-          ahead = offset + size < length ? loadAhead(offset + size, size) : undefined
+        const next = offset + size
+        // while it opens a file, libav looks at its end as well, and may go on from another place afterwards
+        if (software && (next < length || !opening) && !destroyed && generation === seekGeneration) {
+          ahead = next < length ? { offset: next, size } : undefined
+          if (!opening) loadAhead()
         }
         return data
       } catch (error) {
@@ -524,6 +527,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     // from here on it touches the element
     if (latestStart.get(videoElement) !== start) throw new Error('Cancelled')
     start.end = runTeardown
+    loadAhead()
     fileTurns.set(videoElement, turn)
     const subtitles = createSubtitleRenderer({
       video: videoElement,
@@ -1297,7 +1301,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         quotaAnchor = undefined
       }
       // the sound in hand plays on until the next piece is there, and the pictures are decoded meanwhile
-      if (!pending && pictures && ahead && !ahead.there && !pictures.needsAudio && runwayFrom(bufferAnchor()) > 1) {
+      if (!pending && pictures && ahead && !ahead.there && !pictures.needsAudio && runwayFrom(bufferAnchor()) > 0.5) {
         resting = false
         return
       }
