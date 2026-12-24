@@ -1,4 +1,5 @@
 import { afterEach, expect, it } from 'vite-plus/test'
+import { server } from 'vite-plus/test/browser'
 
 import { startPlayback } from '../../../src/lib/engine'
 import { playerAssets } from '../../../src/asset-urls'
@@ -13,6 +14,9 @@ import { playerAssets } from '../../../src/asset-urls'
  * the keyframe on loud-tone and 166 ms on anime-chapters while libav-wasm moved every track by the reorder delay
  * (before 0.9.0), with Chromium as the control.
  */
+// what does not hang on how each browser counts what it holds is looked at once
+const inChromium = it.skipIf(server.browser === 'firefox')
+
 const cleanups: (() => void)[] = []
 afterEach(() => { while (cleanups.length) cleanups.pop()?.() })
 
@@ -60,18 +64,20 @@ const evictedFront = async () => {
   return { ...opened, front: video.buffered.start(0) }
 }
 
-// Chrome 153 already waits for good 0.1 s before a range, so that case pins the check as exact
-it.each([0.5, 0.1])('plays from a seek that lands %s s before the buffer', async (gap) => {
+const playsFromBefore = async (gap: number) => {
   const { video, front } = await evictedFront()
   await video.play()
   const target = front - gap
   video.currentTime = target
   await expect.poll(() => video.currentTime, { timeout: 8_000 }).toBeGreaterThan(target + 1)
   expect(video.paused).toBe(false)
-})
+}
+it('plays from a seek that lands 0.5 s before the buffer', () => playsFromBefore(0.5))
+// where Chrome 153 already waits for good, so this pins the check as exact
+inChromium('plays from a seek that lands 0.1 s before the buffer', () => playsFromBefore(0.1))
 
 // the remuxer starts out positioned at 0, so this goes back to where it was last positioned once that data is gone
-it('plays from a seek back to 0 once the front was evicted', async () => {
+inChromium('plays from a seek back to 0 once the front was evicted', async () => {
   const { video } = await evictedFront()
   await video.play()
   video.currentTime = 0
@@ -79,7 +85,7 @@ it('plays from a seek back to 0 once the front was evicted', async () => {
   expect(video.paused).toBe(false)
 })
 
-it('prepares a seek that lands half a second before the buffer', async () => {
+inChromium('prepares a seek that lands half a second before the buffer', async () => {
   const { video, controller, front } = await evictedFront()
   const target = front - 0.5
   await controller.prepareSeek(target)
