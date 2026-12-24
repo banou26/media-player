@@ -1,0 +1,24 @@
+name: Mac
+
+# Does a film with sound play in Safari's engine on GitHub's Mac, which has no speaker? With one that is only software?
+on:
+  push:
+    branches: [proof/mac]
+
+permissions:
+  contents: read
+
+jobs:
+  play:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci && npx playwright install webkit && brew install -q ffmpeg
+      - run: mkdir -p public && node tests/live/one-film.mjs "$PWD" ensureStepFixture ensurePictureTallFixture; ls -la public
+      - run: system_profiler SPAudioDataType; sw_vers; sysctl -n hw.ncpu hw.memsize
+      - run: node tests/live/plays.mjs
+      - run: brew install --cask blackhole-2ch && sudo launchctl kickstart -kp system/com.apple.audio.coreaudiod; sleep 3; system_profiler SPAudioDataType
+      - run: node tests/live/plays.mjs
