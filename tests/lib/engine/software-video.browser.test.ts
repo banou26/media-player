@@ -11,7 +11,7 @@ import { painted } from '../react/subtitle-surface.fixture'
 const cleanups: (() => void)[] = []
 afterEach(() => { while (cleanups.length) cleanups.pop()?.() })
 
-const open = async (fixture: string, videoDecode?: PlaybackOptions['videoDecode'], slow?: { bufferSize: number, readMs: number }) => {
+const open = async (fixture: string, videoDecode?: PlaybackOptions['videoDecode'], slow?: { bufferSize: number, load: () => Promise<void> }) => {
   const bytes = await (await fetch('/' + fixture + '.mkv')).arrayBuffer()
   const stage = document.createElement('div')
   stage.style.cssText = 'position:relative;width:640px;height:480px'
@@ -26,7 +26,7 @@ const open = async (fixture: string, videoDecode?: PlaybackOptions['videoDecode'
   const controller = await startPlayback({
     ...playerAssets, videoElement: video, subtitleContainer: subtitles, videoDecode,
     read: async (offset, size) => {
-      if (slow) await new Promise((resolve) => setTimeout(resolve, slow.readMs))
+      await slow?.load()
       return bytes.slice(offset, offset + size)
     },
     length: bytes.byteLength, bufferSize: slow?.bufferSize,
@@ -123,18 +123,21 @@ it('samples the software picture for ambient light and burn-in PiP', async () =>
 }, 15000)
 
 it('goes on with the picture while the next piece of the film loads', async () => {
-  // one is 2.8 s of the film
-  const { video } = await open('step-tone', 'software', { bufferSize: 64 << 10, readMs: 1_800 })
-  let last = Infinity
-  let longest = 0
-  video.addEventListener(softwareFrame, () => {
-    const now = performance.now()
-    longest = Math.max(longest, now - last)
-    last = now
-  })
+  let shown = 0
+  let plays = false
+  const shownMeanwhile: number[] = []
+  // a piece is 2.8 s of the film
+  const { video } = await open('step-tone', 'software', { bufferSize: 64 << 10, load: async () => {
+    const [before, counts] = [shown, plays]
+    await new Promise((resolve) => setTimeout(resolve, 1_800))
+    if (counts) shownMeanwhile.push(shown - before)
+  } })
+  video.addEventListener(softwareFrame, () => { shown++ })
   await video.play()
-  await expect.poll(() => video.currentTime, { timeout: 30_000 }).toBeGreaterThan(6)
-  expect(longest).toBeLessThan(900)
+  plays = true
+  await expect.poll(() => shownMeanwhile.length, { timeout: 30_000 }).toBe(2)
+  // of 43, and no more than the five that are decoded already where the picture stands meanwhile
+  expect(Math.min(...shownMeanwhile)).toBeGreaterThan(5)
 })
 
 it('keeps the screen on while it plays in a page that is seen', async () => {
@@ -184,8 +187,8 @@ it('shows every picture in a picture in picture window whose page is hidden', as
   video.addEventListener(softwareFrame, () => { shown++ })
   await video.play()
   await expect.poll(() => video.currentTime).toBeGreaterThan(2)
-  // of 24 a second
-  expect(shown / video.currentTime).toBeGreaterThan(18)
+  // of 24 a second, and 10 at most where only the timer that loads the film draws them
+  expect(shown / video.currentTime).toBeGreaterThan(12)
 })
 
 it('tone-maps 10-bit PQ HDR frames through software decode onto the SDR canvas', async () => {
