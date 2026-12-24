@@ -76,9 +76,8 @@ const keyframe = async (file: File, signal: AbortSignal) => {
   })
   const decode = async () => {
     signal.throwIfAborted()
-    const { duration, indexes } = await reader.init()
-    const time = indexes.find(index => index.timestamp >= Math.min(duration * 0.18, 90))?.timestamp ?? 0
-    const bitmap = await createImageBitmap(new Blob([await reader.readKeyframe(time)], { type: 'image/png' }))
+    const { duration } = await reader.init()
+    const bitmap = await createImageBitmap(new Blob([await reader.readKeyframe(Math.min(duration * 0.18, 90))], { type: 'image/png' }))
     try { return { image: snapshot(bitmap, bitmap.width, bitmap.height), duration } }
     finally { bitmap.close() }
   }
