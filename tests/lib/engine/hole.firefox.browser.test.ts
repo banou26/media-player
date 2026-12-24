@@ -81,3 +81,12 @@ it('goes on after a jump in a film that holds its sound 8 s before its picture',
   video.currentTime = 45
   await expect.poll(() => video.currentTime, { timeout: 10_000 }).toBeGreaterThan(45.5)
 }, 20_000)
+
+// as in the recording of a screen on which nothing happens
+it('goes on in a film without sound whose picture stays the same for longer than the player loads ahead', async () => {
+  const { bytes, tracks, packets, drop } = await openFilm('normalizer-opus.webm')
+  drop(tracks[1]!)
+  packets.filter(({ track, time }) => track === 2 || (time >= 2 && time < 58)).forEach(drop)
+  const video = await play(bytes, 'passthrough')
+  await expect.poll(() => video.currentTime, { timeout: 10_000 }).toBeGreaterThan(3)
+}, 20_000)

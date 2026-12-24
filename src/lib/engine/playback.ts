@@ -864,8 +864,11 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
        */
       // a run that starts after the playhead leaves a hole to read first, however much it holds itself
       if (range && range.start > Math.max(ct + 0.05, BOUNDARY_SLACK)) return true
-      if (range && range.end >= ct + POST_EVICT) return false
-      return !range || range.end < ct + BUFFER_TARGET
+      // `buffered` holds all the time that a picture lasts, but Firefox 153, and Chromium 151 with VP9 on Linux, stand before that until
+      // they have the next one
+      const end = range && (stretched.length ? Math.min(range.end, filled) : range.end)
+      if (end !== undefined && end >= ct + POST_EVICT) return false
+      return end === undefined || end < ct + BUFFER_TARGET
     }
 
     const rangeAt = (time: number) =>
