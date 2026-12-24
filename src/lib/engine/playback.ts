@@ -393,6 +393,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
   // when a read failed since the last seek. libav loses what that read was for and never comes to the end of the file,
   // until a seek clears it
   let failedAt: number | undefined
+  // what every read fails with by now, since when, and when the last one did
+  let failing: { cause: unknown, from: number, to: number } | undefined
   // libav takes a file for unreadable at the first read that fails while it is opened
   let opening = true
   const timedRead: Read = async (offset, size) => {
@@ -401,15 +403,18 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       const from = performance.now()
       try {
         const data = await read(offset, size)
+        failing = undefined
         recentReads.push({ bytes: data.byteLength, ms: performance.now() - from })
         if (recentReads.length > 3) recentReads.shift()
         return data
       } catch (error) {
         scarce = true
-        const patient = isBusy(error) && performance.now() - openedAt < OPEN_BUSY_MS
+        const now = performance.now()
+        failing = { cause: error, from: failing?.from ?? now, to: now }
+        const patient = isBusy(error) && now - openedAt < OPEN_BUSY_MS
         const wait = patient ? RETRY_AFTER_MS : OPEN_RETRIES_MS[attempt]
         if (wait === undefined || !opening || latestStart.get(videoElement) !== start) {
-          if (generation === seekGeneration) failedAt = performance.now()
+          if (generation === seekGeneration) failedAt = now
           throw error
         }
         await new Promise((resolve) => setTimeout(resolve, wait))
@@ -936,13 +941,28 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     }
 
     /**
+     * Tells the viewer that reads fail, once a second try did too, and only while the film stands still for them: it plays
+     * on from what has loaded. A seek that works takes nothing back by itself, since libav can still have that piece.
+     */
+    const tellOfReads = () => {
+      if (destroyed) return
+      const range = playheadRange()
+      // the sound of a film whose picture is drawn here plays on without that
+      const stands = !!pictures || !range || stopsBefore(range.end)
+      if (!failing || !stands) recovered()
+      else if (!outstandingError && failing.to - failing.from >= RETRY_AFTER_MS) {
+        reportError(labelledError('Reading the video file failed', undefined, { cause: failing.cause }), false)
+      }
+    }
+    /**
      * Whether a read failed since the last seek. Then nothing it led to is used, and a pump after `RETRY_AFTER_MS` reads it
-     * again, which is a seek: only when that fails too is the viewer told.
+     * again, which is a seek.
      */
     const readFailed = () => {
       if (failedAt === undefined) return false
       positioned = false
       reanchorOnPump = true
+      tellOfReads()
       return true
     }
 
@@ -1083,13 +1103,11 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
           await newRun()
           if (!gathering()) await flushPending()
         }
-        if (generation === seekGeneration) recovered()
+        if (generation === seekGeneration) tellOfReads()
       } catch (error) {
-        if (generation === seekGeneration) {
-          positioned = false
-          readFailed()
-        }
-        reportError(error, destroyed || generation !== seekGeneration)
+        const current = generation === seekGeneration
+        if (current) positioned = false
+        if (!current || !readFailed()) reportError(error, destroyed || !current)
       } finally {
         if (generation === seekGeneration) seeking = false
       }
@@ -1309,7 +1327,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         if (gathering()) return end
         if (behindHole(pending)) return
         await flushPending()
-        if (!stale()) recovered()
+        if (!stale()) tellOfReads()
         return stale() || pending ? undefined : end
       } catch (error) {
         if (stale() || !readFailed()) reportError(error, stale())

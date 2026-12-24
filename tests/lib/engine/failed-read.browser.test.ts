@@ -8,7 +8,9 @@ const cleanups: (() => void)[] = []
 afterEach(() => { while (cleanups.length) cleanups.pop()?.() })
 
 /** Opens a film paused. Each read asks `fails` first, and fails with the error it gives. */
-const open = async (film: string, bufferSize: number, fails: (offset: number) => boolean | Error) => {
+const open = async (
+  film: string, bufferSize: number, fails: (offset: number) => boolean | Error, videoDecode: 'auto' | 'software' = 'auto',
+) => {
   const bytes = await (await fetch(film)).arrayBuffer()
   const video = document.createElement('video')
   video.muted = true
@@ -18,8 +20,8 @@ const open = async (film: string, bufferSize: number, fails: (offset: number) =>
   const told: string[] = []
   let failed = 0
   const controller = await startPlayback({
-    ...playerAssets, videoElement: video, subtitleContainer: subtitles, length: bytes.byteLength, bufferSize,
-    onError: () => told.push('error'),
+    ...playerAssets, videoElement: video, subtitleContainer: subtitles, length: bytes.byteLength, bufferSize, videoDecode,
+    onError: (error) => told.push(((error as Error).cause as Error).message),
     onRecovered: () => told.push('recovered'),
     read: async (offset, size) => {
       await new Promise((resolve) => setTimeout(resolve, 30))
@@ -33,24 +35,65 @@ const open = async (film: string, bufferSize: number, fails: (offset: number) =>
   return { video, told, failed: () => failed, loaded: () => video.buffered.length ? video.buffered.end(video.buffered.length - 1) : 0 }
 }
 
-it('loads on once the network is back, and tells of it only when it stays away', async () => {
+it.each([
+  ['reads its last piece again', 16 << 10],
+  ['still has its last piece', 70 << 10],
+])('plays on once the network is back, and tells of it only while the film stands still, where libav %s', async (_, bufferSize) => {
   let away = false
-  const { told, failed, loaded } = await open('/step-tone.mkv', 16 << 10, () => away)
-  const goesOn = async () => {
-    const before = loaded()
-    expect(before).toBeLessThan(25)
-    away = false
-    await expect.poll(loaded).toBeGreaterThan(before + 4)
-  }
-  await expect.poll(loaded).toBeGreaterThan(2)
+  const { video, told, failed, loaded } = await open('/step-tone.mkv', bufferSize, () => away)
+  await expect.poll(loaded).toBeGreaterThan(8)
   away = true
-  await expect.poll(failed).toBeGreaterThan(0)
-  await goesOn()
+  await video.play()
+  await new Promise((resolve) => setTimeout(resolve, 3_500))
+  expect(failed()).toBeGreaterThan(2)
   expect(told).toEqual([])
+
+  const end = loaded()
+  video.currentTime = end - 0.5
+  await expect.poll(() => told).toEqual(['Failed to fetch'])
+  expect(video.currentTime).toBeGreaterThan(end - 0.5)
+  await new Promise((resolve) => setTimeout(resolve, 2_500))
+  expect(told).toEqual(['Failed to fetch'])
+  away = false
+  await expect.poll(() => video.currentTime).toBeGreaterThan(end + 1)
+  // where the first piece does not last long
+  video.playbackRate = 4
+  video.currentTime = 50.5
+  await expect.poll(() => video.currentTime).toBeGreaterThan(52)
+  expect(told).toEqual(['Failed to fetch', 'recovered'])
+})
+
+it('says nothing of reads that fail for a moment, not even where the film waits for them', async () => {
+  let until = 0
+  const { video, told, failed, loaded } = await open('/step-tone.mkv', 16 << 10, () => performance.now() < until)
+  await expect.poll(loaded).toBeGreaterThan(2)
+  until = performance.now() + 500
+  video.currentTime = 50
+  await video.play()
+  await expect.poll(() => video.currentTime).toBeGreaterThan(50.5)
+  expect(failed()).toBeGreaterThan(0)
+  expect(told).toEqual([])
+})
+
+it('takes back what it told once the viewer goes to a place that has loaded', async () => {
+  let away = false
+  const { video, told, loaded } = await open('/step-tone.mkv', 16 << 10, () => away)
+  await expect.poll(loaded).toBeGreaterThan(8)
   away = true
-  await expect.poll(() => told).toEqual(['error'])
-  await goesOn()
-  expect(told).toEqual(['error', 'recovered'])
+  video.currentTime = 50
+  await expect.poll(() => told).toEqual(['Failed to fetch'])
+  video.currentTime = 1
+  await expect.poll(() => told).toEqual(['Failed to fetch', 'recovered'])
+})
+
+it('tells of a picture that stands still, though its sound plays on', async () => {
+  let away = false
+  const { video, told, loaded } = await open('/step-tone.mkv', 16 << 10, () => away, 'software')
+  await expect.poll(loaded).toBeGreaterThan(8)
+  await video.play()
+  away = true
+  await expect.poll(() => told).toEqual(['Failed to fetch'])
+  expect(video.readyState).toBeGreaterThan(2)
 })
 
 it('plays on from a jump made while the network was away', async () => {
@@ -59,7 +102,7 @@ it('plays on from a jump made while the network was away', async () => {
   await expect.poll(loaded).toBeGreaterThan(2)
   away = true
   video.currentTime = 50
-  await expect.poll(() => told).toEqual(['error'])
+  await expect.poll(() => told).toEqual(['Failed to fetch'])
   const before = failed()
   await expect.poll(failed).toBeGreaterThan(before)
   away = false
