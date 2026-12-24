@@ -53,3 +53,12 @@ it('shows the card of an HDR film as the player shows the film', async () => {
   for (const [channel, value] of [150, 37, 39].entries()) expect(Math.abs(red![channel]! - value)).toBeLessThan(16)
   expect(document.querySelector('filter')).toBeNull()
 })
+
+it('takes the picture of a card from within the film where no index leads there', async () => {
+  const image = await card('/unlisted.ts')
+  await image.decode()
+  const context = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d')!
+  context.drawImage(image, 0, 0, 1, 1)
+  // the film gets lighter by 2 levels every second
+  expect(context.getImageData(0, 0, 1, 1).data[0]).toBeGreaterThan(20)
+})
