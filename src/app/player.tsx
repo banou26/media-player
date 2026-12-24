@@ -245,10 +245,20 @@ const NativePlayer = ({ playing, options, children }: {
   useEffect(() => {
     if (element) return playNative(element, input, { stream, play: !isOver(options.sleepTimer), report: setTrouble })
   }, [element, input])
+  // a film can have only sound, and Chromium and Firefox take a picture that they cannot decode for none, without a word
+  const [unseen, setUnseen] = useState(item.audio)
+  useEffect(() => {
+    if (!(element instanceof HTMLVideoElement)) return
+    // of a stream Safari has the metadata before the size (26.5)
+    const look = () => setUnseen(element.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && !element.videoWidth)
+    const types = ['loadeddata', 'resize']
+    for (const type of types) element.addEventListener(type, look)
+    return () => { for (const type of types) element.removeEventListener(type, look) }
+  }, [element])
   return (
     <MediaPlayer {...options} media={element} externalSubtitles={playing.subtitles} externalSubtitleSelection={playing.selected}>
       <i hidden ref={place} />
-      {trouble === 'failed' ? <Failed /> : item.audio && <AudioCover source={input} title={item.name} />}
+      {trouble === 'failed' ? <Failed /> : unseen && <AudioCover source={input} title={item.name} />}
       {trouble === 'lost' && <div className="lost" role="alert">No connection. Trying again.</div>}
       {children}
     </MediaPlayer>

@@ -225,6 +225,23 @@ it('stops a film that Safari plays in the dark, and not one that only begins so'
   await alerts(page).toEqual([refused])
 }))
 
+it('shows what a film without a picture is called, and never the name of one with a picture', () => withPage(async page => {
+  await page.evaluate(() => {
+    const names = new Set<string>()
+    new MutationObserver(() => {
+      for (const { textContent } of document.querySelectorAll('.audio-cover strong')) names.add(textContent!)
+    }).observe(document.body, { childList: true, subtree: true })
+    Object.assign(window, { names })
+  })
+  const streams = await page.evaluate(() => document.createElement('video').canPlayType('application/vnd.apple.mpegurl'))
+  for (const name of ['song.webm', 'test-video.mp4', ...streams ? ['stream/index.m3u8'] : []]) {
+    await openLink(page, '/closed/' + name)
+    await expect.poll(() => page.title()).toContain(name.split('/').at(-1)!.split('.')[0])
+    await reaches(page, 0.5)
+  }
+  expect(await page.evaluate(() => [...(window as unknown as { names: Set<string> }).names])).toEqual(['song'])
+}))
+
 it('starts a link that had failed when it is pressed again', () => withPage(async page => {
   away = true
   handlers.gone = (request, response, name) => {
