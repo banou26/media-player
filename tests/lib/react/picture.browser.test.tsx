@@ -407,8 +407,8 @@ describe('the seek preview', () => {
       const { left, width, top } = bar.getBoundingClientRect()
       const previewShows = (corners: Corners) => expect.poll(async () => {
         bar.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: left + width / 2, clientY: top }))
-        await expect.poll(() => root.querySelector('.thumbnail')!.firstElementChild).toBeTruthy()
-        return mistakes(await photograph(root.querySelector('.thumbnail')!), corners, 1 / shape)
+        const preview = root.querySelector('.thumbnail')!
+        return preview.firstElementChild ? mistakes(await photograph(preview), corners, 1 / shape) : 'nothing'
       }, { timeout: 10_000 }).toEqual([])
       const pressAndClose = async (what: string) => {
         await openPicture(root)
