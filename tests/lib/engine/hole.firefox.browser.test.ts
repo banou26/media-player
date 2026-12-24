@@ -51,8 +51,11 @@ describe.each(['passthrough', 'software'] as const)('a film with a hole in it (%
     expect(video.currentTime).toBeCloseTo(60, 0)
   }, 20_000)
 
-  it('goes on there after a jump into it', async () => {
+  it.each(['says', 'does not say, as WebKit,'])('goes on there after a jump into it in a browser that %s that it waits', async (says) => {
     const video = await open(videoDecode)
+    if (says !== 'says') {
+      Object.defineProperty(video, 'readyState', { get: () => video.seeking ? 3 : Reflect.get(HTMLMediaElement.prototype, 'readyState', video) })
+    }
     video.currentTime = 30
     await expect.poll(() => video.currentTime, { timeout: 15_000 }).toBeGreaterThan(58.5)
   }, 20_000)

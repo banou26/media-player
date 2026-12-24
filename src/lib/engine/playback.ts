@@ -1489,9 +1489,9 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     const afterHole = () => {
       const time = videoElement.currentTime
       const { paused, readyState } = videoElement
-      // WebKit keeps the readyState of before while it waits for the place that it jumped to
-      const stands = time === stoodAt
-        && (videoElement.seeking || readyState <= (paused ? HTMLMediaElement.HAVE_METADATA : HTMLMediaElement.HAVE_CURRENT_DATA))
+      // on its way to a place right behind what has loaded, WebKit 26.5 waits with a `readyState` of 3
+      const stands = time === stoodAt && ((videoElement.seeking && !playableAt(time))
+        || readyState <= (paused ? HTMLMediaElement.HAVE_METADATA : HTMLMediaElement.HAVE_CURRENT_DATA))
       stoodAt = time
       if (seeking || preparing > 0 || dragTimer !== undefined || failedAt !== undefined || reanchorOnPump) return
       if (pictures) {
