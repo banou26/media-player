@@ -134,7 +134,7 @@ it('shows each part of a broadcast in the shape it has, with the subtitles over 
 }, 40_000)
 
 it('does not start on the sound of a film whose picture it cannot decode', async () => {
-  await expect(open('software-rgb', 'software')).rejects.toThrow('This browser cannot play the codecs in this file: H264')
+  await expect(open('software-av1', 'software')).rejects.toThrow('This browser cannot play the codecs in this file: AV1')
   expect(document.querySelector('video')!.hasAttribute('src')).toBe(false)
 }, 15000)
 
