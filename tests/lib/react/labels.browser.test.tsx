@@ -54,7 +54,7 @@ const tracks = (options: { id: string, label: string }[], selectedId: string | n
   selection: { options, selectedId, select: () => {}, ...more },
 })
 
-/** The player under test, its media, and a rerender with the host's fullscreen on or off. */
+/** The player under test, its media, its store, and a rerender with the host's fullscreen on or off. */
 const mount = async ({ language, width, height, pictureInPicture = true, episodeNavigation = false, sourceSwitch = false }: { language?: string, width?: number, height?: number, pictureInPicture?: boolean, episodeNavigation?: boolean, sourceSwitch?: boolean } = {}) => {
   const media = createFakeRemoteMedia({ duration: DURATION })
   const player = (active: boolean) => (
@@ -78,7 +78,7 @@ const mount = async ({ language, width, height, pictureInPicture = true, episode
   )
   const screen = await render(player(false), sized(width, height))
   await expect.poll(() => !!screen.container.querySelector('button.settings'), { timeout: 5_000 }).toBe(true)
-  return { screen, media, root: screen.container, fullscreen: (active: boolean) => screen.rerender(player(active)) }
+  return { screen, media, root: screen.container, set: store.set!, fullscreen: (active: boolean) => screen.rerender(player(active)) }
 }
 
 const button = (root: ParentNode, name: string) => root.querySelector(`button.${name}`) as HTMLButtonElement
@@ -95,11 +95,11 @@ const tooltip = async (root: ParentNode, id: string, look?: () => void) => {
   const { left, top, width, height } = anchor.getBoundingClientRect()
   window.dispatchEvent(new PointerEvent('pointermove', { clientX: left + width / 2, clientY: top + height / 2, bubbles: true, pointerType: 'mouse' }))
   anchor.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
-  await expect.poll(() => shown()?.textContent ?? '', { timeout: 5_000 }).not.toBe('')
+  await expect.poll(() => shown()?.textContent ?? '', { timeout: 5_000, interval: 10 }).not.toBe('')
   const text = shown()!.textContent!
   look?.()
   anchor.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }))
-  await expect.poll(() => !!shown(), { timeout: 5_000 }).toBe(false)
+  await expect.poll(() => !!shown(), { timeout: 5_000, interval: 10 }).toBe(false)
   return text
 }
 
@@ -113,7 +113,8 @@ const row = (root: ParentNode, popover: string, index: number) =>
 const SETTINGS = ['Audio', 'Subtitles', 'Quality', 'Chapters', 'Playback speed']
 const setting = (root: ParentNode, name: string) => row(root, 'menu', SETTINGS.indexOf(name))
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
+/** Until what was pressed or told has been drawn. */
+const settle = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
 
 /** Turns on the subtitles that have lines, from the open menu, and goes through the settings to the page that lists them. */
 const openLines = async (root: ParentNode, look: (settings: string) => void) => {
@@ -631,65 +632,79 @@ const SUBTITLE_SETTINGS: SubtitleSettingsControl = {
 const CATALOGUES = import.meta.glob<Record<string, string>>('../../../src/lib/locales/*.json', { import: 'default' })
 
 describe('at a phone\'s width', () => {
-  it.each(['en', ...LANGUAGES])('%s keeps the bar, its menus, its tooltips, the errors and the skip offer inside the player', async (language) => {
-    await page.viewport(390, 844)
+  /** Goes through what the chrome can show, and keeps what does not fit in it. */
+  const goThrough = async ({ language, root, media, set }: { language: string } & Awaited<ReturnType<typeof mount>>) => {
+    if (language !== 'en') await translated(root)
+    const words = await CATALOGUES[`../../../src/lib/locales/${language}.json`]?.()
+    const found: string[] = []
+    const look = (state: string) => found.push(...overflowing(root).map((problem) => `${language}, ${state}: ${problem}`))
+    look('at rest')
+    for (const id of ['play', 'sound', 'source-switch', 'subtitles', 'settings', 'full-screen']) await tooltip(root, id, () => look(`${id} tooltip`))
+    set({
+      volumeNormalizer: { enabled: true, available: false, setEnabled: nothing },
+      autoplayNext: { enabled: true, setEnabled: nothing },
+      ambientMode: { enabled: true, setEnabled: nothing },
+      details: DETAILS,
+      frameRate: 24_000 / 1001,
+      subtitleSettings: SUBTITLE_SETTINGS,
+      sleepTimer: { value: 'episode', setValue: nothing },
+      picture: { turn: 270, mirror: true, fill: false, rotate: nothing, toggleMirror: nothing, setFill: nothing, reset: nothing },
+      soundPresets: { chosen: 'clearerVoices', choose: nothing },
+      soundOutput: { chosen: null, outputs: [], find: async () => {}, choose: async () => {} },
+    })
+    button(root, 'settings').click()
+    await settle()
+    look('settings menu')
+    const opens = (label: string) =>
+      [...root.querySelectorAll<HTMLElement>('.popover.menu > div')].find((row) => row.firstElementChild!.textContent === (words?.[label] ?? label))!
+    for (const label of PAGES) {
+      opens(label).click()
+      await settle()
+      look(`${label} page`)
+      root.querySelector<HTMLElement>('.popover .back')!.click()
+      await settle()
+    }
+    button(root, 'settings').click()
+    button(root, 'subtitles').click()
+    await settle()
+    look('subtitles menu')
+    await openLines(root, () => look('subtitle settings menu'))
+    look('lines menu')
+    button(root, 'subtitles').click()
+    // enough rows to reach the panel's cap
+    set({ playbackErrors: [...ERRORS, ...ERRORS, ...ERRORS] })
+    await expect.poll(() => !!button(root, 'errors'), { timeout: 5_000 }).toBe(true)
+    button(root, 'errors').click()
+    await settle()
+    look('errors panel')
+    button(root, 'errors').click()
+    for (const time of [15, 75]) {
+      media.advanceTo(time)
+      await expect.poll(() => getComputedStyle(root.querySelector('button.skip-chapter') ?? document.body).visibility, { timeout: 5_000 }).toBe('visible')
+      look(`skip offer at ${time}`)
+    }
+    return { root, found, look, opens }
+  }
+
+  it('keeps the bar, its menus, its tooltips, the errors and the skip offer inside the player in every language', async () => {
+    const languages = ['en', ...LANGUAGES]
+    // one player below the other, all gone through at the same time, since that is mostly waiting
+    await page.viewport(390, 220 * languages.length)
     try {
-      const { root, media } = await mount({ language, width: 390, height: 220, episodeNavigation: true, sourceSwitch: true })
-      if (language !== 'en') await translated(root)
-      const words = await CATALOGUES[`../../../src/lib/locales/${language}.json`]?.()
-      const found: string[] = []
-      const look = (state: string) => found.push(...overflowing(root).map((problem) => `${state}: ${problem}`))
-      look('at rest')
-      for (const id of ['play', 'sound', 'source-switch', 'subtitles', 'settings', 'full-screen']) await tooltip(root, id, () => look(`${id} tooltip`))
-      store.set!({
-        volumeNormalizer: { enabled: true, available: false, setEnabled: nothing },
-        autoplayNext: { enabled: true, setEnabled: nothing },
-        ambientMode: { enabled: true, setEnabled: nothing },
-        details: DETAILS,
-        frameRate: 24_000 / 1001,
-        subtitleSettings: SUBTITLE_SETTINGS,
-        sleepTimer: { value: 'episode', setValue: nothing },
-        picture: { turn: 270, mirror: true, fill: false, rotate: nothing, toggleMirror: nothing, setFill: nothing, reset: nothing },
-        soundPresets: { chosen: 'clearerVoices', choose: nothing },
-        soundOutput: { chosen: null, outputs: [], find: async () => {}, choose: async () => {} },
-      })
-      button(root, 'settings').click()
-      await settle()
-      look('settings menu')
-      const opens = (label: string) =>
-        [...root.querySelectorAll<HTMLElement>('.popover.menu > div')].find((row) => row.firstElementChild!.textContent === (words?.[label] ?? label))!
-      for (const label of PAGES) {
-        opens(label).click()
+      const players = []
+      for (const language of languages) players.push({ language, ...await mount({ language, width: 390, height: 220, episodeNavigation: true, sourceSwitch: true }) })
+      const all = await Promise.all(players.map((player) => goThrough(player).catch((cause) => { throw new Error(player.language, { cause }) })))
+      // one after the other, since the field for a name takes the focus, which closes every other menu
+      for (const { root, look, opens } of all) {
+        button(root, 'settings').click()
         await settle()
-        look(`${label} page`)
-        root.querySelector<HTMLElement>('.popover .back')!.click()
+        opens(LABELS.chapters).click()
         await settle()
+        root.querySelector<HTMLElement>('.moment button')!.click()
+        await settle()
+        look('renaming a moment')
       }
-      opens(LABELS.chapters).click()
-      await settle()
-      root.querySelector<HTMLElement>('.moment button')!.click()
-      await settle()
-      look('renaming a moment')
-      button(root, 'settings').click()
-      button(root, 'subtitles').click()
-      await settle()
-      look('subtitles menu')
-      await openLines(root, () => look('subtitle settings menu'))
-      look('lines menu')
-      button(root, 'subtitles').click()
-      // enough rows to reach the panel's cap
-      store.set!({ playbackErrors: [...ERRORS, ...ERRORS, ...ERRORS] })
-      await expect.poll(() => !!button(root, 'errors'), { timeout: 5_000 }).toBe(true)
-      button(root, 'errors').click()
-      await settle()
-      look('errors panel')
-      button(root, 'errors').click()
-      for (const time of [15, 75]) {
-        media.advanceTo(time)
-        await expect.poll(() => getComputedStyle(root.querySelector('button.skip-chapter') ?? document.body).visibility, { timeout: 5_000 }).toBe('visible')
-        look(`skip offer at ${time}`)
-      }
-      expect(found).toEqual([])
+      expect(all.flatMap(({ found }) => found)).toEqual([])
     } finally {
       await page.viewport(1280, 720)
     }
