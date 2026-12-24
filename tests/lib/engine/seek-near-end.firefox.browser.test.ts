@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vite-plus/test'
+import { server } from 'vite-plus/test/browser'
 
 import { startPlayback } from '../../../src/lib/engine'
 import { playerAssets } from '../../../src/asset-urls'
@@ -43,6 +44,9 @@ import { playerAssets } from '../../../src/asset-urls'
  * engines.
  */
 const FIXTURES = ['/loud-tone.mkv', '/short-audio-tone.mkv', '/short-video-tone.mkv']
+
+// what is the player's own doing, as what it reads and when, is looked at once
+const inChromium = it.skipIf(server.browser === 'firefox')
 
 const cleanups: (() => void)[] = []
 afterEach(() => {
@@ -93,10 +97,11 @@ const open = async (fixture: string, bufferSize?: number) => {
   return { video, controller, reads, mediaSource, sourceBuffer, source, held, release }
 }
 
-// the whole file read and its end signalled, then the MediaSource reopened
-const buffered = async (fixture: string, bufferSize?: number) => {
+// the whole file read, or what there is `from` a time on, and its end signalled, then the MediaSource reopened
+const buffered = async (fixture: string, { bufferSize, from }: { bufferSize?: number, from?: number } = {}) => {
   const opened = await open(fixture, bufferSize)
-  const { mediaSource, sourceBuffer } = opened
+  const { video, mediaSource, sourceBuffer } = opened
+  if (from) await seek(video, from)
   await expect.poll(() => mediaSource.readyState, { timeout: 30_000 }).toBe('ended')
   const reopen = async (start = 0, end = 0.5) => {
     // the player may still be taking away what was played
@@ -109,15 +114,24 @@ const buffered = async (fixture: string, bufferSize?: number) => {
   return { ...opened, reopen }
 }
 
-it.each([...FIXTURES, '/shorter-audio-tone.mkv'])('plays %s to the end from a seek 2 s before its buffered end', async (fixture) => {
-  const { video, reopen } = await buffered(fixture)
-  await seek(video, 20)
+it.each(FIXTURES)('plays %s to the end from a seek 2 s before its buffered end', async (fixture) => {
+  const { video, reopen } = await buffered(fixture, { from: 20 })
   await video.play()
-  await new Promise((done) => setTimeout(done, 1_000))
+  await expect.poll(() => video.currentTime).toBeGreaterThan(20.1)
   await reopen()
+  video.playbackRate = 4
   video.currentTime = video.duration - 2
   await expect.poll(() => video.ended, { timeout: 8_000 }).toBe(true)
   // where the longer track ends
+  expect(video.currentTime).toBeGreaterThan(29.9)
+})
+
+it('plays a film whose sound ends 1 s early to the end from within that second, though its MediaSource was reopened there', async () => {
+  const { video, reopen } = await buffered('/shorter-audio-tone.mkv', { from: 20 })
+  await seek(video, video.duration - 0.6)
+  await reopen(20, 21)
+  await video.play()
+  await expect.poll(() => video.ended, { timeout: 8_000 }).toBe(true)
   expect(video.currentTime).toBeGreaterThan(29.9)
 })
 
@@ -127,8 +141,8 @@ it.each(['/loud-tone.mkv', '/short-audio-tone.mkv'])('plays %s to the end from a
   await video.play()
   // the front evicted, so the seek back re-positions the remuxer there
   await expect.poll(() => video.buffered.start(0), { timeout: 6_000 }).toBeGreaterThan(0.5)
-  video.currentTime = 0.2
-  await new Promise((done) => setTimeout(done, 1_500))
+  await seek(video, 0.2)
+  video.playbackRate = 4
   video.currentTime = video.duration - 2
   await expect.poll(() => video.ended, { timeout: 12_000 }).toBe(true)
 }, 30_000)
@@ -146,21 +160,21 @@ it('ends a film that it decodes itself after a jump into its last moments, and k
   expect(appendBuffer).not.toHaveBeenCalled()
 })
 
-it.each(['/loud-tone.mkv', '/short-audio-tone.mkv'])('reads no more on a move near the end of %s after a seek back than a remuxer seek there', async (fixture) => {
-  const { video, reads } = await buffered(fixture, 32_768)
+inChromium.each(['/loud-tone.mkv', '/short-audio-tone.mkv'])('reads no more on a move near the end of %s after a seek back than a remuxer seek there', async (fixture) => {
+  const { video, reads } = await buffered(fixture, { bufferSize: 32_768 })
   await seek(video, 21)
   await video.play()
   await expect.poll(() => video.buffered.start(0), { timeout: 6_000 }).toBeGreaterThan(0.5)
-  video.currentTime = 0.2
-  await new Promise((done) => setTimeout(done, 1_500))
+  await seek(video, 0.2)
   const before = reads.length
+  video.playbackRate = 4
   video.currentTime = video.duration - 2
   await expect.poll(() => video.ended, { timeout: 12_000 }).toBe(true)
   await new Promise((done) => setTimeout(done, 1_000))
   expect(reads.length - before).toBeLessThanOrEqual(4)
 }, 30_000)
 
-it('plays on through a hole under 1 s before the buffered end while a seek back re-reads slowly', async () => {
+inChromium('plays on through a hole under 1 s before the buffered end while a seek back re-reads slowly', async () => {
   const { video, controller, mediaSource, source, held } = await open('/short-gop-tone.mkv', 32_768)
   const hold = controller.indexes.find(({ timestamp }) => timestamp >= 8)!.pos
   source.holdFrom = hold
@@ -174,13 +188,16 @@ it('plays on through a hole under 1 s before the buffered end while a seek back 
   expect(video.buffered.length).toBe(2)
   const hole = video.buffered.start(1)
   expect(hole - video.buffered.end(0)).toBeLessThan(1)
-  source.delay = 2_500
-  video.currentTime = 5
+  source.delay = 1_500
+  video.currentTime = hole - 2.5
   await video.play()
+  // the control: it stands still at the hole before that is read
+  await expect.poll(() => video.currentTime > hole - 1.2 && video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA, { interval: 10 }).toBe(true)
+  expect(video.buffered.length).toBe(2)
   await expect.poll(() => video.currentTime, { timeout: 25_000 }).toBeGreaterThan(hole + 1)
 }, 50_000)
 
-it.each(['/loud-tone.mkv', '/short-audio-tone.mkv'])('stays at the end of %s on a move there while its removed end is read again', async (fixture) => {
+inChromium.each(['/loud-tone.mkv', '/short-audio-tone.mkv'])('stays at the end of %s on a move there while its removed end is read again', async (fixture) => {
   const { video, reopen, source, release } = await buffered(fixture)
   const duration = video.duration
   await reopen(20, duration)
@@ -193,7 +210,7 @@ it.each(['/loud-tone.mkv', '/short-audio-tone.mkv'])('stays at the end of %s on 
   expect(video.currentTime).toBeGreaterThan(duration - 1)
 })
 
-it('signals no end queued before a move until the move\'s remuxer seek has appended', async () => {
+inChromium('signals no end queued before a move until the move\'s remuxer seek has appended', async () => {
   const { video, mediaSource, sourceBuffer } = await buffered('/short-video-tone.mkv')
   await seek(video, 20)
   await video.play()
@@ -220,8 +237,8 @@ it('signals no end queued before a move until the move\'s remuxer seek has appen
   await expect.poll(() => video.ended, { timeout: 8_000 }).toBe(true)
 })
 
-it.each(FIXTURES)('reads nothing for a prepared seek 2 s before the buffered end of %s', async (fixture) => {
-  const { video, controller, reads, reopen } = await buffered(fixture)
+inChromium.each(FIXTURES)('reads nothing for a prepared seek 2 s before the buffered end of %s', async (fixture) => {
+  const { video, controller, reads, reopen } = await buffered(fixture, { from: 20 })
   await reopen()
   const before = reads.length
   await controller.prepareSeek(video.duration - 2)
