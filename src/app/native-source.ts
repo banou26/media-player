@@ -58,7 +58,7 @@ export const playNative = (
     })
     opened.on(Hls.Events.ERROR, (_, { fatal, type, frag, response }) => {
       const status = response?.code ?? 0
-      if (status >= 400 && status < 500 && typeof frag?.sn === 'number' && missing++ < 5) {
+      if (status >= 400 && status < 500 && status !== 429 && typeof frag?.sn === 'number' && missing++ < 5) {
         // What a list says of a piece it does not have. hls.js then goes on behind it, which it does by itself in live streams only.
         frag.gap = true
         frag.tagList.push(['GAP'])

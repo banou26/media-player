@@ -212,11 +212,12 @@ it('starts a link that had failed when it is pressed again', () => withPage(asyn
   await alerts(page).toEqual([])
 }))
 
-/** Takes so many requests in five seconds, those it refuses among them, as many servers do. */
-const strict = (most: number) => {
+/** Takes so many requests of a kind in five seconds, those it refuses among them, as many servers do. */
+const strict = (most: number, counts = (_name: string) => true) => {
   const asked: number[] = []
   let refused = 0
   const handler: Handler = (request, response, name) => {
+    if (!counts(name)) return file(request, response, name)
     const now = Date.now()
     asked.push(now)
     if (asked.filter(at => at > now - 5_000).length <= most) return file(request, response, name)
@@ -274,6 +275,20 @@ it('goes on in the queue past a film and a song whose server stays busy', () => 
   await nearEnd(page)
   await current(page).toBe('Four')
 }))
+
+it('waits for the pieces of a stream that a busy server holds back', () => withPage(async page => {
+  const { handler, refused } = strict(6, name => name.endsWith('.ts'))
+  handlers.crowded = (request, response, name) => handler(request, response, 'stream/' + name)
+  await openLink(page, '/crowded/index.m3u8')
+  await expect.poll(refused).toBeGreaterThan(0)
+  const times: number[] = []
+  await expect.poll(async () => {
+    times.push(await time(page))
+    return times.at(-1)
+  }, { timeout: 60_000, interval: 200 }).toBeGreaterThan(14)
+  // it never jumps
+  expect(Math.max(...times.slice(1).map((now, index) => now - times[index]))).toBeLessThan(1.5)
+}), 90_000)
 
 it('goes past pieces that a stream has lost', () => withPage(async page => {
   handlers.holes = (request, response, name) => {
