@@ -156,7 +156,8 @@ it('goes on where a song was once its server is back, playing or paused', () => 
     if (!cut || !from) return file(request, response, 'song.wav')
     const start = Number(from)
     response.writeHead(206, { ...cors, 'content-type': 'audio/wav', 'content-length': song.length - start, 'content-range': `bytes ${start}-${song.length - 1}/${song.length}` })
-    response.write(song.subarray(start, start + 500_000))
+    // nothing behind that, however often the browser asks
+    response.write(song.subarray(start, 500_000))
     setTimeout(() => {
       away = true
       response.destroy()
