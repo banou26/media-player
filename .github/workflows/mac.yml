@@ -1,6 +1,6 @@
 name: Mac
 
-# Does a film with sound play in Safari's engine on GitHub's Mac, which has no speaker? With one that is only software?
+# Where does Safari's engine stand still on GitHub's Mac?
 on:
   push:
     branches: [proof/mac]
@@ -11,14 +11,18 @@ permissions:
 jobs:
   play:
     runs-on: macos-15
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: npm ci && npx playwright install webkit && brew install -q ffmpeg
-      - run: mkdir -p public && node tests/live/one-film.mjs "$PWD" ensureStepFixture ensurePictureTallFixture; ls -la public
-      - run: system_profiler SPAudioDataType; sw_vers; sysctl -n hw.ncpu hw.memsize
-      - run: node tests/live/plays.mjs
-      - run: brew install --cask blackhole-2ch && sudo launchctl kickstart -kp system/com.apple.audio.coreaudiod; sleep 3; system_profiler SPAudioDataType
-      - run: node tests/live/plays.mjs
+      - run: npm ci && npx playwright install webkit
+      - uses: ./.github/actions/films
+      - run: ADDRESS=$(cat tests/live/address) perl -e 'alarm 90; exec @ARGV' node tests/live/check.mjs webkit || true
+      - run: ADDRESS=$(cat tests/live/address) perl -e 'alarm 90; exec @ARGV' node tests/live/steps.mjs || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: seen-mac
+          include-hidden-files: true
+          path: .vitest-attachments/
