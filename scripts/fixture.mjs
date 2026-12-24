@@ -1209,6 +1209,18 @@ export const ensureOpenGroupsFixture = async () => {
   return path
 }
 
+/** A minute and a half in a container without an index, and with a picture that gets lighter by 2 levels every second. */
+export const ensureUnlistedFixture = async () => {
+  const path = PUBLIC_DIR + 'unlisted.ts'
+  if (await exists(path)) return path
+  await mkdir(PUBLIC_DIR, { recursive: true })
+  await run('ffmpeg', [
+    '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', "color=black:s=64x64:r=4:d=90,format=gray,geq=lum='16+2*T',format=yuv420p",
+    '-f', 'lavfi', '-i', 'sine=frequency=440:duration=90', '-c:v', 'libx264', '-crf', '8', '-g', '8', '-c:a', 'aac', path,
+  ])
+  return path
+}
+
 /** picture-time.mkv from its frame 288 on, cut without encoding: it still has the 48 pictures from the keyframe before that on. */
 export const ensureTrimmedFixture = async () => {
   const path = PUBLIC_DIR + 'trimmed.mp4'
@@ -1250,7 +1262,7 @@ const softwareFixtures = [
 ]
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  for (const make of [...softwareFixtures, ensureNormalizerFixtures, ensureLoudFixture, ensureCueFixture, ensureStepFixture, ensureTrimmedFixture, ensureOpenGroupsFixture, ensureLongGopFixture, ensureSparseKeyframesFixture, ensurePictureEndsFixture, ensureShortAudioFixture, ensureShortVideoFixture, ensureShorterAudioFixture, ensureShortGopFixture, ensureEac3Fixture, ensureFixture, ensureHdrFixture, ensureNativeFixture, ensureScaleFixture, ensureSeekFixture, ensureSubRipFixture, ensureJumpFixture, ensureJumpMp4Fixture, ensureMatrixFixture, ensureMatrixDefaultFixture, ensureHeaderFixture, ensureCjkFixture, ensureStallFixture, ensureThumbnailFixture, ensureChapterFixture, ensureAnimeFixture, ensureFrameStepFixture, ensureFrameStep60Fixture, ensurePictureTimeFixture, ensurePictureWideFixture, ensurePictureTallFixture, ensurePictureTurnedFixture, ensurePictureTurnedHi10Fixture, ensurePictureTurnedMatroskaFixture, ensureTwoShapesFixture, ensureLanguagesFixture, ensureLanguagesUndFixture, ensureMarkedTracksFixture, ensureStreamFixture, ensureSongFixture]) {
+  for (const make of [...softwareFixtures, ensureNormalizerFixtures, ensureLoudFixture, ensureCueFixture, ensureStepFixture, ensureTrimmedFixture, ensureUnlistedFixture, ensureOpenGroupsFixture, ensureLongGopFixture, ensureSparseKeyframesFixture, ensurePictureEndsFixture, ensureShortAudioFixture, ensureShortVideoFixture, ensureShorterAudioFixture, ensureShortGopFixture, ensureEac3Fixture, ensureFixture, ensureHdrFixture, ensureNativeFixture, ensureScaleFixture, ensureSeekFixture, ensureSubRipFixture, ensureJumpFixture, ensureJumpMp4Fixture, ensureMatrixFixture, ensureMatrixDefaultFixture, ensureHeaderFixture, ensureCjkFixture, ensureStallFixture, ensureThumbnailFixture, ensureChapterFixture, ensureAnimeFixture, ensureFrameStepFixture, ensureFrameStep60Fixture, ensurePictureTimeFixture, ensurePictureWideFixture, ensurePictureTallFixture, ensurePictureTurnedFixture, ensurePictureTurnedHi10Fixture, ensurePictureTurnedMatroskaFixture, ensureTwoShapesFixture, ensureLanguagesFixture, ensureLanguagesUndFixture, ensureMarkedTracksFixture, ensureStreamFixture, ensureSongFixture]) {
     const path = await make()
     const { size } = await stat(path)
     console.log(`fixture ready: ${path} (${size} bytes)`)
