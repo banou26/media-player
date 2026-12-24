@@ -1,4 +1,4 @@
-import type { GeneratedThumbnail, ThumbnailGenerator } from '../../engine'
+import type { GeneratedThumbnail, ThumbnailGenerator, ThumbnailGeneratorOptions } from '../../engine'
 import type { DownloadedRange } from '../source-feature'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -28,6 +28,8 @@ export type UseSeekThumbnailsOptions = {
    * asked where there are `downloadedRanges`, which cost the film nothing.
    */
   filling?: () => boolean
+  /** The subtitle lines that the film lacks, undefined for none. They are read before the previews that wait. */
+  lines?: ThumbnailGeneratorOptions['lines']
 }
 
 export type SeekThumbnails = {
@@ -42,7 +44,7 @@ export type SeekThumbnails = {
 }
 
 export const useSeekThumbnails = ({
-  publicPath, workerUrl, length, read, downloadedRanges, filling,
+  publicPath, workerUrl, length, read, downloadedRanges, filling, lines,
 }: UseSeekThumbnailsOptions): SeekThumbnails => {
   const [thumbnails, setThumbnails] = useState<GeneratedThumbnail[]>([])
   const generatorRef = useRef<ThumbnailGenerator | null>(null)
@@ -58,6 +60,8 @@ export const useSeekThumbnails = ({
   rangesRef.current = ranges
   const heldRef = useRef(filling)
   heldRef.current = ranges ? undefined : filling
+  const linesRef = useRef(lines)
+  linesRef.current = lines
   const pointedRef = useRef<number>(undefined)
   const retryOnHead = useRef<(() => void) | null>(null)
 
@@ -84,6 +88,7 @@ export const useSeekThumbnails = ({
         read: (offset, size) => readRef.current!(offset, size),
         onThumbnails: (next) => { if (!signal.aborted) setThumbnails(next) },
         filling: held,
+        lines: () => linesRef.current?.(),
         signal,
       }).then((created) => {
         if (signal.aborted) {

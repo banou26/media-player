@@ -13,8 +13,8 @@ import { playerAssets } from '../../../src/asset-urls'
  * libav-wasm hands the player ASS only, so a SubRip track has to be converted on the way. A track
  * that arrives with no `[Events]` format is dropped, and its line never shows.
  *
- * It plays into the line rather than seeking there, because a seek past what has been read skips a
- * line that started before the seek's keyframe, on any track.
+ * It plays into the line rather than seeking there, so that it comes with the film. After a seek the
+ * worker of the previews hands over a line that started before the seek's keyframe.
  */
 const FIXTURE = '/subtitle-subrip.mkv'
 const BOX = { width: 1920, height: 1080 }

@@ -733,6 +733,9 @@ export const usePlayback = (
           bufferedEnd: !!onOutputRef.current,
           simpleMode: simpleModeRef.current,
           onSimpleCues: (cues, textOnly) => { if (!cancelled) onSimpleCuesRef.current?.(cues, textOnly) },
+          onEarlierLines: () => {
+            if (!cancelled) player.setSourceState({ subtitleCues: () => controllerRef.current?.subtitleCues() ?? [] })
+          },
           onSubtitleStreams: (subtitles) => {
             if (cancelled) return
             streams.current.subtitles = subtitles

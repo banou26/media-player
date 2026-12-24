@@ -230,6 +230,53 @@ export const ensureSubRipFixture = async () => {
   return SUBRIP_FIXTURE_PATH
 }
 
+export const JUMP_FIXTURE = 'subtitle-jump.mkv'
+export const JUMP_MP4_FIXTURE = 'subtitle-jump.mp4'
+
+/**
+ * Ninety seconds with a keyframe every ten, and three lines, as ASS in English and as SubRip in French. The first is at the
+ * top of the picture from 59 to 64 s, so it is on at the keyframe before which it begins. The others are at the bottom, from
+ * 61 to 64 s and from 66 to 68 s.
+ */
+export const ensureJumpFixture = async () => {
+  const path = PUBLIC_DIR + JUMP_FIXTURE
+  if (await exists(path)) return path
+  await mkdir(PUBLIC_DIR, { recursive: true })
+
+  const lines = [['00:00:59', '00:01:04', '{\\an8}Before'], ['00:01:01', '00:01:04', 'During'], ['00:01:06', '00:01:08', 'After']]
+  const [ass, srt] = [path + '.ass', path + '.srt']
+  const [start] = SCALE_HEADER.split('Dialogue:')
+  await writeFile(ass, start + lines.map(([from, to, text]) =>
+    `Dialogue: 0,${from.slice(1)}.00,${to.slice(1)}.00,Default,,0,0,0,,${text}\n`).join(''))
+  await writeFile(srt, lines.map(([from, to, text], index) => `${index + 1}\n${from},000 --> ${to},000\n${text}\n`).join('\n'))
+  await run('ffmpeg', [
+    '-y', '-loglevel', 'error',
+    '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=12:duration=90',
+    '-f', 'lavfi', '-i', 'sine=frequency=440:duration=90',
+    '-i', ass, '-i', srt,
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-g', '120', '-keyint_min', '120', '-sc_threshold', '0',
+    '-c:a', 'aac',
+    '-c:s', 'copy',
+    '-map', '0:v', '-map', '1:a', '-map', '2:s', '-map', '3:s',
+    '-metadata:s:s:0', 'language=eng', '-metadata:s:s:1', 'language=fre',
+    path,
+  ])
+  for (const file of [ass, srt]) await rm(file, { force: true })
+  return path
+}
+
+/** The same film as mp4, with the French lines. */
+export const ensureJumpMp4Fixture = async () => {
+  const path = PUBLIC_DIR + JUMP_MP4_FIXTURE
+  if (await exists(path)) return path
+  await run('ffmpeg', [
+    '-y', '-loglevel', 'error', '-i', await ensureJumpFixture(),
+    '-map', '0:v', '-map', '0:a', '-map', '0:s:1', '-c', 'copy', '-c:s', 'mov_text',
+    path,
+  ])
+  return path
+}
+
 export const MATRIX_FIXTURE = 'subtitle-matrix.mkv'
 export const MATRIX_FIXTURE_PATH = PUBLIC_DIR + MATRIX_FIXTURE
 
@@ -1195,7 +1242,7 @@ const softwareFixtures = [
 ]
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  for (const make of [...softwareFixtures, ensureNormalizerFixtures, ensureLoudFixture, ensureCueFixture, ensureStepFixture, ensureOpenGroupsFixture, ensureLongGopFixture, ensureSparseKeyframesFixture, ensurePictureEndsFixture, ensureShortAudioFixture, ensureShortVideoFixture, ensureShorterAudioFixture, ensureShortGopFixture, ensureEac3Fixture, ensureFixture, ensureHdrFixture, ensureNativeFixture, ensureScaleFixture, ensureSeekFixture, ensureSubRipFixture, ensureMatrixFixture, ensureMatrixDefaultFixture, ensureHeaderFixture, ensureCjkFixture, ensureStallFixture, ensureThumbnailFixture, ensureChapterFixture, ensureAnimeFixture, ensureFrameStepFixture, ensureFrameStep60Fixture, ensurePictureTimeFixture, ensurePictureWideFixture, ensurePictureTallFixture, ensurePictureTurnedFixture, ensurePictureTurnedHi10Fixture, ensurePictureTurnedMatroskaFixture, ensureTwoShapesFixture, ensureLanguagesFixture, ensureLanguagesUndFixture, ensureMarkedTracksFixture, ensureStreamFixture, ensureSongFixture]) {
+  for (const make of [...softwareFixtures, ensureNormalizerFixtures, ensureLoudFixture, ensureCueFixture, ensureStepFixture, ensureOpenGroupsFixture, ensureLongGopFixture, ensureSparseKeyframesFixture, ensurePictureEndsFixture, ensureShortAudioFixture, ensureShortVideoFixture, ensureShorterAudioFixture, ensureShortGopFixture, ensureEac3Fixture, ensureFixture, ensureHdrFixture, ensureNativeFixture, ensureScaleFixture, ensureSeekFixture, ensureSubRipFixture, ensureJumpFixture, ensureJumpMp4Fixture, ensureMatrixFixture, ensureMatrixDefaultFixture, ensureHeaderFixture, ensureCjkFixture, ensureStallFixture, ensureThumbnailFixture, ensureChapterFixture, ensureAnimeFixture, ensureFrameStepFixture, ensureFrameStep60Fixture, ensurePictureTimeFixture, ensurePictureWideFixture, ensurePictureTallFixture, ensurePictureTurnedFixture, ensurePictureTurnedHi10Fixture, ensurePictureTurnedMatroskaFixture, ensureTwoShapesFixture, ensureLanguagesFixture, ensureLanguagesUndFixture, ensureMarkedTracksFixture, ensureStreamFixture, ensureSongFixture]) {
     const path = await make()
     const { size } = await stat(path)
     console.log(`fixture ready: ${path} (${size} bytes)`)
