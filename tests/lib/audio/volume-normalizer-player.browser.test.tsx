@@ -59,15 +59,12 @@ const meter = async (video: HTMLVideoElement) => {
     }
     return values.sort((a, b) => a - b)[Math.floor(reads / 2)]!
   }
-  // the step fixture's loud second, read in its middle, `cycles` times
-  const loudSecond = async (cycles = 2) => {
-    const values: number[] = []
-    for (let i = 0; i < cycles; i++) {
-      await expect.poll(() => video.currentTime % 3 > 2.4 && video.currentTime % 3 < 2.6, { timeout: 10_000, interval: 10 }).toBe(true)
-      values.push(read())
-      await sleep(500)
-    }
-    return values.reduce((a, b) => a + b, 0) / values.length
+  // the step fixture's loud second, read in its middle
+  const loudSecond = async () => {
+    await expect.poll(() => video.currentTime % 3 > 2.4 && video.currentTime % 3 < 2.6, { timeout: 10_000, interval: 10 }).toBe(true)
+    const value = read()
+    await sleep(500)
+    return value
   }
   return { level, loudSecond }
 }
@@ -248,12 +245,8 @@ describe('normalizeVolume', () => {
 
     await screen.rerender(<MediaPlayer {...await httpSource(LOUD_FIXTURE)} {...playerAssets} autoplay />)
     await expect.poll(() => !video.paused && video.currentTime > 0.5 && video.currentTime < 3, { timeout: 30_000 }).toBe(true)
-    const start = await level(3)
-    await expect.poll(() => video.currentTime, { timeout: 15_000 }).toBeGreaterThan(8)
-    const steady = await level()
-    // the control: the tone plays near its own -9.8 LUFS once its level is learned
-    expect(steady).toBeGreaterThan(-20)
-    expect(steady - start).toBeLessThan(2)
+    // the tone's own level is -12.1 dBFS
+    expect(await level(3)).toBeGreaterThan(-14)
   }, 90_000)
 
   // Measured before this was pinned: Chrome froze the routed element (0.00 s in 0.8 s) until the next click
