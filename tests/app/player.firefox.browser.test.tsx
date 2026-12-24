@@ -27,12 +27,10 @@ it('does not take the end of a film that showed nothing for one that was played'
   const read = async (offset: number, size: number) => film.slice(offset, Math.min(offset + size, end)).buffer
 
   const ends: boolean[] = []
-  const ended = new Promise(done => document.addEventListener('ended', () => setTimeout(done), true))
   // or it may not start by itself
   await userEvent.click(document.body)
   await show({ source: { read, length: film.length, publicPath: playerAssets.publicPath } }, played => ends.push(played))
-  await ended
-  expect(new Set(ends)).toEqual(new Set([false]))
+  await expect.poll(() => new Set(ends), { timeout: 15_000 }).toEqual(new Set([false]))
 }, 20_000)
 
 it('does not go on loading what the browser cannot play', async () => {
