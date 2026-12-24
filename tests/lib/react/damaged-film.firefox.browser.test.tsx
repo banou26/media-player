@@ -92,10 +92,13 @@ describe('a film with damaged spots', () => {
 
   it('goes on at the next keyframe where they are 10 s apart, and shows what comes before', async () => {
     const { video } = await play(0, (bytes, at) => garbleLength(bytes, at(PICTURE, 10)), { name: 'long-gop.mkv' })
+    const jumps: number[] = []
+    video.addEventListener('seeking', () => jumps.push(video.currentTime))
     video.playbackRate = 4
     await expect.poll(() => video.currentTime > 6 && video.currentTime < 10, wait).toBe(true)
-    await expect.poll(() => video.currentTime, wait).toBeGreaterThan(10.5)
-    expect(video.currentTime).toBeGreaterThan(20)
+    // a busy Firefox plays on for up to a second behind 10 s before it says that it failed
+    await expect.poll(() => video.currentTime, wait).toBeGreaterThan(21)
+    expect(jumps.at(-1)).toBeGreaterThan(20)
   }, 150_000)
 
   it('shows what comes before one on a slow line, where a film starts with more of it at once', async () => {
