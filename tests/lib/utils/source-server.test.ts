@@ -5,17 +5,19 @@ import { inputToRemuxerInput } from '../../../src/lib/utils/source'
 const url = 'https://example.test/video.mkv'
 const LENGTH = 1_000_000
 
-/** What the server answers to a range. */
-let answer: (range: string) => Response | Promise<Response>
+/** What the server answers to a range, and to HEAD, which names none. */
+let answer: (range?: string) => Response | Promise<Response>
 /** When it was asked, in seconds. */
 let asked: number[]
 const refuse = (status: number) => () => new Response(null, { status })
 const gone = () => Promise.reject(new TypeError('Failed to fetch'))
-const give = (range: string) => {
-  const [, from, to] = /^bytes=(\d+)-(\d+)$/.exec(range)!
+/** Gives at most so many bytes at once, and hides Content-Range. */
+const give = (most = LENGTH) => (range = 'bytes=0-') => {
+  const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(range)!
   const start = Number(from)
-  const end = Number(to)
-  return new Response(new Uint8Array(end - start + 1), { status: 206 })
+  const end = Math.min(Number(to || LENGTH - 1), LENGTH - 1, start + most - 1)
+  if (start > end) return new Response(null, { status: 416 })
+  return new Response(new Uint8Array(end - start + 1), { status: 206, headers: { 'Content-Length': String(end - start + 1) } })
 }
 
 beforeEach(() => {
@@ -24,7 +26,7 @@ beforeEach(() => {
   const from = performance.now()
   vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
     asked.push((performance.now() - from) / 1000)
-    return answer((init.headers as Record<string, string>).Range)
+    return answer((init.headers as Record<string, string> | undefined)?.Range)
   })
 })
 afterEach(() => {
@@ -47,7 +49,7 @@ describe('a server that gives nothing for a while', () => {
     answer = refuse(status)
     expect(await read(source, 160)).toEqual([0, 1, 3, 7, 15, 31, 61, 91, 121, 151])
 
-    answer = give
+    answer = give()
     await read(source, 30)
     asked = []
     answer = refuse(status)
@@ -58,5 +60,27 @@ describe('a server that gives nothing for a while', () => {
     const source = await inputToRemuxerInput({ url, length: LENGTH })
     answer = gone
     expect(await read(source, 10)).toEqual([0, 1, 2, 3, 5, 7, 9])
+  })
+})
+
+describe('a server that hides Content-Range from other sites', () => {
+  const withoutHead = (gives: typeof answer): typeof answer => (range) => range ? gives(range) : gone()
+  /** Many let other sites read what they give, but not what they refuse. */
+  const hidingRefusals: typeof answer = (range) => range === `bytes=${LENGTH}-` ? gone() : give()(range)
+
+  it.each([
+    ['HEAD', hidingRefusals],
+    ['all that it gives', withoutHead(give())],
+  ])('tells the length by %s', async (_, server) => {
+    answer = server
+    expect((await inputToRemuxerInput({ url })).length).toBe(LENGTH)
+  })
+
+  it.each([
+    ['gives a film in pieces of its own size', give(100_000)],
+    ['hides what it refuses', hidingRefusals],
+  ])('does not without HEAD where it %s', async (_, server) => {
+    answer = withoutHead(server)
+    await expect(inputToRemuxerInput({ url })).rejects.toThrow('did not report its length')
   })
 })

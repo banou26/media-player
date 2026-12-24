@@ -64,6 +64,8 @@ const openLink = (page: Page, path: string) => page.evaluate(url => {
 const time = (page: Page) => page.evaluate(() => document.querySelector<HTMLMediaElement>('.stage video, .stage audio')?.currentTime ?? 0)
 const reaches = (page: Page, seconds: number) => expect.poll(() => time(page), { timeout: 20_000 }).toBeGreaterThan(seconds)
 const alerts = (page: Page, timeout = 10_000) => expect.poll(() => page.locator('.stage [role=alert]').allTextContents(), { timeout })
+/** Which kind of player has the film: the browser's own plays the link itself. */
+const isOurs = (page: Page) => page.evaluate(() => document.querySelector('.stage video')!.getAttribute('src')!.startsWith('blob:'))
 const lost = 'No connection. Trying again.'
 const refused = 'Could not play this source. Try another file or link.'
 
@@ -274,6 +276,31 @@ it('goes on in the queue past a film and a song whose server stays busy', () => 
   await queue(page, ['One', 'Film', 'Song', 'Four'], 'full')
   await nearEnd(page)
   await current(page).toBe('Four')
+}))
+
+it('plays a film with all that the player can do though its server hides the size', () => withPage(async page => {
+  const hidden = (step = Infinity): Handler => (request, response, name) => {
+    if (request.method === 'HEAD') return void response.writeHead(403, { 'access-control-allow-origin': '*' }).end()
+    const body = contents(name)
+    const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '') ?? []
+    const start = Number(from ?? 0)
+    const end = Math.min(Number(to || body.length - 1), body.length - 1, start + step - 1)
+    if (start > end) return void response.writeHead(416, { 'access-control-allow-origin': '*' }).end()
+    response.writeHead(206, {
+      'access-control-allow-origin': '*', 'content-type': 'video/mp4', 'content-length': end - start + 1, 'content-range': `bytes ${start}-${end}/${body.length}`,
+    }).end(body.subarray(start, end + 1))
+  }
+  handlers.hidden = hidden()
+  await openLink(page, '/hidden/test-video.mp4')
+  await playing(page)
+  expect(await isOurs(page)).toBe(true)
+  expect(await page.evaluate(() => document.querySelector('video')!.duration)).toBeCloseTo(5, 0)
+
+  // only the browser's own player asks for one piece after the other
+  handlers.pieces = hidden(20_000)
+  await openLink(page, '/pieces/test-video.mp4')
+  await expect.poll(() => isOurs(page)).toBe(false)
+  await playing(page)
 }))
 
 it('waits for the pieces of a stream that a busy server holds back', () => withPage(async page => {

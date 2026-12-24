@@ -2,7 +2,7 @@ import type { RemuxerInput } from '@banou/media-player'
 
 import { inputToRemuxerInput } from '@banou/media-player'
 
-import { isBusy, refusal } from '../lib/utils/source'
+import { hiddenLength, isBusy, refusal } from '../lib/utils/source'
 import { isPlayable } from './files'
 import { isPlaylist, isStream } from './playlists'
 
@@ -59,13 +59,8 @@ const read = async (url: string, name: string, signal: AbortSignal): Promise<Fou
   if (text.startsWith('#EXTM3U') || (listed && !/^\s*</.test(text))) return { kind: /^#EXT-X-/m.test(text) ? 'stream' : 'list' }
   if (type.startsWith('audio/') && !isPlayable(pathname)) return { kind: 'sound' }
   if (response.status !== 206) return { kind: 'film' }
-  let length = Number(response.headers.get('content-range')?.split('/')[1])
-  if (!length) {
-    // servers can hide that header from other sites
-    const head = await fetch(url, { method: 'HEAD', signal })
-    length = head.ok ? Number(head.headers.get('content-length')) : 0
-  }
-  return { kind: 'film', source: length > 0 ? await inputToRemuxerInput({ url, name, length }) : undefined }
+  const length = Number(response.headers.get('content-range')?.split('/')[1]) || await hiddenLength(url, { signal })
+  return { kind: 'film', source: length ? await inputToRemuxerInput({ url, name, length }) : undefined }
 }
 
 /**

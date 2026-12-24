@@ -11,13 +11,31 @@ export const refusal = ({ status }: Response) =>
 /** Whether an answer, or the error made of one, says that the server has no time for now. */
 export const isBusy = (answer: unknown) => [429, 503].includes((answer as Partial<Response> | undefined)?.status ?? 0)
 
+/** The size of a file whose server hides Content-Range from other sites, or 0 where that stays unknown. */
+export const hiddenLength = async (url: string, options?: RequestInit) => {
+  const ask = async (init: RequestInit) => {
+    // what no page may read is an error
+    const response = await fetch(url, { ...options, ...init }).catch(() => Response.error())
+    void response.body?.cancel()
+    return response
+  }
+  const from = (offset: number) => ask({ headers: { Range: `bytes=${offset}-` } })
+  const sizeOf = ({ ok, headers }: Response) => ok ? Number(headers.get('Content-Length')) : 0
+  const told = sizeOf(await ask({ method: 'HEAD' }))
+  if (told) return told
+  const given = sizeOf(await from(0))
+  // one that gives a file in pieces of its own size has more behind the first
+  return given && (await from(given)).status === 416 ? given : 0
+}
+
 const probeLength = async (url: string, credentials?: RequestCredentials) => {
   const response = await fetch(url, { headers: { Range: 'bytes=0-1' }, credentials })
   // a server without ranges sends the whole file, and a radio does not end, on one of the six connections to it
   if (response.status !== 206) void response.body?.cancel()
   if (!response.ok) throw refusal(response)
   const fromRange = response.headers.get('Content-Range')?.split('/').at(1)
-  const length = fromRange ? Number(fromRange) : Number(response.headers.get('Content-Length'))
+  const length = fromRange ? Number(fromRange)
+    : response.status === 206 ? await hiddenLength(url, { credentials }) : Number(response.headers.get('Content-Length'))
   if (!Number.isFinite(length) || length <= 0) throw new Error('The source did not report its length')
   if (!fromRange && response.status !== 206) throw new Error('The source does not support range requests')
   return length
