@@ -25,16 +25,15 @@ describe('a film with damaged spots', () => {
     expect(message()).toBeUndefined()
   }, 150_000)
 
-  inChromium('says that the picture of the rest cannot be shown, until the viewer goes back', async () => {
-    const { container, video, message } = await play(3, (bytes, _, packets) => {
-      for (const packet of packets) if (packet.track === PICTURE && packet.time >= 5) garbleLength(bytes, packet)
+  inChromium('says that none of the first pictures can be shown, until the viewer goes to one that can', async () => {
+    const { container, video, message } = await play(0, (bytes, _, packets) => {
+      for (const packet of packets) if (packet.track === PICTURE && packet.time < 20) garbleLength(bytes, packet)
     }, { videoDecode: 'software' })
     await expect.poll(message, wait).toBe('Playback failed')
-    video.pause()
-    video.currentTime = 3
+    video.currentTime = 30
     await expect.poll(message, wait).toBeUndefined()
     const canvas = container.querySelector<HTMLCanvasElement>('[data-software-video]')!
-    await expect.poll(() => Number(canvas.dataset.ptsMs), wait).toBeLessThan(3_100)
+    await expect.poll(() => Number(canvas.dataset.ptsMs), wait).toBeGreaterThan(29_900)
   }, 150_000)
 
   it('plays up to one that the browser refuses long before, and over another on the way there', async () => {
