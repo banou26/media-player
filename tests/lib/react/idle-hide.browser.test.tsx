@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vite-plus/test'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { userEvent } from 'vite-plus/test/browser'
 import { render } from 'vitest-browser-react'
 
@@ -15,7 +15,15 @@ import { click, mouseTo, press, tap } from './cdp-input'
  * resting on an open menu must not, or "always hides" would.
  */
 const AUTO_HIDE_DELAY = 3_000
-const PAST_THE_DELAY = AUTO_HIDE_DELAY + 900
+
+beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }) })
+afterEach(() => { vi.useRealTimers() })
+
+/** Lets the delay and a little more go by at once, and what that did be drawn. */
+const passTheDelay = async () => {
+  await vi.advanceTimersByTimeAsync(AUTO_HIDE_DELAY + 900)
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+}
 
 const MOUNTED = 'idle-hide-case'
 
@@ -65,9 +73,9 @@ describe('the chrome going idle', () => {
     expect(document.elementFromPoint(at.x, at.y)?.closest('button.full-screen'), 'the probe never landed on the control')
       .not.toBeNull()
 
-    await new Promise((resolve) => setTimeout(resolve, PAST_THE_DELAY))
+    await passTheDelay()
     expect(chromeOf(container).className, 'the bar kept the chrome up under a resting mouse').toContain('hide')
-    expect(getComputedStyle(controlBarOf(container)).opacity, 'the bar is still painted').toBe('0')
+    await expect.poll(() => getComputedStyle(controlBarOf(container)).opacity, { message: 'the bar is still painted' }).toBe('0')
   }, 20_000)
 
   // pressed there, the mouse leaves the focus in the menu, where a key's would keep it up
@@ -91,7 +99,7 @@ describe('the chrome going idle', () => {
     // one for the player, not for the menu
     await userEvent.keyboard('k')
     expect(media.calls).toEqual(['play'])
-    await new Promise((resolve) => setTimeout(resolve, PAST_THE_DELAY))
+    await passTheDelay()
     expect(chromeOf(container).className, 'the menu stayed over the picture').toContain('hide')
   }, 20_000)
 
@@ -107,7 +115,7 @@ describe('the chrome going idle', () => {
     expect(document.elementFromPoint(at.x, at.y)?.closest('.popover.menu'), 'the probe never landed on the menu')
       .not.toBeNull()
 
-    await new Promise((resolve) => setTimeout(resolve, PAST_THE_DELAY))
+    await passTheDelay()
     expect(chromeOf(container).className, 'the menu vanished from under the pointer').not.toContain('hide')
   }, 20_000)
 
@@ -124,7 +132,7 @@ describe('the chrome going idle', () => {
     await tap(left + width / 2, top + height / 2)
     await expect.poll(() => !!screen.container.querySelector('.popover.menu')).toBe(true)
 
-    await new Promise((resolve) => setTimeout(resolve, PAST_THE_DELAY))
+    await passTheDelay()
     expect(chromeOf(container).className, 'the menu vanished while it was open').not.toContain('hide')
 
     await tap(300, 100)
@@ -144,12 +152,12 @@ describe('the chrome going idle', () => {
     await mouseTo(x, y)
     await press('mousePressed', x, y)
 
-    await new Promise((resolve) => setTimeout(resolve, PAST_THE_DELAY))
+    await passTheDelay()
     const whileHeld = chromeOf(container).className
     await press('mouseReleased', x, y)
     expect(whileHeld, 'the bar vanished in the middle of a seek').not.toContain('hide')
 
-    await new Promise((resolve) => setTimeout(resolve, PAST_THE_DELAY))
+    await passTheDelay()
     expect(chromeOf(container).className, 'the bar stayed up after the button was let go').toContain('hide')
   }, 20_000)
 
@@ -165,7 +173,7 @@ describe('the chrome going idle', () => {
       clientX: left + width / 2, clientY: top + 40, bubbles: true, pointerId: 1, pointerType: 'mouse',
     }))
 
-    await new Promise((resolve) => setTimeout(resolve, PAST_THE_DELAY))
+    await passTheDelay()
     expect(chromeOf(container).className, 'the chrome never goes idle any more').toContain('hide')
   }, 20_000)
 
@@ -175,11 +183,11 @@ describe('the chrome going idle', () => {
     const media = createFakeRemoteMedia()
     const screen = await render(<MediaPlayer media={media} />, { container })
     await expect.poll(() => !!screen.container.querySelector('button.full-screen'), { timeout: 5000 }).toBe(true)
-    await new Promise((resolve) => setTimeout(resolve, PAST_THE_DELAY))
+    await passTheDelay()
     expect(chromeOf(container).className).not.toContain('hide')
 
     await media.play()
-    await new Promise((resolve) => setTimeout(resolve, PAST_THE_DELAY))
+    await passTheDelay()
     expect(chromeOf(container).className, 'the controls stayed over the picture').toContain('hide')
   }, 20_000)
 
@@ -193,7 +201,7 @@ describe('the chrome going idle', () => {
     await media.play()
     await expect.element(screen.getByRole('button', { name: 'Pause', exact: true })).toBeInTheDocument()
     media.pause()
-    await new Promise((resolve) => setTimeout(resolve, PAST_THE_DELAY))
+    await passTheDelay()
     expect(chromeOf(container).className, 'nothing said that the film waits').not.toContain('hide')
   }, 20_000)
 
@@ -221,7 +229,7 @@ describe('the chrome going idle', () => {
       clientX: left + width / 2, clientY: top + 40, bubbles: true, pointerId: 1, pointerType: 'mouse',
     }))
 
-    await new Promise((resolve) => setTimeout(resolve, PAST_THE_DELAY))
+    await passTheDelay()
     expect(chromeOf(container).className, 'an empty player hid its own controls, leaving a black screen')
       .not.toContain('hide')
     // what the viewer is actually left looking at

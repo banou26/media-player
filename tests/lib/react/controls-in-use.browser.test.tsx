@@ -15,10 +15,20 @@ import { createFakeRemoteMedia } from './remote-media.fixture'
 // real fingers, mice and keys, at coordinates of this viewport
 const added: Element[] = []
 afterEach(() => {
+  vi.useRealTimers()
   for (const element of added.splice(0)) element.remove()
   vi.restoreAllMocks()
 })
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+/** From here on time goes by only as `pass` says. */
+const stopTime = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+/** Lets time go by at once, and what that did be drawn. */
+const pass = async (ms: number) => {
+  await vi.advanceTimersByTimeAsync(ms)
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+}
+/** What the mouse or a finger last did is this long ago once the controls hide. */
+const HIDE_AFTER = 3_000
 const box = (width = 960, height = 540) => {
   const container = document.createElement('div')
   container.style.cssText = `position: fixed; top: 0; left: 0; width: ${width}px; height: ${height}px; z-index: 1;`
@@ -57,6 +67,7 @@ const mount = async (
 describe('the controls while they are in use', () => {
   it('stay under a finger that drags the seek bar', async () => {
     const { one, shown } = await mount()
+    stopTime()
     await tap(300, 100)
     await expect.poll(shown).toBe(false)
     await tap(300, 100)
@@ -65,23 +76,27 @@ describe('the controls while they are in use', () => {
     await touch('touchStart', [200, y])
     for (let x = 200; x < 620; x += 10) {
       await touch('touchMove', [x, y])
-      await wait(100)
+      await vi.advanceTimersByTimeAsync(100)
     }
+    await pass(0)
     expect(shown()).toBe(true)
     await touch('touchEnd')
-    await wait(2_000)
+    await pass(2_000)
     expect(shown(), 'gone as soon as the finger was').toBe(true)
-    await expect.poll(shown, { timeout: 10_000 }).toBe(false)
+    await pass(HIDE_AFTER)
+    expect(shown()).toBe(false)
   }, 60_000)
 
   it('stay for a while after every tap on a button, also on the same one', async () => {
     const { one, shown } = await mount()
+    stopTime()
     for (let tapped = 0; tapped < 3; tapped++) {
       await tap(...centre(one('button.sound')))
-      await wait(2_300)
+      await pass(2_300)
       expect(shown(), `after ${tapped + 1} taps`).toBe(true)
     }
-    await expect.poll(shown, { timeout: 10_000 }).toBe(false)
+    await pass(HIDE_AFTER)
+    expect(shown()).toBe(false)
   }, 60_000)
 
   const externalSubtitles = [
@@ -103,8 +118,10 @@ describe('the controls while they are in use', () => {
 
   it('come back when Tab reaches one', async () => {
     const { container, one, shown } = await mount()
+    stopTime()
     await mouseTo(300, 100)
-    await expect.poll(shown, { timeout: 10_000 }).toBe(false)
+    await pass(HIDE_AFTER)
+    expect(shown()).toBe(false)
     while (!one('.control-bar').contains(document.activeElement)) await userEvent.tab()
     await expect.poll(shown).toBe(true)
     expect(container.contains(document.activeElement)).toBe(true)
@@ -130,10 +147,12 @@ describe('the controls while they are in use', () => {
       overlay: ['Back', 'Queue'].map((name) => <button key={name} id={name} style={{ pointerEvents: 'auto' }} onClick={pressed}>{name}</button>),
     })
     const opacity = () => getComputedStyle(one('#Queue').parentElement!).opacity
+    stopTime()
     one('.progress-bar .padding').focus()
     await userEvent.tab({ shift: true })
     expect(document.activeElement).toBe(one('#Queue'))
-    await expect.poll(shown, { timeout: 10_000 }).toBe(false)
+    await pass(HIDE_AFTER)
+    expect(shown()).toBe(false)
     await expect.poll(opacity).toBe('0')
     await userEvent.keyboard('{Enter}')
     expect(pressed).toHaveBeenCalledOnce()
@@ -173,13 +192,15 @@ describe('the controls while they are in use', () => {
 
   it('hide after a press on the picture that was let go outside the player', async () => {
     const { one, shown } = await mount()
+    stopTime()
     await mouseTo(300, 100)
     await press('mousePressed', 300, 100)
     await dragTo(1100, 100)
     await press('mouseReleased', 1100, 100)
     await mouseTo(...centre(one('button.full-screen')))
     await expect.poll(shown).toBe(true)
-    await expect.poll(shown, { timeout: 10_000 }).toBe(false)
+    await pass(HIDE_AFTER)
+    expect(shown()).toBe(false)
   }, 60_000)
 
   it('leave no tooltip behind after a tap', async () => {
