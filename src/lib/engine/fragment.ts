@@ -5,22 +5,29 @@ const TFDT = 0x74666474
 const TRUN = 0x7472756e
 const DURATION = 0x100
 const OFFSET = 0x800
+const NO_KEYFRAME = 0x10000
 // what a trun may say of each sample, in this order: its duration, size, flags and composition offset
 const SAMPLE_FIELDS = [DURATION, 0x200, 0x400, OFFSET]
 
 /**
- * How long the samples of each track of a fragment last. The rest is where the fragment says something: at `start` when the first is
- * decoded, at `samples` how long each lasts, and at `offsets` how much later each is shown.
+ * How long the samples of each track of a fragment last, and whether they begin with a keyframe that others follow. The rest is where the
+ * fragment says something: at `start` when the first is decoded, at `samples` how long each lasts, and at `offsets` how much later each
+ * is shown.
  */
 const runsOf = (view: DataView) => {
-  const runs: { track: number, durations: number[], start: number, samples: number[], offsets: number[] }[] = []
+  const runs: { track: number, keyed: boolean, durations: number[], start: number, samples: number[], offsets: number[] }[] = []
   let track = 0
   let start = 0
+  let alike = 1
   const walk = (from: number, to: number) => {
     for (let at = from; at + 8 <= to; at += Math.max(8, view.getUint32(at))) {
       const type = view.getUint32(at + 4)
       if (type === MOOF || type === TRAF) walk(at + 8, at + view.getUint32(at))
-      if (type === TFHD) track = view.getUint32(at + 12)
+      if (type === TFHD) {
+        const flags = view.getUint32(at + 8)
+        track = view.getUint32(at + 12)
+        if (flags & 8) alike = view.getUint32(at + 16 + (flags & 1 ? 8 : 0) + (flags & 2 ? 4 : 0))
+      }
       if (type === TFDT) start = at + 12
       if (type !== TRUN) continue
       const flags = view.getUint32(at + 8)
@@ -29,8 +36,9 @@ const runsOf = (view: DataView) => {
       const samples = Array.from({ length: view.getUint32(at + 12) }, (_, i) => first + i * size)
       runs.push({
         track, start, samples,
-        // without one of their own they are all alike
-        durations: samples.map((sample) => flags & DURATION ? view.getUint32(sample) : 1),
+        // the first sample has flags of its own then
+        keyed: !!(flags & 4) && !(view.getUint32(first - 4) & NO_KEYFRAME),
+        durations: samples.map((sample) => flags & DURATION ? view.getUint32(sample) : alike),
         offsets: flags & OFFSET ? samples.map((sample) => sample + size - 4) : [],
       })
     }
@@ -70,4 +78,20 @@ export const decodeBehindHole = (data: ArrayBuffer) => {
     view.setUint32(samples[last]!, durations[last]! - hole)
     for (const offset of moved) view.setInt32(offset, view.getInt32(offset) - hole)
   }
+}
+
+/**
+ * Whether a fragment begins with a keyframe and then has pictures that are shown before it. Those can refer to pictures from before the
+ * keyframe, which are missing after a jump to there.
+ */
+export const isOpenGroup = (data: ArrayBuffer) => {
+  const view = new DataView(data)
+  return runsOf(view).some(({ keyed, durations, offsets }) => {
+    let decoded = 0
+    return keyed && offsets.some((offset, i) => {
+      const shown = decoded + view.getInt32(offset)
+      decoded += durations[i]!
+      return shown < view.getInt32(offsets[0]!)
+    })
+  })
 }

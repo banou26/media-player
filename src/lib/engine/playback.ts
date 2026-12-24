@@ -8,7 +8,7 @@ import { MediaSource } from '@banou/ponyfill/media-source'
 import { makeRemuxer } from 'libav-wasm'
 
 import { turnInFile } from './file-turn'
-import { decodeBehindHole, longSamples } from './fragment'
+import { decodeBehindHole, isOpenGroup, longSamples } from './fragment'
 import { decodingInfo, detailsOf } from './media-details'
 import { getTimeRanges, updateSourceBuffer } from './source-buffer'
 import { createSubtitleRenderer } from './subtitles'
@@ -344,10 +344,12 @@ export const cancelStart = (video: HTMLVideoElement) => {
 
 /**
  * Where an element failed last in the film of that length, which is a stretch when the browser rejected a piece, how
- * often in a row, and what is left out of the film since. An element that failed has to be started again, so this
- * outlives a start.
+ * often in a row, and what is left out of the film since, or whether the player decodes it instead. An element that
+ * failed has to be started again, so this outlives a start.
  */
-type Damage = { length: number, from: number, to: number, when: number, count: number, spots: { from: number, to: number }[] }
+type Damage = {
+  length: number, from: number, to: number, when: number, count: number, spots: { from: number, to: number }[], software?: boolean
+}
 const damages = new WeakMap<HTMLVideoElement, Damage>()
 
 /** Opens a file and plays it on an element. A newer start on the same element wins: one still opening rejects with `Cancelled`. */
@@ -373,7 +375,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
   const damage: Damage = known?.length === length ? known : { length, from: -1, to: -1, when: 0, count: 0, spots: [] }
   damages.set(videoElement, damage)
   const mode = options.videoDecode ?? 'auto'
-  let software = mode === 'software'
+  let software = mode === 'software' || !!damage.software
   const openedAt = performance.now()
   // the last few reads, which tell how fast the film loads
   const recentReads: { bytes: number, ms: number }[] = []
@@ -532,12 +534,17 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       onRecovered?.()
     }
 
+    // whether a keyframe of the film is followed by pictures from before it
+    let open = false
     // the piece that the browser rejected, which it can long before the playhead gets there, and where that was then
     let rejected: { pts: number, duration: number, playhead: number } | undefined
     /**
      * Leaves the piece that the element keeps failing at out of the film. The browser's decoder can fail on a sound
      * film as well, and a new one gets over that, but what fails again and again is damaged. Each failure right behind
      * doubles what is left out, so that a film without a sound part left comes to its end after some seconds.
+     *
+     * A film with open groups the player decodes itself then. On H.264 whose pictures can refer to two others or more the
+     * decoders of Chrome 159, Firefox 153 and WebKit 26.5 fail after every jump into such a group (2026-12-24).
      */
     const noteFailure = () => {
       const from = rejected?.pts ?? videoElement.currentTime
@@ -548,8 +555,9 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       const again = when - damage.when < SAME_FAILURE_MS && places.some((place) => place.to > from - 0.5 && place.from < to + 0.5)
       const count = again ? damage.count + 1 : 1
       const more = count - (rejected ? 2 : 3)
+      if (count > 1 && open && mode === 'auto' && /^avc/.test(videoCodec)) damage.software = true
       // a decoder that does not even start says nothing of the film
-      if (more >= 0 && (rejected || videoElement.buffered.length)) {
+      else if (more >= 0 && (rejected || videoElement.buffered.length)) {
         damage.spots.push({ from, to: (again ? Math.max(from, damage.from) : from) + Math.max(0, 2 ** (more - 1) - 1) })
       }
       Object.assign(damage, { from, to, when, count })
@@ -1141,6 +1149,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
           if (pending !== segment) return
           filled += start.duration
         }
+        open ||= isOpenGroup(segment.data)
         // Firefox never ends a film whose last sound it gets a second time
         const loaded = pictures && endAppended && endBufferedInSource() && before.at(-1)!.start < segment.pts + 0.01
         if (!loaded) await appendFragment(segment)

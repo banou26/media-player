@@ -27,7 +27,7 @@ const wait = { timeout: 60_000, interval: 50 }
 /** Plays a film from `start` on and with the damage done to it, one of 60 s with a keyframe every second. A read takes `delay` ms. */
 const play = async (
   start: number, damage: (bytes: Uint8Array, at: (track: number, time: number, key?: boolean) => Packet) => void,
-  { name = 'step-tone.mkv', delay = 0, videoDecode = 'passthrough' }: { name?: string, delay?: number, videoDecode?: 'passthrough' | 'software' } = {},
+  { name = 'step-tone.mkv', delay = 0, videoDecode = 'auto' }: { name?: string, delay?: number, videoDecode?: 'auto' | 'software' } = {},
 ) => {
   const { bytes, packets } = await openFilm(name)
   const reads: number[] = []
@@ -61,12 +61,13 @@ const play = async (
 afterEach(() => { vi.restoreAllMocks() })
 
 describe('a film with damaged spots', () => {
-  it.each(['passthrough', 'software'] as const)('goes on behind each of them, and shows what lies between (%s)', async (videoDecode) => {
-    const { video } = await play(3, (bytes, at) => {
+  it.each(['auto', 'software'] as const)('goes on behind each of them, and shows what lies between (%s)', async (videoDecode) => {
+    const { container, video } = await play(3, (bytes, at) => {
       for (const time of [4, 8]) garbleData(bytes, at(PICTURE, time))
       for (const time of [6.4, 10.4]) garbleData(bytes, at(SOUND, time))
     }, { videoDecode })
     for (const second of [5, 7, 9, 11]) await expect.poll(() => Math.floor(video.currentTime), wait).toBe(second)
+    expect(!!container.querySelector('[data-software-video]')).toBe(videoDecode === 'software')
   }, 150_000)
 
   it('goes on with the picture behind one that the software decoder refuses', async () => {
@@ -155,3 +156,13 @@ describe('a film with damaged spots', () => {
     expect(video.currentTime).toBeGreaterThan(end - 4)
   }, 150_000)
 })
+
+// Behind such a keyframe the pictures refer to ones that a decoder has not seen after a jump. Chromium's fails there.
+it('goes on where the viewer jumped to in a film whose keyframes are followed by pictures from before them', async () => {
+  const { video, message } = await play(0, () => {}, { name: 'open-groups.mkv' })
+  for (const time of [13, 9]) {
+    video.currentTime = time
+    await expect.poll(() => Math.floor(video.currentTime), wait).toBe(time + 1)
+  }
+  expect(message()).toBeUndefined()
+}, 150_000)
