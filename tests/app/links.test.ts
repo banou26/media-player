@@ -123,10 +123,19 @@ it('leaves a film that a phone took upright to Safari\'s own player, which alone
   }
 }))
 
-it('plays a song that was saved as a film', () => withPage(async page => {
+it('plays a song that was saved as a film, and shows a mov that only the browser can decode', () => withPage(async page => {
   await page.locator('input[type=file]').setInputFiles(fixture('song.webm'))
   await playing(page)
   expect(await page.locator('.stage audio').count()).toBe(1)
+
+  // for the player's own decoder a film in ProRes has no picture, and Safari shows it
+  handlers.known = (request, response) =>
+    file(request, response, request.headers['sec-fetch-dest'] === 'video' ? 'test-video.mp4' : 'song.webm')
+  await openLink(page, '/known/film.mov')
+  await expect.poll(() => page.title()).toContain('film')
+  await reaches(page, 0.5)
+  expect(await page.evaluate(() => document.querySelector('video')?.videoWidth)).toBe(320)
+  expect(await page.locator('.stage .audio-cover').count()).toBe(0)
 }))
 
 it('loads no more than it needs of a film whose server does not know its own tag again', () => withPage(async page => {

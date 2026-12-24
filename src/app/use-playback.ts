@@ -12,7 +12,7 @@ import { turnInFile } from '../lib/engine/file-turn'
 import { isAppleWebKit } from '../lib/engine/playback'
 import { settings } from '../settings'
 import { asFile, isThere, requestRead, resolveFile } from './files'
-import { resumable, step } from './library'
+import { extension, resumable, step } from './library'
 import { isOffline, lookAt, rest } from './links'
 
 /** Each open has its own identity even if two sources have exactly the same byte length. */
@@ -248,9 +248,9 @@ export const usePlayback = ({
     if (!playing || pending) return
     const { item, source, start, gesture } = playing
     if (source && cause instanceof Error && String(cause.cause).includes('No decodable video track')) {
-      // a song saved as a film, which the browser plays
-      const song = { ...item, audio: true }
-      return setPlaying({ ...playing, item: song, source: undefined, start: start && startOf(song) })
+      // The browser plays it: a song saved as a film, or a mov whose picture Safari can know, as it does ProRes
+      const own = { ...item, audio: extension(item.name) !== 'MOV' }
+      return setPlaying({ ...playing, item: own, source: undefined, start: start && startOf(own) })
     }
     const sequence = ticket.current
     const again = !!item.url && await isOffline()
