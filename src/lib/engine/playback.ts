@@ -842,6 +842,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     let stoppedAtBufferedEnd = false
     // where the remuxer was last positioned, which is the floor of what it can still read forward from
     let lastSeekPosition = 0
+    // in the first picture that a trimmed film shows. Its hidden ones last an instant each before that
+    let firstSeen = 0
     // whether nothing was removed since, so everything read forward from there is still buffered
     let positioned = true
     let evicting = 0
@@ -1278,6 +1280,10 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         // Firefox never ends a film whose last sound it gets a second time
         const loaded = pictures && endAppended && endBufferedInSource() && before.at(-1)!.start < segment.pts + 0.01
         if (!loaded) await appendFragment(segment)
+        if (!pictures && segment.pts < 0.05 && videoElement.currentTime < segment.pts) {
+          firstSeen = lastSeekPosition = segment.pts + 0.001
+          videoElement.currentTime = firstSeen
+        }
         const end = segment.pts + segment.duration
         const reached = segment.silent ? end : endOf(segment)
         // the pictures drawn here may go on in there, with silence
@@ -1733,6 +1739,10 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       if (destroyed || elementFailed || videoElement.error) return
       crossing = undefined
       const time = videoElement.currentTime
+      if (time < firstSeen) {
+        videoElement.currentTime = firstSeen
+        return
+      }
       const duration = metadata.info.input.duration || videoElement.duration
       if (duration > 0) reportSeek(Math.min(Math.max(time / duration, 0), 1))
       // MSE can retain minutes of audio while the decoder retains just
