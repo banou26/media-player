@@ -80,20 +80,28 @@ it('plays a song that was saved as a film, and shows a mov that only the browser
 it('loads no more than it needs of a film whose server does not know its own tag again', () => withPage(async page => {
   // With a part of the film in its cache Chromium asks `If-Range` for the next one. A page with a route has no cache.
   await page.context().unrouteAll()
-  const whole: ServerResponse[] = []
+  /** Of each answer with all of the film, whether it came to its end. */
+  const ended: (boolean | undefined)[] = []
   handlers.forgetful = (request, response, name) => {
     const body = contents(name)
     const headers = { ...cors, etag: 'without-quotes', 'last-modified': 'Fri, 03 Apr 2026 09:51:49 GMT' }
     if (!request.headers['if-range']) return give(request, response, body, headers)
-    whole.push(response)
-    // Chromium reads on for 16 KB before it closes a connection whose answer nobody wants
-    response.writeHead(200, { ...headers, 'content-length': body.length }).write(body.subarray(0, 100_000))
-    setTimeout(() => response.destroyed || response.end(body.subarray(100_000)), 500)
+    const nth = ended.push(undefined) - 1
+    response.on('close', () => { ended[nth] = response.writableEnded })
+    response.writeHead(200, { ...headers, 'content-length': body.length })
+    // Chromium reads on for 16 KB before it closes a connection whose answer nobody wants, and a busy one takes its time
+    const send = (at: number) => {
+      if (response.destroyed) return
+      if (at >= body.length) return void response.end()
+      response.write(body.subarray(at, at + 100_000))
+      setTimeout(send, 90, at + 100_000)
+    }
+    send(0)
   }
   await openLink(page, '/forgetful/long-gop.mkv')
   await reaches(page, 1)
-  expect(whole.map(response => response.writableEnded)).toEqual(whole.map(() => false))
-  if (!process.env.MEDIA_PLAYER_APP_ENGINE) expect(whole.length).toBeGreaterThan(0)
+  await expect.poll(() => ended.every(whole => whole === false)).toBe(true)
+  if (!process.env.MEDIA_PLAYER_APP_ENGINE) expect(ended.length).toBeGreaterThan(0)
 }))
 
 it('gives up on a damaged film soon, which its server gives without leave to read it', () => withPage(async page => {
