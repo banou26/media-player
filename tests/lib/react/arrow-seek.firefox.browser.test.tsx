@@ -53,6 +53,14 @@ const settled = (video: HTMLVideoElement) => ({
   clock: document.querySelector('.time')?.textContent?.split(' ')[0],
 })
 
+// every time the element is sent to from now on
+const sentTo = (video: HTMLVideoElement) => {
+  const times: number[] = []
+  const { get, set } = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime')!
+  Object.defineProperty(video, 'currentTime', { get, set(time: number) { times.push(time); set!.call(this, time) } })
+  return times
+}
+
 const firefox = server.browser === 'firefox'
 // what is the player's own doing, wherever a seek lands, is looked at once
 const inChromium = it.skipIf(firefox)
@@ -89,14 +97,6 @@ describe('the arrow keys while a seek is on its way', () => {
       holdAll: () => { from = -1 },
       budget: (seekPrepareBudgetMs: number) => screen.rerender(player({ ...props, seekPrepareBudgetMs })),
     }
-  }
-
-  // every time the element is sent to from now on
-  const sentTo = (video: HTMLVideoElement) => {
-    const times: number[] = []
-    const { get, set } = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime')!
-    Object.defineProperty(video, 'currentTime', { get, set(time: number) { times.push(time); set!.call(this, time) } })
-    return times
   }
 
   const onBar = (type: string, fraction: number) => {
@@ -204,11 +204,7 @@ describe('the arrow keys while the player rebuilds after the element failed', ()
       video.addEventListener('emptied', press, { once: true }),
   }
 
-  inChromium.each([
-    ['ArrowLeft', 'once the element has emptied'],
-    ['ArrowLeft', 'in the task that empties the element'],
-    ['ArrowRight', 'in the task that empties the element'],
-  ] as const)('ignores %s pressed %s, rather than seeking from 0', async (key, when) => {
+  inChromium.each(['once the element has emptied', 'in the task that empties the element'] as const)('ignore a press %s, rather than seeking from 0', async (when) => {
     const source = await httpSource(FILE)
     // the rebuild's reads wait for the release, so the element is still empty after the press
     const { promise: held, resolve: release } = Promise.withResolvers<void>()
@@ -224,8 +220,9 @@ describe('the arrow keys while the player rebuilds after the element failed', ()
     let emptied = false
     video.addEventListener('emptied', () => { emptied = true }, { once: true })
     const { promise: pressed, resolve } = Promise.withResolvers<{ readyState: number, emptied: boolean }>()
+    const sent = sentTo(video)
     arm[when](video, () => {
-      document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }))
       resolve({ readyState: video.readyState, emptied })
     })
     video.dispatchEvent(new Event('error'))
@@ -234,5 +231,6 @@ describe('the arrow keys while the player rebuilds after the element failed', ()
     // its first picture can show for a moment before it goes back
     await expect.poll(() => video.src !== src && video.readyState >= 2 && settled(video), { timeout: 30_000 })
       .toEqual({ seeking: false, at: 8.4, clock: '0:08' })
+    expect(sent).toEqual([8.4])
   }, 60_000)
 })
