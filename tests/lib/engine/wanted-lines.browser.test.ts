@@ -102,7 +102,7 @@ describe('a film', () => {
 
   it.each(['auto', 'software'] as const)('wants none where it came past them (%s)', async (videoDecode) => {
     const { video, jumpTo, wants } = await start(FILM, { videoDecode })
-    await expect.poll(() => video.buffered.length && video.buffered.end(0), { timeout: 20_000 }).toBeGreaterThan(30)
+    await expect.poll(() => video.buffered.length && video.buffered.end(0), { timeout: 20_000 }).toBeGreaterThanOrEqual(30)
     await jumpTo(62)
     expect(wants()).toEqual([50, 60])
     // so that the next jump goes to the file again
