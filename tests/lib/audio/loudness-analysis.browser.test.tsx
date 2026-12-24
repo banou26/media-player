@@ -561,7 +561,8 @@ describe('the analysis ahead, in the player', () => {
   }, 60_000)
 
   it('terminates its remuxer and closes the final run when analysis starts mid-file on audio starting past 0 s', async () => {
-    const file = await bytesOf('/eac3-tone.mkv')
+    // sound that is transcoded starts before 0 after a jump there
+    const file = await bytesOf('/normalizer-opus.webm')
     const size = file.byteLength
     const { workers, analysis, last } = watchWorkers()
     const video = document.createElement('video')
