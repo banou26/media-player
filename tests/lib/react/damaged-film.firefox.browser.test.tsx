@@ -55,7 +55,11 @@ const play = async (
   video.muted = true
   await expect.poll(() => video.readyState, wait).toBeGreaterThan(HTMLMediaElement.HAVE_CURRENT_DATA)
   if (start) video.currentTime = start
-  return { container, video, reads, message: () => container.querySelector('[role=alert]')?.textContent }
+  return {
+    container, video, reads,
+    message: () => container.querySelector('[role=alert]')?.textContent,
+    slowDown: (ms: number) => { delay = ms },
+  }
 }
 
 afterEach(() => { vi.restoreAllMocks() })
@@ -121,6 +125,23 @@ describe('a film with damaged spots', () => {
     await expect.poll(() => video.currentTime > 0.5 && video.currentTime < 1, wait).toBe(true)
   }, 150_000)
 
+  it('goes on where the browser stands still without a word', async () => {
+    const { video } = await play(3, () => {})
+    await expect.poll(() => video.currentTime, wait).toBeGreaterThan(4)
+    const restarted = vi.fn()
+    video.addEventListener('emptied', restarted)
+    video.playbackRate = 0
+    const readyState = vi.spyOn(video, 'readyState', 'get').mockReturnValue(HTMLMediaElement.HAVE_CURRENT_DATA)
+    // ten times as slow for the player as for the test
+    const now = performance.now.bind(performance)
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now() * 10)
+    await expect.poll(() => restarted.mock.calls.length, wait).toBe(1)
+    readyState.mockRestore()
+    clock.mockRestore()
+    video.playbackRate = 1
+    await expect.poll(() => video.currentTime, wait).toBeGreaterThan(6)
+  }, 150_000)
+
   it('stops with a message when nothing of the rest can be shown, until the viewer goes back', async () => {
     const { video, message } = await play(3, (bytes, at) => { bytes.fill(0, at(PICTURE, 5).data) })
     await expect.poll(message, wait).toBe('Playback failed')
@@ -130,8 +151,11 @@ describe('a film with damaged spots', () => {
   }, 150_000)
 
   it('stops with a message after a jump behind the place where the file breaks off', async () => {
-    const { message } = await play(30, (bytes, at) => { bytes.fill(0, at(PICTURE, 5.5, false).data) })
-    await expect.poll(message, { timeout: 15_000 }).toBe('Playback failed')
+    const { video, message } = await play(30, (bytes, at) => { bytes.fill(0, at(PICTURE, 5.5, false).data) })
+    const failed = vi.fn()
+    video.addEventListener('error', failed)
+    await expect.poll(message, wait).toBe('Playback failed')
+    expect(failed.mock.calls.length).toBeLessThan(4)
   }, 150_000)
 
   // Firefox gets over a damaged keyframe by itself, or drops it without a word
@@ -174,6 +198,19 @@ describe('a film with damaged spots', () => {
     video.playbackRate = 4
     await expect.poll(() => video.ended, wait).toBe(true)
     expect(video.currentTime).toBeGreaterThan(end - 4)
+  }, 150_000)
+
+  it('ends there, too, where the browser failed over them early, while the film stood at the end of the piece before', async () => {
+    const { video, slowDown } = await play(57.9, (bytes, at) => garbleLength(bytes, at(PICTURE, 59)))
+    const soon = { ...wait, interval: 1 }
+    // what Firefox does on a busy computer
+    for (let failures = 0; failures < 4; failures++) {
+      await expect.poll(() => video.buffered.length && Math.round(video.currentTime * 10), soon).toBe(579)
+      video.dispatchEvent(new Event('error'))
+      await expect.poll(() => video.buffered.length, soon).toBe(0)
+    }
+    slowDown(300)
+    await expect.poll(() => video.ended, wait).toBe(true)
   }, 150_000)
 })
 
