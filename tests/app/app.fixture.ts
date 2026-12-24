@@ -166,8 +166,33 @@ export const chooseFolder = async (page: Page, name: string, contents: Contents)
   }, name)
   await click(page, 'Add folder', '.welcome')
   // it opens once it is scanned, whatever has been searched for or chosen by then
-  await page.locator('h1').getByText(name, { exact: true }).waitFor()
+  await heading(page, name)
 }
+
+/** So many films by the names Film 1.mp4 and on. */
+export const films = (count: number) =>
+  Object.fromEntries(Array.from({ length: count }, (_, index) => ['Film ' + (index + 1) + '.mp4', '/normalizer-aac.mp4']))
+export const subtitle = '1\n00:00:00,000 --> 00:00:03,000\nHello there\n'
+
+export const removeFiles = (page: Page, folder: string, names: string[]) => page.evaluate(async ([folder, names]) => {
+  const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder)
+  for (const name of names) await dir.removeEntry(name)
+}, [folder, names] as const)
+
+/** Chooses a folder through an input, as where a browser has no folder picker. */
+export const pickFolder = async (page: Page, button: string, container: string, path: string) => {
+  const [picker] = await Promise.all([page.waitForEvent('filechooser'), click(page, button, container)])
+  await picker.setFiles(path)
+}
+
+export const saved = (page: Page, text: string) => stored(page, 'library').toContain(text)
+export const heading = (page: Page, name: string) => page.locator('h1').getByText(name, { exact: true }).waitFor()
+/** The name of what is playing. */
+export const current = (page: Page) => page.title().then(title => title.replace(' - FKN Player', ''))
+export const nearEnd = (page: Page) => page.evaluate(() => {
+  const video = document.querySelector('video')!
+  video.currentTime = video.duration - 0.25
+})
 
 /** The smallest WAV that carries tags: an INFO list and silence, a byte for each sample. */
 export const wave = (tags: Record<string, string>, samples = 8000, rate = 8000) => {
