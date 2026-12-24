@@ -464,6 +464,8 @@ export const createAnalysis = ({ toWorklet, toPage = () => {} }) => {
   const chunks = new Map()
   // analysed bins, as sorted and disjoint [start, end) pairs
   const spans = []
+  // the stretches that a run came past and found no sound in, as between two recordings joined into one film
+  const silent = []
   const histogram = new Uint32Array(Math.round((HISTOGRAM_MAX - GATE_LUFS) / HISTOGRAM_STEP))
   let readings = 0
   let endBin = Infinity
@@ -518,6 +520,7 @@ export const createAnalysis = ({ toWorklet, toPage = () => {} }) => {
 
   const write = (run, bin, energy, finger) => {
     if (bin < run.from || bin >= endBin) return
+    if (run.last >= 0 && bin > run.last + 1) silent.push([run.last + 1, bin])
     run.last = bin
     if (run.start && firstBin < 0) firstBin = bin
     if (spanAt(bin)) {
@@ -534,6 +537,14 @@ export const createAnalysis = ({ toWorklet, toPage = () => {} }) => {
     if ((bin + 1) % 100 === 0 && bin + 1 >= 400 && spanAt(bin)[0] <= bin + 1 - 400) count(bin + 1)
   }
 
+  /** The analysed bins and the silent stretches, as sorted and disjoint [start, end) pairs. */
+  const passed = () => [...spans, ...silent].sort(([a], [b]) => a - b).reduce((all, [start, end]) => {
+    const last = all.at(-1)
+    if (last && start <= last[1]) last[1] = Math.max(last[1], end)
+    else all.push([start, end])
+    return all
+  }, [])
+
   const normal = () => {
     if (readings < MIN_READINGS) return -Infinity
     const rank = Math.floor(readings / 2)
@@ -542,7 +553,8 @@ export const createAnalysis = ({ toWorklet, toPage = () => {} }) => {
       seen += histogram[i]
       if (seen > rank) {
         const level = GATE_LUFS + (i + 0.5) * HISTOGRAM_STEP
-        const whole = firstBin >= 0 && spans.length === 1 && spans[0][0] <= firstBin && spans[0][1] >= endBin
+        const [first, ...others] = passed()
+        const whole = firstBin >= 0 && !others.length && first[0] <= firstBin && first[1] >= endBin
         return whole ? level : Math.max(PARTIAL_FLOOR_LUFS, level)
       }
     }
@@ -603,7 +615,7 @@ export const createAnalysis = ({ toWorklet, toPage = () => {} }) => {
   const schedule = () => { timer ??= setTimeout(update, 250) }
 
   const coverage = () => ({
-    spans: spans.map(([a, b]) => [a / BINS_PER_SECOND, b / BINS_PER_SECOND]),
+    spans: passed().map(([a, b]) => [a / BINS_PER_SECOND, b / BINS_PER_SECOND]),
     start: firstBin >= 0 ? firstBin / BINS_PER_SECOND : null,
     end: Number.isFinite(endBin) ? endBin / BINS_PER_SECOND : null,
     normal: normal(),
@@ -668,8 +680,8 @@ export const createAnalysis = ({ toWorklet, toPage = () => {} }) => {
  *                                         from the start, and `join: true` for one whose first fragments went by
  *                                         unseen, which starts at its first sample
  *   { type: 'fragment', run, data }       answered { type: 'ack', run, spans, start, end, normal } once its audio is
- *                                         queued for decoding: the analysed seconds, the first and last once known,
- *                                         and the level learned so far in LUFS
+ *                                         queued for decoding: the analysed seconds, stretches without sound among
+ *                                         them, the first and last once known, and the level learned so far in LUFS
  *   { type: 'end', run, finished }        the run is over, answered { type: 'ended', run, spans, start, end, normal }
  *   { type: 'playhead', time }
  *

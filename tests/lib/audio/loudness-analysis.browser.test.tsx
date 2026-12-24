@@ -11,6 +11,7 @@ import { isFilling } from '../../../src/lib/engine/playback'
 import { audioSamplesOf, audioTrackOf } from '../../../src/lib/audio/volume-normalizer-worklet.js'
 import { inputToRemuxerInput } from '../../../src/lib/utils/source'
 import { playerAssets } from '../../../src/asset-urls'
+import { openFilm } from '../engine/matroska.fixture'
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
@@ -377,7 +378,6 @@ describe('the analysis ahead, in the player', () => {
     // a gap of 2 s, whether a fragment holds one or two: a gap under a second counts as silence
     const sent = fragments.filter((fragment) => startOf(fragment) < 0.5 || startOf(fragment) > 2.5)
     const samples = sent.flatMap((fragment) => audioSamplesOf(fragment, track))
-    const resumed = Math.min(...sent.map(startOf).filter((start) => start > 2.5))
     // AAC decodes 1024 frames a sample
     const frames = 1024 / track.sampleRate
     const stamped = seconds(samples.at(-1)!.time) + frames
@@ -410,11 +410,9 @@ describe('the analysis ahead, in the player', () => {
     const { spans, end } = await ended
     worker.terminate()
     expect(messages.some(({ type }) => type === 'unsupported')).toBe(false)
-    // a span from the start, and one from where the chunks after the gap say, to where their frames end, not where
-    // counting every sample from the start does
-    expect(spans.length).toBe(2)
-    expect(spans[0][0]).toBe(0)
-    expect(Math.abs(spans[1][0] - resumed)).toBeLessThan(0.002)
+    // one span from the start, over the gap, to where the chunks after it say that their frames end, not where counting
+    // every sample from the start does
+    expect(spans).toEqual([[0, end]])
     expect(Math.abs(end - stamped)).toBeLessThan(0.002)
   }, 60_000)
 
@@ -569,6 +567,33 @@ describe('the analysis ahead, in the player', () => {
       running.stop()
     }
   }, 60_000)
+
+  it.each([0, 45])('reads a film with a gap of 20 s in it once, from %s s on, and learns the level of all of it', async (currentTime) => {
+    const { bytes, packets, drop } = await openFilm('step-tone.mkv')
+    packets.filter(({ time }) => time >= 20 && time < 40).forEach(drop)
+    const { workers, analysis, last } = watchWorkers()
+    const running = startLoudnessAnalysis({
+      node: { port: { postMessage: () => {} }, context: { currentTime: 0 } } as unknown as AudioWorkletNode,
+      element: Object.defineProperty(document.createElement('video'), 'currentTime', { value: currentTime }),
+      scriptUrl: playerAssets.normalizerWorkletUrl,
+      source: {
+        read: async (offset, length) => bytes.slice(offset, offset + length).buffer,
+        length: bytes.length,
+        publicPath: playerAssets.publicPath,
+        libavWorkerUrl: playerAssets.libavWorkerUrl,
+        audioStreamIndex: 1,
+      },
+    })
+    try {
+      await expect.poll(() => workers.find(({ url }) => url.includes('libav'))?.terminated, { timeout: 10_000 }).toBe(true)
+      // away from the start one that reads nothing, one from where the viewer is, and one from the start up to there
+      expect(analysis()!.messages.filter(({ type }) => type === 'ended')).toHaveLength(currentTime ? 3 : 1)
+      // a level held at -26 LUFS while the file is partly known would be over the quiet tone, about -29.8
+      expect(last()!.normal).toBeLessThan(-28)
+    } finally {
+      running.stop()
+    }
+  }, 30_000)
 
   it('ignores stale fragments and duplicate end messages after a run ends', async () => {
     const file = await bytesOf('/normalizer-aac.mkv')
