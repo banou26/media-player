@@ -656,9 +656,19 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
 
     let black: ReturnType<typeof addBlackPicture> | undefined
     const sourceBuffer = await new Promise<SourceBuffer>((resolve, reject) => {
-      const timeout = setTimeout(() => { cleanup(); reject(labelledError('The MediaSource never opened')) }, SOURCE_OPEN_TIMEOUT)
+      const page = videoElement.ownerDocument
+      let timeout: ReturnType<typeof setTimeout> | undefined
+      // Chrome opens nothing in a hidden page that has played no film yet, until the page is shown
+      const limit = () => {
+        clearTimeout(timeout)
+        if (page.visibilityState === 'hidden') return
+        timeout = setTimeout(() => { cleanup(); reject(labelledError('The MediaSource never opened')) }, SOURCE_OPEN_TIMEOUT)
+      }
+      limit()
+      page.addEventListener('visibilitychange', limit)
       const cleanup = () => {
         clearTimeout(timeout)
+        page.removeEventListener('visibilitychange', limit)
         mediaSource.removeEventListener('sourceopen', onSourceOpen)
         mediaSource.removeEventListener('sourceclose', onFail)
         mediaSource.removeEventListener('error', onFail)
