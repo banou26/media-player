@@ -27,8 +27,8 @@ const pass = async (ms: number) => {
   await vi.advanceTimersByTimeAsync(ms)
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
 }
-/** What the mouse or a finger last did is this long ago once the controls hide. */
-const HIDE_AFTER = 3_000
+/** Lets time go by until the controls have hidden, since the page can hear late of what the mouse or a finger did. */
+const untilHidden = (shown: () => boolean) => expect.poll(async () => { await pass(3_000); return shown() }).toBe(false)
 const box = (width = 960, height = 540) => {
   const container = document.createElement('div')
   container.style.cssText = `position: fixed; top: 0; left: 0; width: ${width}px; height: ${height}px; z-index: 1;`
@@ -83,8 +83,7 @@ describe('the controls while they are in use', () => {
     await touch('touchEnd')
     await pass(2_000)
     expect(shown(), 'gone as soon as the finger was').toBe(true)
-    await pass(HIDE_AFTER)
-    expect(shown()).toBe(false)
+    await untilHidden(shown)
   }, 60_000)
 
   it('stay for a while after every tap on a button, also on the same one', async () => {
@@ -95,8 +94,7 @@ describe('the controls while they are in use', () => {
       await pass(2_300)
       expect(shown(), `after ${tapped + 1} taps`).toBe(true)
     }
-    await pass(HIDE_AFTER)
-    expect(shown()).toBe(false)
+    await untilHidden(shown)
   }, 60_000)
 
   const externalSubtitles = [
@@ -120,8 +118,7 @@ describe('the controls while they are in use', () => {
     const { container, one, shown } = await mount()
     stopTime()
     await mouseTo(300, 100)
-    await pass(HIDE_AFTER)
-    expect(shown()).toBe(false)
+    await untilHidden(shown)
     while (!one('.control-bar').contains(document.activeElement)) await userEvent.tab()
     await expect.poll(shown).toBe(true)
     expect(container.contains(document.activeElement)).toBe(true)
@@ -151,8 +148,7 @@ describe('the controls while they are in use', () => {
     one('.progress-bar .padding').focus()
     await userEvent.tab({ shift: true })
     expect(document.activeElement).toBe(one('#Queue'))
-    await pass(HIDE_AFTER)
-    expect(shown()).toBe(false)
+    await untilHidden(shown)
     await expect.poll(opacity).toBe('0')
     await userEvent.keyboard('{Enter}')
     expect(pressed).toHaveBeenCalledOnce()
@@ -199,8 +195,7 @@ describe('the controls while they are in use', () => {
     await press('mouseReleased', 1100, 100)
     await mouseTo(...centre(one('button.full-screen')))
     await expect.poll(shown).toBe(true)
-    await pass(HIDE_AFTER)
-    expect(shown()).toBe(false)
+    await untilHidden(shown)
   }, 60_000)
 
   it('leave no tooltip behind after a tap', async () => {

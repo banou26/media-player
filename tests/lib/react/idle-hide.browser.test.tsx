@@ -25,6 +25,10 @@ const passTheDelay = async () => {
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
 }
 
+/** The same until the controls have hidden, since the page can hear late of what the mouse did. */
+const untilHidden = (container: HTMLElement, message: string) =>
+  expect.poll(async () => { await passTheDelay(); return chromeOf(container).className }, { message }).toContain('hide')
+
 const MOUNTED = 'idle-hide-case'
 
 /**
@@ -73,8 +77,7 @@ describe('the chrome going idle', () => {
     expect(document.elementFromPoint(at.x, at.y)?.closest('button.full-screen'), 'the probe never landed on the control')
       .not.toBeNull()
 
-    await passTheDelay()
-    expect(chromeOf(container).className, 'the bar kept the chrome up under a resting mouse').toContain('hide')
+    await untilHidden(container, 'the bar kept the chrome up under a resting mouse')
     await expect.poll(() => getComputedStyle(controlBarOf(container)).opacity, { message: 'the bar is still painted' }).toBe('0')
   }, 20_000)
 
@@ -99,8 +102,7 @@ describe('the chrome going idle', () => {
     // one for the player, not for the menu
     await userEvent.keyboard('k')
     expect(media.calls).toEqual(['play'])
-    await passTheDelay()
-    expect(chromeOf(container).className, 'the menu stayed over the picture').toContain('hide')
+    await untilHidden(container, 'the menu stayed over the picture')
   }, 20_000)
 
   it('stays up while the mouse is resting on an open menu', async () => {
@@ -157,8 +159,7 @@ describe('the chrome going idle', () => {
     await press('mouseReleased', x, y)
     expect(whileHeld, 'the bar vanished in the middle of a seek').not.toContain('hide')
 
-    await passTheDelay()
-    expect(chromeOf(container).className, 'the bar stayed up after the button was let go').toContain('hide')
+    await untilHidden(container, 'the bar stayed up after the button was let go')
   }, 20_000)
 
   it('still hides when the mouse is resting on the picture', async () => {
@@ -173,8 +174,7 @@ describe('the chrome going idle', () => {
       clientX: left + width / 2, clientY: top + 40, bubbles: true, pointerId: 1, pointerType: 'mouse',
     }))
 
-    await passTheDelay()
-    expect(chromeOf(container).className, 'the chrome never goes idle any more').toContain('hide')
+    await untilHidden(container, 'the chrome never goes idle any more')
   }, 20_000)
 
   // as the next film of a queue does
@@ -187,8 +187,7 @@ describe('the chrome going idle', () => {
     expect(chromeOf(container).className).not.toContain('hide')
 
     await media.play()
-    await passTheDelay()
-    expect(chromeOf(container).className, 'the controls stayed over the picture').toContain('hide')
+    await untilHidden(container, 'the controls stayed over the picture')
   }, 20_000)
 
   // Safari starts a film before it knows of its sound, and only then lets it wait for a tap
