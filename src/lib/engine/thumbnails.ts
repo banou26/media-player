@@ -24,6 +24,8 @@ export type ThumbnailGeneratorOptions = {
   /** The same reader playback uses, so generation shares its fetch order rather than competing. */
   read: (offset: number, size: number) => Promise<ArrayBuffer>
   onThumbnails: (thumbnails: GeneratedThumbnail[]) => void
+  /** Whether each read is a download. Then a film without an index gets no previews, since each of them takes many reads. */
+  readsDownload?: boolean
   /** Whether the film needs the source for itself. Meanwhile only the preview the viewer points at is made. */
   filling?: () => boolean
   /** The subtitle lines that the film lacks, undefined for none. They go before the previews that wait. */
@@ -42,6 +44,8 @@ const WIDTH = 320
 // avio reads up to bufferSize past the slot span, so require that margin
 const READAHEAD = 1_000_000
 const MAX_ATTEMPTS = 3
+/** How many seconds before its film an index may end where a read is a download, and still count as one of all keyframes. */
+const UNLISTED = 60
 // a keyframe decode can hang without ever settling
 const KEYFRAME_TIMEOUT = 10_000
 /** How often a wait for the film looks whether that is over, or whether it lacks lines. */
@@ -102,7 +106,7 @@ export type ThumbnailGenerator = {
 }
 
 export const createThumbnailGenerator = async (options: ThumbnailGeneratorOptions): Promise<ThumbnailGenerator> => {
-  const { publicPath, workerUrl, length, read, onThumbnails, filling, lines, signal, width = WIDTH } = options
+  const { publicPath, workerUrl, length, read, onThumbnails, readsDownload = false, filling, lines, signal, width = WIDTH } = options
   // of a read for the index, then for the preview being made
   const last: { failure?: unknown } = {}
   let reading: WantedLines | undefined
@@ -139,8 +143,8 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
      *
      * libav walks the clusters it can read and stops, WITHOUT failing: on a file whose first tenth is
      * readable it reports a single keyframe and a correct duration, because the duration comes from
-     * the header. That single entry then becomes a single slot whose endTime falls through to the
-     * duration, which is one preview covering the whole seekbar.
+     * the header. A transport stream names no more than that either. So behind an index that ends early the
+     * slots stand at fixed times, and libav looks for a keyframe at each once all of the file can be read.
      */
     const buildSlots = (indexes: typeof metadata.indexes): Slot[] => {
       const built: Slot[] = []
@@ -156,9 +160,13 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
           attempts: 0,
         })
       }
+      const listed = built.at(-1)?.timestamp ?? -interval
+      if (duration - listed > (readsDownload ? UNLISTED : interval * 3)) {
+        for (let timestamp = listed + interval; timestamp < duration; timestamp += interval) {
+          built.push({ timestamp, endTime: duration, startByte: 0, endByte: length, done: readsDownload, attempts: 0 })
+        }
+      }
       for (const [i, slot] of built.entries()) slot.endTime = built[i + 1]?.timestamp ?? duration
-      // reading the last keyframe runs the demuxer into EOF, which crashes the libav build
-      if (built.length > 1 && (built.at(-1)!.timestamp > duration - interval * 2)) built.pop()
       return built
     }
 

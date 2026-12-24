@@ -23,6 +23,7 @@ export type UseSeekThumbnailsOptions = {
   read: ((offset: number, size: number) => Promise<ArrayBuffer>) | undefined
   /** When omitted the whole file is treated as readable, which is the case for a local file. */
   downloadedRanges?: DownloadedRange[]
+  readsDownload?: ThumbnailGeneratorOptions['readsDownload']
   /**
    * Whether the film needs the source for itself. Meanwhile nothing is read, but for the preview the viewer points at. Not
    * asked where there are `downloadedRanges`, which cost the film nothing.
@@ -44,7 +45,7 @@ export type SeekThumbnails = {
 }
 
 export const useSeekThumbnails = ({
-  publicPath, workerUrl, length, read, downloadedRanges, filling, lines,
+  publicPath, workerUrl, length, read, downloadedRanges, readsDownload, filling, lines,
 }: UseSeekThumbnailsOptions): SeekThumbnails => {
   const [thumbnails, setThumbnails] = useState<GeneratedThumbnail[]>([])
   const generatorRef = useRef<ThumbnailGenerator | null>(null)
@@ -87,6 +88,7 @@ export const useSeekThumbnails = ({
         length,
         read: (offset, size) => readRef.current!(offset, size),
         onThumbnails: (next) => { if (!signal.aborted) setThumbnails(next) },
+        readsDownload,
         filling: held,
         lines: () => linesRef.current?.(),
         signal,
