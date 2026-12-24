@@ -2,19 +2,83 @@ name: Test
 
 on:
   push:
-    branches: [main]
+    branches: [main, proof/split]
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# nobody waits for the commit before the last one of a pull request
+concurrency:
+  group: test-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 jobs:
+  # A commit comes to main as the head of a pull request that has passed, and publish-lib.yml waits for a green run there
+  # all the same. That one tests nothing again. It keeps the films, which a pull request takes from main or from itself.
+  main:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      passed: ${{ steps.look.outputs.passed }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?head_sha=$GITHUB_SHA&event=pull_request&status=success" --jq .total_count)
+          echo "green runs of a pull request with $GITHUB_SHA: $runs"
+          if [ "$runs" -ge 1 ]; then echo passed=true >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/films
+
   test:
+    needs: main
+    if: ${{ !cancelled() && needs.main.outputs.passed != 'true' }}
+    name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
     # 60, not 30: the runner's apt mirror can be slow. Run 44708370270 (2026-11-20) spent 13 min installing ffmpeg and
-    # 11.5 more on the browsers' system packages, and was cut off at 30 with npm test, about 5 min, nearly done
+    # 11.5 more on the browsers' system packages
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Chromium 1
+            run: npx vp test run --project browser --shard 1/2
+          - name: Chromium 2
+            run: npx vp test run --project browser --shard 2/2
+          - name: Firefox
+            run: npx vp test run --project firefox --project phone --project autoplay
+          - name: Site
+            run: npx vp test run --project unit
+          # The jassub worker and wasm reach the page through bundler queries rather than a copy, and the serve path the
+          # browser tests run on resolves those queries differently from the build path. A specifier that only works in dev
+          # therefore passes every other test, so the production build is its own gate.
+          #
+          # The runner has no sound card and no graphics card. A silent one, and one on its processor, which is slow beside
+          # other tests.
+          - name: Build, sound and graphics
+            run: |
+              npm run types
+              npm run lint
+              npm run build
+              npm run build:package
+              MEDIA_PLAYER_CHROME=$(command -v google-chrome) npm run check:package
+              sudo apt-get update && sudo apt-get install -y --no-install-recommends pulseaudio
+              pulseaudio -n --daemonize --exit-idle-time=-1 --load=module-native-protocol-unix --load=module-null-sink
+              export MEDIA_PLAYER_CARDS=
+              npx vp test run --project browser tests/lib/react/sound-output.browser.test.tsx
+              npx vp test run --project unit tests/lib/anime4k/layer.test.ts
+    env:
+      MEDIA_PLAYER_CARDS: none
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,9 +92,7 @@ jobs:
 
       - run: npm ci
 
-      # `npm test` runs scripts/fixture.mjs first, which synthesizes the test media with ffmpeg
-      # rather than carrying a multi megabyte blob in git history.
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - uses: ./.github/actions/films
 
       # The browser project pins Chrome's sandbox ON (the reasoning is in vite.config.ts: an
       # unsandboxed Chrome offers a hardware decoder whose GPU process dies mid stream, which reads
@@ -42,45 +104,18 @@ jobs:
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
 
-      # vite.config.ts prefers a Chrome already on PATH and falls back to playwright's own download,
-      # so make sure that fallback exists and that the shared libraries either binary needs are present.
-      # Firefox always comes from that download; on CI the firefox project runs the files that pin a
-      # Gecko behaviour, and `--with-deps` brings the libavcodec its H.264 needs.
-      - run: npx playwright install --with-deps chromium firefox
+      # Chrome is part of the runner's image. Firefox is playwright's own, and `--with-deps` brings the libavcodec that its
+      # H.264 needs.
+      - if: matrix.name == 'Firefox'
+        run: npx playwright install --with-deps firefox
 
-      - run: npm run types
-
-      - run: npm run lint
-
-      - run: npm test
-        env:
-          MEDIA_PLAYER_CARDS: none
-
-      # The runner has no sound card and no graphics card. A silent one, and one on its processor, which is slow beside the
-      # rest.
-      - name: Choose a speaker, and sharpen a film
-        run: |
-          sudo apt-get install -y --no-install-recommends pulseaudio
-          pulseaudio -n --daemonize --exit-idle-time=-1 --load=module-native-protocol-unix --load=module-null-sink
-          npx vp test run --project browser tests/lib/react/sound-output.browser.test.tsx
-          npx vp test run --project unit tests/lib/anime4k/layer.test.ts
-
-      # The jassub worker and wasm reach the page through bundler queries rather than a copy, and the
-      # serve path the browser tests run on resolves those queries differently from the build path.
-      # A specifier that only works in dev therefore passes every test above, so the production build
-      # is its own gate.
-      - run: npm run build
-
-      - name: Play the packed FKN app and import the library
-        run: |
-          npm run build:package
-          npm run check:package
+      - run: ${{ matrix.run }}
 
       # A failed browser assertion leaves its evidence as a screenshot on disk and nowhere in the log.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: failure-screenshots
+          name: failure-screenshots ${{ matrix.name }}
           path: |
             tests/**/__screenshots__/
             .vitest-attachments/
