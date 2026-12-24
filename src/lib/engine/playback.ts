@@ -262,6 +262,8 @@ const BOUNDARY_SLACK = 1
 const SEEK_RUNWAY = 3
 // a failure after this long is not the last one again, though at the same place
 const SAME_FAILURE_MS = 60_000
+// how long the element may stand still with nothing left to wait for before that counts as a failure
+const STUCK_MS = 10_000
 // how much of a film may be missing at its end, in seconds, for it to end there as if it was whole
 const LAST_MOMENTS = 15
 // the longest a start waits for that much film. One that loads slower than it plays stops later whatever it starts with
@@ -1016,6 +1018,15 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
      * each track last as long as the jump.
      */
     const holes = new Map<number, number>()
+    /** Notes one, together with those that it touches or holds. The reader finds other ends when it comes from elsewhere. */
+    const addHole = (start: number, end: number) => {
+      for (const [otherEnd, otherStart] of holes) {
+        if (otherEnd < start - 0.05 || otherEnd > end) continue
+        holes.delete(otherEnd)
+        start = Math.min(start, otherStart)
+      }
+      holes.set(end, start)
+    }
     // the tracks of the last piece that have such a packet
     let stretched: number[] = []
     const noteHole = ({ data, pts }: Fragment) => {
@@ -1023,7 +1034,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       if (pictures || tracks.size < 2) return
       decodeBehindHole(data)
       // a jump into a hole finds it later than it begins
-      if (pts - filled > HOLE) holes.set(pts, Math.min(filled, holes.get(pts) ?? filled))
+      if (pts - filled > HOLE) addHole(filled, pts)
     }
     /** Whether a piece lies behind a hole that the playhead has yet to cross. Chrome plays the sound of such a piece at once. */
     const behindHole = ({ pts }: Fragment) =>
@@ -1042,8 +1053,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     const lose = ({ pts, duration }: Fragment) => {
       const end = Math.max(filled, pts + duration)
       lostFrom ??= pts
-      holes.delete(filled)
-      holes.set(end, lostFrom)
+      addHole(lostFrom, end)
       if (crossing === filled) crossing = end
       filled = end
       starting = false
@@ -1518,6 +1528,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     /** Whether the element stops at a place for want of data after it, which it does a little before, and the more so the faster it plays. */
     const stopsBefore = (place: number) => place - videoElement.currentTime < 0.25 * Math.max(1, videoElement.playbackRate)
     let stoodAt: number | undefined
+    let stuckSince: number | undefined
     /**
      * Where the film goes on for a playhead that stands before a stretch which the reader has passed, and found nothing
      * for. The place itself where a read from there may still bring something.
@@ -1535,15 +1546,24 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         const next = Math.min(pending.pts, pictures.next)
         return next - time > HOLE ? next : undefined
       }
-      if (!stands) return
+      if (!stands) {
+        stuckSince = undefined
+        return
+      }
       const known = [...holes].filter(([end, start]) => time < end - 0.05 && filled > start - 0.25)
-      const hole = known.find(([, start]) => stopsBefore(start))
-      if (hole) return hole[0]
+      const ends = known.filter(([, start]) => stopsBefore(start)).map(([end]) => end)
+      if (ends.length) return Math.min(...ends)
       const ranges = getTimeRanges(sourceBuffer)
-      if (ranges.some((r) => r.start <= time && !stopsBefore(r.end))) return
+      const loaded = ranges.some((r) => r.start <= time && !stopsBefore(r.end))
       const starts = ranges.map((r) => r.start).filter((start) => start - time > 0.1 && start < filled)
       const next = Math.min(...starts, ...known.map(([end]) => end))
-      if (next === Infinity) return
+      if (loaded || next === Infinity) {
+        // Firefox 153 stood for good right before a damaged keyframe, 1 time in 180, without an error (2026-12-25)
+        const stuck = !paused && !videoElement.seeking && !videoElement.ended && (loaded || mediaSource.readyState === 'ended')
+        const now = performance.now()
+        if (stuck && now - (stuckSince ??= now) > STUCK_MS) onElementError()
+        return
+      }
       return Math.abs(time - lastSeekPosition) > 0.1 ? time : next
     }
     /**

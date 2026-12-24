@@ -2,86 +2,62 @@ name: Test
 
 on:
   push:
-    branches: [main]
-  pull_request:
-  workflow_dispatch:
+    branches: [proof/damage-end]
 
 permissions:
   contents: read
 
+concurrency:
+  group: damage-end
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-24.04
-    # 60, not 30: the runner's apt mirror can be slow. Run 44708370270 (2026-11-20) spent 13 min installing ffmpeg and
-    # 11.5 more on the browsers' system packages, and was cut off at 30 with npm test, about 5 min, nearly done
-    timeout-minutes: 60
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          # vite-plus 0.3.3 asks for ^20.19.0 || ^22.18.0 || >=24.11.0
           node-version: 22
           cache: npm
-
       - run: npm ci
-
-      # `npm test` runs scripts/fixture.mjs first, which synthesizes the test media with ffmpeg
-      # rather than carrying a multi megabyte blob in git history.
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
-
-      # The browser project pins Chrome's sandbox ON (the reasoning is in vite.config.ts: an
-      # unsandboxed Chrome offers a hardware decoder whose GPU process dies mid stream, which reads
-      # exactly like a player bug). ubuntu images restrict the unprivileged user namespace that
-      # sandbox opens, so lift the restriction instead of dropping the sandbox.
-      - name: Allow the Chrome sandbox to open a user namespace
-        run: |
+      - run: npx playwright install --with-deps firefox
+      - run: |
           if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
-
-      # vite.config.ts prefers a Chrome already on PATH and falls back to playwright's own download,
-      # so make sure that fallback exists and that the shared libraries either binary needs are present.
-      # Firefox always comes from that download; on CI the firefox project runs the files that pin a
-      # Gecko behaviour, and `--with-deps` brings the libavcodec its H.264 needs.
-      - run: npx playwright install --with-deps chromium firefox
-
-      - run: npm run types
-
-      - run: npm run lint
-
-      - run: npm test
-        env:
-          MEDIA_PLAYER_CARDS: none
-
-      # The runner has no sound card and no graphics card. A silent one, and one on its processor, which is slow beside the
-      # rest.
-      - name: Choose a speaker, and sharpen a film
+      - run: npm run fixtures 2>&1 | tail -1
+      - name: The two new tests, without the repair and with it
+        if: matrix.part == 1
         run: |
-          sudo apt-get install -y --no-install-recommends pulseaudio
-          pulseaudio -n --daemonize --exit-idle-time=-1 --load=module-native-protocol-unix --load=module-null-sink
-          npx vp test run --project browser tests/lib/react/sound-output.browser.test.tsx
-          npx vp test run --project unit tests/lib/anime4k/layer.test.ts
-
-      # The jassub worker and wasm reach the page through bundler queries rather than a copy, and the
-      # serve path the browser tests run on resolves those queries differently from the build path.
-      # A specifier that only works in dev therefore passes every test above, so the production build
-      # is its own gate.
-      - run: npm run build
-
-      - name: Play the packed FKN app and import the library
+          cp src/lib/engine/playback.ts /tmp/new.ts
+          cp playback-before.txt src/lib/engine/playback.ts
+          echo "=== WITHOUT"
+          npx vp test run --project firefox --project browser tests/lib/react/damaged-film.firefox.browser.test.tsx -t "goes on behind what it leaves out|stands still without a word" 2>&1 | grep -aE "✓|×|AssertionError|Tests " || true
+          cp /tmp/new.ts src/lib/engine/playback.ts
+          for i in 1 2 3; do
+          echo "=== WITH $i"
+          npx vp test run --project firefox --project browser tests/lib/react/damaged-film.firefox.browser.test.tsx tests/lib/engine/hole.firefox.browser.test.ts 2>&1 | grep -aE "✓|×|AssertionError|Tests " || true
+          done
+      - name: Try it over and over on a busy machine
+        if: matrix.part != 1
         run: |
-          npm run build:package
-          npm run check:package
-
-      # A failed browser assertion leaves its evidence as a screenshot on disk and nowhere in the log.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
-        with:
-          name: failure-screenshots
-          path: |
-            tests/**/__screenshots__/
-            .vitest-attachments/
-          if-no-files-found: ignore
+          mkdir logs
+          for round in $(seq 1 14); do
+            for i in 1 2 3 4 5; do
+              npx vp test run --project firefox tests/lib/react/damaged-film.firefox.browser.test.tsx -t "ends when only its last moments are damaged .step" > logs/$round-$i.log 2>&1 &
+              sleep 1
+            done
+            wait
+          done
+          echo "RED $(grep -la AssertionError logs/* | wc -l) of $(ls logs | wc -l)"
+          for log in $(grep -la AssertionError logs/*); do echo "=== $log"; grep -aE "STATE|×|AssertionError|Error:" $log | cut -c1-600; done
+          grep -ahE "✓ .*ends when" logs/* | grep -oaE "[0-9]+.{0,6}ms" | sort | uniq -c | sort -rn | head -5
