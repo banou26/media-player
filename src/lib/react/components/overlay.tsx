@@ -1,6 +1,7 @@
 /// <reference types="@emotion/react/types/css-prop" />
 import type { ReactNode } from 'react'
 import type { Labels } from '../labels'
+import type { PlayerMedia } from '../media'
 import type { LabelledError } from '../../labels'
 
 import { css, keyframes } from '@emotion/react'
@@ -8,7 +9,9 @@ import { css, keyframes } from '@emotion/react'
 import { usePlayer } from '../player'
 import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
+import { latePictures } from '../../engine/video-surface'
 import { fonts } from '../../utils/fonts'
+import { isTimeBuffered } from '../../utils/seek-window'
 
 /**
  * The subtitle layer.
@@ -87,6 +90,12 @@ const loadingStyle = css`
   align-items: center;
   pointer-events: none;
 
+  /* most waits are over before anyone minds them. A ring that shows stays, also when one wait goes over into another */
+  transition: opacity 0s 0.5s;
+  @starting-style {
+    opacity: 0;
+  }
+
   ::after {
     content: '';
     width: calc(4 * var(--mp-unit));
@@ -130,13 +139,25 @@ export const Overlay = ({ onSubtitleRef, subtitleOverlay }: {
   const title = usePlayer((state) => state.title)
   const hideUI = usePlayer((state) => state.hideUI)
   const playbackError = usePlayer((state) => state.playbackError)
-  const ready = usePlayer((state) => state.ready)
-  const size = usePlayer((state) => state.size)
-  // video.js's own: readyState below HAVE_FUTURE_DATA while not paused
-  const waiting = usePlayer((state) => state.waiting)
-  // a seek that has not presented its frame yet is a wait like any other, and the one most likely to
-  // be mistaken for the player having ignored the click
-  const seekingTo = usePlayer((state) => state.seekingTo)
+  const player = usePlayer()
+  /**
+   * What the picture waits for: something that takes a while, as a film that is being opened or a jump to a place that is
+   * not loaded, or something that may be over at once.
+   */
+  const wait = usePlayer(({ size, ready, details, seekingTo }) => {
+    // asked itself, since the store hears late that a film has started, and in Safari never what a film has loaded
+    const media = player.target?.media as PlayerMedia | undefined
+    if (!media) return
+    const { paused, readyState, duration, seeking, currentTime, buffered } = media
+    const target = seekingTo ?? (seeking && !size ? currentTime : undefined)
+    const unloaded = target !== undefined && !!buffered?.length && !isTimeBuffered(buffered, target)
+    // Safari does not say that it has nothing for the place it jumps to
+    const stands = !paused && (readyState < HTMLMediaElement.HAVE_FUTURE_DATA || unloaded || !!latePictures.get(media)?.())
+    const opening = !!size && !ready
+    if (!opening && seekingTo === undefined && !stands) return
+    // a film that is opened again, as for another audio track, has its details already
+    return unloaded || (size ? opening && !details : !duration) ? 'long' : 'short'
+  })
 
   return (
     <>
@@ -152,12 +173,8 @@ export const Overlay = ({ onSubtitleRef, subtitleOverlay }: {
           </div>
         )
         : undefined}
-      {/* Three waits, one spinner. With bytes it is pre-metadata rather than buffering: the
-          store reports 0 both before metadata and for a genuinely unknown duration, so `size` is what
-          tells whether a source was handed over at all. A media this player does not own has neither
-          `size` nor `ready`, and reports the ordinary `waiting` every element does. */}
-      {((size ? !ready : waiting) || seekingTo !== undefined) && !playbackError
-        ? <div css={loadingStyle} />
+      {wait && !playbackError
+        ? <div css={loadingStyle} style={wait === 'long' ? { transition: 'none' } : undefined} />
         : undefined}
       {playbackError
         ? <div css={errorStyle} role="alert" dir="auto">{errorMessage(playbackError, labels)}</div>

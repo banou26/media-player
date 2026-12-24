@@ -1,7 +1,7 @@
 import type { DecodedVideoFrame, Remuxer, VideoInfo } from 'libav-wasm'
 
 import { createYuvRenderer } from './yuv-renderer'
-import { softwareFrame, softwareSurfaces } from './video-surface'
+import { latePictures, softwareFrame, softwareSurfaces } from './video-surface'
 
 // Five waiting pictures plus the picture retained for context restoration.
 // A read reserves its slots until it settles, including across async seeks.
@@ -66,6 +66,9 @@ export const createSoftwareVideo = (
   let destroyed = false
   let horizon = 0
   let end: number | undefined
+  let drawnAt = 0
+  // a decoder that is only slow still draws one now and then
+  latePictures.set(video, () => !queue.length && !ended && performance.now() - drawnAt > 250)
 
   const present = () => {
     const now = video.currentTime * 1000
@@ -80,6 +83,7 @@ export const createSoftwareVideo = (
     first = false
     resize(due)
     renderer.draw(due)
+    drawnAt = performance.now()
     if (canvas.hidden) {
       canvas.hidden = false
       video.dispatchEvent(new Event('resize'))
@@ -210,6 +214,7 @@ export const createSoftwareVideo = (
       canvas.remove()
       if (softwareSurfaces.get(video) !== canvas) return
       softwareSurfaces.delete(video)
+      latePictures.delete(video)
       for (const [key, value] of previous) subtitles.style.setProperty(key, value)
     },
   }

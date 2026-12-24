@@ -2,6 +2,8 @@
 // the source of pixels changes. Resolve it per paint across track rebuilds.
 export const softwareSurfaces = new WeakMap<object, HTMLCanvasElement>()
 export const softwareFrame = 'softwareframe'
+/** Whether the next picture that the player draws for a video is late. The element cannot know, for it has only the sound. */
+export const latePictures = new WeakMap<object, () => boolean>()
 
 export const videoSize = (video: { videoWidth?: number, videoHeight?: number }) => {
   const canvas = softwareSurfaces.get(video)
