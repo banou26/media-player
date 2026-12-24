@@ -38,8 +38,8 @@ const painted = (video: HTMLVideoElement, near: number) => {
   return low + 256 * Math.round((near - low) / 256)
 }
 
-const open = async () => {
-  const size = Number((await fetch(FIXTURE, { method: 'HEAD' })).headers.get('content-length'))
+const open = async (film = FIXTURE) => {
+  const size = Number((await fetch(film, { method: 'HEAD' })).headers.get('content-length'))
   expect(size, 'run `node scripts/fixture.mjs` to generate the test media').toBeGreaterThan(0)
   const video = document.createElement('video')
   const subtitles = document.createElement('div')
@@ -51,7 +51,7 @@ const open = async () => {
     read: async (offset, length) => {
       const end = Math.min(offset + length, size) - 1
       if (end < offset) return new ArrayBuffer(0)
-      return (await fetch(FIXTURE, { headers: { range: `bytes=${offset}-${end}` } })).arrayBuffer()
+      return (await fetch(film, { headers: { range: `bytes=${offset}-${end}` } })).arrayBuffer()
     },
     ...playerAssets,
   })
@@ -101,6 +101,19 @@ it('shows each frame of the group a seek lands in, right after what was loaded',
   video.currentTime = 21.8
   await expect.poll(() => covers(video, 31), { timeout: 30_000 }).toBe(true)
   for (const frame of [500, 600, 700]) expect(await frameAt(video, frame)).toBe(frame)
+}, 60_000)
+
+it('stands on the first picture of a trimmed film that is to be seen, at the start and back there', async () => {
+  const video = await open('/trimmed.mp4')
+  await expect.poll(() => video.readyState, { timeout: 30_000 }).toBeGreaterThanOrEqual(2)
+  await expect.poll(() => painted(video, 288)).toBe(288)
+  // the number is read by its low 8 bits
+  expect(await frameAt(video, 100)).toBe(388 - 256)
+  video.currentTime = 0
+  await expect.poll(() => painted(video, 288)).toBe(288)
+  await sleep(500)
+  expect(painted(video, 288)).toBe(288)
+  expect(video.currentTime).toBeLessThan(0.01)
 }, 60_000)
 
 // the first sample over 0.2 after 0.3 s of quiet
