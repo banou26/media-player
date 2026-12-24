@@ -267,7 +267,7 @@ const LAST_MOMENTS = 15
 // the longest a start waits for that much film. One that loads slower than it plays stops later whatever it starts with
 const START_WAIT_MS = 10_000
 // how long a read that failed is left before it is tried again
-const RETRY_AFTER_MS = 1_000
+export const RETRY_AFTER_MS = 1_000
 // the same for one that fails while the file is opened, which is tried again this often, or for so long at a busy server
 const OPEN_RETRIES_MS = [250, 1_000, 2_000]
 const OPEN_BUSY_MS = 60_000

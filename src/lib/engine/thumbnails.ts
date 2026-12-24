@@ -1,6 +1,7 @@
 import { makeThumbnailer } from 'libav-wasm'
 
-import { openWorker, terminateRemuxer } from './playback'
+import { openWorker, RETRY_AFTER_MS, terminateRemuxer } from './playback'
+import { isBusy } from '../utils/source'
 
 /** A preview the generator made, covering `startTime` up to `endTime`. An empty `url` is a gap with no preview. */
 export type GeneratedThumbnail = { url: string, startTime: number, endTime: number }
@@ -68,6 +69,12 @@ const within = <T>(ms: number, task: Promise<T>) => new Promise<T>((resolve, rej
   task.then(resolve, reject).finally(() => clearTimeout(timer))
 })
 
+/** Notes what a read failed with. One that never ends keeps this in memory, so nothing of the player is within its reach. */
+const note = (last: { failure?: unknown }) => (failure: unknown) => {
+  last.failure = failure
+  throw failure
+}
+
 export type ThumbnailGenerator = {
   /**
    * Report which byte ranges are readable, none twice. Called with no argument when the whole file is.
@@ -92,13 +99,15 @@ export type ThumbnailGenerator = {
 
 export const createThumbnailGenerator = async (options: ThumbnailGeneratorOptions): Promise<ThumbnailGenerator> => {
   const { publicPath, workerUrl, length, read, onThumbnails, filling, signal, width = WIDTH } = options
+  // of a read for the index, then for the preview being made
+  const last: { failure?: unknown } = {}
   // a thumbnailer, not a remuxer: readKeyframe seeks backward, which an output muxer cannot follow
   const remuxer = await openWorker(makeThumbnailer, {
     publicPath,
     workerUrl,
     workerOptions: { type: 'module' },
     length,
-    read,
+    read: (offset, size) => read(offset, size).catch(note(last)),
   })
   const end = () => terminateRemuxer(remuxer)
   signal?.addEventListener('abort', end)
@@ -106,6 +115,8 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
   try {
     signal?.throwIfAborted()
     const metadata = await remuxer.init()
+    // the index ends at a read that failed, and is walked again only once more of the file has become readable
+    if (isBusy(last.failure)) throw last.failure
     const duration = metadata.duration
     const interval = Math.max(options.interval ?? INTERVAL, duration / MAX_THUMBNAILS)
 
@@ -249,11 +260,16 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
       }
       const slot = pending.splice(next, 1)[0]!
       running = true
+      last.failure = undefined
       void decode(slot)
-        .catch(() => {
-          slot.attempts += 1
+        .catch(async () => {
+          // a server that is busy says nothing of the preview
+          if (!isBusy(last.failure)) slot.attempts += 1
           // left claimable again, so a later `update` retries it
           slot.done = slot.attempts >= MAX_ATTEMPTS
+          if (!last.failure || slot.done) return
+          claim(slot)
+          await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS))
         })
         .finally(() => {
           running = false
