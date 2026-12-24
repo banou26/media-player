@@ -54,7 +54,7 @@ describe('the shortcut list', () => {
     root.querySelector<HTMLElement>('button.settings')!.click()
     const rows = () => [...root.querySelectorAll<HTMLElement>('.popover.menu > div')]
     await expect.poll(() => rows().at(-1)?.textContent).toBe('Keyboard shortcuts')
-    // the control for a touch screen, which tests/app/workspace.test.ts has
+    // the control for a touch screen, which tests/app/navigation.test.ts has
     expect(rows().at(-1)!.offsetHeight).toBeGreaterThan(0)
     rows().at(-1)!.click()
     await expect.poll(() => list(root)).toEqual(EVERYWHERE)
