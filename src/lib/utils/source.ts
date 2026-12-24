@@ -4,11 +4,18 @@ const fromBlob = ({ blob, name }: { blob: Blob, name?: string }) => ({
   read: (offset: number, size: number) => blob.slice(offset, offset + size).arrayBuffer(),
 })
 
+/** Why a server's answer is of no use, with its status. */
+export const refusal = ({ status }: Response) =>
+  Object.assign(new Error(`The source could not be read: HTTP ${status}`), { status })
+
+/** Whether an answer, or the error made of one, says that the server has no time for now. */
+export const isBusy = (answer: unknown) => [429, 503].includes((answer as Partial<Response> | undefined)?.status ?? 0)
+
 const probeLength = async (url: string, credentials?: RequestCredentials) => {
   const response = await fetch(url, { headers: { Range: 'bytes=0-1' }, credentials })
   // a server without ranges sends the whole file, and a radio does not end, on one of the six connections to it
   if (response.status !== 206) void response.body?.cancel()
-  if (!response.ok) throw new Error(`The source could not be read: HTTP ${response.status}`)
+  if (!response.ok) throw refusal(response)
   const fromRange = response.headers.get('Content-Range')?.split('/').at(1)
   const length = fromRange ? Number(fromRange) : Number(response.headers.get('Content-Length'))
   if (!Number.isFinite(length) || length <= 0) throw new Error('The source did not report its length')
@@ -26,6 +33,9 @@ const fromUrl = async (
 ) => {
   const length = _length ?? await probeLength(url, credentials)
   let caching: RequestCache = 'default'
+  let failures = 0
+  let failure: unknown
+  let restsUntil = 0
   const read = async (offset: number, size: number) => {
     /*
      * A read that starts at or past the end answers empty, the way slicing a Blob does.
@@ -41,15 +51,29 @@ const fromUrl = async (
     /** The part, or nothing where the server sends the whole file instead, which can be gigabytes. */
     const ask = async (cache: RequestCache) => {
       const response = await fetch(url, { headers: { Range: `bytes=${offset}-${end}` }, credentials, cache })
-      if (!response.ok) throw new Error(`The source could not be read: HTTP ${response.status}`)
+      if (!response.ok) throw refusal(response)
       if (response.status === 206 || end - offset + 1 === length) return response.arrayBuffer()
       void response.body?.cancel()
     }
-    // With one part in its cache, Chromium 151 asks for the next one only `If-Range` the file is still the same. A server
-    // that does not know its own tag again then sends all of it, as Wikimedia's, whose tags have no quotes.
-    const part = await ask(caching) ?? await ask(caching = 'no-store')
-    if (!part) throw new Error('The source does not support range requests')
-    return part
+    // The film, its previews and the analysis of its sound all try again by themselves, and a server that counts what a
+    // visitor asks counts what it refuses too. So after a failure they fail here for a while, longer each time.
+    if (performance.now() < restsUntil) throw failure
+    const before = failures
+    try {
+      // With one part in its cache, Chromium 151 asks for the next one only `If-Range` the file is still the same. A server
+      // that does not know its own tag again then sends all of it, as Wikimedia's, whose tags have no quotes.
+      const part = await ask(caching) ?? await ask(caching = 'no-store')
+      if (!part) throw new Error('The source does not support range requests')
+      failures = 0
+      return part
+    } catch (cause) {
+      failure = cause
+      failures = before + 1
+      // anything else can be the network, which may be back soon
+      const [first, most] = isBusy(cause) ? [1_000, 30_000] : [250, 2_000]
+      restsUntil = performance.now() + Math.min(first * 2 ** before, most)
+      throw cause
+    }
   }
   return { length, name, read, readsDownload: true }
 }

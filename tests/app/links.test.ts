@@ -12,7 +12,9 @@ import { click, fixture, likeSafari, playing, root, titles, wake, wave, withPage
 type Handler = (request: IncomingMessage, response: ServerResponse, name: string) => void
 
 const cors = { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'content-range' }
-const types: Record<string, string> = { mp4: 'video/mp4', webm: 'video/webm', wav: 'audio/wav', ts: 'video/mp2t', m3u8: 'application/vnd.apple.mpegurl' }
+const types: Record<string, string> = {
+  mp4: 'video/mp4', webm: 'video/webm', mkv: 'video/x-matroska', wav: 'audio/wav', ts: 'video/mp2t', m3u8: 'application/vnd.apple.mpegurl',
+}
 const song = wave({}, 96_000 * 60, 96_000)
 const contents = (name: string) => name === 'song.wav' ? song : readFileSync(fixture(name))
 
@@ -50,10 +52,6 @@ afterAll(() => {
 
 let away = false
 beforeEach(() => { away = false })
-handlers.flaky = (request, response, name) => {
-  if (away) response.writeHead(503, cors).end()
-  else file(request, response, name)
-}
 const list = (lines: string[]) => ['#EXTM3U', ...lines].join('\n') + '\n'
 
 const openLink = (page: Page, path: string) => page.evaluate(url => {
@@ -148,8 +146,10 @@ it('goes on where a song was once its server is back, playing or paused', () => 
   let cut = true
   let refusals = 0
   handlers.radio = (request, response) => {
-    if (away && request.method === 'GET') refusals++
-    if (away) return void response.writeHead(503, cors).end()
+    if (away) {
+      refusals++
+      return void response.writeHead(503, cors).end()
+    }
     const [, from] = /^bytes=(\d+)-/.exec(request.headers.range ?? '') ?? []
     if (!cut || !from) return file(request, response, 'song.wav')
     const start = Number(from)
@@ -196,7 +196,11 @@ it('gives up on a damaged film soon, which its server gives without leave to rea
 
 it('starts a link that had failed when it is pressed again', () => withPage(async page => {
   away = true
-  await openLink(page, '/flaky/song.wav')
+  handlers.gone = (request, response, name) => {
+    if (away) response.writeHead(404, cors).end()
+    else file(request, response, name)
+  }
+  await openLink(page, '/gone/song.wav')
   await alerts(page).toEqual([refused])
   away = false
   await wake(page)
@@ -206,6 +210,69 @@ it('starts a link that had failed when it is pressed again', () => withPage(asyn
   await click(page, 'Play song.wav', '.browser')
   await playing(page)
   await alerts(page).toEqual([])
+}))
+
+/** Takes so many requests in five seconds, those it refuses among them, as many servers do. */
+const strict = (most: number) => {
+  const asked: number[] = []
+  let refused = 0
+  const handler: Handler = (request, response, name) => {
+    const now = Date.now()
+    asked.push(now)
+    if (asked.filter(at => at > now - 5_000).length <= most) return file(request, response, name)
+    refused++
+    response.writeHead(429, cors).end()
+  }
+  return { handler, refused: () => refused }
+}
+
+it('plays on from a server that counts what it is asked', () => withPage(async page => {
+  const { handler, refused } = strict(6)
+  handlers.strict = handler
+  await openLink(page, '/strict/normalizer-flac.mkv')
+  await playing(page)
+  await page.evaluate(() => { document.querySelector('video')!.playbackRate = 2 })
+  await expect.poll(refused).toBeGreaterThan(0)
+  await expect.poll(() => time(page), { timeout: 60_000 }).toBeGreaterThan(30)
+  await alerts(page).toEqual([])
+  expect(refused()).toBeLessThan(20)
+}), 90_000)
+
+it('waits with a film and a song for a server that is busy as they are opened, and asks it ever less', () => withPage(async page => {
+  const waiting = page.locator('.notifications').getByText('No connection. Waiting to open test-video.mp4')
+  let asked = 0
+  handlers.busy = (request, response, name) => {
+    if (!away) return file(request, response, name)
+    // the browser's own player asks as well
+    if (request.method === 'HEAD' || request.headers.range === 'bytes=0-1023') asked++
+    response.writeHead(429, cors).end()
+  }
+  for (const [path, shown] of [['test-video.mp4', () => waiting.waitFor()], ['song.wav', () => alerts(page).toEqual([lost])]] as const) {
+    away = true
+    asked = 0
+    await openLink(page, '/busy/' + path)
+    await shown()
+    await page.waitForTimeout(4_500)
+    // at once, after one second and after two more
+    expect(asked).toBe(3)
+    away = false
+    await playing(page)
+    await alerts(page).toEqual([])
+  }
+}))
+
+it('goes on in the queue past a film and a song whose server stays busy', () => withPage(async page => {
+  await page.evaluate(() => {
+    const { setTimeout } = window
+    Object.assign(window, { setTimeout: (act: () => void, ms = 0) => setTimeout(act, ms > 900 ? ms / 20 : ms) })
+  })
+  handlers.full = (request, response, name) => {
+    if (request.url!.endsWith('Four')) file(request, response, name)
+    else response.writeHead(503, cors).end()
+  }
+  await queue(page, ['One', 'Film', 'Song', 'Four'], 'full')
+  await nearEnd(page)
+  await current(page).toBe('Four')
 }))
 
 it('goes past pieces that a stream has lost', () => withPage(async page => {
@@ -255,7 +322,8 @@ const nearEnd = (page: Page) => page.evaluate(() => {
 const current = (page: Page) => expect.poll(() => page.title().then(title => title.replace(' - FKN Player', '')), { timeout: 15_000 })
 const queue = async (page: Page, names: string[], mode = 'file') => {
   handlers.queue = (_, response) => {
-    response.writeHead(200, cors).end(list(names.flatMap(name => ['#EXTINF:5,' + name, `${host}/${name === names[0] ? 'file' : mode}/test-video.mp4?${name}`])))
+    response.writeHead(200, cors).end(list(names.flatMap(name =>
+      ['#EXTINF:5,' + name, `${host}/${name === names[0] ? 'file' : mode}/${name.endsWith('ong') ? 'song.wav' : 'test-video.mp4'}?${name}`])))
   }
   await openLink(page, '/queue/all.m3u')
   await click(page, 'Play ' + names[0])

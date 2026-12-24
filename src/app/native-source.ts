@@ -1,7 +1,8 @@
 import type Hls from 'hls.js'
 
 import { isUnheard } from '../lib/engine/black-picture'
-import { answers, isOffline, rest } from './links'
+import { isBusy } from '../lib/utils/source'
+import { ask, isOffline, rest } from './links'
 
 /** Seconds before each new try. A server that has answered after all of them has nothing that plays. */
 const RESTS = [1, 2, 5, 10, 20, 20, 20]
@@ -86,11 +87,16 @@ export const playNative = (
 
   const retry = async () => {
     set('lost')
-    const seconds = RESTS[tries++]
+    let seconds = RESTS[tries++]
     const pressed = () => new Promise(resolve => element.addEventListener('play', resolve, { once: true, signal }))
+    let answer: Response | undefined
     do {
       await Promise.race([rest(seconds), pressed()])
-    } while (!signal.aborted && !await answers(url))
+      if (signal.aborted) return
+      answer = await ask(url)
+      if (isBusy(answer)) seconds = Math.min(seconds * 2, 30)
+      // what has never played does not wait for a busy server for ever
+    } while (isBusy(answer) ? loaded || ++tries < RESTS.length : !answer)
     if (signal.aborted) return
     triedAt = performance.now()
     if (!hls || !loaded) return open()
@@ -108,7 +114,8 @@ export const playNative = (
     anew = false
     // a radio has no end, and starts over
     if (Number.isFinite(element.duration)) place = element.currentTime
-    const again = typeof input === 'string' && !damaged && tries < RESTS.length && (loaded || await isOffline())
+    const again = typeof input === 'string' && !damaged && tries < RESTS.length
+      && (loaded || await isOffline() || isBusy(await ask(url)))
     if (signal.aborted) return
     if (again) await retry()
     else if (!own) {

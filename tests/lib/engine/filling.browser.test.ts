@@ -17,8 +17,10 @@ const pastFiveSeconds = (append: (buffer: SourceBuffer) => void) => {
   cleanups.push(() => { SourceBuffer.prototype.appendBuffer = appendBuffer })
 }
 
-/** A minute of film, and a source that takes longer for a piece than passes between two of them. */
-const start = async (videoDecode: 'auto' | 'software' = 'auto') => {
+const slowly = () => new Promise((resolve) => setTimeout(resolve, 150))
+
+/** A minute of film, and a source that takes longer for a piece than passes between two of them, or as long as `wait` does. */
+const start = async (videoDecode: 'auto' | 'software' = 'auto', wait: () => unknown = slowly) => {
   const bytes = await (await fetch('/normalizer-aac.mp4')).arrayBuffer()
   const video = document.createElement('video')
   video.muted = true
@@ -28,7 +30,7 @@ const start = async (videoDecode: 'auto' | 'software' = 'auto') => {
   const controller = await startPlayback({
     ...playerAssets, videoElement: video, subtitleContainer: subtitles, length: bytes.byteLength, bufferSize: 65_536, videoDecode,
     read: async (offset, size) => {
-      await new Promise((resolve) => setTimeout(resolve, 150))
+      await wait()
       return bytes.slice(offset, offset + size)
     },
   })
@@ -72,6 +74,17 @@ it.each<[string, () => void]>([
   await expect.poll(() => isFilling(video), { timeout: 20_000 }).toBe(false)
   if (!video.error) expect(loaded()).toBeLessThan(15)
 }, 30_000)
+
+it('has a source that gives at once for itself after a read has failed', async () => {
+  const filling: boolean[] = []
+  const { video } = await start('auto', () => {
+    if (filling.push(isFilling(document.querySelector('video')!)) === 8) throw new TypeError('Failed to fetch')
+  })
+  await expect.poll(() => filling.length).toBeGreaterThan(12)
+  await expect.poll(() => isFilling(video)).toBe(false)
+  expect(filling.slice(4, 8)).not.toContain(true)
+  expect(filling.slice(8)).not.toContain(false)
+})
 
 it('rests in a film whose picture the player decodes itself', async () => {
   const { video } = await start('software')

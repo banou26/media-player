@@ -60,7 +60,7 @@ const readFile = async (item: Media, access: Access) => {
 }
 
 /** Nothing for a link that leads to a playlist. */
-const load = async (item: Media, access: AccessMap, gesture: boolean, offline: () => Promise<void>) => {
+const load = async (item: Media, access: AccessMap, gesture: boolean, wait: (seconds: number) => Promise<void>) => {
   const key = item.folder ?? item.id
   const handle = access.get(key)
   // A new entry tells every preview from this folder that it can be read again.
@@ -71,7 +71,7 @@ const load = async (item: Media, access: AccessMap, gesture: boolean, offline: (
   if (item.audio) return { item, input, subtitles: [] }
 
   const [{ kind, source }, subtitles] = await Promise.all([
-    typeof input === 'string' ? lookAt(input, item.name, offline)
+    typeof input === 'string' ? lookAt(input, item.name, wait)
       : inputToRemuxerInput({ blob: input }).then(source => ({ kind: 'film', source })),
     local ? tracksFor(local.subtitles).catch(() => []) : [],
   ])
@@ -159,10 +159,10 @@ export const usePlayback = ({
     setPending(item)
     setOffline(false)
     try {
-      const content = await load(item, access, gesture, async () => {
+      const content = await load(item, access, gesture, async seconds => {
         if (sequence !== ticket.current) throw new DOMException('Cancelled', 'AbortError')
         setOffline(true)
-        await rest(5)
+        await rest(seconds)
       })
       if (sequence !== ticket.current) return
       if (!content && gesture) return openList(item)

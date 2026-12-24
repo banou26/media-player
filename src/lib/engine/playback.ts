@@ -14,6 +14,7 @@ import { getTimeRanges, updateSourceBuffer } from './source-buffer'
 import { createSubtitleRenderer } from './subtitles'
 import { fileTurns } from './video-surface'
 import { labelledError } from '../labels'
+import { isBusy } from '../utils/source'
 import type { LabelledError } from '../labels'
 import type { MediaDetails } from './media-details'
 import type { SubtitleRenderer, SubtitleRendererOptions, SubtitleStream } from './subtitles'
@@ -267,8 +268,9 @@ const LAST_MOMENTS = 15
 const START_WAIT_MS = 10_000
 // how long a read that failed is left before it is tried again
 const RETRY_AFTER_MS = 1_000
-// the same for one that fails while the file is opened, which is tried again this often
+// the same for one that fails while the file is opened, which is tried again this often, or for so long at a busy server
 const OPEN_RETRIES_MS = [250, 1_000, 2_000]
+const OPEN_BUSY_MS = 60_000
 // the fastest a drag may move the consumer's download window
 const SEEK_REPORT_MS = 200
 // a stretch of the film without a picture and without sound is a hole from this many seconds on
@@ -365,9 +367,11 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
   let destroyed = false
   // whether there was nothing to load when that was last looked at
   let resting = false
-  // a source that gives a piece in less time than passes between two of them is idle for the rest
+  // whether a read ever failed
+  let scarce = false
+  // a source that gives a piece in less time than passes between two of them is idle for the rest, unless it counts them
   const start: Start = {
-    filling: () => !destroyed && !videoElement.error && !resting && (opening || recentReads.some(({ ms }) => ms > PUMP_MS)),
+    filling: () => !destroyed && !videoElement.error && !resting && (opening || scarce || recentReads.some(({ ms }) => ms > PUMP_MS)),
     loadTime: () => loadTime(videoElement.duration),
   }
   latestStart.set(videoElement, start)
@@ -401,8 +405,10 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         if (recentReads.length > 3) recentReads.shift()
         return data
       } catch (error) {
-        const wait = opening && latestStart.get(videoElement) === start ? OPEN_RETRIES_MS[attempt] : undefined
-        if (wait === undefined) {
+        scarce = true
+        const patient = isBusy(error) && performance.now() - openedAt < OPEN_BUSY_MS
+        const wait = patient ? RETRY_AFTER_MS : OPEN_RETRIES_MS[attempt]
+        if (wait === undefined || !opening || latestStart.get(videoElement) !== start) {
           if (generation === seekGeneration) failedAt = performance.now()
           throw error
         }

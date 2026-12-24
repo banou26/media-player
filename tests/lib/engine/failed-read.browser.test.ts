@@ -7,8 +7,8 @@ import { playerAssets } from '../../../src/asset-urls'
 const cleanups: (() => void)[] = []
 afterEach(() => { while (cleanups.length) cleanups.pop()?.() })
 
-/** Opens a film paused. Each read asks `fails` first. */
-const open = async (film: string, bufferSize: number, fails: (offset: number) => boolean) => {
+/** Opens a film paused. Each read asks `fails` first, and fails with the error it gives. */
+const open = async (film: string, bufferSize: number, fails: (offset: number) => boolean | Error) => {
   const bytes = await (await fetch(film)).arrayBuffer()
   const video = document.createElement('video')
   video.muted = true
@@ -23,9 +23,10 @@ const open = async (film: string, bufferSize: number, fails: (offset: number) =>
     onRecovered: () => told.push('recovered'),
     read: async (offset, size) => {
       await new Promise((resolve) => setTimeout(resolve, 30))
-      if (!fails(offset)) return bytes.slice(offset, offset + size)
+      const failure = fails(offset)
+      if (!failure) return bytes.slice(offset, offset + size)
       failed++
-      throw new TypeError('Failed to fetch')
+      throw failure === true ? new TypeError('Failed to fetch') : failure
     },
   })
   cleanups.push(() => controller.destroy())
@@ -85,6 +86,13 @@ it('opens a film though reads of its beginning fail', async () => {
   const { failed, loaded } = await open('/step-tone.mkv', 16 << 10, () => ++asked < 3)
   await expect.poll(loaded).toBeGreaterThan(2)
   expect(failed()).toBe(2)
+})
+
+it('waits for a server that is busy while a film is opened', async () => {
+  const from = performance.now()
+  const { loaded } = await open('/step-tone.mkv', 16 << 10, () =>
+    performance.now() - from < 6_000 && Object.assign(new Error('HTTP 503'), { status: 503 }))
+  await expect.poll(loaded).toBeGreaterThan(2)
 })
 
 it.each([

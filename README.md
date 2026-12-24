@@ -138,6 +138,10 @@ A URL's source comes back with `readsDownload: true`, which the player takes bes
 it is a download, so the volume normalizer then analyses the audio playback fetched rather than fetching the file
 again.
 
+Its `read` leaves a server that answers 429 or 503 alone, for longer after each refusal. Meanwhile it fails at once, and
+the player goes on by itself once the server gives again. An error of your own reader with such a `status` says the same,
+and is waited for up to a minute while a film is opened.
+
 `usePlayer` reads and drives playback state from anywhere inside a `MediaPlayer`. It is the only hook
 the chrome uses: the built-in video.js state and this player's own source state (tracks, thumbnails,
 indexes, readiness) live on one store, so there is no second context to reach for.

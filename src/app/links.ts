@@ -2,18 +2,22 @@ import type { RemuxerInput } from '@banou/media-player'
 
 import { inputToRemuxerInput } from '@banou/media-player'
 
+import { isBusy, refusal } from '../lib/utils/source'
 import { isPlayable } from './files'
 import { isPlaylist, isStream } from './playlists'
 
 const PATIENCE_MS = 20_000
 
-/** Whether anything answers at an address, also one that no page may read. */
-export const answers = (url: string) =>
-  fetch(url, { method: 'HEAD', mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(PATIENCE_MS) }).then(() => true, () => false)
+/** What a server answers at an address, without a status where no page may read it, and nothing where it does not. */
+export const ask = (url: string) => {
+  const signal = AbortSignal.timeout(PATIENCE_MS)
+  const head = (mode: RequestMode) => fetch(url, { method: 'HEAD', mode, cache: 'no-store', signal })
+  return head('cors').catch(() => head('no-cors')).catch(() => undefined)
+}
 
 /** Whether it is the network that is away, and not one server. FKN answers for the packaged app without a network. */
 export const isOffline = async () =>
-  !navigator.onLine || (import.meta.env.MODE !== 'package' && !await answers(import.meta.env.BASE_URL))
+  !navigator.onLine || (import.meta.env.MODE !== 'package' && !await ask(import.meta.env.BASE_URL))
 
 /** A rest before the next try. It ends early once the browser is online again. */
 export const rest = (seconds: number) => new Promise<void>(resolve => {
@@ -46,7 +50,7 @@ const beginning = async (response: Response) => {
 const read = async (url: string, name: string, signal: AbortSignal): Promise<Found> => {
   const response = await fetch(url, { headers: { Range: 'bytes=0-1023' }, signal })
   const text = await beginning(response)
-  if (!response.ok) throw new Error('HTTP ' + response.status)
+  if (!response.ok) throw refusal(response)
   // where a link that has expired often leads. Named like a list, it keeps Safari's own player waiting without an error.
   if (/^\s*<(!doctype html|html)/i.test(text)) return { kind: 'page' }
   const type = response.headers.get('content-type') ?? ''
@@ -66,9 +70,10 @@ const read = async (url: string, name: string, signal: AbortSignal): Promise<Fou
 
 /**
  * What a link leads to, from its first bytes, or from its name where its server lets no page read them. As long as there
- * is no network it asks `offline`, which resolves when to try again.
+ * is no network, and for a minute where its server is busy, it asks `wait` for some seconds before it tries again.
  */
-export const lookAt = async (url: string, name: string, offline: () => Promise<void>): Promise<Found> => {
+export const lookAt = async (url: string, name: string, wait: (seconds: number) => Promise<void>): Promise<Found> => {
+  let refusals = 0
   while (true) {
     const patience = AbortSignal.timeout(PATIENCE_MS)
     try {
@@ -76,7 +81,10 @@ export const lookAt = async (url: string, name: string, offline: () => Promise<v
     } catch (cause) {
       // the error does not tell: WebKit 26.5 names it AbortError
       const silent = patience.aborted
-      if (await isOffline()) await offline()
+      if (isBusy(cause)) {
+        if (refusals > 5) throw cause
+        await wait(2 ** refusals++)
+      } else if (await isOffline()) await wait(5)
       else if (silent) throw cause
       else return { kind: isStream(url) ? 'stream' : isPlaylist(url.replace(/[?#].*/, '')) ? 'list' : 'film' }
     }
