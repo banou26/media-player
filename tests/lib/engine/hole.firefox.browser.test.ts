@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it } from 'vite-plus/test'
+import { server } from 'vite-plus/test/browser'
 
 import { startPlayback } from '../../../src/lib/engine'
 import { playerAssets } from '../../../src/asset-urls'
 import { openFilm } from './matroska.fixture'
+
+// what the player does whatever the browser says is looked at once
+const inChromium = it.skipIf(server.browser === 'firefox')
 
 const cleanups: (() => void)[] = []
 afterEach(() => { while (cleanups.length) cleanups.pop()?.() })
@@ -51,17 +55,19 @@ describe.each(['passthrough', 'software'] as const)('a film with a hole in it (%
     expect(video.currentTime).toBeCloseTo(60, 0)
   }, 20_000)
 
-  it.each(['says', 'does not say, as WebKit,'])('goes on there after a jump into it in a browser that %s that it waits', async (says) => {
-    const video = await open(videoDecode)
-    if (says !== 'says') {
-      Object.defineProperty(video, 'readyState', { get: () => video.seeking ? 3 : Reflect.get(HTMLMediaElement.prototype, 'readyState', video) })
-    }
+  const goesOnAfterJump = async (video: HTMLVideoElement) => {
     video.currentTime = 30
     await expect.poll(() => video.currentTime, { timeout: 15_000 }).toBeGreaterThan(58.5)
+  }
+  it('goes on there after a jump into it', async () => goesOnAfterJump(await open(videoDecode)), 20_000)
+  inChromium('goes on there after a jump into it in a browser that does not say, as WebKit, that it waits', async () => {
+    const video = await open(videoDecode)
+    Object.defineProperty(video, 'readyState', { get: () => video.seeking ? 3 : Reflect.get(HTMLMediaElement.prototype, 'readyState', video) })
+    await goesOnAfterJump(video)
   }, 20_000)
 })
 
-it('stays where the viewer jumped to while the film behind a hole was still loading', async () => {
+inChromium('stays where the viewer jumped to while the film behind a hole was still loading', async () => {
   let release = () => {}
   const video = await open('passthrough', 6, new Promise((resolve) => { release = resolve }))
   video.playbackRate = 4

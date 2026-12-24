@@ -53,8 +53,12 @@ const settled = (video: HTMLVideoElement) => ({
   clock: document.querySelector('.time')?.textContent?.split(' ')[0],
 })
 
+const firefox = server.browser === 'firefox'
+// what is the player's own doing, wherever a seek lands, is looked at once
+const inChromium = it.skipIf(firefox)
+
 describe('the arrow keys while a seek is on its way', () => {
-  it.each([['ArrowRight', 17.53], ['ArrowLeft', 7.53]] as const)('%s moves 5 s from a seek set in the same task', async (key, to) => {
+  inChromium.each([['ArrowRight', 17.53], ['ArrowLeft', 7.53]] as const)('%s moves 5 s from a seek set in the same task', async (key, to) => {
     const { video } = await mount(await httpSource(FILE))
     await seekElement(video, 3)
     video.currentTime = 12.53
@@ -120,7 +124,7 @@ describe('the arrow keys while a seek is on its way', () => {
     expect(sent).toEqual([expect.closeTo(to, 1)])
   }, 30_000)
 
-  it.each([60_000, 0])('comes back on ArrowLeft with a budget of %i ms from an ArrowRight still waiting for its data', async (ms) => {
+  inChromium.each([60_000, 0])('comes back on ArrowLeft with a budget of %i ms from an ArrowRight still waiting for its data', async (ms) => {
     const { video, release, budget } = await mountHeld()
     await userEvent.keyboard('{ArrowRight}')
     await expect.poll(() => settled(video), { timeout: 1000 }).toEqual({ seeking: false, at: 8.4, clock: '0:13' })
@@ -132,7 +136,7 @@ describe('the arrow keys while a seek is on its way', () => {
 
   // In Chromium 156 the click's seek still waits for the frames before 6 s when the ArrowRight moves the reader to
   // 11 s, so it never lands first (2026-11-21)
-  it.runIf(server.browser === 'firefox').each([
+  it.runIf(firefox).each([
     ['ArrowRight', '{ArrowRight}', 16, '0:16'],
     ['a frame step', '>', 11.05, '0:11'],
   ] as const)('starts %s from an ArrowRight waiting for its data, once a bar click before it has landed', async (_, key, to, clock) => {
@@ -151,7 +155,7 @@ describe('the arrow keys while a seek is on its way', () => {
     await expect.poll(() => settled(video), { timeout: 10_000 }).toEqual({ seeking: false, at: expect.closeTo(to, 1), clock })
   }, 30_000)
 
-  it('follows only a drag on the bar that starts while an ArrowRight waits for its data', async () => {
+  inChromium('follows only a drag on the bar that starts while an ArrowRight waits for its data', async () => {
     const { video, release } = await mountHeld()
     const sent = sentTo(video)
     await userEvent.keyboard('{ArrowRight}')
@@ -169,7 +173,7 @@ describe('the arrow keys while a seek is on its way', () => {
     await expect.poll(() => settled(video), { timeout: 10_000 }).toEqual({ seeking: false, at: expect.closeTo(4, 1), clock: '0:04' })
   }, 30_000)
 
-  it('follows a drag on the bar at once, though none of its data is in', async () => {
+  inChromium('follows a drag on the bar at once, though none of its data is in', async () => {
     const { video, release, holdAll } = await mountHeld()
     holdAll()
     const sent = sentTo(video)
@@ -200,7 +204,7 @@ describe('the arrow keys while the player rebuilds after the element failed', ()
       video.addEventListener('emptied', press, { once: true }),
   }
 
-  it.each([
+  inChromium.each([
     ['ArrowLeft', 'once the element has emptied'],
     ['ArrowLeft', 'in the task that empties the element'],
     ['ArrowRight', 'in the task that empties the element'],

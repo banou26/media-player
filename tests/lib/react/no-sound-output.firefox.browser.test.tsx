@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
-import { userEvent } from 'vite-plus/test/browser'
+import { server, userEvent } from 'vite-plus/test/browser'
 import { render } from 'vitest-browser-react'
 
 import { playerAssets } from '../../../src/asset-urls'
 import MediaPlayer from '../../../src/lib/react/video-player'
 import { photograph } from './picture.fixture'
+
+// the others play a film in silence by themselves
+const inFirefox = it.runIf(server.browser === 'firefox')
 
 const added: Element[] = []
 afterEach(() => {
@@ -41,14 +44,16 @@ const play = async (name: string) => {
 }
 
 // first, since from the others on the player knows that there is none
-it('stops with a message when a film cannot be played with no sound output and the browser does not say why', async () => {
+inFirefox('stops with a message when a film cannot be played with no sound output and the browser does not say why', async () => {
   vi.spyOn(MediaError.prototype, 'message', 'get').mockReturnValue('')
-  const { video, told } = await play('software-mpeg4.mkv')
-  // Chromium plays it
-  await expect.poll(() => video.ended || told.map(String).join(), { timeout: 80_000 }).toEqual(expect.toBeOneOf([true, 'Error: Playback failed']))
+  // it waits up to a second before most of its tries
+  const { setTimeout } = window
+  vi.spyOn(window, 'setTimeout').mockImplementation(((act: () => void, ms = 0) => setTimeout(act, ms / 10)) as typeof setTimeout)
+  const { told } = await play('software-mpeg4.mkv')
+  await expect.poll(() => told.map(String), { timeout: 80_000 }).toEqual(['Error: Playback failed'])
 }, 100_000)
 
-it('plays a film to its end with no sound output, and the next one from its first start', async () => {
+inFirefox('plays a film to its end with no sound output, and the next one from its first start', async () => {
   const { container, video, starts, picture, next } = await play('software-mpeg4.mkv')
   await expect.poll(() => video.currentTime).toBeGreaterThan(1)
   video.currentTime = 0.5
@@ -67,7 +72,7 @@ it('plays a film to its end with no sound output, and the next one from its firs
   expect(container.querySelector('button.errors')).toBeNull()
 })
 
-it('plays on with no sound output after a jump back to shortly before the last one', async () => {
+inFirefox('plays on with no sound output after a jump back to shortly before the last one', async () => {
   const { video } = await play('step-tone.mkv')
   await expect.poll(() => video.currentTime).toBeGreaterThan(0.5)
   video.currentTime = 58
@@ -76,7 +81,7 @@ it('plays on with no sound output after a jump back to shortly before the last o
   await expect.poll(() => video.ended).toBe(true)
 })
 
-it('steps a film on by a frame with no sound output, and shows nothing beside its picture', async () => {
+inFirefox('steps a film on by a frame with no sound output, and shows nothing beside its picture', async () => {
   const { container, video } = await play('software-mpeg4.mkv')
   await expect.poll(() => video.currentTime).toBeGreaterThan(1.6)
   video.pause()
@@ -87,7 +92,7 @@ it('steps a film on by a frame with no sound output, and shows nothing beside it
   expect(video.currentTime).toBeGreaterThan(time)
 })
 
-it('stops with a message when a film fails for want of a sound output once more', async () => {
+inFirefox('stops with a message when a film fails for want of a sound output once more', async () => {
   const { video, told, starts } = await play('step-tone.mkv')
   let last = 0
   // each start gets a little further, as a real one did
