@@ -96,15 +96,13 @@ describe('thumbnail generation order', () => {
     }
 
     generator.update()
-    await expect.poll(() => order.length >= 3, { timeout: 60_000 }).toBe(true)
-
     /*
      * The control, and the reason the next test means anything.
      *
      * It establishes that this rig can tell one order from another. Without it a passing priority
      * test would be consistent with the fixture only ever producing one possible sequence.
      */
-    expect(order.slice(0, 3)).toEqual([0, INTERVAL, INTERVAL * 2])
+    await expect.poll(() => order, { timeout: 60_000 }).toEqual([0, 2, 4, 6, 8, 10, 12, 14, 16, 18])
   }, 120_000)
 
   it('decodes the slot under the pointer next, then carries on where it left off', async () => {
