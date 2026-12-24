@@ -85,10 +85,10 @@ describe('a server that sends the whole file for a part of it', () => {
     expect(cancel).toHaveBeenCalledOnce()
   })
 
-  it('is refused when it does so again, but not when all of it was asked for', async () => {
+  it('is good for all of it, and refused when it does so again for a part', async () => {
     vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(LENGTH)))
     const source = await inputToRemuxerInput({ url: 'https://example.test/video.mkv', length: LENGTH })
-    await expect(source.read(80, 10)).rejects.toThrow('range')
     expect((await source.read(0, 200)).byteLength).toBe(LENGTH)
+    await expect(source.read(80, 10)).rejects.toThrow('range')
   })
 })

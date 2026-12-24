@@ -143,15 +143,17 @@ it('loads no more than it needs of a film whose server does not know its own tag
   await page.context().unrouteAll()
   const whole: ServerResponse[] = []
   handlers.forgetful = (request, response, name) => {
-    if (request.headers['if-range']) {
-      delete request.headers.range
-      whole.push(response)
-    }
-    give(request, response, contents(name), { ...cors, etag: 'without-quotes', 'last-modified': 'Fri, 03 Apr 2026 09:51:49 GMT' })
+    const body = contents(name)
+    const headers = { ...cors, etag: 'without-quotes', 'last-modified': 'Fri, 03 Apr 2026 09:51:49 GMT' }
+    if (!request.headers['if-range']) return give(request, response, body, headers)
+    whole.push(response)
+    // Chromium reads on for 16 KB before it closes a connection whose answer nobody wants
+    response.writeHead(200, { ...headers, 'content-length': body.length }).write(body.subarray(0, 100_000))
+    setTimeout(() => response.destroyed || response.end(body.subarray(100_000)), 500)
   }
   await openLink(page, '/forgetful/long-gop.mkv')
   await reaches(page, 1)
-  expect(whole.map(response => response.writableFinished)).toEqual(whole.map(() => false))
+  expect(whole.map(response => response.writableEnded)).toEqual(whole.map(() => false))
   if (!process.env.MEDIA_PLAYER_APP_ENGINE) expect(whole.length).toBeGreaterThan(0)
 }))
 
