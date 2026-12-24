@@ -1,0 +1,17 @@
+name: Films
+description: Puts the test films into public/, which scripts/fixture.mjs synthesizes with ffmpeg rather than carrying a multi megabyte blob in git history
+
+runs:
+  using: composite
+  steps:
+    # what git has of that folder is in the key, since it is kept along with the films
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: films
+      with:
+        path: public
+        key: films-${{ hashFiles('scripts/fixture.mjs', 'public/**') }}
+    - if: steps.films.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+        npm run fixtures

@@ -156,6 +156,8 @@ export default defineConfig({
     expect: { poll: { timeout: 10_000 } },
     testTimeout: 60_000,
     hookTimeout: 60_000,
+    // most of them wait for a film to play, so more fit on GitHub's machine than it has processors
+    maxWorkers: process.env.GITHUB_ACTIONS === 'true' ? 6 : undefined,
     // Vitest's own defaults, and a bound on a run that stops reporting, which no timeout of Vitest's covers
     reporters: [
       'default',
