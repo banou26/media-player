@@ -15,7 +15,7 @@ import { fileTurns } from './video-surface'
 import { labelledError } from '../labels'
 import { isBusy } from '../utils/source'
 import type { LabelledError } from '../labels'
-import type { MediaDetails } from './media-details'
+import type { FilmInit, MediaDetails } from './media-details'
 import type { SubtitleRenderer, SubtitleRendererOptions, SubtitleStream } from './subtitles'
 import type { SubtitleCue } from './subtitle-cues'
 
@@ -490,15 +490,16 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
   teardown.push(() => terminateRemuxer(remuxer))
 
   try {
+    const init = () => remuxer.init() as Promise<FilmInit>
     // Probe the actual passthrough session. Supported files pay for one
     // worker and one header read. Never retry I/O or corrupt input as video.
     const fallback = async (index: number | undefined) => {
       terminateRemuxer(remuxer)
       software = true
       remuxer = await make(index)
-      return remuxer.init()
+      return init()
     }
-    let metadata = await remuxer.init().catch(error => {
+    let metadata = await init().catch(error => {
       if (mode !== 'auto' || !String(error?.message ?? error).includes('No playable video track')) throw error
       return fallback(audioStreamIndex)
     })
@@ -507,7 +508,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     if (audioStreamIndex === undefined && chosen !== undefined && chosen !== byDefault) {
       terminateRemuxer(remuxer)
       remuxer = await make(chosen)
-      metadata = await remuxer.init()
+      metadata = await init()
     }
 
     const videoCodec = metadata.info.output.videoMimeType

@@ -3,6 +3,9 @@ import type { RemuxerInitResult } from 'libav-wasm'
 import { isGecko } from './picture-in-picture'
 import { turnedSize } from './video-surface'
 
+/** What libav-wasm tells of a film. Without a picture it opens a file only with `video: 'none'`. */
+export type FilmInit = RemuxerInitResult & Required<Pick<RemuxerInitResult, 'videoInfo'>>
+
 /** What is known of a media, for its viewer to read. A field is absent when it is not known. */
 export type MediaDetails = {
   /** The picture's size in pixels, the right way up. */
@@ -49,7 +52,7 @@ export const soundOf = (init: ArrayBuffer): MediaDetails['sound'] => {
   return { codec: SOUNDS[entry[1]!]!, channels }
 }
 
-export const detailsOf = ({ videoInfo, info, data }: RemuxerInitResult, software: boolean): MediaDetails => ({
+export const detailsOf = ({ videoInfo, info, data }: FilmInit, software: boolean): MediaDetails => ({
   ...turnedSize(videoInfo, videoInfo.rotation),
   rotation: videoInfo.rotation,
   hdr: videoInfo.colorTransfer === 'smpte2084' || videoInfo.colorTransfer === 'arib-std-b67',
