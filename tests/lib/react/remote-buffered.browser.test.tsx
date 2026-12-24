@@ -3,6 +3,7 @@ import type { TimeRangesLike } from '../../../src/lib/react/media'
 import { describe, expect, it } from 'vite-plus/test'
 import { render } from 'vitest-browser-react'
 
+import { playerAssets } from '../../../src/asset-urls'
 import MediaPlayer from '../../../src/lib/react/video-player'
 import { createFakeRemoteMedia } from './remote-media.fixture'
 
@@ -46,4 +47,20 @@ describe('the seekbar over a remote media', () => {
 
     await expect.poll(() => parts(screen.container)).toEqual(['0% scaleX(0.25)', '50% scaleX(0.1)'])
   })
+})
+
+it('draws how much of a file is loaded, of a film without an index too', async () => {
+  const film = await (await fetch('/unlisted.ts')).arrayBuffer()
+  const size = film.byteLength
+  const screen = await render(
+    <MediaPlayer
+      {...playerAssets} size={size} read={async (offset, length) => film.slice(offset, offset + length)} thumbnailsEnabled={false}
+      downloadedRanges={[{ startByteOffset: 0, endByteOffset: size / 2 }, { startByteOffset: size * 0.9, endByteOffset: size }]}
+    />, sized())
+
+  await expect.poll(() => parts(screen.container)).toHaveLength(2)
+  const [start, end] = parts(screen.container).map((part) => part.match(/[\d.]+/g)!.map(Number))
+  expect(start![0]).toBe(0)
+  expect(start![1]).toBeCloseTo(0.5, 1)
+  expect(end![0]! / 100 + end![1]!).toBeCloseTo(1, 3)
 })
