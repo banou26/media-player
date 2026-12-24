@@ -693,7 +693,7 @@ describe('the analysis, stopped', () => {
       node: { port: { postMessage }, context: { currentTime: 0 } } as unknown as AudioWorkletNode,
       element: document.createElement('video'),
       scriptUrl: playerAssets.normalizerWorkletUrl,
-      // the one missing file that Vite's server says is missing
+      // no script, so no worker comes of it. For a missing file Vite's server gives the page
       source: { read: async () => new ArrayBuffer(0), length: 1, publicPath: playerAssets.publicPath, libavWorkerUrl: '/favicon.ico', audioStreamIndex: 1 },
     })
     await expect.poll(() => analysis()!.terminated).toBe(true)
