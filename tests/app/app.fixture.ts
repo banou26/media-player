@@ -1,31 +1,25 @@
 /// <reference types="node" />
 import type { Browser, BrowserContextOptions, Page } from 'playwright'
-import type { ViteDevServer } from 'vite-plus'
 
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, firefox, webkit } from 'playwright'
-import { createServer } from 'vite-plus'
-import { afterAll, beforeAll, expect } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, inject } from 'vite-plus/test'
 
 import { findChrome } from '../find-chrome'
 
-export const root = join(import.meta.dirname, '../..')
+const site = inject('site')
+/** The folder the site is served from, whose files have the paths of their addresses. */
+export const root = site.root
 /** A folder of the test file that imports this, gone once it is done. */
 export const work = mkdtempSync(join(tmpdir(), 'fkn-player-'))
-export const fixture = (name: string) => join(root, 'public', name)
+export const fixture = (name: string) => join(import.meta.dirname, '../../public', name)
 /** Chromium, or with MEDIA_PLAYER_APP_ENGINE=webkit Safari's engine on a Mac, where the tests of Chromium's own protocol fail. */
 const engine = process.env.MEDIA_PLAYER_APP_ENGINE
-let server: ViteDevServer
 let browser: Browser
 
 beforeAll(async () => {
-  server = await createServer({
-    root, configFile: join(root, 'vite.config.ts'), cacheDir: join(work, 'cache'),
-    server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'silent',
-  })
-  await server.listen()
   if (engine === 'webkit') return
   browser = engine === 'firefox'
     ? await firefox.launch({ firefoxUserPrefs: { 'media.volume_scale': '0.0', 'media.autoplay.default': 0 } })
@@ -37,7 +31,6 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await browser?.close()
-  await server?.close()
   rmSync(work, { recursive: true, force: true })
 })
 
@@ -57,7 +50,7 @@ const webkitContext = async (options: BrowserContextOptions) => {
 }
 
 export const withPage = async (check: (page: Page) => Promise<void>, suffix = '', hasTouch = false) => {
-  const options = { baseURL: server.resolvedUrls!.local[0], viewport: { width: 1280, height: 800 }, hasTouch }
+  const options = { baseURL: site.url, viewport: { width: 1280, height: 800 }, hasTouch }
   const context = await (engine === 'webkit' ? webkitContext(options) : browser.newContext(options))
   // no FKN here: an empty page never answers, which is what a person offline has
   await context.route('https://fkn.app/**', route => route.fulfill({ contentType: 'text/html', body: '' }))
@@ -172,6 +165,8 @@ export const chooseFolder = async (page: Page, name: string, contents: Contents)
     })
   }, name)
   await click(page, 'Add folder', '.welcome')
+  // it opens once it is scanned, whatever has been searched for or chosen by then
+  await page.locator('h1').getByText(name, { exact: true }).waitFor()
 }
 
 /** The smallest WAV that carries tags: an INFO list and silence, a byte for each sample. */

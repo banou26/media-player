@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { beforeAll, expect, it } from 'vite-plus/test'
 
 import { installPhoneBack } from '../phone-back'
-import { chooseFolder, click, fixture, likeSafari, playing, root, stored, titles, wake, wave, withPage, work, writeFolder } from './app.fixture'
+import { chooseFolder, click, fixture, likeSafari, playing, stored, titles, wake, wave, withPage, work, writeFolder } from './app.fixture'
 
 const folder = join(work, 'Shows')
 const subtitle = '1\n00:00:00,000 --> 00:00:03,000\nHello there\n'
@@ -1146,7 +1146,7 @@ it('plays a film again as it was, with Repeat one', () => withPage(async page =>
 
 it('stops a slow thumbnail worker from requesting new file bytes after navigation starts', () => withPage(async page => {
   const resume = Promise.withResolvers<void>()
-  const decoder = /\/libav-wasm\/build\/worker\.js/
+  const decoder = /\/worker-[\w-]+\.js$/
   await page.route(decoder, async route => {
     await resume.promise
     await route.continue()
@@ -1793,9 +1793,9 @@ it('shows and keeps the settings of the FKN account, asked for by the settings a
   let asked = 0
   await fkn.route('https://fkn.app/api', route => {
     asked++
-    return route.fulfill({ path: join(root, 'tests/fkn-account.html') })
+    return route.fulfill({ path: join(import.meta.dirname, '../fkn-account.html') })
   })
-  await fkn.route('https://fkn.app/osra/**', route => route.fulfill({ path: join(root, 'node_modules/osra/build/index.js') }))
+  await fkn.route('https://fkn.app/osra/**', route => route.fulfill({ path: join(import.meta.dirname, '../../node_modules/osra/build/index.js') }))
   await page.reload()
   await page.locator('.player-app').waitFor()
   // well past the moment a later visit asks at
@@ -2050,7 +2050,7 @@ it('goes on from a folder chosen again, however its accents are stored now', () 
 it('fetches the decoder while a file is still being chosen', () => withPage(async page => {
   await page.addInitScript(() => Object.defineProperty(window, 'showOpenFilePicker', { value: undefined }))
   await page.reload()
-  const decoder = page.waitForResponse(response => /libav(?:-jspi)?\.wasm/.test(response.url()))
+  const decoder = page.waitForResponse(response => /libav[\w-]*\.wasm/.test(response.url()))
   const [picker] = await Promise.all([page.waitForEvent('filechooser'), click(page, 'Open files', '.welcome')])
   expect((await decoder).ok()).toBe(true)
   await picker.setFiles(fixture('test-video.mkv'))

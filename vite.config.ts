@@ -171,6 +171,7 @@ export default defineConfig({
           name: 'unit',
           include: ['tests/**/*.test.{ts,tsx}'],
           exclude: ['tests/**/*.browser.test.{ts,tsx}', ...noCards],
+          globalSetup: 'tests/app/site.ts',
         },
       },
       {

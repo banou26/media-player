@@ -1,24 +1,16 @@
 /// <reference types="node" />
 import type { AddressInfo } from 'node:net'
 
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
 import { chromium } from 'playwright'
-import { build } from 'vite-plus'
-import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
+import { expect, inject, it } from 'vite-plus/test'
 
 import { findChrome } from '../find-chrome'
 
-const root = join(import.meta.dirname, '../..')
-const outDir = mkdtempSync(join(tmpdir(), 'fkn-player-build-'))
+const outDir = inject('site').root
 const keptPaths = () => [...readFileSync(join(outDir, '_headers'), 'utf8').matchAll(/^\/\S+/gm)].map(match => match[0])
-
-beforeAll(() => build({
-  root, configFile: join(root, 'vite.config.ts'), logLevel: 'error', build: { outDir, emptyOutDir: true, copyPublicDir: false },
-}), 60_000)
-afterAll(() => rmSync(outDir, { recursive: true, force: true }))
 
 it('keeps only files the build hashed for a year, by name and within the 100 rules Cloudflare reads', () => {
   const rules = readFileSync(join(outDir, '_headers'), 'utf8').trim().split(/\n(?=\/)/)
@@ -66,7 +58,7 @@ it('still plays in a page that is open while the site gets another version, and 
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
     await page.goto(site.address)
     const play = async (name: string) => {
-      await page.locator('input[type=file]').first().setInputFiles(join(root, 'public', name))
+      await page.locator('input[type=file]').first().setInputFiles(join(outDir, name))
       await page.waitForFunction(name => document.title.startsWith(name) && document.querySelector('video')!.currentTime > 0, name.split('.')[0]!)
     }
     await play('test-video.mkv')
