@@ -5,8 +5,8 @@ import MediaPlayer from '../../../src/lib/react/video-player'
 import { usePlayer } from '../../../src/lib/react/player'
 import { playerAssets } from '../../../src/asset-urls'
 
-/** The one missing file that Vite's server says is missing. For any other it gives the page. */
-const MISSING = '/favicon.ico'
+/** No script, so no worker comes of it. For a file that is missing Vite's server gives the page. */
+const NO_DECODER = '/favicon.ico'
 
 const added: Element[] = []
 afterEach(() => {
@@ -47,8 +47,7 @@ const open = async (decoder: string) => {
 }
 
 it('says that it failed when its decoder cannot be loaded, and plays the film once it can', async () => {
-  expect((await fetch(MISSING)).status).toBe(404)
-  const { message, waits, again, plays } = await open(MISSING)
+  const { message, waits, again, plays } = await open(NO_DECODER)
   await expect.poll(message).toBe('Playback failed')
   expect(waits()).toBe(false)
   const { promise: answered, resolve: answer } = Promise.withResolvers<void>()
@@ -65,7 +64,7 @@ it('plays a film while the decoder for its previews cannot be loaded, and shows 
     construct(Target, [url, options]: ConstructorParameters<typeof Worker>) {
       // the film's own comes first
       const missing = url === playerAssets.libavWorkerUrl && ++decoders === 2
-      return new Target(missing ? MISSING : url, options)
+      return new Target(missing ? NO_DECODER : url, options)
     },
   }))
   const { plays, message, previews } = await open(playerAssets.libavWorkerUrl)
