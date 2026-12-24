@@ -11,7 +11,7 @@ import { painted } from '../react/subtitle-surface.fixture'
 const cleanups: (() => void)[] = []
 afterEach(() => { while (cleanups.length) cleanups.pop()?.() })
 
-const open = async (fixture: string, videoDecode?: PlaybackOptions['videoDecode']) => {
+const open = async (fixture: string, videoDecode?: PlaybackOptions['videoDecode'], slow?: { bufferSize: number, readMs: number }) => {
   const bytes = await (await fetch('/' + fixture + '.mkv')).arrayBuffer()
   const stage = document.createElement('div')
   stage.style.cssText = 'position:relative;width:640px;height:480px'
@@ -25,7 +25,11 @@ const open = async (fixture: string, videoDecode?: PlaybackOptions['videoDecode'
   cleanups.push(() => stage.remove())
   const controller = await startPlayback({
     ...playerAssets, videoElement: video, subtitleContainer: subtitles, videoDecode,
-    read: async (offset, size) => bytes.slice(offset, offset + size), length: bytes.byteLength,
+    read: async (offset, size) => {
+      if (slow) await new Promise((resolve) => setTimeout(resolve, slow.readMs))
+      return bytes.slice(offset, offset + size)
+    },
+    length: bytes.byteLength, bufferSize: slow?.bufferSize,
   })
   cleanups.push(controller.destroy)
   await expect.poll(() => video.readyState, { timeout: 8000 }).toBeGreaterThanOrEqual(2)
@@ -117,6 +121,21 @@ it('samples the software picture for ambient light and burn-in PiP', async () =>
   await expect.poll(() => pixel(mirror)[1], { timeout: 4000 }).toBeGreaterThan(200)
   await expect.poll(() => pixel(glow)[1]).toBeGreaterThan(120)
 }, 15000)
+
+it('goes on with the picture while the next piece of the film loads', async () => {
+  // one is 1.4 s of the film
+  const { video } = await open('step-tone', 'software', { bufferSize: 32 << 10, readMs: 900 })
+  let last = 0
+  let stood = 0
+  video.addEventListener(softwareFrame, () => {
+    const now = performance.now()
+    if (last && now - last > 250) stood += now - last
+    last = now
+  })
+  await video.play()
+  await expect.poll(() => video.currentTime, { timeout: 30_000 }).toBeGreaterThan(8)
+  expect(stood).toBeLessThan(1_000)
+})
 
 it('keeps the screen on while it plays in a page that is seen', async () => {
   const locks = new Set<EventTarget>()

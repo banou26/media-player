@@ -282,6 +282,8 @@ export const DEFAULT_BUFFER_SIZE = 2_500_000
 const PUMP_MS = 100
 
 type Read = (offset: number, size: number) => Promise<ArrayBuffer>
+/** Nothing in it once it is there says that it could not be read. */
+type Piece = { offset: number, size: number, data: Promise<ArrayBuffer | void>, there?: boolean }
 const readers = new WeakMap<Worker, () => void>()
 
 /** Calls without recording the stack. The recording holds every function on it, and through them their player. */
@@ -398,14 +400,29 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
   // libav takes a file for unreadable at the first read that fails while it is opened
   let opening = true
   const timedRead: Read = async (offset, size) => {
+    const from = performance.now()
+    const data = await read(offset, size)
+    recentReads.push({ bytes: data.byteLength, ms: performance.now() - from })
+    if (recentReads.length > 3) recentReads.shift()
+    return data
+  }
+  // The piece behind the last one, for a film whose picture is drawn here: libav decodes none while it waits for a read. On a
+  // line three times as fast as the film the picture stood for 14 s of 23 (2026-12-24).
+  let ahead: Piece | undefined
+  const loadAhead = (offset: number, size: number) => {
+    const piece: Piece = { offset, size, data: timedRead(offset, size).catch(() => {}).finally(() => { piece.there = true }) }
+    return piece
+  }
+  const readPiece: Read = async (offset, size) => {
     const generation = seekGeneration
     for (let attempt = 0; ; attempt++) {
-      const from = performance.now()
       try {
-        const data = await read(offset, size)
+        const loaded = ahead?.offset === offset && ahead.size === size ? await ahead.data : undefined
+        const data = loaded ?? await timedRead(offset, size)
         failing = undefined
-        recentReads.push({ bytes: data.byteLength, ms: performance.now() - from })
-        if (recentReads.length > 3) recentReads.shift()
+        if (software && !opening && !destroyed && generation === seekGeneration) {
+          ahead = offset + size < length ? loadAhead(offset + size, size) : undefined
+        }
         return data
       } catch (error) {
         scarce = true
@@ -429,7 +446,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     bufferSize,
     length,
     audioStreamIndex: streamIndex,
-    read: timedRead,
+    read: readPiece,
   })
   // a decoder that is gone for some seconds fails everywhere, and without a pause that would leave out minutes of a
   // sound film
@@ -1268,6 +1285,11 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         const waiting = !videoElement.paused && videoElement.readyState <= HTMLMediaElement.HAVE_CURRENT_DATA && Date.now() - quotaAnchor.at >= 1_000
         if (!moved && !waiting) return
         quotaAnchor = undefined
+      }
+      // the sound in hand plays on until the next piece is there, and the pictures are decoded meanwhile
+      if (!pending && pictures && ahead && !ahead.there && !pictures.needsAudio && runwayFrom(bufferAnchor()) > 1) {
+        resting = false
+        return
       }
       // A full packet queue belongs to the other reader. Let video wake
       // us once it consumes packets, even past the normal read-ahead cap.
