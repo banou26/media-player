@@ -13,18 +13,17 @@ export const getTimeRanges = (sourceBuffer: SourceBuffer): TimeRange[] =>
       end: sourceBuffer.buffered.end(index),
     }))
 
+/** Settles at `updateend`, which follows an `error` too: left alone, the next update would take that one for its own. */
 const waitForUpdate = (sourceBuffer: SourceBuffer) =>
   new Promise<void>((resolve, reject) => {
-    const cleanup = () => {
-      sourceBuffer.removeEventListener('updateend', onEnd)
-      sourceBuffer.removeEventListener('abort', onEnd)
+    let refusal: Event | undefined
+    const onError = (event: Event) => { refusal = event }
+    sourceBuffer.addEventListener('error', onError)
+    sourceBuffer.addEventListener('updateend', () => {
       sourceBuffer.removeEventListener('error', onError)
-    }
-    const onEnd = () => { cleanup(); resolve() }
-    const onError = (ev: Event) => { cleanup(); reject(labelledError('The browser rejected a media segment', undefined, { cause: ev })) }
-    sourceBuffer.addEventListener('updateend', onEnd, { once: true })
-    sourceBuffer.addEventListener('abort', onEnd, { once: true })
-    sourceBuffer.addEventListener('error', onError, { once: true })
+      if (refusal) reject(labelledError('The browser rejected a media segment', undefined, { cause: refusal }))
+      else resolve()
+    }, { once: true })
   })
 
 export const updateSourceBuffer = (sourceBuffer: SourceBuffer, mediaSource: MediaSource) => {

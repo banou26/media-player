@@ -116,7 +116,7 @@ describe('startPlayback init ordering and eviction serialization', () => {
         if (!intercepted) {
           intercepted = true
           const activeMs = sources.at(-1)
-          queueMicrotask(() => this.dispatchEvent(new Event('error')))
+          queueMicrotask(() => ['error', 'updateend'].forEach((type) => this.dispatchEvent(new Event(type))))
           setTimeout(() => {
             if (activeMs?.readyState === 'open') activeMs.endOfStream('decode')
           }, 50)
@@ -164,7 +164,7 @@ describe('startPlayback init ordering and eviction serialization', () => {
       value(this: SourceBuffer, data: BufferSource) {
         if (!intercepted) {
           intercepted = true
-          queueMicrotask(() => this.dispatchEvent(new Event('error')))
+          queueMicrotask(() => ['error', 'updateend'].forEach((type) => this.dispatchEvent(new Event(type))))
           return
         }
         return nativeAppend.call(this, data)

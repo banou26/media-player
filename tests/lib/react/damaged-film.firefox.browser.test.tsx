@@ -85,6 +85,11 @@ describe('a film with damaged spots', () => {
     for (const second of [6, 8, 10]) await expect.poll(() => Math.floor(video.currentTime), wait).toBe(second)
   }, 150_000)
 
+  it('goes on behind one after a jump to right behind it', async () => {
+    const { video } = await play(45.5, (bytes, at) => garbleLength(bytes, at(PICTURE, 45)))
+    await expect.poll(() => Math.floor(video.currentTime), wait).toBe(47)
+  }, 150_000)
+
   it('goes on at the next keyframe where they are 10 s apart, and shows what comes before', async () => {
     const { video } = await play(0, (bytes, at) => garbleLength(bytes, at(PICTURE, 10)), { name: 'long-gop.mkv' })
     video.playbackRate = 4
