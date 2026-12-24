@@ -97,12 +97,23 @@ const land = async (video: HTMLVideoElement, n: number, fps = FPS) => {
   throw new Error(`could not land on frame ${n}`)
 }
 
-/** Paused after playing the 60 fps file, then handed the 23.976 one on the same element. */
+/** The film with every read from 12 s on waiting for `release`, and a small buffer, so that none is made ahead of a seek. */
+const holding = async () => {
+  const source = await httpSource(FILE)
+  const { promise, resolve: release } = Promise.withResolvers<void>()
+  const read = async (offset: number, length: number) => {
+    // the index, read as the film opens, is at the end
+    if (offset > source.size * 0.6 && offset < source.size * 0.99) await promise
+    return source.read(offset, length)
+  }
+  return { source: { ...source, read, bufferSize: 16_384 }, release }
+}
+
+/** Paused after playing the 60 fps file for 2 s, then handed the 23.976 one on the same element. */
 const switched = async () => {
   const { screen, video } = await mount(await httpSource(FILE_60))
-  await land(video, 30, 60)
-  await video.play()
-  await wait(2500)
+  await land(video, 120, 60)
+  await playing(video)
   video.pause()
   const emptied = new Promise((done) => video.addEventListener('emptied', done, { once: true }))
   await screen.rerender(player(await httpSource(FILE)))
@@ -114,9 +125,8 @@ const switched = async () => {
 // Firefox 157 left the last frame before a pause unreported in 13 of 40 pauses (2026-10-22), so there the first step
 // after one can land on the frame already shown
 const firefox = server.browser === 'firefox'
-// and, headless, presented a 60 fps file at about 24 frames a second, 2 or 3 apart, so it learns no frame length from
-// one (2026-10-23)
-const learnsAt60 = !firefox
+// what is the player's own doing, whatever the browser shows, is looked at once
+const inChromium = it.skipIf(firefox)
 
 /** A player on a fake 60 fps media whose frames the test presents: `present(gap)` shows the frame `gap` on. */
 const presenting = async (fps = 60) => {
@@ -218,12 +228,12 @@ describe('frame step on < and >', () => {
     await expect.poll(() => painted(video), { timeout: 3000 }).toBe(after - 1)
   })
 
-  it.skipIf(firefox)('after the viewer pauses, > shows the frame after the one on screen', async () => {
+  inChromium('after the viewer pauses, > shows the frame after the one on screen', async () => {
     const { video } = await mount()
     await land(video, 60)
     for (let round = 0; round < 5; round++) {
       await playing(video)
-      await wait(700 + round * 37)
+      await wait(200 + round * 37)
       await userEvent.keyboard('k')
       await expect.poll(() => video.paused, { timeout: 2000 }).toBe(true)
       await wait(400)
@@ -235,12 +245,12 @@ describe('frame step on < and >', () => {
     }
   })
 
-  it.skipIf(firefox)('after the viewer pauses, < shows the frame before the one on screen', async () => {
+  inChromium('after the viewer pauses, < shows the frame before the one on screen', async () => {
     const { video } = await mount()
     await land(video, 60)
     for (let round = 0; round < 5; round++) {
       await playing(video)
-      await wait(700 + round * 37)
+      await wait(200 + round * 37)
       await userEvent.keyboard('k')
       await expect.poll(() => video.paused, { timeout: 2000 }).toBe(true)
       await wait(400)
@@ -252,7 +262,7 @@ describe('frame step on < and >', () => {
     }
   })
 
-  it.skipIf(firefox).each([['>', 1], ['<', -1]] as const)('steps with %s from the frame on screen, though the browser reported none of the last ones', async (key, direction) => {
+  inChromium.each([['>', 1], ['<', -1]] as const)('steps with %s from the frame on screen, though the browser reported none of the last ones', async (key, direction) => {
     const { video } = await mount()
     await land(video, 60)
     await playing(video)
@@ -267,14 +277,14 @@ describe('frame step on < and >', () => {
     await expect.poll(() => painted(video), { timeout: 3000 }).toBe(shown + direction)
   })
 
-  it.skipIf(firefox)('after a seek while playing and a pause, > shows the frame after the one on screen', async () => {
+  inChromium('after a seek while playing and a pause, > shows the frame after the one on screen', async () => {
     const { video } = await mount()
     await land(video, 60)
     await video.play()
     for (let round = 0; round < 5; round++) {
       video.currentTime = (100.5 + round * 25) / FPS
       await seeked(video)
-      await wait(700 + round * 37)
+      await wait(200 + round * 37)
       await userEvent.keyboard('k')
       await expect.poll(() => video.paused, { timeout: 2000 }).toBe(true)
       await wait(400)
@@ -319,14 +329,9 @@ describe('frame step on < and >', () => {
     await expect.poll(() => video.currentTime * FPS, { timeout: 3000 }).toBeCloseTo(300.5 + direction, 1)
   })
 
-  it('steps from where a seek still waiting for its data is going', async () => {
-    const source = await httpSource(FILE)
-    // every read from 12 s on takes 3 s, and a small buffer keeps them from being made ahead of the seek
-    const read = async (offset: number, length: number) => {
-      if (offset > source.size * 0.6) await wait(3000)
-      return source.read(offset, length)
-    }
-    const { video } = await mount({ ...source, read, bufferSize: 16_384 })
+  inChromium('steps from where a seek still waiting for its data is going', async () => {
+    const { source, release } = await holding()
+    const { video } = await mount(source)
     video.currentTime = 200.5 / FPS
     await seeked(video)
     const from = video.currentTime
@@ -341,45 +346,14 @@ describe('frame step on < and >', () => {
     }
     expect(stepFrom, 'the arrow seek did not wait for its data').toBeLessThan(from + 1)
     await expect.poll(() => video.currentTime, { timeout: 3000 }).toBeCloseTo(from + 5 + 1 / FPS, 3)
+    release()
   }, 30_000)
 
-  it('steps on a new media from its own position', async () => {
+  inChromium('steps on a new media from its own position', async () => {
     const video = await switched()
     await userEvent.keyboard('>')
-    await wait(1500)
+    await expect.poll(() => video.currentTime).toBeGreaterThan(0)
     expect(video.currentTime, 'stepped from where the previous media was paused').toBeLessThan(1)
-  })
-
-  it.runIf(learnsAt60)('learns the frame length of a new media', async () => {
-    const video = await switched()
-    // too short a play for its frames to outnumber the previous media's
-    await land(video, 20)
-    await video.play()
-    await wait(500)
-    video.pause()
-    await land(video, 100)
-    for (let n = 101; n <= 105; n++) {
-      await userEvent.keyboard('>')
-      await expect.poll(() => painted(video), { timeout: 3000 }).toBe(n)
-      await wait(150)
-    }
-  })
-
-  it.runIf(learnsAt60)('moves one frame a step after playing faster than 1x', async () => {
-    const { video } = await mount(await httpSource(FILE_60))
-    await land(video, 30, 60)
-    await video.play()
-    await wait(1500)
-    // at 2x a 60 Hz display presents every other frame of a 60 fps file
-    video.playbackRate = 2
-    await wait(2500)
-    video.pause()
-    await land(video, 100, 60)
-    for (let n = 101; n <= 108; n++) {
-      await userEvent.keyboard('>')
-      await expect.poll(() => painted(video, 60), { timeout: 3000 }).toBe(n)
-      await wait(150)
-    }
   })
 
   it('steps one frame on a 60 fps file before it has been played', async () => {
@@ -392,7 +366,7 @@ describe('frame step on < and >', () => {
     await expect.poll(() => painted(video, 60), { timeout: 3000 }).toBe(100)
   })
 
-  it('learns the frame length from the shortest gaps, though the display dropped most of the frames played', async () => {
+  inChromium('learns the frame length from the shortest gaps, though the display dropped most of the frames played', async () => {
     const { media, present } = await presenting()
     // in frames, the gaps Chrome 156 presented on one loaded CPU in a run that stepped two frames with the frame read a
     // fifth of the way up (2026-11-20)
@@ -404,7 +378,7 @@ describe('frame step on < and >', () => {
     await expect.poll(() => media.currentTime * 60, { timeout: 1000 }).toBeCloseTo(frame + 1.5, 1)
   })
 
-  it('learns the frame length when heavy frame drops leave fewer than 10% or zero 1-frame gaps, stepping both ways after pause', async () => {
+  inChromium('learns the frame length when heavy frame drops leave fewer than 10% or zero 1-frame gaps, stepping both ways after pause', async () => {
     {
       const { media, present, unmount } = await presenting(FPS)
       let frame = present(0)
@@ -434,19 +408,31 @@ describe('frame step on < and >', () => {
     }
   })
 
-  it('learns the frame length only from playing at up to 1x', async () => {
+  inChromium('learns the frame length only from playing at up to 1x', async () => {
     const { media, present } = await presenting()
     let frame = present(0)
     for (let i = 0; i < 6; i++) frame = present(1)
-    // at 2x a 60 Hz display presents every other frame of a 60 fps file
+    // at 2x a 60 Hz display presents every other frame of a 60 fps file, here for as many as the player looks back on
     media.playbackRate = 2
-    for (let i = 0; i < 54; i++) frame = present(2)
+    for (let i = 0; i < 60; i++) frame = present(2)
     media.pause()
     await userEvent.keyboard('>')
     await expect.poll(() => media.currentTime * 60, { timeout: 1000 }).toBeCloseTo(frame + 1.5, 1)
   })
 
-  it('waits for a step that is slow to land before the next, so the frame between shows', async () => {
+  inChromium('learns the frame length of a new media', async () => {
+    const { media, present } = await presenting()
+    for (let i = 0; i < 20; i++) present(1)
+    media.dispatchEvent(new Event('emptied'))
+    // at half the frame rate
+    let frame = present(0)
+    for (let i = 0; i < 10; i++) frame = present(2)
+    media.pause()
+    await userEvent.keyboard('>')
+    await expect.poll(() => media.currentTime * 60, { timeout: 1000 }).toBeCloseTo(frame + 3, 1)
+  })
+
+  inChromium('waits for a step that is slow to land before the next, so the frame between shows', async () => {
     const media = createFakeRemoteMedia()
     Object.assign(media, { requestVideoFrameCallback: () => 0, cancelVideoFrameCallback: () => {} })
     const screen = await render(<MediaPlayer media={media} />, sized(480, 270))
@@ -526,14 +512,9 @@ describe('frame step on < and >', () => {
     await expect.poll(() => media.currentTime, { timeout: 1000 }).toBeCloseTo(1 / FPS, 6)
   })
 
-  it('steps a new media from its own position, though a step on the previous one was still landing', async () => {
-    const source = await httpSource(FILE)
-    // every read from 12 s on takes 6 s, so the seeks there are still on their way when the media changes
-    const read = async (offset: number, length: number) => {
-      if (offset > source.size * 0.6) await wait(6000)
-      return source.read(offset, length)
-    }
-    const { screen, video } = await mount({ ...source, read, bufferSize: 16_384 })
+  inChromium('steps a new media from its own position, though a step on the previous one was still landing', async () => {
+    const { source, release } = await holding()
+    const { screen, video } = await mount(source)
     video.currentTime = 200.5 / FPS
     await seeked(video)
     const from = video.currentTime
@@ -543,13 +524,14 @@ describe('frame step on < and >', () => {
     const emptied = new Promise((done) => video.addEventListener('emptied', done, { once: true }))
     await screen.rerender(player(await httpSource(FILE_60)))
     await emptied
+    release()
     await expect.poll(() => video.readyState, { timeout: 30_000 }).toBeGreaterThanOrEqual(2)
     expect(screen.container.querySelector('.time')!.textContent, 'the clock shows the previous media\'s seek').toMatch(/^0:00/)
     await userEvent.keyboard('>')
     await expect.poll(() => video.currentTime, { timeout: 3000 }).toBeCloseTo(1 / 60, 3)
   }, 30_000)
 
-  it('ignores a press while the player rebuilds after the element failed, rather than stepping from 0', async () => {
+  inChromium('ignores a press while the player rebuilds after the element failed, rather than stepping from 0', async () => {
     const source = await httpSource(FILE)
     // the rebuild's reads wait for the press: unheld, the element was empty for as little as 76 ms (Chrome 156,
     // 2026-11-20)
@@ -576,12 +558,8 @@ describe('frame step on < and >', () => {
     expect(video.currentTime).toBeCloseTo(currentTime, 3)
   }, 30_000)
 
-  it('moves one frame a step through a run of steps, with the frame length learned while playing', async () => {
+  it('moves one frame a step through a run of steps', async () => {
     const { video } = await mount()
-    await land(video, 20)
-    await video.play()
-    await wait(1500)
-    video.pause()
     // near the end of a frame, where a length a fraction of a millisecond long carries a step over two frames in
     // about 15 steps
     const shift = await land(video, 100)
@@ -594,8 +572,9 @@ describe('frame step on < and >', () => {
     for (let n = 101; n <= 120; n++) {
       await userEvent.keyboard('>')
       await expect.poll(() => painted(video), { timeout: 3000 }).toBe(n)
-      await wait(150)
     }
+    await wait(150)
+    expect(painted(video)).toBe(120)
   }, 30_000)
 
   it('steps back across a keyframe into the previous GOP', async () => {
