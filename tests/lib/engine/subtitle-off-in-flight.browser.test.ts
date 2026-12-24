@@ -7,11 +7,12 @@ import { ink, readSurface } from '../react/subtitle-surface.fixture'
 import { playerAssets } from '../../../src/asset-urls'
 
 /**
- * Turning subtitles off clears the picture even when jassub is still drawing the previous frame.
+ * Turning subtitles off clears the picture even when jassub is still drawing the previous frame, and turning them on
+ * again brings the line back.
  *
  * jassub drops a draw asked for while one is in flight and redoes it afterwards without the repaint flag, and from
  * 2.5.30 an unforced draw of a freed track reports nothing changed, so the line stayed on a paused picture until the
- * next frame was presented. Seen first in Firefox, where draws are slower, as the stall test's line staying on screen.
+ * next frame was presented. So does one of the line that was drawn last, though the picture was cleared since.
  */
 const HEADER = [
   '[Script Info]',
@@ -46,8 +47,8 @@ const microtasks = async (count: number) => {
   for (let i = 0; i < count; i++) await new Promise<void>((resolve) => queueMicrotask(resolve))
 }
 
-describe('turning subtitles off while paused', () => {
-  it('clears the line when a draw is still in flight', async () => {
+describe('turning subtitles off and on while paused', () => {
+  it('clears the line and draws it again when a draw is still in flight', async () => {
     const host = document.createElement('div')
     host.style.cssText = 'position:relative;width:640px;height:360px'
     const video = document.createElement('video')
@@ -84,10 +85,16 @@ describe('turning subtitles off while paused', () => {
 
     // a repaint of its own starts a draw, and a reply from the worker takes a task, so after microtasks alone it is
     // still in flight when the switch asks for the next one
-    video.dispatchEvent(new Event('seeked'))
-    await microtasks(10)
+    const startDraw = async () => {
+      video.dispatchEvent(new Event('seeked'))
+      await microtasks(10)
+    }
+    await startDraw()
     renderer.selectStream(SUBTITLES_OFF)
-
     await expect.poll(inkOf, { timeout: 5_000 }).toBeNull()
+
+    await startDraw()
+    renderer.selectStream(0)
+    await expect.poll(inkOf, { timeout: 5_000 }).not.toBeNull()
   }, 60_000)
 })

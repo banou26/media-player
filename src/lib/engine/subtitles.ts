@@ -340,13 +340,16 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
       void instance.ready
         .then(() => {
           if (jassub !== instance) return undefined
-          return instance.manualRender({
-            expectedDisplayTime: performance.now(),
-            width, height,
-            // Never exactly 0: from 2.5.30 jassub redraws for a colour space it learns late only `if (this._lastDrawTime)`,
-            // so a picture paused at the start kept its unconverted colours. libass rounds to the millisecond.
-            mediaTime: video.currentTime || Number.MIN_VALUE,
-          }, force)
+          // Never exactly 0: from 2.5.30 jassub redraws for a colour space it learns late only `if (this._lastDrawTime)`,
+          // so a picture paused at the start kept its unconverted colours. libass rounds to the millisecond.
+          const mediaTime = video.currentTime || Number.MIN_VALUE
+          // jassub redoes a draw asked for while one is in flight without its repaint flag, and libass then reports no
+          // change for a track that is gone, nor for a line that was off and is back
+          const dropped = force && instance.busy
+          return Promise.all([
+            instance.manualRender({ expectedDisplayTime: performance.now(), width, height, mediaTime }, force),
+            dropped && instance.renderer._draw(mediaTime + instance.timeOffset, true),
+          ])
         }, startFailed)
         .catch(rendererFailed)
     })
@@ -555,8 +558,6 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
     const events = textOnly ? [] : [...dialogues.get(selected ?? SUBTITLES_OFF)?.values() ?? []].map((part) => part.assEvent)
     if (jassub) {
       onRenderer((renderer) => {
-        // Off empties the track rather than freeing it. jassub redoes a draw asked for while one is in flight without
-        // its repaint flag, and from 2.5.30 an unforced draw of a freed track reports no change, so the line stayed up.
         if (script === undefined) return renderer.removeAllEvents()
         return Promise.all([renderer.freeTrack(), renderer.setTrack(script), ...events.map((event) => renderer.createEvent(event))])
       })
