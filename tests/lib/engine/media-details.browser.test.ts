@@ -1,3 +1,5 @@
+import type { FilmInit } from '../../../src/lib/engine/media-details'
+
 import { makeRemuxer } from 'libav-wasm'
 import { describe, expect, it } from 'vite-plus/test'
 
@@ -15,7 +17,7 @@ const details = async (fixture: string, audioCodecs?: string[]) => {
     audioCodecs,
   })
   try {
-    return detailsOf(await remuxer.init(), false)
+    return detailsOf(await remuxer.init() as FilmInit, false)
   } finally {
     remuxer.worker.terminate()
   }

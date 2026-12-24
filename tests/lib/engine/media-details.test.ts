@@ -1,4 +1,4 @@
-import type { RemuxerInitResult } from 'libav-wasm'
+import type { FilmInit } from '../../../src/lib/engine/media-details'
 
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 
@@ -46,14 +46,14 @@ describe('the sound an init segment holds', () => {
 describe('a picture', () => {
   it.each([['smpte2084', true], ['arib-std-b67', true], ['bt709', false], ['unknown', false]])('of transfer %s: HDR %s', (colorTransfer, hdr) => {
     const metadata = { videoInfo: { width: 3840, height: 2160, codec: 'hevc', colorTransfer }, info: { input: { videoMimeType: 'hev1.2.4.L150.b0' } }, data: new ArrayBuffer(0) }
-    expect(detailsOf(metadata as RemuxerInitResult, false)).toEqual({
+    expect(detailsOf(metadata as FilmInit, false)).toEqual({
       width: 3840, height: 2160, hdr, videoCodec: 'hevc', videoMimeType: 'hev1.2.4.L150.b0', software: false, sound: undefined,
     })
   })
 
   it.each([[0, 3840, 2160], [90, 2160, 3840], [180, 3840, 2160], [270, 2160, 3840]])('that has to be turned by %d degrees: %dx%d', (rotation, width, height) => {
     const metadata = { videoInfo: { width: 3840, height: 2160, rotation }, info: { input: {} }, data: new ArrayBuffer(0) }
-    expect(detailsOf(metadata as RemuxerInitResult, false)).toMatchObject({ width, height, rotation })
+    expect(detailsOf(metadata as FilmInit, false)).toMatchObject({ width, height, rotation })
   })
 })
 
