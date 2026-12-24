@@ -89,7 +89,7 @@ it('has a source that gives at once for itself after a read has failed', async (
 it('rests once the decoder of a film cannot be loaded', async () => {
   const video = document.createElement('video')
   const opened = startPlayback({
-    // the one missing file that Vite's server says is missing
+    // no script, so no worker comes of it. For a missing file Vite's server gives the page
     ...playerAssets, libavWorkerUrl: '/favicon.ico', videoElement: video, subtitleContainer: document.createElement('div'),
     length: 1, read: async () => new ArrayBuffer(0),
   })
