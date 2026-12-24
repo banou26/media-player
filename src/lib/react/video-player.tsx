@@ -802,6 +802,7 @@ const PlayerRoot = ({
     length: thumbnailsEnabled === false || externalThumbnails || openedSize !== size ? undefined : size,
     read: thumbnailRead ?? read,
     downloadedRanges,
+    readsDownload,
     filling: () => !!video && isFilling(video),
     lines: () => video ? wantedLinesOf(video) : undefined,
   })
