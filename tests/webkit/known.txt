@@ -1,0 +1,56 @@
+# needs Chrome's own protocol (CDP), so it says nothing about Safari
+app/folders.test.ts > adds a folder dropped on the queue or on a playlist to it, and opens one dropped anywhere else
+app/storage.test.ts > says that changes may be lost once the disk is full
+app/workspace.test.ts > keeps clear of the notch of a phone on its side, and has text that no phone zooms in on
+app/workspace.test.ts > lets go of a player closed in the middle of a read once the next item plays
+app/workspace.test.ts > points to Add folder where a folder cannot be dropped, and opens the files dropped with it
+app/workspace.test.ts > says of each film what its card shows, and how many a search has found
+# Safari gives no lasting access to a folder (its handles have no requestPermission), so the site asks for the folder again
+app/workspace.test.ts > browses a real directory handle after reload and refreshes it without writing to the originals
+app/workspace.test.ts > keeps the moments saved in a file through a new scan and a reload, and forgets them with the folder
+app/workspace.test.ts > lists files added since the last visit or while away, and opens subtitles kept in a Subs folder
+app/workspace.test.ts > offers to remove a loose file and one that is gone from its folder, but no file that the folder would bring back
+app/workspace.test.ts > says what is wrong with a file that was pressed, and asks for its folder only when that is gone
+# the disk of a Mac takes both ways to store an accent for the same name, so the test cannot make its two folders
+app/workspace.test.ts > goes on from a folder chosen again, however its accents are stored now
+# Safari has no window of its own for a whole player (documentPictureInPicture)
+app/player.test.ts > has the whole player in a window of its own, and the way to the library in the page
+app/workspace.test.ts > has the keyboard back at its film, on the same button of the next one, and beside an entry that is gone
+# Safari has no Normalize volume and no sound presets, so the site shows neither
+app/workspace.test.ts > shows and keeps the settings of the FKN account, asked for by the settings and by later visits
+app/workspace.test.ts > shows the same settings in its own panel and in the player, and keeps them when the library is cleared
+# in Safari a pressed button does not take the focus, so it cannot get it back
+app/workspace.test.ts > gives the focus back to what opened a dialog, and to its title at the next step
+app/workspace.test.ts > opens the navigation of a narrow page under the keyboard, and closes it once that moves on
+# Safari starts no sound that nobody pressed for, and WebKit has no option to allow it
+app/links.test.ts > goes on where a song was once its server is back, playing or paused
+# Safari plays streams and what no page may read itself, and does not tell that a server is away or a film damaged
+app/links.test.ts > gives up on a damaged film soon, which its server gives without leave to read it
+app/links.test.ts > says that a stream is live, and goes on with it once its server is back
+# all of it passes but the last line: WebKit reports a request that was refused as an error of the page
+app/links.test.ts > leaves a stream that no page may read to the browser
+# in Safari a pressed button does not take the focus, so it cannot get it back
+lib/react/keyboard-shortcuts.browser.test.tsx > keyboard shortcuts kept to the player stay with the player when a control holding the focus goes away, until a click elsewhere
+lib/react/menus.browser.test.tsx > the menus of the control bar close once the focus has left them, so there is never more than one
+lib/react/menus.browser.test.tsx > the menus of the control bar open, go through their pages and close from the keyboard, and give the focus back
+lib/react/picture.browser.test.tsx > the Picture page is worked from the keyboard, stays open and leaves playback alone
+# Safari's MediaSource takes neither FLAC nor Opus, so the player has them converted, and says nothing of a sound that is
+lib/engine/media-details.browser.test.ts > what libav-wasm says of a file is read right for /normalizer-flac.mkv
+lib/engine/media-details.browser.test.ts > what libav-wasm says of a file is read right for /normalizer-opus.webm
+lib/react/details.browser.test.tsx > the details of a file go with it when another file comes, and are the new one's once that has been read
+lib/react/details.browser.test.tsx > the details of a file name the sound of the track playing, and follow a switch
+# the test reads the number of a frame out of its colours, which WebKit renders a little differently: 231 for 230, 501 for 500
+lib/engine/picture-time.firefox.browser.test.ts > shows each frame of the group a seek lands in, right after what was loaded
+lib/engine/picture-time.firefox.browser.test.ts > shows the frame of the time it is at, from load and from a remuxer seek
+# Safari lets no sound of a video element into Web Audio without a press, and tells of a frame more than was shown
+lib/engine/picture-time.firefox.browser.test.ts > plays each beep at its own time
+lib/react/frame-step.firefox.browser.test.tsx > frame step on < and > shows every frame on the way while a key is held
+# a film that fails right at its end does not get its last picture back in Safari. Left as it is
+lib/react/rebuild-playback-state.firefox.browser.test.tsx > pipeline rebuilds preserve play/pause state does not restart an ended video on recovery when autoplay is true
+# Safari scrolls a control that gets the focus only partly into view
+lib/cadence/profiles.browser.test.tsx > keeps sticky back header opaque over scrolled rows in Advanced and Custom and keeps controls reachable by wheel, Tab, and pointer
+# about Chromium only, and a photograph of the page that lacks the canvas of the subtitles
+lib/react/subtitle-menu-and-compositing.browser.test.tsx > Chromium windowed video compositing filter applies opacity(0.999) to subtitles and windowed local video element only
+lib/react/picture.browser.test.tsx > what is over the picture stays where and as it is: subtitles, title and controls
+# Safari does not turn a film by the matrix of its track in MediaSource. The player does that itself once fix/iphone is in: then take this out
+lib/react/details.browser.test.tsx > the details of a file give the size of the picture as it is shown, also when a phone held upright filmed it

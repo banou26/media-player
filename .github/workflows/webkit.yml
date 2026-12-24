@@ -1,0 +1,49 @@
+name: WebKit
+
+# The tests in Safari's engine, on GitHub's Macs
+on:
+  push:
+    branches: [proof/webkit]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: macos-15
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: player 1, run: '--project webkit --shard 1/4 tests/lib' }
+          - { name: player 2, run: '--project webkit --shard 2/4 tests/lib' }
+          - { name: player 3, run: '--project webkit --shard 3/4 tests/lib' }
+          - { name: player 4, run: '--project webkit --shard 4/4 tests/lib' }
+          - { name: site, run: '--project unit tests/app/browser.test.ts tests/app/files.test.ts tests/app/folders.test.ts tests/app/links.test.ts tests/app/player.test.ts tests/app/settings.test.ts tests/app/storage.test.ts tests/app/workspace.test.ts' }
+    env:
+      MEDIA_PLAYER_CARDS: none
+      MEDIA_PLAYER_WEBKIT: ${{ matrix.name != 'site' && '1' || '' }}
+      MEDIA_PLAYER_APP_ENGINE: ${{ matrix.name == 'site' && 'webkit' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: ./.github/actions/films
+      - run: npx playwright install webkit
+      - run: npx vp test run --reporter=default --reporter=json --outputFile.json=/tmp/report.json ${{ matrix.run }} || true
+      - run: python3 -I tests/webkit/compare.py tests/webkit/known.txt /tmp/report.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: seen ${{ matrix.name }}
+          include-hidden-files: true
+          path: |
+            /tmp/report.json
+            .vitest-attachments/
