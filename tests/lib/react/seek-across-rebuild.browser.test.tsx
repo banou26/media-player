@@ -48,17 +48,18 @@ const seekElement = (video: HTMLVideoElement, time: number) => {
   return new Promise((done) => video.addEventListener('seeked', done, { once: true }))
 }
 
-/** Paused at 8.4 s on a source whose reads from 12 s on take 6 s until `fast()`, so a seek there stays on its way. */
+/** Paused at 8.4 s on a source whose reads from 12 s on wait until `fast()`, so a seek there stays on its way. */
 const mountSlow = async (options: { seekPrepareBudgetMs?: number } = {}) => {
   const source = await httpSource(FILE)
-  let slow = true
+  const { promise, resolve: fast } = Promise.withResolvers<void>()
   const read = async (offset: number, length: number) => {
-    if (slow && offset > source.size * 0.6) await wait(6000)
+    // the index, read as the film opens, is at the end
+    if (offset > source.size * 0.6 && offset < source.size * 0.99) await promise
     return source.read(offset, length)
   }
   const mounted = await mount({ ...source, read, ...options })
   await seekElement(mounted.video, 8.4)
-  return { ...mounted, fast: () => { slow = false } }
+  return { ...mounted, fast }
 }
 
 /** `ArrowRight` to 13.4 s, returning while the seek still waits for its data and the element has not moved. */
@@ -109,25 +110,34 @@ it('lands a seek still waiting for its data when the element fails, once the pla
 it('starts a new media at its beginning, though a seek on the previous one was still waiting for its data', async () => {
   // a budget long enough that the media changes well inside it
   const mounted = await mountSlow({ seekPrepareBudgetMs: 2000 })
-  const { screen, video, clock } = mounted
-  const next = { ...await httpSource(OTHER_FILE), seekPrepareBudgetMs: 2000 }
+  const { screen, video, clock, fast } = mounted
+  const next = await httpSource(OTHER_FILE)
+  const { promise, resolve: open } = Promise.withResolvers<void>()
+  const read = async (offset: number, length: number) => {
+    await promise
+    return next.read(offset, length)
+  }
   const pressed = performance.now()
   await seekStillPreparing(mounted)
   const emptied = new Promise((done) => video.addEventListener('emptied', done, { once: true }))
-  await screen.rerender(player(next))
+  await screen.rerender(player({ ...next, read, seekPrepareBudgetMs: 2000 }))
   expect(performance.now() - pressed, 'the new media came after the seek\'s budget').toBeLessThan(2000)
   await emptied
-  await expect.poll(() => video.readyState, { timeout: 30_000 }).toBeGreaterThanOrEqual(2)
+  await expect.poll(clock, { message: 'the clock kept the previous seek' }).toMatch(/^0:00/)
+  open()
   await wait(2500 - (performance.now() - pressed))
+  fast()
+  await expect.poll(() => video.readyState, { timeout: 30_000 }).toBeGreaterThanOrEqual(2)
   expect(video.currentTime, 'the new media went where the previous one was seeking').toBeLessThan(1)
   expect(clock()).toMatch(/^0:00/)
 }, 60_000)
 
 it('lets the clock follow playback once a rebuild has carried a seek to the start', async () => {
   const source = await httpSource(LONG_FILE)
+  const { promise, resolve: fast } = Promise.withResolvers<void>()
   let slow = false
   const read = async (offset: number, length: number) => {
-    if (slow && offset < source.size * 0.25) await wait(6000)
+    if (slow && offset < source.size * 0.25) await promise
     return source.read(offset, length)
   }
   const { screen, video, clock } = await mount({ ...source, read })
@@ -142,7 +152,7 @@ it('lets the clock follow playback once a rebuild has carried a seek to the star
   }
   await expect.poll(clock, { timeout: 400, interval: 5 }).toMatch(/^0:00/)
   const src = video.src
-  slow = false
+  fast()
   video.dispatchEvent(new Event('error'))
   await expect.poll(() => video.src !== src && video.readyState >= 2, { timeout: 30_000 }).toBe(true)
   await video.play()
