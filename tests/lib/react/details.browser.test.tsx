@@ -170,9 +170,9 @@ describe('the details of a file', () => {
   }, 60_000)
 
   it('are not offered for one that nothing here can decode, which says so and does not play', async () => {
-    const { root } = await mount({ ...(await open('/software-rgb.mkv')).file, videoDecode: 'software', autoplay: true })
+    const { root } = await mount({ ...(await open('/software-av1.mkv')).file, videoDecode: 'software', autoplay: true })
     const message = () => root.querySelector('[role=alert]')?.textContent
-    await expect.poll(message, { timeout: 30_000 }).toBe('This browser cannot play the codecs in this file: H264')
+    await expect.poll(message, { timeout: 30_000 }).toBe('This browser cannot play the codecs in this file: AV1')
     openSettings(root)
     await expect.poll(() => row(root, 'Playback speed')).toBeTruthy()
     expect(row(root, 'Details')).toBeUndefined()
