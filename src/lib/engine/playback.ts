@@ -538,6 +538,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     let open = false
     // the piece that the browser rejected, which it can long before the playhead gets there, and where that was then
     let rejected: { pts: number, duration: number, playhead: number } | undefined
+    // whether it took one. WebKit 26.5 says of an element that failed that nothing is loaded
+    let accepted = false
     /**
      * Leaves the piece that the element keeps failing at out of the film. The browser's decoder can fail on a sound
      * film as well, and a new one gets over that, but what fails again and again is damaged. Each failure right behind
@@ -557,7 +559,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       const more = count - (rejected ? 2 : 3)
       if (count > 1 && open && mode === 'auto' && /^avc/.test(videoCodec)) damage.software = true
       // a decoder that does not even start says nothing of the film
-      else if (more >= 0 && (rejected || videoElement.buffered.length)) {
+      else if (more >= 0 && (rejected || accepted)) {
         damage.spots.push({ from, to: (again ? Math.max(from, damage.from) : from) + Math.max(0, 2 ** (more - 1) - 1) })
       }
       Object.assign(damage, { from, to, when, count })
@@ -1159,6 +1161,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         if (pictures && reached < end) await unbufferRange(reached - 0.001, end)
         starting = false
         rejected = undefined
+        accepted = true
         if (lostFrom !== undefined && segment.pts > lostFrom) {
           // a browser drops what it knows no keyframe for without a word
           if (getTimeRanges(sourceBuffer).some((range) => range.end > segment.pts + 0.005)) lostFrom = undefined
