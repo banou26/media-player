@@ -271,7 +271,8 @@ export type SourceState = {
   subtitleOffLabel?: string
   /**
    * The lines of the selected track sorted by start, of one in the file those read so far. Empty when its text is not
-   * known here. A callback, as `requestThumbnail` is, since the list grows with every part of the file that arrives.
+   * known here. A callback, as `requestThumbnail` is, since the list grows with every part of the file that arrives. It is
+   * another one once lines from before a jump were found.
    */
   subtitleCues: () => readonly SubtitleCue[]
   browseSubtitles: BrowseSubtitles | null

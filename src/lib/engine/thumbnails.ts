@@ -1,3 +1,5 @@
+import type { WantedLines } from './playback'
+
 import { makeThumbnailer } from 'libav-wasm'
 
 import { openWorker, RETRY_AFTER_MS, terminateRemuxer } from './playback'
@@ -24,6 +26,8 @@ export type ThumbnailGeneratorOptions = {
   onThumbnails: (thumbnails: GeneratedThumbnail[]) => void
   /** Whether the film needs the source for itself. Meanwhile only the preview the viewer points at is made. */
   filling?: () => boolean
+  /** The subtitle lines that the film lacks, undefined for none. They go before the previews that wait. */
+  lines?: () => WantedLines | undefined
   /** Ends it while it is still being made, which takes as long as the file takes to answer. After that `destroy` does. */
   signal?: AbortSignal
   /** Seconds between thumbnails. Widened automatically on long content to stay under MAX_THUMBNAILS. */
@@ -40,7 +44,7 @@ const READAHEAD = 1_000_000
 const MAX_ATTEMPTS = 3
 // a keyframe decode can hang without ever settling
 const KEYFRAME_TIMEOUT = 10_000
-/** How often a wait for the film looks whether that is over. */
+/** How often a wait for the film looks whether that is over, or whether it lacks lines. */
 export const FILLING_POLL = 100
 /**
  * How much more of the file has to become readable before the index is walked again.
@@ -98,16 +102,23 @@ export type ThumbnailGenerator = {
 }
 
 export const createThumbnailGenerator = async (options: ThumbnailGeneratorOptions): Promise<ThumbnailGenerator> => {
-  const { publicPath, workerUrl, length, read, onThumbnails, filling, signal, width = WIDTH } = options
+  const { publicPath, workerUrl, length, read, onThumbnails, filling, lines, signal, width = WIDTH } = options
   // of a read for the index, then for the preview being made
   const last: { failure?: unknown } = {}
+  let reading: WantedLines | undefined
   // a thumbnailer, not a remuxer: readKeyframe seeks backward, which an output muxer cannot follow
   const remuxer = await openWorker(makeThumbnailer, {
     publicPath,
     workerUrl,
     workerOptions: { type: 'module' },
     length,
-    read: (offset, size) => read(offset, size).catch(note(last)),
+    read: async (offset, size) => {
+      // lines take many reads: the film goes before each of them, and the next jump ends them
+      const wanted = reading
+      while (wanted && wanted === lines?.() && filling?.()) await new Promise((resolve) => setTimeout(resolve, FILLING_POLL))
+      if (wanted && wanted !== lines?.()) throw new Error('Cancelled')
+      return read(offset, size).catch(note(last))
+    },
   })
   const end = () => terminateRemuxer(remuxer)
   signal?.addEventListener('abort', end)
@@ -151,7 +162,8 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
       return built
     }
 
-    slots = buildSlots(metadata.indexes)
+    let { indexes } = metadata
+    slots = buildSlots(indexes)
 
     let thumbnails: GeneratedThumbnail[] = []
     let destroyed = false
@@ -166,7 +178,6 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
      */
     const pending: Slot[] = []
     let running = false
-    let waiting: ReturnType<typeof setTimeout> | undefined
     /** Where the pointer is on the seekbar, or undefined when it is off it. */
     let priorityTime: number | undefined
 
@@ -178,7 +189,6 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
      */
     let indexedBytes = -1
     let reindexWanted = false
-    let reindexing = false
     /** The ranges last reported, so a walk deferred behind a decode can still claim against them. */
     let lastRanges: [number, number][] | undefined
 
@@ -196,7 +206,7 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
         const hit = pending.findIndex(({ timestamp, endTime }) => timestamp <= at && at < endTime)
         if (hit >= 0) return hit
       }
-      return filling?.() ? -1 : 0
+      return !pending.length || filling?.() ? -1 : 0
     }
 
     // the slider assumes a gapless storyboard, so gaps get sentinels the UI hides
@@ -231,9 +241,29 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
       emit()
     }
 
-    // one decode at a time, because there is one wasm worker behind them all
+    const holds = (ranges: [number, number][] | undefined, startByte: number, endByte: number) =>
+      !ranges || ranges.some(([from, to]) => from <= startByte && endByte <= to)
+
+    /** Whether the stretch with those lines can be read. Not where the index does not reach: FFmpeg would read all before it. */
+    const isReadable = ({ from, to }: WantedLines) => {
+      const start = indexes.findLast(({ timestamp }) => timestamp <= from)
+      const end = indexes.findIndex(({ timestamp }) => timestamp > to - 0.01)
+      return indexedBytes >= 0 && end >= 0
+        && holds(lastRanges, start?.pos ?? 0, Math.min((indexes[end + 1]?.pos ?? length) + READAHEAD, length))
+    }
+
+    // one at a time, because there is one wasm worker behind them all
+    const work = (task: Promise<unknown>, wanted?: WantedLines) => {
+      running = true
+      reading = wanted
+      void task.finally(() => {
+        running = false
+        pump()
+      })
+    }
+
     const pump = () => {
-      if (running || destroyed || reindexing) return
+      if (running || destroyed) return
       /*
        * A deferred index walk goes first.
        *
@@ -245,36 +275,27 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
       if (reindexWanted) {
         reindexWanted = false
         const ranges = lastRanges
-        void reindex(readableBytes(ranges)).then(() => {
-          claimReadable(ranges)
-          pump()
-        })
+        work(reindex(readableBytes(ranges)).then(() => claimReadable(ranges)))
         return
       }
-      if (!pending.length) return
+      const wanted = lines?.()
+      if (wanted && !filling?.() && isReadable(wanted)) {
+        work(within(KEYFRAME_TIMEOUT, remuxer.readLines(wanted.from, wanted.to)).then(wanted.give, () => wanted.give()), wanted)
+        return
+      }
       const next = nextIndex()
-      clearTimeout(waiting)
-      if (next < 0) {
-        waiting = setTimeout(pump, FILLING_POLL)
-        return
-      }
+      if (next < 0) return
       const slot = pending.splice(next, 1)[0]!
-      running = true
       last.failure = undefined
-      void decode(slot)
-        .catch(async () => {
-          // a server that is busy says nothing of the preview
-          if (!isBusy(last.failure)) slot.attempts += 1
-          // left claimable again, so a later `update` retries it
-          slot.done = slot.attempts >= MAX_ATTEMPTS
-          if (!last.failure || slot.done) return
-          claim(slot)
-          await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS))
-        })
-        .finally(() => {
-          running = false
-          pump()
-        })
+      work(decode(slot).catch(async () => {
+        // a server that is busy says nothing of the preview
+        if (!isBusy(last.failure)) slot.attempts += 1
+        // left claimable again, so a later `update` retries it
+        slot.done = slot.attempts >= MAX_ATTEMPTS
+        if (!last.failure || slot.done) return
+        claim(slot)
+        await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS))
+      }))
     }
 
     const claim = (slot: Slot) => {
@@ -293,12 +314,12 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
      * far as the neighbour the new index revealed.
      */
     const reindex = async (readable: number) => {
-      reindexing = true
       try {
         const next = await within(REINDEX_TIMEOUT, remuxer.init())
         if (destroyed) return
         indexedBytes = readable
-        const rebuilt = buildSlots(next.indexes)
+        indexes = next.indexes
+        const rebuilt = buildSlots(indexes)
         if (!rebuilt.length) return
 
         const drawn = new Map(thumbnails.map((t) => [t.startTime, t]))
@@ -317,8 +338,6 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
         emit()
       } catch {
         // an index that could not be re-read leaves the old one in place, and the next update retries
-      } finally {
-        reindexing = false
       }
     }
 
@@ -329,11 +348,13 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
     const claimReadable = (ranges?: [number, number][]) => {
       for (const slot of slots) {
         if (slot.done) continue
-        if (!ranges || ranges.some(([from, to]) => from <= slot.startByte && slot.endByte <= to)) claim(slot)
+        if (holds(ranges, slot.startByte, slot.endByte)) claim(slot)
       }
     }
 
     emit()
+    // the film can be done with the source, or lack lines, at any time
+    const polling = setInterval(pump, FILLING_POLL)
 
     return {
       update: (ranges) => {
@@ -358,6 +379,7 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
       },
       destroy: () => {
         destroyed = true
+        clearInterval(polling)
         pending.length = 0
         for (const t of thumbnails) URL.revokeObjectURL(t.url)
         thumbnails = []

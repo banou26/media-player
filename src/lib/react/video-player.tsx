@@ -17,7 +17,7 @@ import { css } from '@emotion/react'
 import { useContainerAttach, useMediaAttach } from '@videojs/react'
 
 import { coerceAmbientArea, coerceAmbientFillMode, coerceAmbientSpread } from '../engine/ambient'
-import { isAppleWebKit, isFilling } from '../engine/playback'
+import { isAppleWebKit, isFilling, wantedLinesOf } from '../engine/playback'
 import { videoSize } from '../engine/video-surface'
 import { Player, usePlayer } from './player'
 import { PlayerWindowContext } from './player-window'
@@ -384,9 +384,15 @@ export type MediaPlayerLocalOptions =
      * so generating previews cannot steal download order from the bytes playback is blocked on. The
      * analysis asks it only for bytes inside `downloadedRanges`, with none given for the whole file, and for
      * nothing when the source `readsDownload`.
+     *
+     * After a jump in a Matroska file the thumbnail engine also reads the ten seconds before it, for the subtitle
+     * line that is still on: such a file has a line only where it begins.
      */
     thumbnailRead?: (offset: number, size: number) => Promise<ArrayBuffer>
-    /** Off entirely. A second wasm worker during pipeline boot is worth avoiding on a slow source. */
+    /**
+     * Off entirely, and with them the lines that began before a jump in a Matroska file. A second wasm worker during
+     * pipeline boot is worth avoiding on a slow source.
+     */
     thumbnailsEnabled?: boolean
 
     /**
@@ -797,6 +803,7 @@ const PlayerRoot = ({
     read: thumbnailRead ?? read,
     downloadedRanges,
     filling: () => !!video && isFilling(video),
+    lines: () => video ? wantedLinesOf(video) : undefined,
   })
   const thumbnails = externalThumbnails?.all ?? generatedThumbnails
   // `ambientVideo` is null in a window of the player's own, whose `HTMLVideoElement` the player's video is not an instance
