@@ -19,6 +19,7 @@ const open = async (
   cleanups.push(() => { video.remove(); subtitles.remove() })
   const told: string[] = []
   let failed = 0
+  let [from, to] = [0, 0]
   const controller = await startPlayback({
     ...playerAssets, videoElement: video, subtitleContainer: subtitles, length: bytes.byteLength, bufferSize, videoDecode,
     onError: (error) => told.push(((error as Error).cause as Error).message),
@@ -27,12 +28,16 @@ const open = async (
       await new Promise((resolve) => setTimeout(resolve, 30))
       const failure = fails(offset)
       if (!failure) return bytes.slice(offset, offset + size)
-      failed++
+      to = performance.now()
+      if (!failed++) from = to
       throw failure === true ? new TypeError('Failed to fetch') : failure
     },
   })
   cleanups.push(() => controller.destroy())
-  return { video, told, failed: () => failed, loaded: () => video.buffered.length ? video.buffered.end(video.buffered.length - 1) : 0 }
+  return {
+    video, told, failed: () => failed, failedFor: () => to - from,
+    loaded: () => video.buffered.length ? video.buffered.end(video.buffered.length - 1) : 0,
+  }
 }
 
 it.each([
@@ -40,19 +45,19 @@ it.each([
   ['still has its last piece', 70 << 10],
 ])('plays on once the network is back, and tells of it only while the film stands still, where libav %s', async (_, bufferSize) => {
   let away = false
-  const { video, told, failed, loaded } = await open('/step-tone.mkv', bufferSize, () => away)
+  const { video, told, failedFor, loaded } = await open('/step-tone.mkv', bufferSize, () => away)
   await expect.poll(loaded).toBeGreaterThan(8)
   away = true
   await video.play()
-  await new Promise((resolve) => setTimeout(resolve, 3_500))
-  expect(failed()).toBeGreaterThan(2)
+  // twice as long as before it is told of a film that stands still
+  await expect.poll(failedFor).toBeGreaterThan(2_000)
   expect(told).toEqual([])
 
   const end = loaded()
   video.currentTime = end - 0.5
   await expect.poll(() => told).toEqual(['Failed to fetch'])
   expect(video.currentTime).toBeGreaterThan(end - 0.5)
-  await new Promise((resolve) => setTimeout(resolve, 2_500))
+  await expect.poll(failedFor).toBeGreaterThan(failedFor() + 1_500)
   expect(told).toEqual(['Failed to fetch'])
   away = false
   await expect.poll(() => video.currentTime).toBeGreaterThan(end + 1)
@@ -132,9 +137,10 @@ it('opens a film though reads of its beginning fail', async () => {
 })
 
 it('waits for a server that is busy while a film is opened', async () => {
-  const from = performance.now()
+  // longer than any other failure is waited out
+  let until: number | undefined
   const { loaded } = await open('/step-tone.mkv', 16 << 10, () =>
-    performance.now() - from < 6_000 && Object.assign(new Error('HTTP 503'), { status: 503 }))
+    performance.now() < (until ??= performance.now() + 4_000) && Object.assign(new Error('HTTP 503'), { status: 503 }))
   await expect.poll(loaded).toBeGreaterThan(2)
 })
 
