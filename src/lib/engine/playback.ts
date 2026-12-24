@@ -8,7 +8,7 @@ import { MediaSource } from '@banou/ponyfill/media-source'
 import { makeRemuxer } from 'libav-wasm'
 
 import { turnInFile } from './file-turn'
-import { longSamples } from './fragment'
+import { decodeBehindHole, longSamples } from './fragment'
 import { decodingInfo, detailsOf } from './media-details'
 import { getTimeRanges, updateSourceBuffer } from './source-buffer'
 import { createSubtitleRenderer } from './subtitles'
@@ -951,8 +951,10 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     let stretched: number[] = []
     const noteHole = ({ data, pts }: Fragment) => {
       const tracks = new Set([...stretched, ...longSamples(data).map(({ track }) => track)])
+      if (pictures || tracks.size < 2) return
+      decodeBehindHole(data)
       // a jump into a hole finds it later than it begins
-      if (!pictures && pts - filled > HOLE && tracks.size > 1) holes.set(pts, Math.min(filled, holes.get(pts) ?? filled))
+      if (pts - filled > HOLE) holes.set(pts, Math.min(filled, holes.get(pts) ?? filled))
     }
     /** Whether a piece lies behind a hole that the playhead has yet to cross. Chrome plays the sound of such a piece at once. */
     const behindHole = ({ pts }: Fragment) =>

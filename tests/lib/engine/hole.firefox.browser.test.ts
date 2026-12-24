@@ -36,10 +36,19 @@ const open = async (videoDecode: 'passthrough' | 'software', from = 2, held?: Pr
 }
 
 describe.each(['passthrough', 'software'] as const)('a film with a hole in it (%s)', (videoDecode) => {
-  it.each([1, 8])('goes on behind the hole at %s times the speed', async (speed) => {
+  it.each([1, 8])('goes over the hole at %s times the speed to a film that is loaded to its end, and ends there', async (speed) => {
     const video = await open(videoDecode)
     video.playbackRate = speed
-    await expect.poll(() => video.currentTime, { timeout: 15_000 }).toBeGreaterThan(58.5)
+    // at each jump, how long the film is, and up to where it is loaded without a break
+    const jumps: number[][] = []
+    video.addEventListener('seeking', () => {
+      const { buffered, currentTime, duration } = video
+      const ends = Array.from({ length: buffered.length }, (_, i) => buffered.end(i))
+      jumps.push([duration, ends.find((end) => end > currentTime)!])
+    })
+    await expect.poll(() => video.ended, { timeout: 15_000 }).toBe(true)
+    expect(jumps).toEqual([[expect.closeTo(60, 0), expect.closeTo(60, 0)]])
+    expect(video.currentTime).toBeCloseTo(60, 0)
   }, 20_000)
 
   it('goes on there after a jump into it', async () => {
