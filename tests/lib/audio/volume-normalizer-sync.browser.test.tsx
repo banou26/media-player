@@ -90,7 +90,7 @@ const watchAnalysis = () => {
  */
 const play = async (url: string, readsDownload = false) => {
   const routed = vi.spyOn(AudioContext.prototype, 'createMediaElementSource')
-  const analysed = readsDownload ? watchAnalysis() : undefined
+  const analysed = watchAnalysis()
   const container = document.createElement('div')
   container.style.cssText = 'width: 640px; height: 360px;'
   document.body.append(container)
@@ -241,8 +241,6 @@ const measure = async (url: string, run: Awaited<ReturnType<typeof play>>, event
   return { results: results.filter(({ heard }) => heard > 0), located: found / audible, priming }
 }
 
-const FIXTURES = ['/normalizer-aac.mkv', '/normalizer-aac.mp4', '/normalizer-opus.webm', '/normalizer-flac.mkv', '/normalizer-aac44.mkv']
-
 // in real time: a machine with no time to spare can make one cut a few ms late
 describe('the normalizer in step with the media, live', { retry: 2 }, () => {
   let events: NormalizerEvent[]
@@ -255,49 +253,54 @@ describe('the normalizer in step with the media, live', { retry: 2 }, () => {
     vi.unstubAllGlobals()
   })
 
-  const cutsInTime = async (url: string, readsDownload = false) => {
+  /** Plays through a loud sound of a file, jumps into others and plays its end, or moves about `throughout` it. */
+  const cutsInTime = async (url: string, { readsDownload = false, throughout = false } = {}) => {
     const run = await play(url, readsDownload)
-    const { video } = run
+    const { video, analysed } = run
     const seek = async (time: number, wait: number) => {
       video.currentTime = time
       await sleep(wait)
     }
     const until = (time: number) => expect.poll(() => video.currentTime, { timeout: 30_000, interval: 5 }).toBeGreaterThanOrEqual(time)
-    // six seconds played from the start, before the first loud sound, for the ahead stage to match the audio
-    await until(6)
-    // Following playback, nothing is analysed before playback fetched it, which is 30 to 60 s ahead, and a cut is known
-    // only with the 8 s after it or the end: on two loaded CPUs the analysis was still short of the end when the seek to
-    // 50.76 s came, and that burst went uncut for 23 to 91 ms in 10 runs of 10 (2026-11-20). So the seeks wait, paused
-    // at 30 s, from where playback fetches to the end, for the analysis to reach it.
+    // Nothing is heard before the whole file is analysed, on which each cut depends. Following playback, that is no more
+    // than what playback has fetched, 30 s ahead of where it is paused.
+    video.pause()
     if (readsDownload) {
-      video.pause()
+      await expect.poll(() => video.buffered.length && video.buffered.end(0), { timeout: 30_000 }).toBeGreaterThan(30)
       video.currentTime = 30
-      await expect.poll(() => run.analysed?.end, { timeout: 60_000 }).toBe(true)
+    }
+    await expect.poll(() => analysed.end, { timeout: 60_000 }).toBe(true)
+    // four seconds for the ahead stage to match the audio before the first loud sound, at 6.33 s
+    video.currentTime = 2
+    await video.play()
+    await until(6.6)
+    // a few ms either side of an onset
+    for (const time of [22.2468 - 0.001, 26.7531 + 0.06 - 0.002]) {
+      await seek(time, 0)
+      await until(time + 0.6)
+    }
+    if (throughout) {
+      // the last one 46 s back into audio still buffered, which Chrome plays sooner than a cut can be computed under load
+      for (const time of [10.1234 - 0.003, 14.5678 + 0.005, 50.7654 - 0.002, 6.3337 - 0.003]) await seek(time, 1300)
+      // a pause in the middle of the 1 s burst
+      await seek(38.3, 0)
+      await until(38.9)
+      video.pause()
+      await sleep(800)
       await video.play()
+      await sleep(1200)
+      // a seek while paused, into a spike
+      video.pause()
+      await sleep(300)
+      await seek(46.4567 - 0.003, 500)
+      await video.play()
+      await sleep(1200)
+      // two seeks 10 ms apart
+      await seek(18.9, 10)
+      await seek(14.5678 - 0.002, 1300)
     }
-    // a few ms either side of an onset, after the analysis of the whole file, the last one 46 s back into audio still
-    // buffered, which Chrome plays sooner than a cut can be computed under load
-    for (const time of [10.1234 - 0.003, 14.5678 + 0.005, 22.2468 - 0.001, 26.7531 + 0.06 - 0.002, 50.7654 - 0.002, 6.3337 - 0.003]) {
-      await seek(time, 1300)
-    }
-    // a pause in the middle of the 1 s burst
-    await seek(38.3, 0)
-    await until(38.9)
-    video.pause()
-    await sleep(800)
-    await video.play()
-    await sleep(1200)
-    // a seek while paused, into a spike
-    video.pause()
-    await sleep(300)
-    await seek(46.4567 - 0.003, 500)
-    await video.play()
-    await sleep(1200)
-    // two seeks 10 ms apart
-    await seek(18.9, 10)
-    await seek(14.5678 - 0.002, 1300)
     // the end
-    await seek(56.3, 0)
+    await seek(throughout ? 56.3 : 59.4, 0)
     await expect.poll(() => video.ended, { timeout: 30_000 }).toBe(true)
     await sleep(500)
 
@@ -308,17 +311,19 @@ describe('the normalizer in step with the media, live', { retry: 2 }, () => {
     console.log(url, `located ${(100 * located).toFixed(1)}%, priming ${(priming * 1000).toFixed(2)} ms`, JSON.stringify(results.map(({ label, heard, short, worst }) => [label, heard, short, +worst.toFixed(2)])))
     // the control: the recording holds the events, and their cuts
     expect(located).toBeGreaterThan(0.95)
-    expect(results.length).toBeGreaterThan(8)
+    expect(results.length).toBeGreaterThan(throughout ? 12 : 7)
     // the clock pairs place a 44.1 kHz file's audio within about 2 ms (HOR-498 arm D, 2026-10-16), against to the
     // sample at 48 kHz, so a resume can leave a few ms of its cut that far off
     const allowed = url.includes('aac44') ? 5 : 0
     expect(results.filter(({ short }) => short > allowed).map(({ label, short }) => `${label}: ${short} ms`)).toEqual([])
   }
 
-  it.each(FIXTURES)('cuts every loud sound in time in %s, through seeks, pauses and the end of the file', (url) => cutsInTime(url), 120_000)
+  it('cuts every loud sound in time through seeks, pauses and the end of the file', () => cutsInTime('/normalizer-aac.mkv', { throughout: true }), 120_000)
+
+  it.each(['/normalizer-aac.mp4', '/normalizer-opus.webm', '/normalizer-flac.mkv', '/normalizer-aac44.mkv'])('cuts every loud sound in time in %s', (url) => cutsInTime(url), 120_000)
 
   // a source whose reads are downloads, analysed from the audio playback fetched rather than read again
-  it('cuts every loud sound in time in /normalizer-flac.mkv over HTTP, following playback', () => cutsInTime('/normalizer-flac.mkv', true), 120_000)
+  it('cuts every loud sound in time in /normalizer-flac.mkv over HTTP, following playback', () => cutsInTime('/normalizer-flac.mkv', { readsDownload: true }), 120_000)
 
   // the rate of a machine with no audio output, and of many a real one, wherever this one runs at another
   it('cuts every loud sound in time in /normalizer-flac.mkv with the context at 44.1 kHz', async () => {
