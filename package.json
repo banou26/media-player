@@ -91,7 +91,7 @@
   ],
   "scripts": {
     "dev": "vp dev --port 4560",
-    "build": "shx rm -rf build/ && npm run copy-libav && vp build && shx cp -r decoder build/cadence && shx mkdir -p build/flyhigh && shx cp vendor/flyhigh/README.md vendor/flyhigh/NOTICE vendor/flyhigh/LICENSE vendor/flyhigh/WEIGHTS_LICENSE.md build/flyhigh/ && shx mkdir -p build/anime4k && shx cp vendor/anime4k/LICENSE build/anime4k/",
+    "build": "shx rm -rf build/ && vp build && shx cp -r decoder build/cadence && shx mkdir -p build/flyhigh && shx cp vendor/flyhigh/README.md vendor/flyhigh/NOTICE vendor/flyhigh/LICENSE vendor/flyhigh/WEIGHTS_LICENSE.md build/flyhigh/ && shx mkdir -p build/anime4k && shx cp vendor/anime4k/LICENSE build/anime4k/",
     "preview": "vp preview",
     "build-lib": "shx rm -rf dist/ && vp build -c vite.lib.config.ts && shx cp src/lib/audio/volume-normalizer-worklet.js dist/ && shx cp node_modules/@banou/cadence/dist/worker.js dist/cadence-worker.js && npm run types && node tests/ambient-package.mjs",
     "build:app": "node scripts/build-app.mjs",
@@ -100,7 +100,6 @@
     "prepack": "npm run build:package",
     "types": "tsc -p tsconfig.lib.json",
     "lint": "vp lint",
-    "copy-libav": "shx cp node_modules/libav-wasm/build/worker.js public/libav-worker.js && shx cp node_modules/libav-wasm/build/libav.wasm public/libav.wasm && shx cp node_modules/libav-wasm/build/libav-jspi.wasm public/libav-jspi.wasm",
     "test": "npm run fixtures && vp test run",
     "fixtures": "node scripts/fixture.mjs"
   },
