@@ -10,6 +10,7 @@ import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
 import { useDragValue } from '../hooks/use-drag-value'
 import { fonts } from '../../utils/fonts'
+import { timeAtByte } from '../../utils/loaded'
 import { formatTime } from '../../utils/time'
 import { segmentBounds, segmentMask } from '../../utils/chapters'
 import {
@@ -570,11 +571,8 @@ export const ProgressBar = () => {
       : downloadedRanges
         ?.map((range, i) => {
           if (!size || !duration) return null
-          const matchingIndexes = indexes.filter(index => range.startByteOffset <= index.pos && index.pos <= range.endByteOffset)
-          const firstIndex = matchingIndexes.at(0)
-          const lastIndex = matchingIndexes.at(-1)
-          if (!firstIndex || !lastIndex) return null
-          return loadedPart(i, firstIndex.timestamp / duration, lastIndex.timestamp / duration)
+          const [start, end] = [range.startByteOffset, range.endByteOffset].map((byte) => timeAtByte(byte, indexes, size, duration) / duration)
+          return loadedPart(i, start!, end!)
         })
       ?? []
   }, [
