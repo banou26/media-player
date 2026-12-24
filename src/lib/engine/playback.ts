@@ -2,7 +2,7 @@ import { showHdrAsSdr } from './hdr-video'
 import { createSoftwareVideo } from './software-video'
 import { addBlackPicture, isUnheard } from './black-picture'
 import { silentFragment, silentInit, silentMime } from './silent-audio'
-import type { AudioStream } from 'libav-wasm/build/worker'
+import type { AudioStream, SubtitleFragment } from 'libav-wasm/build/worker'
 
 import { MediaSource } from '@banou/ponyfill/media-source'
 import { makeRemuxer } from 'libav-wasm'
@@ -10,7 +10,7 @@ import { makeRemuxer } from 'libav-wasm'
 import { decodeBehindHole, isOpenGroup, longSamples } from './fragment'
 import { decodingInfo, detailsOf } from './media-details'
 import { getTimeRanges, updateSourceBuffer } from './source-buffer'
-import { createSubtitleRenderer } from './subtitles'
+import { createSubtitleRenderer, SUBTITLES_OFF } from './subtitles'
 import { fileTurns } from './video-surface'
 import { labelledError } from '../labels'
 import { isBusy } from '../utils/source'
@@ -107,6 +107,8 @@ export type PlaybackOptions = {
   onSubtitleStreams?: (streams: SubtitleStream[]) => void
   simpleMode?: SubtitleRendererOptions['simpleMode']
   onSimpleCues?: (cues: SubtitleCue[], textOnly: boolean) => void
+  /** Lines from before the last jump were found, which `subtitleCues` gives from now on. */
+  onEarlierLines?: () => void
   onAudioStreams?: (streams: AudioStream[], selected: number) => void
   onOutput?: (output: PlaybackOutput) => void
   /** Emit `run.bufferedEnd` and `buffered-end` when an earlier seek-back run coalesces into a retained EOF range. */
@@ -278,6 +280,8 @@ const SEEK_REPORT_MS = 200
 const HOLE = 2
 // quiet time that ends a drag: pointermoves arrive every few ms, so this cannot cut one in half
 const DRAG_SETTLE_MS = 250
+// how far before a keyframe the lines are looked for that can still be on there. Few last longer
+const LINE_SECONDS = 10
 export const DEFAULT_BUFFER_SIZE = 2_500_000
 // how often the film loads another piece
 const PUMP_MS = 100
@@ -329,7 +333,18 @@ export const terminateRemuxer = (remuxer: { worker: Worker, destroy: () => Promi
     })
 }
 
-type Start = { filling: () => boolean, loadTime: () => number, end?: () => void }
+/**
+ * The lines that begin between two times of a film, in seconds. After a jump they are those from before its keyframe: a
+ * Matroska file has a line only where that begins, so one that is still on there is not read on the way.
+ */
+export type WantedLines = {
+  from: number
+  to: number
+  /** Takes what was found, or undefined where it could not be read. Once the film has gone elsewhere it does nothing. */
+  give: (lines?: SubtitleFragment[]) => void
+}
+
+type Start = { filling: () => boolean, loadTime: () => number, lines?: () => WantedLines | undefined, end?: () => void }
 const latestStart = new WeakMap<HTMLMediaElement, Start>()
 
 /**
@@ -340,6 +355,9 @@ export const isFilling = (videoElement: HTMLMediaElement) => latestStart.get(vid
 
 /** How many seconds it takes to load a second of the film on an element, at the pace of its last reads. 0 until that is known. */
 export const loadTimeOf = (videoElement: HTMLMediaElement) => latestStart.get(videoElement)?.loadTime() ?? 0
+
+/** The lines that the film on an element lacks since its last jump, while it shows its subtitles and they can be on. */
+export const wantedLinesOf = (videoElement: HTMLMediaElement) => latestStart.get(videoElement)?.lines?.()
 
 /** Ends a start that has not given its controller yet, at once: the element may have another player by the time it would. */
 export const cancelStart = (video: HTMLVideoElement) => {
@@ -364,7 +382,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     jassubWorkerUrl, jassubWasmUrl, jassubWasmWorkerUrl, jassubLegacyWasmUrl, jassubLegacyWasmWorkerUrl,
     defaultFontUrl, cjkFontUrl, bufferSize = DEFAULT_BUFFER_SIZE,
     audioStreamIndex, chooseAudioStream, onReady, onError, onRecovered, onSeek, onSubtitleStreams,
-    simpleMode, onSimpleCues, onAudioStreams, onOutput, bufferedEnd: reportBufferedEnd = false,
+    simpleMode, onSimpleCues, onEarlierLines, onAudioStreams, onOutput, bufferedEnd: reportBufferedEnd = false,
   } = options
 
   let destroyed = false
@@ -1100,8 +1118,37 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       return true
     }
 
+    const matroska = metadata.info.input.formatName.includes('matroska')
+    // the keyframes with nothing missing from before them, where the reader came by or it was read since
+    const complete = new Set<number>()
+    let missing: WantedLines | undefined
+    teardown.push(() => { missing = undefined })
+    const wantedLines = () => {
+      const shown = (subtitles.getSelectedStream() ?? SUBTITLES_OFF) !== SUBTITLES_OFF
+      return shown && missing && videoElement.currentTime < missing.to + LINE_SECONDS ? missing : undefined
+    }
+    start.lines = wantedLines
+    /** Asks for the lines from before a keyframe that the reader begins at. */
+    const wantLines = (keyframe: number) => {
+      if (!matroska || keyframe <= 0 || complete.has(keyframe)) return
+      const wanted: WantedLines = {
+        from: Math.max(0, keyframe - LINE_SECONDS),
+        to: keyframe,
+        give: (lines) => {
+          if (wantedLines() !== wanted) return
+          missing = undefined
+          if (!lines) return
+          complete.add(keyframe)
+          subtitles.pushFragments(lines)
+          onEarlierLines?.()
+        },
+      }
+      missing = wanted
+    }
+
     let preparedVideoTime: number | undefined
     const seekTo = async (time: number) => {
+      missing = undefined
       crossing = undefined
       pictures?.invalidate()
       pictureFailed = false
@@ -1133,6 +1180,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         // what libav says of a read that gave up, when it says anything
         if (readFailed()) throw new Error('Cancelled')
         pictures?.start(id, backpressure, preparedVideoTime === time ? time : undefined)
+        // the sound alone begins at the place itself
+        wantLines(pictures ? activeKeyframe(time) : pts)
         if (silent) return
         readDone = done
         if (done && overAt(pts + duration)) finished = true
@@ -1354,7 +1403,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
             if (over !== undefined) {
               onOutput?.({ type: 'run', pts: metadata.timestampOffset, from: pts })
               newRun().catch(() => {})
-            }
+            } else if (!missing) complete.add(pictures ? activeKeyframe(pts) : pts)
             guessDuration(pts, offset)
             pictures?.audioRead(backpressure)
             readDone = done
