@@ -113,6 +113,14 @@ it('puts no silence where the sound only comes later, since the pictures before 
   expect(change).not.toHaveBeenCalled()
 }, 15_000)
 
+it('plays on after a jump to right before what is loaded of a part without sound', async () => {
+  const { video } = await play(({ time }) => time >= 1, heavy)
+  video.currentTime = 2.5
+  await expect.poll(() => video.currentTime, { timeout: 10_000 }).toBeGreaterThan(2.5)
+  video.currentTime = 1.6
+  await expect.poll(() => video.currentTime, { timeout: 5_000 }).toBeGreaterThan(2.6)
+}, 20_000)
+
 it('begins anew where the browser stands and wants more sound than such a film can give it', async () => {
   const { video } = await play(() => false, heavy)
   video.playbackRate = 0

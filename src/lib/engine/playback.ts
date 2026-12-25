@@ -1037,6 +1037,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     const namedEnd = metadata.videoInfo.duration > 0 ? metadata.videoInfo.duration : Infinity
     /** Whether the film ends with the sound that ends at `time`. A picture drawn here can go on after it. */
     const overAt = (time: number) => !pictures || namedEnd - time < 0.1
+    /** Whether half a second is loaded from the playhead on. The element stands before what only begins behind it. */
+    const inHand = () => getTimeRanges(sourceBuffer).some(({ start, end }) => start <= bufferAnchor() + 0.05 && end >= bufferAnchor() + 0.5)
     /**
      * Whether no sound comes for a picture drawn here: the file has none, or none left, or its reader found none in all
      * it may hold back for the pictures, and those are not late. That is 1.6 s of a 1080p ProRes film, whose sound comes
@@ -1044,7 +1046,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
      * sound replaces silence (2026-12-25).
      */
     const soundless = () => !!pictures && (silent || readDone
-      || (pictures.audioBlocked && !pictures.ended && pictures.horizon > bufferAnchor() && runwayFrom(bufferAnchor()) < 0.5))
+      || (pictures.audioBlocked && !pictures.ended && pictures.horizon > bufferAnchor() && !inHand()))
 
     /**
      * The stretches with neither a picture nor sound: where each one ends, and where it begins. A recording has one
