@@ -144,6 +144,14 @@ it('stands on the first picture of a trimmed film that is to be seen, at the sta
   expect(video.currentTime).toBeLessThan(0.01)
 }, 60_000)
 
+// As some cameras begin a film. The place for the start is in that picture then, and Chrome rounded it down to one before it
+it('plays a film whose first keyframe is shown after a picture that needs it', async () => {
+  const video = await open('/late-keyframe.mp4')
+  video.muted = true
+  void video.play()
+  await expect.poll(() => video.currentTime, { timeout: 8_000 }).toBeGreaterThan(0.5)
+})
+
 // the first sample over 0.2 after 0.3 s of quiet
 const ONSET = `registerProcessor('onset', class extends AudioWorkletProcessor {
   last = -1e9

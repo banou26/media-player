@@ -1338,8 +1338,10 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         if (!loaded) await appendFragment(segment)
         if ((anew || beganEarly(before)) && pending === segment && playheadRange()) videoElement.currentTime = lastSeekPosition = videoElement.currentTime
         if (!pictures && segment.pts < 0.05 && videoElement.currentTime < segment.pts) {
-          firstSeen = lastSeekPosition = segment.pts + 0.001
-          videoElement.currentTime = firstSeen
+          // in whole milliseconds, for Chrome rounds down to a microsecond, and that is before it
+          firstSeen = Math.ceil(segment.pts * 1000 + 1) / 1000
+          // one that plays is past those before it at once, and WebKit stood there for good in half of all starts (26.5, 2026-12-26)
+          if (videoElement.paused && !videoElement.autoplay) videoElement.currentTime = lastSeekPosition = firstSeen
         }
         const end = segment.pts + segment.duration
         const reached = segment.silent ? end : endOf(segment)
@@ -1826,7 +1828,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       if (destroyed || elementFailed || videoElement.error) return
       crossing = undefined
       const time = videoElement.currentTime
-      if (time < firstSeen) {
+      if (time < firstSeen && videoElement.paused) {
         videoElement.currentTime = firstSeen
         return
       }
