@@ -179,7 +179,8 @@ it('puts what a finger carries where it is let go, an entry of the queue as well
   await expect.poll(() => titles(page)).toEqual(['Film 1', 'Film 2'])
 }))
 
-it('points to Add folder where a folder cannot be dropped, and opens the files dropped with it', () => withPage(async page => {
+it('opens a folder dropped on a browser that has no handle for it, and a file dropped with it', () => withPage(async page => {
+  // as Firefox and Safari
   await page.evaluate(() => { Reflect.deleteProperty(DataTransferItem.prototype, 'getAsFileSystemHandle') })
   const client = await page.context().newCDPSession(page)
   const drop = async (...files: string[]) => {
@@ -187,12 +188,14 @@ it('points to Add folder where a folder cannot be dropped, and opens the files d
       await client.send('Input.dispatchDragEvent', { type, x: 700, y: 400, data: { items: [], files, dragOperationsMask: 1 } })
     }
   }
-  const notice = () => expect.poll(() => page.locator('.notifications').innerText(), { timeout: 8000 })
   await drop(folder)
-  await notice().toBe('Choose a folder with Add folder.')
-  await drop(folder, fixture('test-video.mp4'))
-  await expect.poll(() => current(page), { timeout: 8000 }).toBe('test-video')
-  await notice().toBe('Choose a folder with Add folder.')
+  await click(page, 'Season 1')
+  await expect.poll(() => titles(page)).toEqual(['Episode 2', 'Episode 10'])
+  await click(page, 'Play Episode 10.mp4')
+  await playing(page)
+  await drop(folder, fixture('normalizer-aac.mp4'))
+  await expect.poll(() => current(page), { timeout: 8000 }).toBe('normalizer-aac')
+  await playing(page)
 }))
 
 it('imports an M3U without loading its entries, then plays a range link and exports only reusable URLs', () => withPage(async page => {
