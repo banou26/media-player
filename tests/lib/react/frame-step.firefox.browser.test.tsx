@@ -60,10 +60,10 @@ const mount = async (source?: Source) => {
 
 const seeked = (video: HTMLVideoElement) => new Promise((done) => video.addEventListener('seeked', done, { once: true }))
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
-/** Plays until pictures move, which the step reads its place from. On a loaded machine that alone took over 0.8 s. */
+/** Plays until enough pictures were told for the step to know its place. On a loaded machine that alone took over 0.8 s. */
 const playing = async (video: HTMLVideoElement) => {
   await video.play()
-  for (let i = 0; i < 3; i++) await new Promise((done) => video.requestVideoFrameCallback(done))
+  for (let i = 0; i < 6; i++) await new Promise((done) => video.requestVideoFrameCallback(done))
 }
 
 /**
@@ -105,11 +105,8 @@ const switched = async () => {
   return video
 }
 
-// Firefox 157 left the last frame before a pause unreported in 13 of 40 pauses (2026-10-22), so there the first step
-// after one can land on the frame already shown
-const firefox = server.browser === 'firefox'
 // what is the player's own doing, whatever the browser shows, is looked at once
-const inChromium = it.skipIf(firefox)
+const inChromium = it.skipIf(server.browser === 'firefox')
 
 /** A player on a fake 60 fps media whose frames the test presents: `present(gap)` shows the frame `gap` on. */
 const presenting = async (fps = 60) => {
@@ -119,6 +116,7 @@ const presenting = async (fps = 60) => {
   Object.assign(media, {
     requestVideoFrameCallback: (callback: VideoFrameRequestCallback) => { callbacks.set(++handles, callback); return handles },
     cancelVideoFrameCallback: (handle: number) => { callbacks.delete(handle) },
+    getVideoPlaybackQuality: () => ({ totalVideoFrames: 0 }),
   })
   const screen = await render(<MediaPlayer media={media} />, sized(480, 270))
   await userEvent.click(screen.container.querySelector('.video')!)
@@ -211,7 +209,7 @@ describe('frame step on < and >', () => {
     await expect.poll(() => painted(video), { timeout: 3000 }).toBe(after - 1)
   })
 
-  inChromium('after the viewer pauses, > shows the frame after the one on screen', async () => {
+  it('after the viewer pauses, > shows the frame after the one on screen', async () => {
     const { video } = await mount()
     await land(video, 60)
     for (let round = 0; round < 5; round++) {

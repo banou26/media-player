@@ -1,6 +1,7 @@
 import type { PlayerMedia } from '../media'
 
 import { useEffect, useRef } from 'react'
+import { cancelVideoFrameCallback, requestVideoFrameCallback } from '@banou/ponyfill/video-rvfc'
 
 import { softwareSurfaces } from '../../engine/video-surface'
 import { usePlayer } from '../player'
@@ -70,26 +71,8 @@ export const estimateFrameLength = (gaps: readonly number[], knownFrameRate?: nu
 
 const presented = (video: HTMLVideoElement, timeout: number) => new Promise<void>((done) => {
   const timer = setTimeout(done, timeout)
-  video.requestVideoFrameCallback(() => { clearTimeout(timer); done() })
+  requestVideoFrameCallback(video, () => { clearTimeout(timer); done() })
 })
-
-/**
- * The media time of the frame on screen, which can be later than the last one reported: a busy Chrome hears too late that
- * the next report is wanted, and a pause then leaves out the frames shown meanwhile (3 on GitHub's runner, where a step
- * forward went back, 2026-12-22). There the frame itself has its time. Firefox 153 stamps it with next to 0, and so does
- * Safari 26.5 for a plain file.
- */
-const shownTime = (video: HTMLVideoElement, reported: number) => {
-  try {
-    const frame = new VideoFrame(video)
-    const { timestamp } = frame
-    frame.close()
-    return Math.max(reported, timestamp / 1e6)
-  } catch {
-    // a video from another origin may not be read
-    return reported
-  }
-}
 
 // one press waits for the step on its way, so two quick presses move two frames, and the rest are dropped, so a held key
 // steps as fast as frames land
@@ -176,9 +159,9 @@ export const useFrameStep = (media: PlayerMedia | null, hostStep?: (direction: 1
       }
       // where the player draws the film, the element has no frame of it
       played = fromSeek || softwareSurfaces.has(video) ? undefined : frame
-      handle = video.requestVideoFrameCallback(onFrame)
+      handle = requestVideoFrameCallback(video, onFrame)
     }
-    handle = video.requestVideoFrameCallback(onFrame)
+    handle = requestVideoFrameCallback(video, onFrame)
 
     let active = true
     const stepFrame = oneAtATime(async (direction) => {
@@ -189,7 +172,7 @@ export const useFrameStep = (media: PlayerMedia | null, hostStep?: (direction: 1
       if (video.readyState === HTMLMediaElement.HAVE_NOTHING) return
       if (!video.paused) {
         video.pause()
-        // Chrome can still report the frame on screen after the pause
+        // the frame on screen is reported after the pause
         await presented(video, 100)
         if (!active) return
       }
@@ -201,7 +184,7 @@ export const useFrameStep = (media: PlayerMedia | null, hostStep?: (direction: 1
       const target = pending !== undefined
         ? pending + direction * length
         : played && !video.seeking
-          ? shownTime(video, played.mediaTime) + (direction > 0 ? 1.5 : -0.5) * length
+          ? played.mediaTime + (direction > 0 ? 1.5 : -0.5) * length
           : video.currentTime + direction * length
       const time = Math.max(0, Math.min(target, video.duration || target))
       // Only a backstop for a seek that never lands, as the chrome's seek display has: in Firefox 157 on one loaded CPU a
@@ -222,7 +205,7 @@ export const useFrameStep = (media: PlayerMedia | null, hostStep?: (direction: 1
       active = false
       video.removeEventListener('seeking', onSeeking)
       video.removeEventListener('emptied', onEmptied)
-      video.cancelVideoFrameCallback(handle)
+      cancelVideoFrameCallback(video, handle)
       setSourceState({ stepFrame: undefined })
     }
   }, [media, hosted, player, setSourceState])
