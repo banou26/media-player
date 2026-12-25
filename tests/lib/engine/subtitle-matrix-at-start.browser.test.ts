@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { createSubtitleRenderer } from '../../../src/lib/engine/subtitles'
 import { readSurface } from '../react/subtitle-surface.fixture'
 import { playerAssets } from '../../../src/asset-urls'
+import { trackHeader } from './subtitle-track.fixture'
 
 /**
  * A colour space jassub learns after it has drawn a picture paused at the very start still reaches that picture.
@@ -38,14 +39,7 @@ const HEADER = [
 ].join('\r\n')
 
 const FRAGMENTS: SubtitleFragment[] = [
-  {
-    type: 'header',
-    streamIndex: 0,
-    content: HEADER,
-    format: ['Layer', 'Start', 'End', 'Style', 'Name', 'MarginL', 'MarginR', 'MarginV', 'Effect', 'Text'],
-    language: 'eng',
-    title: 'English',
-  },
+  trackHeader(HEADER),
   { type: 'dialogue', streamIndex: 0, start: 0, end: 4000, dialogueIndex: 0, layer: 0, content: '0,0,Default,,0,0,0,,HHHHHHHH', fields: {} },
 ]
 

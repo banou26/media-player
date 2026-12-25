@@ -19,7 +19,7 @@ const picture = (bitDepth: 8 | 10, chromaSubsampling: '420' | '422' | '444'): De
     bitDepth, chromaSubsampling, y: plane(126), u, v, yStride: 4 * bytes,
     uStride: chromaStride * bytes, vStride: chromaStride * bytes,
     width: 4, height: 3, colorRange: 'limited', colorMatrix: 'bt709',
-    colorTransfer: 'unknown', colorPrimaries: 'unknown', generation: 0, durationMs: 42, ptsMs: 0,
+    colorTransfer: 'unknown', colorPrimaries: 'unknown', sarNum: 1, sarDen: 1, generation: 0, durationMs: 42, ptsMs: 0, afterGap: false,
   }
 }
 
@@ -105,7 +105,7 @@ const solid10 = (yValue: number, uValue: number, vValue: number, overrides: Part
     y: fill(16, yValue), u: fill(4, uValue), v: fill(4, vValue),
     yStride: 8, uStride: 4, vStride: 4,
     width: 4, height: 3, colorRange: 'limited', colorMatrix: 'bt2020nc',
-    colorTransfer: 'unknown', colorPrimaries: 'unknown', generation: 0, durationMs: 42, ptsMs: 0,
+    colorTransfer: 'unknown', colorPrimaries: 'unknown', sarNum: 1, sarDen: 1, generation: 0, durationMs: 42, ptsMs: 0, afterGap: false,
     ...overrides,
   }
 }
@@ -207,7 +207,7 @@ it('bounds decoded pictures, drains each blocked reader and ignores a late batch
     if (requests.length === 2) return batch(1, 0, true)
     return batch(1, maxFrames)
   }
-  const info = { ...picture(8, '420'), sarNum: 1, sarDen: 1, duration: 8, codec: 'h264', fps: 24 }
+  const info = { ...picture(8, '420'), duration: 8, codec: 'h264', fps: 24, rotation: 0 as const }
   const driver = createSoftwareVideo(video, subtitles, info, { readVideo }, () => { wakeups++ }, error => { throw error })
   const canvas = stage.querySelector('canvas')!
   try {
