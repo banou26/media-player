@@ -60,6 +60,20 @@ describe('a film with damaged spots', () => {
     expect(jumps.at(-1)).toBeGreaterThan(20)
   }, 150_000)
 
+  // Chrome refuses the piece with the damaged keyframe, long before the film gets there
+  it.skipIf(server.browser === 'chromium')('goes on behind one that it stands in, right behind what can be shown', async () => {
+    const { video } = await play(9.4, (bytes, at) => garbleLength(bytes, at(PICTURE, 10)), { name: 'long-gop.mkv' })
+    video.pause()
+    for (let failures = 0; failures < 3; failures++) {
+      // a new start begins at 0 and goes there
+      await expect.poll(() => video.currentTime > 9 && video.readyState, wait).toBeGreaterThan(HTMLMediaElement.HAVE_CURRENT_DATA)
+      video.dispatchEvent(new Event('error'))
+      await expect.poll(() => video.readyState, wait).toBe(HTMLMediaElement.HAVE_NOTHING)
+    }
+    void video.play()
+    await expect.poll(() => video.currentTime, wait).toBeGreaterThan(21)
+  }, 150_000)
+
   it('shows what comes before one on a slow line, where a film starts with more of it at once', async () => {
     // ten times as slow for the player as for the test
     const now = performance.now.bind(performance)
