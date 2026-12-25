@@ -8,8 +8,10 @@ import { playwright } from 'vite-plus/test/browser-playwright'
 
 import { findChrome } from './tests/find-chrome'
 
-// They want a sound card and a graphics card. GitHub's runner has neither, and plays both after the rest is done.
-const cardTests = ['tests/lib/react/sound-output.browser.test.tsx', 'tests/lib/anime4k/layer.test.ts']
+// They want a sound card, a graphics card or a machine that does nothing else, and run apart from the rest on GitHub
+const cardTests = [
+  'tests/lib/react/sound-output.browser.test.tsx', 'tests/lib/audio/volume-normalizer-sync.browser.test.tsx', 'tests/lib/anime4k/layer.test.ts',
+]
 const noCards = process.env.MEDIA_PLAYER_CARDS === 'none' ? cardTests : []
 
 const firefoxAll = process.env.MEDIA_PLAYER_FIREFOX_ALL === '1'

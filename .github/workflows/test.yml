@@ -57,26 +57,32 @@ jobs:
             run: npx vp test run --project browser --shard 2/2
           - name: Firefox
             run: npx vp test run --project firefox --project phone --project autoplay
-          - name: Site
-            run: npx vp test run --project unit
+          - name: Site 1
+            run: npx vp test run --project unit --shard 1/2
+          - name: Site 2
+            run: npx vp test run --project unit --shard 2/2
           # The jassub worker and wasm reach the page through bundler queries rather than a copy, and the serve path the
           # browser tests run on resolves those queries differently from the build path. A specifier that only works in dev
           # therefore passes every other test, so the production build is its own gate.
           #
-          # The runner has no sound card and no graphics card. A silent one, and one on its processor, which is slow beside
-          # other tests.
-          - name: Build, sound and graphics
+          # The runner has no graphics card. One on its processor is slow beside other tests.
+          - name: Build and graphics
             run: |
               npm run types
               npm run lint
               npm run build
               npm run build:package
               MEDIA_PLAYER_CHROME=$(command -v google-chrome) npm run check:package
+              MEDIA_PLAYER_CARDS= npx vp test run --project unit tests/lib/anime4k/layer.test.ts
+          # Nor has it a sound card, so it gets a silent one. These tests time the sound as it plays, which work beside
+          # them disturbs.
+          - name: Sound
+            run: |
               sudo apt-get update && sudo apt-get install -y --no-install-recommends pulseaudio
               pulseaudio -n --daemonize --exit-idle-time=-1 --load=module-native-protocol-unix --load=module-null-sink
               export MEDIA_PLAYER_CARDS=
               npx vp test run --project browser tests/lib/react/sound-output.browser.test.tsx
-              npx vp test run --project unit tests/lib/anime4k/layer.test.ts
+              npx vp test run --project browser tests/lib/audio/volume-normalizer-sync.browser.test.tsx
     env:
       MEDIA_PLAYER_CARDS: none
     steps:

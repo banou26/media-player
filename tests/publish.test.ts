@@ -62,6 +62,22 @@ describe('a release waits on Test', () => {
     expect(triggers, 'a push trigger starts the release before Test has answered').not.toMatch(/^\s+push:/m)
   })
 
+  it('runs each test on one of the machines of Test', () => {
+    const jobs = workflow('test.yml')
+    const config = readFileSync(join(ROOT, 'vite.config.ts'), 'utf8')
+    const runs = [...jobs.matchAll(/vp test run((?: --project \w+)+)(?: --shard (\d+)\/(\d+))?$/gm)]
+    // Safari's engine is on a Mac only
+    const projects = [...config.matchAll(/name: '(\w+)'/g)].map(([, name]) => name!).filter((name) => name !== 'webkit')
+    expect(projects).toContain('unit')
+    for (const project of projects) {
+      const parts = runs.filter(([, named]) => named!.includes(' ' + project)).map(([, , part = '1', of = '1']) => `${part}/${of}`)
+      const count = Math.max(parts.length, 1)
+      expect(parts.toSorted(), project).toEqual(Array.from({ length: count }, (_, index) => `${index + 1}/${count}`))
+    }
+    const apart = /const cardTests = \[([^\]]+)\]/.exec(config)![1]!.match(/tests\/[^']+/g)!
+    expect(apart.filter((file) => !jobs.includes(file))).toEqual([])
+  })
+
   it('releases only a green Test run of a push, on the commit main is at', () => {
     const condition = job.slice(job.indexOf('if:')).replace(/\s+/g, ' ').trim()
     expect(condition, 'all three at once: a fork pull request from a branch named main also matches `branches`, and provenance names github.sha').toBe(
