@@ -8,7 +8,7 @@ import type { Access, AccessMap, LocalFile } from './files'
 import type { History, Library, Media, Progress, Repeat } from './library'
 import type { View } from './workspace'
 import { DecoderLoadError, libavPath } from '../asset-urls'
-import { turnInFile } from '../lib/engine/file-turn'
+import { pictureInFile } from '../lib/engine/file-picture'
 import { isAppleWebKit } from '../lib/engine/playback'
 import { settings } from '../settings'
 import { asFile, isThere, requestRead, resolveFile } from './files'
@@ -77,9 +77,11 @@ const load = async (item: Media, access: AccessMap, gesture: boolean, wait: (sec
   ])
   if (kind === 'list') return
   if (kind === 'page') throw new Error('A page behind the link')
-  // Safari's own player turns a film that a phone took upright, in the page and in its full screen, which shows nothing of ours
-  const turned = source && isAppleWebKit() && await turnInFile(source.read).catch(() => 0)
-  if (!source || turned) return { item: { ...item, audio: kind === 'sound' }, input, stream: kind === 'stream', subtitles }
+  // Safari's own player turns a film that a phone took upright, in the page and in its full screen, which shows nothing of ours. And
+  // it leaves ProRes to the computer's own chip, where our decoder is busy with 1080p and too slow for 4K
+  const picture = source && isAppleWebKit() ? await pictureInFile(source.read).catch(() => undefined) : undefined
+  const chip = picture?.format.startsWith('ap') && document.createElement('video').canPlayType(`video/quicktime; codecs="${picture.format}"`)
+  if (!source || picture?.turn || chip) return { item: { ...item, audio: kind === 'sound' }, input, stream: kind === 'stream', subtitles }
   if (readDelay > 0) {
     const read = source.read
     source.read = async (offset, size) => {
@@ -248,7 +250,7 @@ export const usePlayback = ({
     if (!playing || pending) return
     const { item, source, start, gesture } = playing
     if (source && cause instanceof Error && String(cause.cause).includes('No decodable video track')) {
-      // The browser plays it: a song saved as a film, or a mov whose picture Safari can know, as it does ProRes
+      // The browser plays it: a song saved as a film, or a mov whose picture Safari can know
       const own = { ...item, audio: extension(item.name) !== 'MOV' }
       return setPlaying({ ...playing, item: own, source: undefined, start: start && startOf(own) })
     }
