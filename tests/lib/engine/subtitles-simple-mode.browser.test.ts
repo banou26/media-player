@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { playerAssets } from '../../../src/asset-urls'
 import { createSubtitleRenderer } from '../../../src/lib/engine/subtitles'
 import { ink, readSurface } from '../react/subtitle-surface.fixture'
+import { trackHeader } from './subtitle-track.fixture'
 
 const HEADER = [
   '[Script Info]',
@@ -22,14 +23,7 @@ const HEADER = [
   'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
 ].join('\r\n')
 
-const headerFragment = (): SubtitleFragment => ({
-  type: 'header',
-  streamIndex: 0,
-  content: HEADER,
-  format: ['Layer', 'Start', 'End', 'Style', 'Name', 'MarginL', 'MarginR', 'MarginV', 'Effect', 'Text'],
-  language: 'eng',
-  title: 'English',
-})
+const headerFragment = () => trackHeader(HEADER)
 
 const dialogueFragment = (readOrder: number, start: number, end: number, text: string, style = 'Default'): SubtitleFragment => ({
   type: 'dialogue',
