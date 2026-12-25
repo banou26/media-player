@@ -1382,13 +1382,23 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
               if (result.subtitles?.length) subtitles.pushFragments(result.subtitles)
               readDone = result.finished
             }
-            // what is loaded stays: it can be sound, and Firefox never ends a film whose last sound it gets a second time
-            const from = Math.max(filled, bufferAnchor())
-            filled = getTimeRanges(sourceBuffer).find((range) => range.start <= from && from < range.end)?.end ?? from
+            const place = bufferAnchor()
+            // a file that was cut names its old length, and only a picture tells that the film goes this far
+            if (pictures.horizon <= place && !pictures.ended) return
             const end = pictures.end ?? namedEnd
-            // after sound that ended only the next second is filled: a file that was cut still names its old length
-            const ahead = silent && end < Infinity ? end : Math.ceil(bufferAnchor() + 1)
+            // the browser moves a playhead behind the last picture back to it, once the source ends there
+            const beyond = pictures.end && pictures.end < place && !rangeAt(place)
+            const from = beyond ? Math.max(0, pictures.end! - 0.1) : Math.max(filled, place)
+            // what is loaded stays: it can be sound, and Firefox never ends a film whose last sound it gets a second time
+            filled = getTimeRanges(sourceBuffer).find((range) => range.start <= from && from < range.end)?.end ?? from
+            // after sound that ended only the next second is filled, for the film can be over before the length it names
+            const ahead = silent && end < Infinity ? end : Math.ceil(place + 1)
             const piece = silence(filled, Math.min(end, ahead))
+            if (!piece && silent && pictures.end && filled > pictures.end + 0.1) {
+              lastAppendedEnd = pictures.end
+              await unbufferRange(pictures.end, Infinity)
+              return
+            }
             if (!piece) {
               if (pictures.ended || end - filled < 0.01) { finished = true; trackAppendedEnd() }
               return
