@@ -1,10 +1,9 @@
-import type { SubtitleFragment } from 'libav-wasm/build/worker'
-
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 
 import { createSubtitleRenderer } from '../../../src/lib/engine/subtitles'
 import { playerAssets } from '../../../src/asset-urls'
 import { ink, readSurface } from '../react/subtitle-surface.fixture'
+import { trackHeader } from './subtitle-track.fixture'
 
 /**
  * Who owns the subtitle canvas, and what happens when the pipeline is rebuilt on the same player.
@@ -39,14 +38,7 @@ const HEADER = [
   'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
 ].join('\r\n')
 
-const headerFragment = (streamIndex = 0): SubtitleFragment => ({
-  type: 'header',
-  streamIndex,
-  content: HEADER,
-  format: ['Layer', 'Start', 'End', 'Style', 'Name', 'MarginL', 'MarginR', 'MarginV', 'Effect', 'Text'],
-  language: 'eng',
-  title: 'English',
-})
+const headerFragment = (streamIndex = 0) => trackHeader(HEADER, streamIndex)
 
 const cleanups: (() => void)[] = []
 afterEach(() => { while (cleanups.length) cleanups.pop()?.() })

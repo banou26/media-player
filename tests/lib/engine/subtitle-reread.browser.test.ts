@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { createSubtitleRenderer } from '../../../src/lib/engine/subtitles'
 import { inkBetween, readSurface } from '../react/subtitle-surface.fixture'
 import { playerAssets } from '../../../src/asset-urls'
+import { trackHeader } from './subtitle-track.fixture'
 
 /**
  * A SubRip, WebVTT or mov_text line that libav converts to ASS takes its ReadOrder from a counter in
@@ -27,14 +28,7 @@ const HEADER = [
   'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
 ].join('\r\n')
 
-const header: SubtitleFragment = {
-  type: 'header',
-  streamIndex: 0,
-  content: HEADER,
-  format: ['Layer', 'Start', 'End', 'Style', 'Name', 'MarginL', 'MarginR', 'MarginV', 'Effect', 'Text'],
-  language: 'eng',
-  title: 'English',
-}
+const header = trackHeader(HEADER)
 
 const line = (readOrder: number, start: number, end: number, text: string, style = 'Default'): SubtitleFragment => ({
   type: 'dialogue',
