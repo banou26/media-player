@@ -1628,10 +1628,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       }
       return Math.abs(time - lastSeekPosition) > 0.1 ? time : next
     }
-    /**
-     * Moves the playhead over a hole. The reader is behind it already, and reads on from there: a seek of its own could
-     * land past the keyframe in a transport stream.
-     */
+    /** Moves the playhead over a hole. The reader is behind it already, and reads on from there. */
     const crossHole = async () => {
       const end = afterHole()
       if (end === undefined) return
