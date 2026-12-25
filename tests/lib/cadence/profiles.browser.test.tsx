@@ -194,7 +194,7 @@ it('keeps the profile with the settings of an app that keeps them, and goes on w
   } finally { await view.unmount() }
 }, 20_000)
 
-it('selects Keep interpolation with a per-title Anime hint, clarifies the warning, and opts Cadence into bufferedEnd', async () => {
+it('selects Keep interpolation with a per-title Anime hint, clarifies the warning, and opts Cadence into bufferedEnd and a minute ahead', async () => {
   clear()
   const mounted: { instance: ReturnType<VideoLayer>, isAnime: boolean }[] = []
   const source = await input()
@@ -211,7 +211,7 @@ it('selects Keep interpolation with a per-title Anime hint, clarifies the warnin
     expect(mocks.other).not.toHaveBeenCalled()
     const cadenceMount = mounted.at(-1)!
     expect(cadenceMount.isAnime).toBe(true)
-    expect(cadenceMount.instance.bufferedEnd).toBe(true)
+    expect(cadenceMount.instance).toMatchObject({ bufferedEnd: true, loadAhead: 60 })
 
     const bufferedEndEvent = { type: 'buffered-end' as const, from: 40, to: 58 }
     if (cadenceMount.instance.bufferedEnd) cadenceMount.instance.onOutput(bufferedEndEvent)

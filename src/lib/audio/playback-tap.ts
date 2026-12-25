@@ -9,7 +9,9 @@ export type PlaybackTap = {
   push: (output: PlaybackOutput) => void
   attach: (audioStreamIndex: number, listener: (output: PlaybackOutput, join?: boolean) => void) => () => void
   /** Video follows the current run independently of the selected audio track. A switchable layer can replay the most recent fragments of this run. */
-  attachVideo: (listener: (output: PlaybackOutput) => void, options?: { bufferedEnd?: boolean }) => () => void
+  attachVideo: (listener: (output: PlaybackOutput) => void, options?: { bufferedEnd?: boolean, loadAhead?: number }) => () => void
+  /** How many seconds the listener to the video needs loaded ahead of the playhead, 0 without one. */
+  loadAhead: () => number
 }
 
 const withoutBufferedEnd = (output: PlaybackOutput): PlaybackOutput =>
@@ -21,7 +23,7 @@ export const createPlaybackTap = (replayBytes = 0): PlaybackTap => {
   let init: Extract<PlaybackOutput, { type: 'init' }> | undefined
   let run: { output: Extract<PlaybackOutput, { type: 'run' }>, begun: boolean } | undefined
   let listener: { audioStreamIndex: number, take: (output: PlaybackOutput, join?: boolean) => void } | undefined
-  let video: { take: (output: PlaybackOutput) => void, bufferedEnd: boolean } | undefined
+  let video: { take: (output: PlaybackOutput) => void, bufferedEnd: boolean, loadAhead: number } | undefined
   const fragments: Extract<PlaybackOutput, { type: 'fragment' }>[] = []
   let bytes = 0, ended = false
   let bufferedEnd: Extract<PlaybackOutput, { type: 'buffered-end' }> | undefined
@@ -69,7 +71,7 @@ export const createPlaybackTap = (replayBytes = 0): PlaybackTap => {
     },
     attachVideo: (take, options) => {
       const wantBufferedEnd = !!options?.bufferedEnd
-      const mine = { take, bufferedEnd: wantBufferedEnd }
+      const mine = { take, bufferedEnd: wantBufferedEnd, loadAhead: options?.loadAhead ?? 0 }
       video = mine
       if (init) {
         take(init)
@@ -82,5 +84,6 @@ export const createPlaybackTap = (replayBytes = 0): PlaybackTap => {
       }
       return () => { if (video === mine) video = undefined }
     },
+    loadAhead: () => video?.loadAhead ?? 0,
   }
 }

@@ -286,6 +286,27 @@ it('remembers none as none, whichever layers were on in this browser before', as
   }
 })
 
+it.each([
+  ['the layer needs, over what the app asks for', 40, 45, 45],
+  ['the app asks for, over what the layer needs', 45, 40, 45],
+  ['it does by itself, over what the layer needs', undefined, 10, 30],
+])('loads as far ahead as %s', async (_, asked, needed, seconds) => {
+  const blob = await (await fetch('/step-tone.mkv')).blob()
+  const layer: VideoLayer = () => ({ loadAhead: needed, onOutput: () => {}, destroy: () => {} })
+  const view = await render(
+    <MediaPlayer
+      {...playerAssets} read={(offset, size) => blob.slice(offset, offset + size).arrayBuffer()} size={blob.size}
+      bufferSize={32_768} thumbnailsEnabled={false} normalizeVolume={false} loadAhead={asked} videoLayer={layer}
+    />,
+  )
+  try {
+    const loaded = () => { const { buffered } = document.querySelector('video')!; return buffered.length && buffered.end(0) }
+    await expect.poll(loaded, { timeout: 30_000 }).toBeGreaterThanOrEqual(seconds)
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    expect(loaded()).toBeLessThan(seconds + 5)
+  } finally { await view.unmount() }
+}, 60_000)
+
 it('forwards bufferedEnd and buffered-end through VideoLayerCanvas and MediaPlayer only when layer opts in', async () => {
   const video = document.createElement('video')
   const tap = createPlaybackTap(64)
