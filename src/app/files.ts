@@ -13,8 +13,8 @@ export type Access = { entry: Entry, subtitles?: LocalFile[] }
 export type AccessMap = Map<string, Access>
 type Directory = FileSystemDirectoryHandle & { values: () => AsyncIterableIterator<FileSystemDirectoryHandle | FileSystemFileHandle> }
 
-const video = /\.(?:mkv|mp4|m4v|mov|webm|avi|ts|m2ts|mts|flv|ogv|mpg|mpeg|vob|3gp|wmv|asf|divx|mxf|f4v|rmvb|av1|m2v)$/i
-const audio = /\.(?:m4a|mp3|opus|flac|ogg|oga|aac|wav|weba|aiff|alac|m4b|wma|mka)$/i
+const video = /\.(?:mkv|mk3d|mp4|m4v|mov|webm|avi|ts|m2ts|mts|m2t|tp|trp|flv|ogv|ogm|mpg|mpeg|mpe|m2v|vob|3gp|3g2|wmv|asf|divx|dv|mxf|f4v|rm|rmvb|av1|wtv)$/i
+const audio = /\.(?:m4a|m4b|m4r|mp3|mp2|mpga|opus|flac|ogg|oga|aac|wav|w64|weba|aiff|aif|aifc|alac|caf|wma|mka|ape|wv|tta|tak|mpc|ac3|eac3|ec3|dts|dtshd|thd|mlp|shn|dsf|dff|amr|awb|3ga|au|oma|aa3|ra)$/i
 
 export const isFolder = (entry: Entry): entry is FileSystemDirectoryHandle => 'kind' in entry && entry.kind === 'directory'
 export const asFile = (entry: LocalFile) => 'getFile' in entry ? entry.getFile() : Promise.resolve(entry)
