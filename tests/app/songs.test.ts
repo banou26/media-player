@@ -74,12 +74,16 @@ it('plays the sound of a film file that has no picture, in a format that no brow
   }
 }))
 
-it('says that it cannot show the picture of a film in a format it does not know, and plays the sound', () => withPage(async page => {
-  await chooseFolder(page, 'Films', { 'Game.avi': '/unknown-picture.avi' })
-  await click(page, 'Play Game.avi')
-  await page.getByText('Could not show the picture of “Game.avi” (ZMBV).').waitFor()
-  await expect.poll(() => page.locator('.audio-cover').allTextContents()).toEqual(['Game'])
-  await playing(page)
+it('says that it cannot show the picture of a film in a format it does not know or that is damaged, and plays the sound', () => withPage(async page => {
+  await chooseFolder(page, 'Films', { 'Game.avi': '/unknown-picture.avi', 'Tape.avi': '/broken-picture.avi' })
+  for (const [name, said] of [['Game', '“Game.avi” (ZMBV).'], ['Tape', '“Tape.avi”.']]) {
+    await page.locator('body').getByRole('button', { name: `Play ${name}.avi` }).click()
+    await page.getByText('Could not show the picture of ' + said).waitFor()
+    await expect.poll(() => page.locator('.audio-cover').allTextContents()).toEqual([name])
+    await playing(page)
+    await wake(page)
+    await click(page, 'Close player')
+  }
 }))
 
 it('lets go of the decoder of a song that is closed or does not play', () => withPage(async page => {

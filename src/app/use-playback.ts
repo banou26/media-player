@@ -249,11 +249,13 @@ export const usePlayback = ({
   const giveUp = async (cause?: unknown) => {
     if (!playing || pending) return
     const { item, source, start, gesture } = playing
-    if (source && cause instanceof Error && String(cause.cause).includes('No decodable video track')) {
+    // a format that nothing here knows, or a picture that is damaged all through
+    const unseen = cause instanceof Error && /No decodable video track(?:: (\S+))?|Video packet:/.exec(`${cause.cause} ${cause.message}`)
+    if (source && unseen) {
       // The browser plays it: a song saved as a film, or a mov whose picture Safari can know
       const own = { ...item, audio: extension(item.name) !== 'MOV' }
-      const format = /video track: (\S+)/.exec(String(cause.cause))?.[1]
-      if (format && (own.audio || !isAppleWebKit())) notify('Could not show the picture of “' + item.name + '” (' + format.toUpperCase() + ').')
+      const [said, format] = unseen
+      if (said !== 'No decodable video track' && (own.audio || !isAppleWebKit())) notify('Could not show the picture of “' + item.name + '”' + (format && format !== 'none' ? ' (' + format.toUpperCase() + ')' : '') + '.')
       return setPlaying({ ...playing, item: own, source: undefined, start: start && startOf(own) })
     }
     const sequence = ticket.current
