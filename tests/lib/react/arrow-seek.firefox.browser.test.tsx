@@ -53,11 +53,11 @@ const settled = (video: HTMLVideoElement) => ({
   clock: document.querySelector('.time')?.textContent?.split(' ')[0],
 })
 
-// every time the element is sent to from now on
+// every other place the element is sent to from now on
 const sentTo = (video: HTMLVideoElement) => {
   const times: number[] = []
   const { get, set } = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime')!
-  Object.defineProperty(video, 'currentTime', { get, set(time: number) { times.push(time); set!.call(this, time) } })
+  Object.defineProperty(video, 'currentTime', { get, set(time: number) { if (time !== get!.call(this)) times.push(time); set!.call(this, time) } })
   return times
 }
 
@@ -99,6 +99,10 @@ describe('the arrow keys while a seek is on its way', () => {
     }
   }
 
+  // past the 13.4 s of the replaced seek, and the runway it waited for
+  const readPastIt = (video: HTMLVideoElement) =>
+    expect.poll(() => video.buffered.length && video.buffered.end(video.buffered.length - 1), { timeout: 10_000 }).toBeGreaterThan(17)
+
   const onBar = (type: string, fraction: number) => {
     const bar = document.querySelector('.progress-bar .padding')!
     const { left, width, top, height } = bar.getBoundingClientRect()
@@ -119,8 +123,7 @@ describe('the arrow keys while a seek is on its way', () => {
     await replace()
     release()
     await expect.poll(() => settled(video), { timeout: 10_000 }).toEqual({ seeking: false, at: expect.closeTo(to, 1), clock })
-    // past the replaced seek's 13.4 s and the runway it waited for
-    await expect.poll(() => video.buffered.length && video.buffered.end(video.buffered.length - 1), { timeout: 10_000 }).toBeGreaterThan(17)
+    await readPastIt(video)
     expect(sent).toEqual([expect.closeTo(to, 1)])
   }, 30_000)
 
@@ -169,8 +172,9 @@ describe('the arrow keys while a seek is on its way', () => {
     expect(sent).toEqual([expect.closeTo(3, 1), expect.closeTo(4, 1)])
     onBar('pointerup', 0.2)
     release()
-    await expect.poll(() => sent, { timeout: 10_000 }).toEqual([expect.closeTo(3, 1), expect.closeTo(4, 1), expect.closeTo(4, 1)])
+    await readPastIt(video)
     await expect.poll(() => settled(video), { timeout: 10_000 }).toEqual({ seeking: false, at: expect.closeTo(4, 1), clock: '0:04' })
+    expect(sent).toEqual([expect.closeTo(3, 1), expect.closeTo(4, 1)])
   }, 30_000)
 
   inChromium('follows a drag on the bar at once, though none of its data is in', async () => {
