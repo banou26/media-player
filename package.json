@@ -123,7 +123,7 @@
   "devDependencies": {
     "@banou/cadence": "0.1.0-alpha.13",
     "@emotion/react": "^11.14.0",
-    "@fkn/lib": "^0.9.100",
+    "@fkn/lib": "^0.9.112",
     "@fkn/package-manifest": "0.1.18",
     "@fkn/sign": "0.0.20",
     "@fontsource-variable/montserrat": "^5.3.1",
