@@ -10,6 +10,7 @@ import { render } from 'vitest-browser-react'
 import MediaPlayer from '../../../src/lib/react/video-player'
 import { playerAssets } from '../../../src/asset-urls'
 import { click, dragTo, mouseTo, press, tap, touch } from './cdp-input'
+import { pass, stopTime } from './pass-time'
 import { createFakeRemoteMedia } from './remote-media.fixture'
 
 // real fingers, mice and keys, at coordinates of this viewport
@@ -20,13 +21,6 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-/** From here on time goes by only as `pass` says. */
-const stopTime = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-/** Lets time go by at once, and what that did be drawn. */
-const pass = async (ms: number) => {
-  await vi.advanceTimersByTimeAsync(ms)
-  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-}
 /** Lets time go by until the controls have hidden, since the page can hear late of what the mouse or a finger did. */
 const untilHidden = (shown: () => boolean) => expect.poll(async () => { await pass(3_000); return shown() }).toBe(false)
 const box = (width = 960, height = 540) => {

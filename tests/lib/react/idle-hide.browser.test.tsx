@@ -6,6 +6,7 @@ import MediaPlayer from '../../../src/lib/react/video-player'
 import { createFakeRemoteMedia } from './remote-media.fixture'
 import { playerAssets } from '../../../src/asset-urls'
 import { click, mouseTo, press, tap } from './cdp-input'
+import { pass, stopTime } from './pass-time'
 
 /**
  * The chrome hides three seconds after the mouse last moved, wherever it rests, the control bar
@@ -16,16 +17,12 @@ import { click, mouseTo, press, tap } from './cdp-input'
  */
 const AUTO_HIDE_DELAY = 3_000
 
-beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }) })
+beforeEach(() => { stopTime() })
 afterEach(() => { vi.useRealTimers() })
 
-/** Lets the delay and a little more go by at once, and what that did be drawn. */
-const passTheDelay = async () => {
-  await vi.advanceTimersByTimeAsync(AUTO_HIDE_DELAY + 900)
-  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-}
+const passTheDelay = () => pass(AUTO_HIDE_DELAY + 900)
 
-/** The same until the controls have hidden, since the page can hear late of what the mouse did. */
+/** Lets the delay go by until the controls have hidden, since the page can hear late of what the mouse did. */
 const untilHidden = (container: HTMLElement, message: string) =>
   expect.poll(async () => { await passTheDelay(); return chromeOf(container).className }, { message }).toContain('hide')
 
