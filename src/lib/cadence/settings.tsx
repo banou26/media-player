@@ -466,7 +466,7 @@ export const CadenceSettings = ({ settings, anime, status, timeline, update }: P
           {limit('reversedPercent', 'Reversed motion limit', '10', limits.dragged === 'keep')}
           {limit('edgeDepth', 'Edge depth', '8', limits.edge === 'keep')}
           <label className="row">Check every reversal
-            <input type="checkbox" disabled={!!limits.dragged && limits.dragged !== 'skip'} checked={!!limits.dragEverywhere}
+            <input type="checkbox" disabled={!!limits.dragged && limits.dragged !== 'skip'} checked={limits.dragEverywhere ?? true}
               onChange={(e) => edit({ dragEverywhere: e.currentTarget.checked })} />
           </label>
           <label className="row">Fall back to original shot
