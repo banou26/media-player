@@ -16,7 +16,7 @@ it('is offered by the system for every type of file it opens', () => {
   const three = longer(two)
   const short = known([...two, ...three, ...longer(three)])
   // all endings of five letters are too many to try, but .dtshd begins like another
-  const opened = [...short, ...known(longer(longer(short)))]
+  const opened = [...short, ...known([...longer(longer(short)), '.dvr-ms'])]
   expect(opened.filter(ending => !offered.includes(ending))).toEqual([])
   expect(offered.filter(ending => !opened.includes(ending))).toEqual([])
 })
