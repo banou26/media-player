@@ -251,6 +251,8 @@ export default defineConfig({
               'tests/**/*.{autoplay,phone}.browser.test.{ts,tsx}', ...chromiumOnlyTests,
               // no sound starts there without a press
               'tests/lib/audio/{loudness-analysis,sound-presets-player,volume-normalizer-player}.browser.test.tsx',
+              // about subtitles drawn into the picture, while Safari has them in its own window over the film itself
+              'tests/lib/engine/picture-in-picture.browser.test.ts',
             ],
             setupFiles: ['tests/keep-focus.ts'],
             browser: browser('webkit'),
