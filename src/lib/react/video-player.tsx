@@ -17,7 +17,7 @@ import { css } from '@emotion/react'
 import { useContainerAttach, useMediaAttach } from '@videojs/react'
 
 import { coerceAmbientArea, coerceAmbientFillMode, coerceAmbientSpread } from '../engine/ambient'
-import { isAppleWebKit, isFilling, wantedLinesOf } from '../engine/playback'
+import { isFilling, wantedLinesOf } from '../engine/playback'
 import { videoSize } from '../engine/video-surface'
 import { Player, usePlayer } from './player'
 import { PlayerWindowContext } from './player-window'
@@ -43,6 +43,7 @@ import { NativeFullscreenSubtitles } from './components/native-fullscreen-subtit
 import { LabelsProvider, useLabels } from './labels'
 import { useSetting, withSettings } from './settings'
 import { LABELS } from '../labels'
+import { isAppleWebKit } from '../utils/apple'
 import { fonts } from '../utils/fonts'
 import {
   clampSubtitleBackgroundOpacity,

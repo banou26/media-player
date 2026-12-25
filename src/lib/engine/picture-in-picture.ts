@@ -1,6 +1,6 @@
 import { drawPicture, pictureChange, pictures, scaleIn, shownSize } from './picture'
-import { isAppleWebKit } from './playback'
 import { softwareFrame, softwareSurfaces, videoSize } from './video-surface'
+import { isAppleWebKit } from '../utils/apple'
 /**
  * Picture in picture with the subtitles burned in.
  *

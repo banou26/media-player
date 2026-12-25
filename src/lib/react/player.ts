@@ -12,7 +12,7 @@ import {
 } from '@videojs/core/dom'
 import { createPlayer } from '@videojs/react'
 
-import { isAppleTouch } from '../engine/playback'
+import { isAppleTouch } from '../utils/apple'
 import { expiredLiveResumeTime, resolveMediaSeekWindow, staysAtStart } from '../utils/seek-window'
 import { isSilent } from '../utils/volume-utils'
 import { fullscreenFeature } from './fullscreen-feature'
