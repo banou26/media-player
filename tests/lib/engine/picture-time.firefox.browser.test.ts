@@ -49,11 +49,12 @@ const open = async (film = FIXTURE) => {
 }
 
 const frameAt = async (video: HTMLVideoElement, frame: number) => {
-  const seeked = new Promise((done) => video.addEventListener('seeked', done, { once: true }))
   video.currentTime = (frame + 0.5) / FPS
-  await seeked
-  await expect.poll(() => video.readyState, { timeout: 8_000 }).toBeGreaterThanOrEqual(2)
-  await sleep(150)
+  // the player can jump there once more right after, for a piece that goes over the place
+  for (let since = performance.now(); performance.now() - since < 150;) {
+    await sleep(10)
+    if (video.seeking || video.readyState < 2) since = performance.now()
+  }
   return painted(video, frame)
 }
 
