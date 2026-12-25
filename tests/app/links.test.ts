@@ -37,8 +37,12 @@ it('opens what a link leads to when its name does not tell', () => withPage(asyn
   expect(await page.locator('nav').getByText('more').count()).toBe(0)
 }))
 
-it('leaves a film that a phone took upright to Safari\'s own player, which alone turns it in full screen too', () => withPage(async page => {
-  await page.addInitScript(() => Object.defineProperty(navigator, 'vendor', { value: 'Apple Computer, Inc.' }))
+it('leaves a film that a phone took upright to Safari\'s own player, which alone turns it in full screen too, and one in ProRes', () => withPage(async page => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'vendor', { value: 'Apple Computer, Inc.' })
+    const { canPlayType } = HTMLMediaElement.prototype
+    HTMLMediaElement.prototype.canPlayType = function (type) { return type.includes('apch') ? 'probably' : canPlayType.call(this, type) }
+  })
   await page.reload()
   const film = contents('picture-turned.mp4')
   /** The size of what is played as it is, and nothing of a film that comes in pieces. */
@@ -60,6 +64,15 @@ it('leaves a film that a phone took upright to Safari\'s own player, which alone
     await playing(page)
     expect(await whole(), name).toBe(size)
   }
+
+  // the player is told of ProRes, and the browser gets a film that it knows
+  const other = Buffer.from(contents('test-video.mp4').toString('latin1').replaceAll('avc1', 'apch'), 'latin1')
+  handlers.prores = (request, response) =>
+    give(request, response, request.headers['sec-fetch-dest'] === 'video' ? contents('test-video.mp4') : other, cors)
+  await openLink(page, '/prores/camera.mov')
+  await expect.poll(() => page.title()).toContain('camera')
+  await playing(page)
+  expect(await isOurs(page)).toBe(false)
 }))
 
 it('plays a song that was saved as a film, and shows a mov that only the browser can decode', () => withPage(async page => {
@@ -67,7 +80,7 @@ it('plays a song that was saved as a film, and shows a mov that only the browser
   await playing(page)
   expect(await page.locator('.stage audio').count()).toBe(1)
 
-  // for the player's own decoder a film in ProRes has no picture, and Safari shows it
+  // Safari can know a picture that the player's own decoder does not find
   handlers.known = (request, response) =>
     file(request, response, request.headers['sec-fetch-dest'] === 'video' ? 'test-video.mp4' : 'song.webm')
   await openLink(page, '/known/film.mov')
