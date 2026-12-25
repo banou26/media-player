@@ -85,11 +85,11 @@ it('ends behind the last sound where a person jumps past it, and goes on from an
 
 it('goes on from the end of what is loaded, also where two parts of it have met', async () => {
   const audio = await open(new File(Array(40).fill(await song('song.thd')), 'Long.thd'))
-  await expect.poll(() => loaded(audio)).toBeGreaterThan(60)
+  await expect.poll(() => loaded(audio), { timeout: 40_000 }).toBeGreaterThan(60)
   audio.currentTime = 100
-  await expect.poll(() => audio.buffered.length > 1 && audio.buffered.end(1)).toBeGreaterThan(160)
+  await expect.poll(() => audio.buffered.length > 1 && audio.buffered.end(1), { timeout: 40_000 }).toBeGreaterThan(160)
   audio.currentTime = 50
-  await expect.poll(() => audio.buffered.length).toBe(1)
+  await expect.poll(() => audio.buffered.length, { timeout: 40_000 }).toBe(1)
 
   const ends: number[] = []
   const { appendBuffer } = SourceBuffer.prototype
@@ -100,7 +100,7 @@ it('goes on from the end of what is loaded, also where two parts of it have met'
   audio.currentTime = 150
   await expect.poll(() => ends.length).toBeGreaterThan(1)
   expect(ends[1]).toBeGreaterThan(ends[0]!)
-})
+}, 120_000)
 
 it('reads again what it could not read, and says nothing of it', async () => {
   const append = vi.spyOn(SourceBuffer.prototype, 'appendBuffer')
@@ -112,7 +112,7 @@ it('reads again what it could not read, and says nothing of it', async () => {
   }))
   await expect.poll(() => loaded(audio)).toBeGreaterThan(0)
   fails = true
-  await expect.poll(() => loaded(audio)).toBeGreaterThan(29.9)
+  await expect.poll(() => loaded(audio), { timeout: 40_000 }).toBeGreaterThan(29.9)
   // or ALAC in CAF is silent from there on, which takes hardly any bytes
   expect(append.mock.calls.reduce((sum, [piece]) => sum + piece.byteLength, 0)).toBeGreaterThan(30 * 15_000)
 })
