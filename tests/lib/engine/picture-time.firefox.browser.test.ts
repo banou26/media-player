@@ -3,6 +3,7 @@ import { userEvent } from 'vite-plus/test/browser'
 
 import { startPlayback } from '../../../src/lib/engine'
 import { playerAssets } from '../../../src/asset-urls'
+import { painted } from './frame-number.fixture'
 
 /**
  * The picture and the sound play at the time the subtitles, the seek bar and the keyframe index give them.
@@ -25,18 +26,6 @@ const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
 const covers = (video: HTMLVideoElement, time: number) =>
   [...Array(video.buffered.length)].some((_, i) => video.buffered.start(i) <= time && time < video.buffered.end(i))
-
-const canvas = document.createElement('canvas')
-canvas.width = 64
-canvas.height = 36
-// the number the frame paints, read as the one nearest `near` that has its low 8 bits
-const painted = (video: HTMLVideoElement, near: number) => {
-  const context = canvas.getContext('2d', { willReadFrequently: true })!
-  context.drawImage(video, 0, 0, 64, 36)
-  const level = (x: number) => Math.round((context.getImageData(x, 18, 1, 1).data[0]! - 16) / 14)
-  const low = level(48) * 16 + level(16)
-  return low + 256 * Math.round((near - low) / 256)
-}
 
 const open = async (film = FIXTURE) => {
   const size = Number((await fetch(film, { method: 'HEAD' })).headers.get('content-length'))
@@ -101,6 +90,45 @@ it('shows each frame of the group a seek lands in, right after what was loaded',
   video.currentTime = 21.8
   await expect.poll(() => covers(video, 31), { timeout: 30_000 }).toBe(true)
   for (const frame of [500, 600, 700]) expect(await frameAt(video, frame)).toBe(frame)
+}, 60_000)
+
+// a jump ahead leaves the reader there, so on the way back it reads the group again that the viewer is looking at
+it('keeps the picture of a place that was loaded before while its group is read again', async () => {
+  const video = await open()
+  await expect.poll(() => covers(video, 4), { timeout: 30_000 }).toBe(true)
+  await frameAt(video, 300)
+  expect(covers(video, 9.9), 'the place has to lie before a gap or this proves nothing').toBe(false)
+  expect(await frameAt(video, 79)).toBe(79)
+  await expect.poll(() => covers(video, 9.9), { timeout: 30_000 }).toBe(true)
+  await sleep(150)
+  expect(painted(video, 79)).toBe(79)
+}, 60_000)
+
+it('keeps the picture up with the clock when it plays on in such a place', async () => {
+  const video = await open()
+  await expect.poll(() => covers(video, 4), { timeout: 30_000 }).toBe(true)
+  await frameAt(video, 300)
+  expect(covers(video, 9.9), 'the place has to lie before a gap or this proves nothing').toBe(false)
+  video.muted = true
+  await video.play()
+  video.currentTime = 79.5 / FPS
+  await expect.poll(() => video.currentTime, { timeout: 30_000 }).toBeLessThan(5)
+  await expect.poll(() => video.currentTime, { timeout: 30_000 }).toBeGreaterThan(5.5)
+  const frame = Math.floor(video.currentTime * FPS)
+  expect(Math.abs(painted(video, frame) - frame)).toBeLessThan(4)
+}, 60_000)
+
+// a visit to a place from before what is loaded leaves the reader there, and later it comes by the viewer on its way on
+it('keeps the picture while the reader comes by from an earlier place', async () => {
+  const video = await open()
+  await expect.poll(() => covers(video, 26), { timeout: 30_000 }).toBe(true)
+  await frameAt(video, 600)
+  await expect.poll(() => !covers(video, 2) && covers(video, 55), { timeout: 30_000 }).toBe(true)
+  await frameAt(video, 48)
+  expect(await frameAt(video, 636)).toBe(636)
+  await expect.poll(() => covers(video, 56.5), { timeout: 30_000 }).toBe(true)
+  await sleep(150)
+  expect(painted(video, 636)).toBe(636)
 }, 60_000)
 
 it('stands on the first picture of a trimmed film that is to be seen, at the start and back there', async () => {
