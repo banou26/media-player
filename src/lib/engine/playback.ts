@@ -90,6 +90,11 @@ export type PlaybackOptions = {
   defaultFontUrl?: string
   cjkFontUrl?: string
   bufferSize?: number
+  /**
+   * How many seconds to load ahead of the playhead, 30 unless told otherwise. Asked each time, so it may change while the
+   * film plays. More than 30 are loaded only as long as they are less than 100 MB.
+   */
+  loadAhead?: () => number
   audioStreamIndex?: number
   /**
    * Picks the audio stream from the file's own when `audioStreamIndex` names none, undefined for the default. A pick
@@ -181,10 +186,12 @@ const isManagedMediaSource = (source: MediaSource): source is ManagedMediaSource
   return typeof ctor === 'function' && source instanceof ctor
 }
 
-// ~20s behind and ~60s ahead of the playhead, refilled when the forward buffer dips under 30s
+// ~20s behind the playhead stay, and 30s more than what is loaded ahead of it
 const PRE_EVICT = -20
-const POST_EVICT = 60
-const BUFFER_TARGET = 30
+const POST_EVICT = 30
+export const LOAD_AHEAD = 30
+// Chrome and Firefox refuse more than about 150 MB of video that is still to be played, and a film has parts far above its mean
+const MOST_BYTES_AHEAD = 100e6
 // what stays on either side of the playhead after the browser refuses an append
 const EVICT_TIGHT = 5
 const MAX_APPEND_ATTEMPTS = 5
@@ -380,13 +387,13 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
   const {
     videoElement, subtitleContainer, read, length, publicPath, libavWorkerUrl,
     jassubWorkerUrl, jassubWasmUrl, jassubWasmWorkerUrl, jassubLegacyWasmUrl, jassubLegacyWasmWorkerUrl,
-    defaultFontUrl, cjkFontUrl, bufferSize = DEFAULT_BUFFER_SIZE,
+    defaultFontUrl, cjkFontUrl, bufferSize = DEFAULT_BUFFER_SIZE, loadAhead = () => LOAD_AHEAD,
     audioStreamIndex, chooseAudioStream, onReady, onError, onRecovered, onSeek, onSubtitleStreams,
     simpleMode, onSimpleCues, onEarlierLines, onAudioStreams, onOutput, bufferedEnd: reportBufferedEnd = false,
   } = options
 
   let destroyed = false
-  // whether there was nothing to load when that was last looked at
+  // whether there was nothing to load when that was last looked at, or nothing that others would have to wait for
   let resting = false
   // whether a read ever failed
   let scarce = false
@@ -431,7 +438,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
   // The piece behind the last one, for a film whose picture is drawn here: libav decodes none while it waits for a read. On a
   // line three times as fast as the film the picture stood for 14 s of 23 (2026-12-24).
   let ahead: Piece | undefined
-  const loadAhead = () => {
+  const fetchAhead = () => {
     const piece = ahead
     if (piece) piece.data ??= timedRead(piece.offset, piece.size).catch(() => {}).finally(() => { piece.there = true })
   }
@@ -447,7 +454,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         // while it opens a file, libav looks at its end as well, and may go on from another place afterwards
         if (software && (next < length || !opening) && !destroyed && generation === seekGeneration) {
           ahead = next < length ? { offset: next, size } : undefined
-          if (!opening) loadAhead()
+          if (!opening) fetchAhead()
         }
         return data
       } catch (error) {
@@ -552,7 +559,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     // from here on it touches the element
     if (latestStart.get(videoElement) !== start) throw new Error('Cancelled')
     start.end = runTeardown
-    loadAhead()
+    fetchAhead()
     fileTurns.set(videoElement, turn)
     const subtitles = createSubtitleRenderer({
       video: videoElement,
@@ -904,7 +911,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
           const time = videoElement.currentTime
           const farStart = refused
             ? Math.max(time + EVICT_TIGHT, refused.pts + refused.duration)
-            : Math.max(time + POST_EVICT, playheadRange()?.end ?? 0)
+            : Math.max(time + secondsAhead() + POST_EVICT, playheadRange()?.end ?? 0)
           const farEnd = getTimeRanges(sourceBuffer).at(-1)?.end ?? 0
           if (farEnd > farStart) await remove(farStart, farEnd)
         }
@@ -914,8 +921,10 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       }
     }
 
-    // The ceiling on the furthest buffered end stops a backward-seek hole becoming a runaway, and the
-    // slack covers a first segment that starts just after zero from audio priming.
+    /** How far to load ahead now. The bytes of a film without a length cannot be told. */
+    const secondsAhead = () => Math.min(loadAhead(), Math.max(LOAD_AHEAD, MOST_BYTES_AHEAD * metadata.info.input.duration / length))
+
+    // The slack covers a first segment that starts just after zero from audio priming.
     const needsData = () => {
       const ranges = getTimeRanges(sourceBuffer)
       if (!ranges.length) return true
@@ -927,23 +936,20 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       // keyframes 0.833 s apart (measured 2026-10-12)
       if (endInBuffer() && atEnd(ct) && (!range || range.start <= ct)) return false
       /*
-       * Never read past what evict() keeps, measured on the run holding the anchor rather than
-       * across every island.
+       * Measured on the run holding the anchor rather than across every island.
        *
        * Taking the max end over ALL ranges meant one stale island far ahead could refuse a read
        * right where the playhead was about to be. Repeated seeking is exactly how those islands
        * appear, and eviction is suppressed while a seek is being prepared, so they survive to do it.
        * Seen in production as forward seeks getting a 4s runway while every BACKWARD seek collapsed
-       * to 1.0s, then 0.5s, then 0.3s, and wedged: the island left out at ~760s was past
-       * `target + POST_EVICT` for every one of them.
+       * to 1.0s, then 0.5s, then 0.3s, and wedged.
        */
       // a run that starts after the playhead leaves a hole to read first, however much it holds itself
       if (range && range.start > Math.max(ct + 0.05, BOUNDARY_SLACK)) return true
       // `buffered` holds all the time that a picture lasts, but Firefox 153, and Chromium 151 with VP9 on Linux, stand before that until
       // they have the next one
       const end = range && (stretched.length ? Math.min(range.end, filled) : range.end)
-      if (end !== undefined && end >= ct + POST_EVICT) return false
-      return end === undefined || end < ct + BUFFER_TARGET
+      return end === undefined || end < ct + secondsAhead()
     }
 
     const rangeAt = (time: number) =>
@@ -1439,7 +1445,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
             const over = skipTo
             skipTo = undefined
             const next = over === undefined ? remuxer.read() : remuxer.seek(over)
-            resting = false
+            resting = runwayFrom(bufferAnchor()) >= LOAD_AHEAD
             if (pending) {
               // a read that hangs holds back neither what is there nor a viewer who pauses
               await Promise.race([next.catch(() => {}), gathered()])
@@ -1865,7 +1871,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         if (!removed || removed.length === 0) return
         positioned = false
         const ct = bufferAnchor()
-        const windowEnd = ct + BUFFER_TARGET
+        const windowEnd = ct + secondsAhead()
         const bufferedEnd = getTimeRanges(sourceBuffer).at(-1)?.end ?? 0
         let needsReanchor = false
         for (let i = 0; i < removed.length; i++) {

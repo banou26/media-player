@@ -1,3 +1,5 @@
+import type { PlaybackOptions } from '../../../src/lib/engine'
+
 import { afterEach, expect, it } from 'vite-plus/test'
 
 import { isFilling, startPlayback } from '../../../src/lib/engine/playback'
@@ -20,7 +22,7 @@ const pastFiveSeconds = (append: (buffer: SourceBuffer) => void) => {
 const slowly = () => new Promise((resolve) => setTimeout(resolve, 150))
 
 /** A minute of film, and a source that takes longer for a piece than passes between two of them, or as long as `wait` does. */
-const start = async (videoDecode: 'auto' | 'software' = 'auto', wait: () => unknown = slowly) => {
+const start = async (videoDecode: 'auto' | 'software' = 'auto', wait: () => unknown = slowly, options: Pick<Partial<PlaybackOptions>, 'length' | 'loadAhead'> = {}) => {
   const bytes = await (await fetch('/normalizer-aac.mp4')).arrayBuffer()
   const video = document.createElement('video')
   video.muted = true
@@ -33,6 +35,7 @@ const start = async (videoDecode: 'auto' | 'software' = 'auto', wait: () => unkn
       await wait()
       return bytes.slice(offset, offset + size)
     },
+    ...options,
   })
   cleanups.push(() => controller.destroy())
   return { video, controller, loaded: () => video.buffered.end(video.buffered.length - 1) }
@@ -56,6 +59,30 @@ it('fills its buffer until half a minute is ahead or the end is there, and again
   controller.destroy()
   expect(isFilling(video)).toBe(false)
 }, 60_000)
+
+it('loads as far ahead as it is asked to, but lets others read once half a minute is there', async () => {
+  let seconds = 45
+  const { video, loaded } = await start('auto', slowly, { loadAhead: () => seconds })
+  await expect.poll(() => isFilling(video), { timeout: 20_000, interval: 20 }).toBe(false)
+  expect(loaded()).toBeGreaterThanOrEqual(30)
+  expect(loaded()).toBeLessThan(40)
+  await expect.poll(loaded, { timeout: 20_000 }).toBeGreaterThanOrEqual(45)
+
+  // what is there stays, and is played before more is loaded
+  seconds = 30
+  video.currentTime = 10
+  await new Promise((resolve) => setTimeout(resolve, 1000))
+  expect(loaded()).toBeGreaterThanOrEqual(45)
+  expect(loaded()).toBeLessThan(50)
+}, 60_000)
+
+// by its size alone: a minute of it has 60 seconds in 150 MB, or in 600
+it.each([[150e6, 40], [600e6, 30]])('loads no more than 100 MB ahead, unless half a minute is more (%d bytes)', async (length, seconds) => {
+  const { loaded } = await start('auto', () => {}, { length, loadAhead: () => 60 })
+  await expect.poll(loaded, { timeout: 20_000 }).toBeGreaterThanOrEqual(seconds)
+  await new Promise((resolve) => setTimeout(resolve, 1000))
+  expect(loaded()).toBeLessThan(seconds + 5)
+}, 40_000)
 
 it.each<[string, () => void]>([
   ['has no more room', () => pastFiveSeconds(() => { throw new DOMException('The SourceBuffer is full', 'QuotaExceededError') })],

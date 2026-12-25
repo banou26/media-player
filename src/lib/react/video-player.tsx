@@ -365,6 +365,11 @@ export type MediaPlayerLocalOptions =
     videoDecode?: 'auto' | 'passthrough' | 'software'
     bufferSize?: number
     /**
+     * How many seconds to load ahead of the playhead, 30 by default. More than 30 are loaded only as long as they are less
+     * than 100 MB, since a browser refuses to hold much more.
+     */
+    loadAhead?: number
+    /**
      * How long a seek waits for its own data before the playhead moves anyway, in ms. Default 500.
      *
      * Seeking into a hole is what wedges firefox's decoder, so the pipeline is asked for the target
@@ -723,7 +728,7 @@ const PlayerRoot = ({
     video,
     subtitleLayer,
     playbackOptions,
-    tap.push,
+    tap,
     embedderSubtitlesRevision,
     subtitleControls,
   )

@@ -1,4 +1,5 @@
-import type { AudioStream, PlaybackController, PlaybackOptions, PlaybackOutput, SubtitleCue, SubtitleStream } from '../../engine'
+import type { PlaybackTap } from '../../audio/playback-tap'
+import type { AudioStream, PlaybackController, PlaybackOptions, SubtitleCue, SubtitleStream } from '../../engine'
 import type { Labels } from '../labels'
 import type { PlaybackErrorEntry, TrackChoice } from '../source-feature'
 import type { ExternalSubtitleTrack, MediaPlayerLocalOptions } from '../video-player'
@@ -7,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { isMediaElementError, startPlayback, toAssSubtitles } from '../../engine'
 import { isUnheard } from '../../engine/black-picture'
-import { cancelStart } from '../../engine/playback'
+import { cancelStart, LOAD_AHEAD } from '../../engine/playback'
 import { hasLines } from '../../engine/subtitle-convert'
 import { fileTurns, softwareSurfaces } from '../../engine/video-surface'
 import { usePlayer } from '../player'
@@ -72,7 +73,7 @@ export const usePlayback = (
   subtitles: HTMLElement | null,
   /** null when the media is remote: there are no bytes, so there is no pipeline to run. */
   options: MediaPlayerLocalOptions | null,
-  onOutput?: (output: PlaybackOutput) => void,
+  tap?: PlaybackTap,
   externalSubtitlesRevision?: number,
   subtitleControls?: PlaybackSubtitleControls,
 ) => {
@@ -223,8 +224,10 @@ export const usePlayback = (
   onSeekRef.current = options?.onSeek
   const onPlaybackErrorRef = useRef(options?.onPlaybackError)
   onPlaybackErrorRef.current = options?.onPlaybackError
-  const onOutputRef = useRef(onOutput)
-  onOutputRef.current = onOutput
+  const tapRef = useRef(tap)
+  tapRef.current = tap
+  const loadAheadRef = useRef(options?.loadAhead)
+  loadAheadRef.current = options?.loadAhead
   const subtitleOffset = subtitleControls?.offset ?? 0
   const subtitleSimpleMode = subtitleControls?.simpleMode ?? false
   const subtitleOffsetRef = useRef(subtitleOffset)
@@ -695,6 +698,7 @@ export const usePlayback = (
           defaultFontUrl,
           cjkFontUrl,
           bufferSize,
+          loadAhead: () => Math.max(loadAheadRef.current ?? LOAD_AHEAD, tapRef.current?.loadAhead() ?? 0),
           videoDecode,
           audioStreamIndex,
           chooseAudioStream: (audio) => audio[startingTracks(audio, [], preferencesRef.current).audio]?.streamIndex,
@@ -729,8 +733,8 @@ export const usePlayback = (
           onError: fail,
           onRecovered: () => { if (!cancelled) player.setSourceState({ playbackError: null }) },
           onSeek: (fraction) => onSeekRef.current?.(fraction),
-          onOutput: (output) => { if (!cancelled) onOutputRef.current?.(output) },
-          bufferedEnd: !!onOutputRef.current,
+          onOutput: (output) => { if (!cancelled) tapRef.current?.push(output) },
+          bufferedEnd: !!tapRef.current,
           simpleMode: simpleModeRef.current,
           onSimpleCues: (cues, textOnly) => { if (!cancelled) onSimpleCuesRef.current?.(cues, textOnly) },
           onEarlierLines: () => {

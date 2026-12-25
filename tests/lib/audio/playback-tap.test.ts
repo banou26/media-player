@@ -96,6 +96,18 @@ it('bounds switch-on replay by bytes, copies the media and forgets the previous 
   expect(current.seen).toEqual(['init 1', 'run 35 at -10'])
 })
 
+it('says how far ahead the video listener needs the film, as long as there is one', () => {
+  const tap = createPlaybackTap()
+  expect(tap.loadAhead()).toBe(0)
+  const detach = tap.attachVideo(() => {}, { loadAhead: 45 })
+  expect(tap.loadAhead()).toBe(45)
+  tap.attachVideo(() => {})
+  expect(tap.loadAhead()).toBe(0)
+  detach()
+  tap.attachVideo(() => {}, { loadAhead: 60 })()
+  expect(tap.loadAhead()).toBe(0)
+})
+
 it('forwards and replays bufferedEnd only to video listeners that opt in', () => {
   const tap = createPlaybackTap(64)
   const audioEvents: PlaybackOutput[] = []
