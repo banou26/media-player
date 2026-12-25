@@ -608,6 +608,12 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       onRecovered?.()
     }
 
+    /**
+     * The stretches with neither a picture nor sound: where each one ends, and where it begins. A recording has one
+     * where two parts were joined whose clock jumps ahead. `buffered` does not show it, since libav lets a packet of
+     * each track last as long as the jump.
+     */
+    const holes = new Map<number, number>()
     // whether a keyframe of the film is followed by pictures from before it
     let open = false
     // the piece that the browser rejected, which it can long before the playhead gets there, and where that was then
@@ -623,7 +629,9 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
      * decoders of Chrome 159, Firefox 153 and WebKit 26.5 fail after every jump into such a group (2026-12-24).
      */
     const noteFailure = () => {
-      const from = rejected?.pts ?? videoElement.currentTime
+      const time = videoElement.currentTime
+      // Chrome decodes what begins up to a second behind the start of a film before the playhead has got there
+      const from = rejected?.pts ?? [...holes].find(([end, start]) => start <= time && time < end)?.[0] ?? time
       const to = from + (rejected?.duration ?? 0)
       const when = performance.now()
       // silence has taken the place of what was left out of a film drawn here, so nothing there is damaged
@@ -1054,12 +1062,6 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     const soundless = () => !!pictures && (silent || readDone
       || (pictures.audioBlocked && !pictures.ended && pictures.horizon > bufferAnchor() && !inHand()))
 
-    /**
-     * The stretches with neither a picture nor sound: where each one ends, and where it begins. A recording has one
-     * where two parts were joined whose clock jumps ahead. `buffered` does not show it, since libav lets a packet of
-     * each track last as long as the jump.
-     */
-    const holes = new Map<number, number>()
     /** Notes one, together with those that it touches or holds. The reader finds other ends when it comes from elsewhere. */
     const addHole = (start: number, end: number) => {
       for (const [otherEnd, otherStart] of holes) {
