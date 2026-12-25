@@ -1620,6 +1620,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       if (seeking || preparing > 0 || dragTimer !== undefined || failedAt !== undefined || reanchorOnPump) return
       if (pictures) {
         if (paused || !pending || pending.silent || pictures.next === undefined) return
+        // the browser tells of a jump a moment later, and what is loaded is still for the place before it
+        if (videoElement.seeking && Math.abs(time - lastSeekPosition) > 0.001) return
         const next = Math.min(pending.pts, pictures.next)
         return next - time > HOLE ? next : undefined
       }
