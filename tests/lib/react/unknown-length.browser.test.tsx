@@ -34,5 +34,5 @@ it('shows a raw film without sound as the film it is, and jumps to what is not l
   await expect.poll(() => video().readyState).toBeGreaterThan(2)
   expect(video().currentTime).toBe(8)
   // from here on it is known better
-  expect(Math.abs(video().duration - 16)).toBeLessThan(3)
+  await expect.poll(() => Math.abs(video().duration - 16)).toBeLessThan(3)
 })
