@@ -11,11 +11,13 @@ import { useSetting } from '../settings'
 
 /**
  * Mounted video layer controller returned by {@link VideoLayer}. Pass `bufferedEnd: true` to opt into
- * `run.bufferedEnd` and `buffered-end` when an earlier seek-back run coalesces into a retained EOF range.
+ * `run.bufferedEnd` and `buffered-end` when an earlier seek-back run coalesces into a retained EOF range, and as
+ * `loadAhead` how many seconds of the film it needs ahead of the playhead, where the player would load less by itself.
  */
-export type VideoLayerInstance =
-  | { onOutput: (output: CorePlaybackOutput) => void, destroy: () => void, bufferedEnd?: false }
-  | { onOutput: (output: PlaybackOutput) => void, destroy: () => void, bufferedEnd: true }
+export type VideoLayerInstance = { destroy: () => void, loadAhead?: number } & (
+  | { onOutput: (output: CorePlaybackOutput) => void, bufferedEnd?: false }
+  | { onOutput: (output: PlaybackOutput) => void, bufferedEnd: true }
+)
 
 /**
  * Enhance a local picture while the video keeps its clock, sound and controls. The canvas starts hidden.
@@ -115,7 +117,7 @@ export const VideoLayerCanvas = ({ video, tap, mount }: { video: HTMLVideoElemen
     const detach = tap.attachVideo((output) => {
       if (softwareSurfaces.has(video)) return close()
       try { (layer?.onOutput as ((output: PlaybackOutput) => void) | undefined)?.(output) } catch (error) { failed(error) }
-    }, { bufferedEnd: !!layer.bufferedEnd })
+    }, { bufferedEnd: !!layer.bufferedEnd, loadAhead: layer.loadAhead })
     return () => { detach(); close() }
   }, [video, tap, mount])
 

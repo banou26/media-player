@@ -610,6 +610,8 @@ const layer: VideoLayer = ({ video, canvas }) => createRenderer({ video, canvas 
 The renderer returns `onOutput` and `destroy`. Its canvas starts hidden above the video, under the controls
 and subtitles. Set `canvas.hidden = false` when a replacement picture is ready and hide it again on gaps
 or errors. Leave playback and timing with `video`. A renderer that throws is disconnected and hidden.
+One that prepares its pictures ahead of time can also return `loadAhead`, how many seconds of the film it needs
+ahead of the playhead. The player loads 30 by itself, or what its own `loadAhead` prop says, and of more than 30 at most 100 MB.
 
 `onOutput` receives the same `init`, `run`, `fragment` and `end` messages as `startPlayback` in the engine.
 Copy any bytes you keep or transfer. Playback owns the buffers. A layer attached partway through a run
