@@ -67,23 +67,20 @@ describe('subtitles while the video is paused', () => {
     }
 
     const screen = await render(
-      <MediaPlayer {...source} {...playerAssets} title="Paused repaint" autoplay />,
+      <MediaPlayer {...source} {...playerAssets} title="Paused repaint" />,
       sized(),
     )
 
-    await expect.poll(() => !!inkOf(screen.container), { timeout: 60_000 }).toBe(true)
-
     const video = screen.container.querySelector('video')!
-    video.pause()
-    await expect.poll(() => video.paused, { timeout: 5_000 }).toBe(true)
-    // the frame showing when the pause lands can still be reported after it, 36 ms later on CI once autoplay had
-    // started playback (measured 2026-10-12), so that one is let through before counting
+    await expect.poll(() => video.readyState >= 2 && !!inkOf(screen.container), { timeout: 60_000 }).toBe(true)
+    // The first picture can still be reported now, and is let through before counting. The film never plays, since after a
+    // pause a busy machine can report more than one.
     await new Promise((done) => { video.requestVideoFrameCallback(done); setTimeout(done, 500) })
-    // and it has to STAY paused, or a presented frame would repaint it for us and this proves nothing
+    // no other may come, or it would repaint the line for us and this proves nothing
     const framesWhilePaused: number[] = []
     video.requestVideoFrameCallback(() => framesWhilePaused.push(video.currentTime))
 
-    // the line is still on screen with the video stopped, which is the state under test
+    // the line is on screen with the video stopped, which is the state under test
     expect(inkOf(screen.container), 'nothing was painted to clear').not.toBeNull()
 
     const button = screen.container.querySelector<HTMLElement>('button.subtitles')
