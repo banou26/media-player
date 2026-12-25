@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vite-plus/test'
+import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { server } from 'vite-plus/test/browser'
 
 import { startPlayback } from '../../../src/lib/engine'
@@ -100,4 +100,12 @@ it.skipIf(server.browser === 'firefox')('shows the picture in step where more of
   })
   await expect.poll(() => video.currentTime, { timeout: 10_000 }).toBeGreaterThan(2.5)
   expect(Math.abs(picture() - video.currentTime)).toBeLessThan(0.2)
+}, 15_000)
+
+it('puts no silence where the sound only comes later, since the pictures before it are more than the reader may keep', async () => {
+  const change = vi.spyOn(SourceBuffer.prototype, 'changeType')
+  cleanups.push(() => change.mockRestore())
+  const { video } = await play(() => false, ({ pad }) => pad(PICTURE, 850_000))
+  await expect.poll(() => video.currentTime, { timeout: 10_000 }).toBeGreaterThan(1.2)
+  expect(change).not.toHaveBeenCalled()
 }, 15_000)

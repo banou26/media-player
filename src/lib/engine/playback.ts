@@ -1039,10 +1039,12 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     const overAt = (time: number) => !pictures || namedEnd - time < 0.1
     /**
      * Whether no sound comes for a picture drawn here: the file has none, or none left, or its reader found none in all
-     * it may hold back for the pictures, and those are not late.
+     * it may hold back for the pictures, and those are not late. That is 1.6 s of a 1080p ProRes film, whose sound comes
+     * with the next pictures, so what is in hand is used up first: WebKit 26.5 stops its clock for 0.1 to 0.2 s where
+     * sound replaces silence (2026-12-25).
      */
     const soundless = () => !!pictures && (silent || readDone
-      || (pictures.audioBlocked && !pictures.ended && pictures.horizon > bufferAnchor()))
+      || (pictures.audioBlocked && !pictures.ended && pictures.horizon > bufferAnchor() && runwayFrom(bufferAnchor()) < 0.5))
 
     /**
      * The stretches with neither a picture nor sound: where each one ends, and where it begins. A recording has one
