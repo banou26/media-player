@@ -4,7 +4,7 @@ import type { Folder, Library, Media, Page } from './library'
 import type { Playback, Reconnect } from './use-playback'
 
 import { useEffect, useRef, useState } from 'react'
-import { showDirectoryPicker, showOpenFilePicker } from '@banou/ponyfill/file-system'
+import { getAsFileSystemHandle, showDirectoryPicker, showOpenFilePicker } from '@banou/ponyfill/file-system'
 
 import { warmDecoder } from '../asset-urls'
 import { asFile, canRead, importFiles, isFolder, isSubtitle, networkItem, requestRead, scanFolder } from './files'
@@ -243,19 +243,13 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
     for (const item of picked) if (item && isFolder(item)) await openFolder(item, destination)
     const files = picked.filter(item => item && !isFolder(item)) as LocalFile[]
     if (files.length) await openFiles(files, destination)
-    if (!picked.length || picked.includes(null)) notify('Choose a folder with Add folder.')
+    if (!picked.length || picked.includes(null)) notify('Could not read the files. Choose them again.')
   }
 
   return { chooseFiles, openFiles, chooseFolder, choosePlaylist, chooseSubtitles, importList, refresh, link, drop, scanning, stop }
 }
 
-type DropItem = DataTransferItem & { getAsFileSystemHandle?: () => Promise<FileSystemHandle | null> }
-
-/** Every handle request must begin in the drop event, before the first await. A folder without a handle is null. */
-const droppedEntries = (transfer: DataTransfer) => {
-  const items: DropItem[] = Array.from(transfer.items).filter(item => item.kind === 'file')
-  return Promise.all(items.map(async item => {
-    const file = item.webkitGetAsEntry()?.isDirectory ? null : item.getAsFile()
-    try { return (await item.getAsFileSystemHandle?.() ?? file) as Entry | null } catch { return file }
-  }))
-}
+/** Every handle request must begin in the drop event, before the first await. What cannot be read is null. */
+const droppedEntries = (transfer: DataTransfer) =>
+  Promise.all(Array.from(transfer.items).filter(item => item.kind === 'file')
+    .map(item => getAsFileSystemHandle(item).catch(() => null) as Promise<Entry | null>))
