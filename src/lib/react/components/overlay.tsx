@@ -145,7 +145,7 @@ export const Overlay = ({ onSubtitleRef, subtitleOverlay }: {
    * not loaded, or something that may be over at once.
    */
   const wait = usePlayer(({ size, ready, details, seekingTo }) => {
-    // asked itself, since the store hears late that a film has started, and in Safari never what a film has loaded
+    // asked itself, since the store hears late that a film has started
     const media = player.target?.media as PlayerMedia | undefined
     if (!media) return
     const { paused, readyState, duration, seeking, currentTime, buffered } = media
