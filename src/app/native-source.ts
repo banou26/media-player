@@ -2,6 +2,7 @@ import type Hls from 'hls.js'
 
 import { isUnheard } from '../lib/engine/black-picture'
 import { isBusy } from '../lib/utils/source'
+import { decodeSong } from './decoded-song'
 import { ask, isOffline, rest } from './links'
 
 /** Seconds before each new try. A server that has answered after all of them has nothing that plays. */
@@ -12,7 +13,8 @@ const SETTLED_MS = 60_000
 export type Trouble = 'lost' | 'failed'
 
 /**
- * Plays a file or a link with what the browser has. A link that had loaded goes on where it was after an outage.
+ * Plays a file or a link with what the browser has, and a song that it cannot play through our own decoder. A link that
+ * had loaded goes on where it was after an outage.
  * `report` hears of trouble once what had loaded has been played.
  */
 export const playNative = (
@@ -26,6 +28,9 @@ export const playNative = (
   let own = !stream || 'webkitShowPlaybackTargetPicker' in element
   let hls: Hls | undefined
   let undecodable = false
+  // whether our own decoder has taken over
+  let decoding = false
+  let closeDecoder = () => {}
   let loaded = false
   let anew = false
   let place = 0
@@ -86,7 +91,8 @@ export const playNative = (
     const opened = !own && await openStream().catch(() => false)
     if (signal.aborted) return
     if (!opened) {
-      element.src = url
+      if (decoding) closeDecoder = decodeSong(element, input)
+      else element.src = url
       if (place) element.currentTime = place
     }
     start()
@@ -129,6 +135,10 @@ export const playNative = (
       // the browser's own player needs no leave from the server to read a stream
       own = true
       await open()
+    } else if (!decoding) {
+      decoding = true
+      loaded = false
+      await open()
     } else giveUp()
     trying = false
   }
@@ -136,13 +146,16 @@ export const playNative = (
   // Chromium pauses what fails, and tells so after the error
   let dropped = false
   const events: Record<string, () => void> = {
+    // so Safari opens FLAC in Ogg, and then waits for ever
+    loadedmetadata: () => { if (!element.duration) void recover() },
     loadeddata: () => {
       loaded = anew = true
       set()
     },
     waiting: tell, playing: tell, canplay: tell,
     error: () => {
-      if (isUnheard(element.error)) return
+      // what the browser reads by itself plays on
+      if (isUnheard(element.error) && !decoding) return
       dropped = wanted && element.paused
       void recover()
     },
@@ -168,11 +181,22 @@ export const playNative = (
     },
   }
   for (const [type, act] of Object.entries(events)) element.addEventListener(type, act, { signal })
+  // Safari stands still at damage in an M4A, and in a song that it takes for an MP3 over the tag in front of it
+  let stood = NaN
+  const watch = setInterval(() => {
+    const { localName, currentTime, paused, readyState } = element
+    // a film can have a reason to: Chromium stops a silent one that nobody sees
+    const plays = localName === 'audio' && !paused && readyState > HTMLMediaElement.HAVE_CURRENT_DATA
+    if (plays && currentTime === stood && !decoding) void recover()
+    stood = plays ? currentTime : NaN
+  }, 1000)
   void open()
 
   return () => {
     closing.abort()
+    clearInterval(watch)
     hls?.destroy()
+    closeDecoder()
     element.pause()
     element.removeAttribute('src')
     element.load()

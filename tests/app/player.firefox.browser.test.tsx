@@ -5,6 +5,7 @@ import { expect, it, vi } from 'vite-plus/test'
 import { userEvent } from 'vite-plus/test/browser'
 import { render } from 'vitest-browser-react'
 
+import { decodeSong } from '../../src/app/decoded-song'
 import { playNative } from '../../src/app/native-source'
 import { PlayerView } from '../../src/app/player'
 import { Workspace } from '../../src/app/workspace'
@@ -54,3 +55,27 @@ it('plays a song to its end with no sound output', async () => {
   expect(report).not.toHaveBeenCalledWith('failed')
   close()
 }, 20_000)
+
+it('plays a song through our decoder to its end, or says that it cannot where there is no sound output', async () => {
+  const song = new File([await (await fetch('/song.wma')).blob()], 'Song.wma')
+  const audio = document.createElement('audio')
+  const report = vi.fn()
+  const failed = () => report.mock.lastCall?.[0] === 'failed'
+  // or it may not start by itself
+  await userEvent.click(document.body)
+  const close = playNative(audio, song, { play: true, report })
+  await expect.poll(() => audio.currentTime > 0 || failed()).toBe(true)
+  audio.currentTime = 89
+  await expect.poll(() => audio.ended || failed()).toBe(true)
+  close()
+})
+
+it('begins a song that our decoder plays where it was told to before there was any sound', async () => {
+  const audio = document.createElement('audio')
+  // which does not say how long it is
+  const close = decodeSong(audio, new File([await (await fetch('/song.thd')).blob()], 'Song.thd'))
+  audio.currentTime = 3
+  await expect.poll(() => audio.readyState).toBeGreaterThan(HTMLMediaElement.HAVE_CURRENT_DATA)
+  expect(audio.currentTime).toBe(3)
+  close()
+})
