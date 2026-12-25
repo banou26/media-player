@@ -379,6 +379,8 @@ export const cancelStart = (video: HTMLVideoElement) => {
  */
 type Damage = {
   length: number, from: number, to: number, when: number, count: number, spots: { from: number, to: number }[], software?: boolean
+  /** Whether the browser ever had a picture of it to show. */
+  seen?: boolean
 }
 const damages = new WeakMap<HTMLVideoElement, Damage>()
 
@@ -639,7 +641,13 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       const again = when - damage.when < SAME_FAILURE_MS && places.some((place) => place.to > from - 0.5 && place.from < to + 0.5)
       const count = again ? damage.count + 1 : 1
       const more = count - (rejected ? 2 : 3)
-      if (count > 1 && open && mode === 'auto' && /^avc/.test(videoCodec)) damage.software = true
+      // Shows nothing of the film, though some of it was left out. Chrome 160 on Linux says that it can decode HEVC with an
+      // NVIDIA card, and cannot (2026-12-25)
+      const blind = more > 0 && !!videoCodec && !damage.seen && !/audio/i.test(videoElement.error?.message ?? '')
+      if (mode === 'auto' && !software && (blind || count > 1 && open && /^avc/.test(videoCodec))) {
+        damage.software = true
+        damage.spots = []
+      }
       // a decoder that does not even start says nothing of the film
       else if (more >= 0 && (rejected || accepted)) {
         damage.spots.push({ from, to: (again ? Math.max(from, damage.from) : from) + Math.max(0, 2 ** (more - 1) - 1) })
@@ -747,6 +755,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     // Pushed AFTER the load() reset so reversed teardown detaches the error listener first.
     videoElement.addEventListener('error', onElementError)
     teardown.push(() => videoElement.removeEventListener('error', onElementError))
+    videoElement.addEventListener('loadeddata', () => { damage.seen = true }, { once: true })
     for (const type of ['timeupdate', 'pause', 'ended']) {
       videoElement.addEventListener(type, onFalseEnd, true)
       teardown.push(() => videoElement.removeEventListener(type, onFalseEnd, true))

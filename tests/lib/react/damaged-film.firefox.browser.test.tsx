@@ -127,6 +127,30 @@ describe('a film with damaged spots', () => {
   }, 150_000)
 })
 
+// as Chrome 160 on Linux with HEVC and an NVIDIA card, which says before that it can
+it('decodes a film itself of which the browser can show nothing', async () => {
+  const silenced = vi.spyOn(SourceBuffer.prototype, 'changeType')
+  const append = SourceBuffer.prototype.appendBuffer
+  vi.spyOn(SourceBuffer.prototype, 'appendBuffer').mockImplementation(function (this: SourceBuffer, data) {
+    if (document.querySelector('[data-software-video]')) return append.call(this, data)
+    const bytes = new Uint8Array(data as ArrayBuffer).slice()
+    const view = new DataView(bytes.buffer)
+    for (let box = 0; box < bytes.length; box += view.getUint32(box)) {
+      if (view.getUint32(box + 4) !== 0x6d646174) continue
+      // the first picture in there, behind what else H.264 may begin with
+      let unit = box + 8
+      while (![1, 5].includes(bytes[unit + 4]! & 31)) unit += 4 + view.getUint32(unit)
+      for (let i = 5; i < 35; i++) bytes[unit + i] = i * 73 + 19
+    }
+    append.call(this, bytes)
+  })
+  const { container, video, message } = await play(0, () => {})
+  await expect.poll(() => video.currentTime, wait).toBeGreaterThan(2)
+  expect(container.querySelector('[data-software-video]')).not.toBeNull()
+  expect(message()).toBeUndefined()
+  expect(silenced).not.toHaveBeenCalled()
+}, 150_000)
+
 // Behind such a keyframe the pictures refer to ones that a decoder has not seen after a jump. Chromium's fails there.
 it('goes on where the viewer jumped to in a film whose keyframes are followed by pictures from before them', async () => {
   const { video, message } = await play(0, () => {}, { name: 'open-groups.mkv' })
