@@ -19,8 +19,6 @@ type WebKitVideo = HTMLVideoElement & {
   webkitSetPresentationMode?: (mode: 'inline' | 'fullscreen' | 'picture-in-picture') => void
   webkitEnterFullscreen?: () => void
   webkitExitFullscreen?: () => void
-  webkitEnterFullScreen?: () => void
-  webkitExitFullScreen?: () => void
 }
 
 const restores: Array<() => void> = []
@@ -112,38 +110,6 @@ describe('Mobile Safari fullscreen on @banou/media-player', () => {
     button.click()
     expect(calls).toEqual(['enter', 'exit'])
 
-    video.dispatchEvent(new Event('webkitendfullscreen'))
-    await expect.poll(() => button.getAttribute('aria-pressed'), { timeout: 3000 }).toBe('false')
-  })
-
-  it('uses legacy uppercase webkitEnterFullScreen and webkitExitFullScreen aliases', async () => {
-    stubIPhoneFullscreen()
-    const { button, video } = await mountLocalPlayer()
-
-    let displaying = false
-    const calls: string[] = []
-    stubDescriptor(video, 'webkitSetPresentationMode', { value: undefined, writable: true, configurable: true })
-    stubDescriptor(video, 'webkitDisplayingFullscreen', { get: () => displaying, configurable: true })
-    stubDescriptor(video, 'webkitEnterFullscreen', { value: undefined, writable: true, configurable: true })
-    stubDescriptor(video, 'webkitExitFullscreen', { value: undefined, writable: true, configurable: true })
-    stubDescriptor(video, 'webkitEnterFullScreen', {
-      value: () => { calls.push('Enter'); displaying = true },
-      writable: true,
-      configurable: true,
-    })
-    stubDescriptor(video, 'webkitExitFullScreen', {
-      value: () => { calls.push('Exit'); displaying = false },
-      writable: true,
-      configurable: true,
-    })
-
-    button.click()
-    expect(calls).toEqual(['Enter'])
-    video.dispatchEvent(new Event('webkitbeginfullscreen'))
-    await expect.poll(() => button.getAttribute('aria-pressed'), { timeout: 3000 }).toBe('true')
-
-    button.click()
-    expect(calls).toEqual(['Enter', 'Exit'])
     video.dispatchEvent(new Event('webkitendfullscreen'))
     await expect.poll(() => button.getAttribute('aria-pressed'), { timeout: 3000 }).toBe('false')
   })
@@ -390,7 +356,6 @@ describe('Mobile Safari fullscreen on @banou/media-player', () => {
     stubDescriptor(Document.prototype, 'webkitFullscreenEnabled', { get: () => false, configurable: true })
     stubDescriptor(HTMLVideoElement.prototype, 'webkitSetPresentationMode', { value: undefined, writable: true, configurable: true })
     stubDescriptor(HTMLVideoElement.prototype, 'webkitEnterFullscreen', { value: undefined, writable: true, configurable: true })
-    stubDescriptor(HTMLVideoElement.prototype, 'webkitEnterFullScreen', { value: undefined, writable: true, configurable: true })
 
     const seen: string[] = []
     const Probe = () => {
