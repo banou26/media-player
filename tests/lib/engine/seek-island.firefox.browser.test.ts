@@ -171,4 +171,6 @@ it('plays from a seek back to where the remuxer was positioned once the browser 
   await new Promise((done) => sourceBuffer.addEventListener('updateend', done, { once: true }))
   video.currentTime = 0
   await expect.poll(() => video.currentTime, { timeout: 8_000 }).toBeGreaterThan(1)
+  // and did not jump over a hole there
+  expect(covers(video, 0.5)).toBe(true)
 })
