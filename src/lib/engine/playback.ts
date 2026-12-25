@@ -377,10 +377,14 @@ export const cancelStart = (video: HTMLVideoElement) => {
  */
 type Damage = {
   length: number, from: number, to: number, when: number, count: number, spots: { from: number, to: number }[], software?: boolean
+  /** Where the playhead was at the first failure of the row, before it went on behind what is left out. */
+  began: number
   /** Whether the browser ever had a picture of it to show. */
   seen?: boolean
 }
 const damages = new WeakMap<HTMLVideoElement, Damage>()
+/** The formats that a browser said it can decode, and then showed nothing of a film in. */
+const unseen = new Set<string>()
 
 /** Opens a file and plays it on an element. A newer start on the same element wins: one still opening rejects with `Cancelled`. */
 export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackController> => {
@@ -404,7 +408,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
   }
   latestStart.set(videoElement, start)
   const known = damages.get(videoElement)
-  const damage: Damage = known?.length === length ? known : { length, from: -1, to: -1, when: 0, count: 0, spots: [] }
+  const damage: Damage = known?.length === length ? known : { length, from: -1, to: -1, when: 0, count: 0, spots: [], began: 0 }
   damages.set(videoElement, damage)
   const mode = options.videoDecode ?? 'auto'
   let software = mode === 'software' || !!damage.software
@@ -639,12 +643,18 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       const again = when - damage.when < SAME_FAILURE_MS && places.some((place) => place.to > from - 0.5 && place.from < to + 0.5)
       const count = again ? damage.count + 1 : 1
       const more = count - (rejected ? 2 : 3)
+      if (!again) damage.began = time
       // Shows nothing of the film, though some of it was left out. Chrome 160 on Linux says that it can decode HEVC with an
-      // NVIDIA card, and cannot (2026-12-25)
-      const blind = more > 0 && !!videoCodec && !damage.seen && !/audio/i.test(videoElement.error?.message ?? '')
-      if (mode === 'auto' && !software && (blind || count > 1 && open && /^avc/.test(videoCodec))) {
+      // NVIDIA card, and cannot (2026-12-25). The next film in that format needs no more than one failure
+      const format = videoCodec?.slice(0, 4) ?? ''
+      const blind = (damage.spots.length > 0 || unseen.has(format)) && !!format && !damage.seen && !/audio/i.test(videoElement.error?.message ?? '')
+      if (mode === 'auto' && !software && (blind || count > 1 && open && /^avc/.test(format))) {
         damage.software = true
         damage.spots = []
+        if (blind) {
+          unseen.add(format)
+          videoElement.currentTime = damage.began
+        }
       }
       // a decoder that does not even start says nothing of the film
       else if (more >= 0 && (rejected || accepted)) {
