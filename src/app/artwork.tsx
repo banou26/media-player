@@ -67,17 +67,26 @@ const keyframe = async (file: File, signal: AbortSignal) => {
   signal.throwIfAborted()
   const publicPath = await libavPath()
   signal.throwIfAborted()
+  let left = Infinity
   const reader = await makeThumbnailer({
     publicPath, workerUrl: libavWorkerUrl, workerOptions: { type: 'module' }, length: file.size,
     read: (offset, size) => {
       signal.throwIfAborted()
+      if ((left -= size) < 0) throw new Error('Too far')
       return file.slice(offset, offset + size).arrayBuffer()
     },
   })
   const decode = async () => {
     signal.throwIfAborted()
-    const { duration } = await reader.init()
-    const bitmap = await createImageBitmap(new Blob([await reader.readKeyframe(Math.min(duration * 0.18, 90))], { type: 'image/png' }))
+    const { duration, indexes } = await reader.init()
+    const place = Math.min(duration * 0.18, 90)
+    // a film that was cut off has no index, and some are read from their start to the place then, 200 MB at 40 Mbit/s
+    left = 32 << 20
+    const picture = await reader.readKeyframe(indexes.find(({ timestamp }) => timestamp >= place)?.timestamp ?? place).catch(() => {
+      left = Infinity
+      return reader.readKeyframe(0)
+    })
+    const bitmap = await createImageBitmap(new Blob([picture], { type: 'image/png' }))
     try { return { image: snapshot(bitmap, bitmap.width, bitmap.height), duration } }
     finally { bitmap.close() }
   }
