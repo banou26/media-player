@@ -82,11 +82,17 @@ it('ends a film without sound after a jump close to its end', async () => {
   await expect.poll(() => video.ended, { timeout: 8_000 }).toBe(true)
 }, 20_000)
 
+it('plays a film without sound to its end in time on a computer much too slow for its picture', async () => {
+  const { video } = await play(() => true, undefined, undefined, slowDecoder(500))
+  await expect.poll(() => video.currentTime, { timeout: 10_000 }).toBeGreaterThan(0)
+  await expect.poll(() => video.ended, { timeout: 8_000 }).toBe(true)
+}, 20_000)
+
 it('starts a film at once though its sound begins later', async () => {
   const { video, picture } = await play(({ time }) => time < 1.5)
   await expect.poll(() => video.currentTime, { timeout: 5000 }).toBeGreaterThan(0.5)
   expect(video.currentTime).toBeLessThan(1.5)
-  expect(Math.abs(picture() - video.currentTime)).toBeLessThan(0.2)
+  await expect.poll(() => Math.abs(picture() - video.currentTime)).toBeLessThan(0.2)
   await expect.poll(() => video.ended, { timeout: 10_000 }).toBe(true)
 }, 15_000)
 

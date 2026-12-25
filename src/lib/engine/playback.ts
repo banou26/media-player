@@ -1392,8 +1392,9 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
               readDone = result.finished
             }
             const place = bufferAnchor()
-            // a file that was cut names its old length, and only a picture tells that the film goes this far
-            if (pictures.horizon <= place && !pictures.ended) return
+            // a file that was cut names its old length, and only a picture tells that the film goes as far as a jump led. From
+            // there on the clock does not wait for a slow decoder
+            if (pictures.horizon <= (place > filled ? place : lastSeekPosition) && !pictures.ended) return
             const end = pictures.end ?? namedEnd
             // the browser moves a playhead behind the last picture back to it, once the source ends there
             const from = filled > end + 0.01 ? Math.max(0, end - 0.1) : place > end ? filled : Math.max(filled, place)
