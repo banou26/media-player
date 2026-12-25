@@ -51,13 +51,17 @@ it('ends a film that was cut with its last picture, not where the file says that
   expect(video.duration - picture()).toBeLessThan(2.1)
 }, 15_000)
 
-it.each(['software-mpeg4.mkv', 'software-silent.mkv'])('ends %s with its last picture after a jump to where the file says that it goes on', async (name) => {
-  const { video, picture } = await play(() => false, async ({ nameLength }) => nameLength(300), name, slowDecoder(10))
-  await expect.poll(() => video.currentTime, { timeout: 10_000 }).toBeGreaterThan(0.5)
+it.each([['software-mpeg4.mkv', 0], ['software-silent.mkv', 0.5]])('ends %s with its last picture after a jump at %s s to where the file says that it goes on', async (name, at) => {
+  const { video, picture } = await play(({ time }) => time >= 1, async ({ packets, drop, nameLength }) => {
+    // its last picture ends at 2.041 s, and 2.041 - 0.1 is less than what a browser makes of it
+    packets.filter(({ track }) => track === PICTURE).slice(49).forEach(drop)
+    nameLength(300)
+  }, name, slowDecoder(10))
+  await expect.poll(() => video.currentTime, { timeout: 10_000 }).toBeGreaterThanOrEqual(at)
   video.currentTime = 240
   await expect.poll(() => video.ended, { timeout: 8_000 }).toBe(true)
-  expect(video.duration).toBeCloseTo(4, 1)
-  expect(picture()).toBeGreaterThan(3.9)
+  expect(video.duration).toBeCloseTo(2.041, 1)
+  expect(picture()).toBe(2)
 }, 20_000)
 
 it('ends a film without sound after a jump close to its end', async () => {
