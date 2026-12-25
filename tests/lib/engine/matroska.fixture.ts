@@ -27,6 +27,7 @@ export const openFilm = async (name: string) => {
   }
   let segment = 0
   let duration = 0
+  let first = 0
   let cluster = 0
   let group = 0
   const walk = (from: number, to: number) => {
@@ -37,6 +38,7 @@ export const openFilm = async (name: string) => {
       const end = start + size.value
       if (id.value === SEGMENT) segment = at
       if (id.value === DURATION) duration = start
+      if (id.value === CLUSTER) first ||= at
       if (id.value === BLOCK_GROUP) group = at
       if (id.value === TRACK_ENTRY) tracks.push({ element: at })
       if ([SEGMENT, INFO, TRACKS, CLUSTER, BLOCK_GROUP].includes(id.value)) walk(start, end)
@@ -55,16 +57,24 @@ export const openFilm = async (name: string) => {
   const drop = ({ element }: Pick<Packet, 'element'>) => { bytes[element] = VOID }
   /** Has the film say that it lasts this long, as one that was cut off names its old length. */
   const nameLength = (seconds: number) => { new DataView(bytes.buffer).setFloat64(duration, seconds * 1000) }
-  /** The film with one more keyframe behind its end. */
-  const append = async (track: number, time: number, data: Uint8Array<ArrayBuffer>) => {
+  /** The film up to a place, and behind it each of these packets with its data. */
+  const write = async (end: number, added: { track: number, time: number, key: boolean, data: Uint8Array<ArrayBuffer>[] }[]) => {
     // of eight bytes, the first being their marker
     const size = (value: number) => [1, 0, 0, 0, value >>> 24, value >>> 16, value >>> 8, value]
-    const block = [SIMPLE_BLOCK, ...size(data.length + 4), 128 | track, 0, 0, 128]
-    const packet = [TIMESTAMP, 0x82, time * 1000 >> 8, time * 1000, ...block]
-    const head = [0x1f, 0x43, 0xb6, 0x75, ...size(packet.length + data.length), ...packet]
     // all ones: the film goes on for as long as there is more of it
     bytes.fill(255, segment + 5, segment + 12)
-    return new Uint8Array(await new Blob([bytes, new Uint8Array(head), data]).arrayBuffer())
+    return new Uint8Array(await new Blob([bytes.subarray(0, end), ...added.flatMap(({ track, time, key, data }) => {
+      const length = data.reduce((sum, part) => sum + part.length, 0)
+      const block = [SIMPLE_BLOCK, ...size(length + 4), 128 | track, 0, 0, key ? 128 : 0]
+      const packet = [TIMESTAMP, 0x82, time * 1000 >> 8, time * 1000, ...block]
+      return [new Uint8Array([0x1f, 0x43, 0xb6, 0x75, ...size(packet.length + length), ...packet]), ...data]
+    })]).arrayBuffer())
   }
-  return { bytes, tracks, packets, drop, append, nameLength }
+  /** The film with one more keyframe behind its end. */
+  const append = (track: number, time: number, data: Uint8Array<ArrayBuffer>) => write(bytes.length, [{ track, time, key: true, data: [data] }])
+  /** The film with each packet of one track this much longer, which no decoder minds. */
+  const pad = (track: number, length: number) => write(first, packets.map((packet) => ({
+    ...packet, data: [bytes.subarray(packet.data, packet.data + packet.size), new Uint8Array(packet.track === track ? length : 0)],
+  })))
+  return { bytes, tracks, packets, drop, append, pad, nameLength }
 }
