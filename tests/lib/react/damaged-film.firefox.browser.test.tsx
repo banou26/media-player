@@ -79,7 +79,8 @@ describe('a film with damaged spots', () => {
       video.dispatchEvent(new Event('error'))
       await expect.poll(() => video.readyState, wait).toBe(HTMLMediaElement.HAVE_NOTHING)
     }
-    void video.play()
+    // the player starts the film anew behind the damaged place, which ends this call
+    void video.play().catch(() => {})
     await expect.poll(() => video.currentTime, wait).toBeGreaterThan(21)
   }, 150_000)
 

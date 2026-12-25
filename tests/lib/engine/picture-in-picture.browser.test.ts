@@ -281,7 +281,7 @@ describe('burn-in picture in picture', () => {
     expect(video.paused).toBe(true)
     expect(mirror.paused).toBe(true)
 
-    void mirror.play()
+    await mirror.play()
     await expect.poll(() => video.paused, { timeout: 2000 }).toBe(false)
   })
 
