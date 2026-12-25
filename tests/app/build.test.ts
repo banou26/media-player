@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import type { AddressInfo } from 'node:net'
 
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join } from 'node:path'
 import { chromium } from 'playwright'
@@ -23,6 +23,12 @@ it('keeps only files the build hashed for a year, by name and within the 100 rul
   const loaded = [...page.matchAll(/(?:src|href)="(\/assets\/[^"]+\.(?:js|css))"/g)].map(match => match[1])
   expect(loaded.length).toBeGreaterThan(1)
   expect(paths).toEqual(expect.arrayContaining(loaded))
+})
+
+it('has no development code of React, as deployed', () => {
+  const assets = join(outDir, 'assets')
+  const scripts = readdirSync(assets).filter(name => name.endsWith('.js')).map(name => readFileSync(join(assets, name), 'utf8'))
+  expect(scripts.filter(script => script.includes('React DevTools')).length).toBe(0)
 })
 
 const TYPES: Record<string, string> = { '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm' }

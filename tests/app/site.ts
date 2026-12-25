@@ -18,8 +18,14 @@ export default async (project: TestProject) => {
   const root = join(import.meta.dirname, '../..')
   const outDir = mkdtempSync(join(tmpdir(), 'fkn-player-site-'))
   const config = { root, configFile: join(root, 'vite.config.ts'), logLevel: 'error' as const, build: { outDir, emptyOutDir: true } }
-  await build(config)
-  project.onTestsRerun(async () => { await build(config) })
+  const site = async () => {
+    const { NODE_ENV } = process.env
+    // Vitest's own says 'test', which builds the site with React's development code
+    process.env.NODE_ENV = 'production'
+    try { await build(config) } finally { process.env.NODE_ENV = NODE_ENV }
+  }
+  await site()
+  project.onTestsRerun(site)
   const server = await preview({ ...config, preview: { host: '127.0.0.1', port: 0 } })
   project.provide('site', { root: outDir, url: server.resolvedUrls!.local[0]! })
   return async () => {
