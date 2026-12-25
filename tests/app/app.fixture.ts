@@ -34,19 +34,10 @@ afterAll(async () => {
   rmSync(work, { recursive: true, force: true })
 })
 
-/** WebKit keeps no files in a private window, and gives every other profile the same ones. */
-const webkitContext = async (options: BrowserContextOptions) => {
-  const context = await webkit.launchPersistentContext(mkdtempSync(join(work, 'profile-')), options)
-  const page = await context.newPage()
-  await page.goto('/player.webmanifest')
-  await page.evaluate(async () => {
-    const root = await navigator.storage.getDirectory()
-    for await (const name of (root as unknown as { keys: () => AsyncIterable<string> }).keys()) await root.removeEntry(name, { recursive: true })
-    for (const { name } of await indexedDB.databases()) indexedDB.deleteDatabase(name!)
-    localStorage.clear()
-  })
-  await page.close()
-  return context
+/** WebKit keeps no files in a private window, and gives all other profiles in one home folder the same ones. */
+const webkitContext = (options: BrowserContextOptions) => {
+  const home = mkdtempSync(join(work, 'home-'))
+  return webkit.launchPersistentContext(home, { ...options, env: { ...process.env, CFFIXED_USER_HOME: home } })
 }
 
 export const withPage = async (check: (page: Page) => Promise<void>, suffix = '', hasTouch = false) => {
