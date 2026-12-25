@@ -2,6 +2,8 @@
 export type Packet = { element: number, data: number, size: number, track: number, time: number, key: boolean }
 
 const SEGMENT = 0x18538067
+const INFO = 0x1549a966
+const DURATION = 0x4489
 const TRACKS = 0x1654ae6b
 const TRACK_ENTRY = 0xae
 const CLUSTER = 0x1f43b675
@@ -24,6 +26,7 @@ export const openFilm = async (name: string) => {
     return { value, length }
   }
   let segment = 0
+  let duration = 0
   let cluster = 0
   let group = 0
   const walk = (from: number, to: number) => {
@@ -33,9 +36,10 @@ export const openFilm = async (name: string) => {
       const start = at + id.length + size.length
       const end = start + size.value
       if (id.value === SEGMENT) segment = at
+      if (id.value === DURATION) duration = start
       if (id.value === BLOCK_GROUP) group = at
       if (id.value === TRACK_ENTRY) tracks.push({ element: at })
-      if ([SEGMENT, TRACKS, CLUSTER, BLOCK_GROUP].includes(id.value)) walk(start, end)
+      if ([SEGMENT, INFO, TRACKS, CLUSTER, BLOCK_GROUP].includes(id.value)) walk(start, end)
       if (id.value === TIMESTAMP) cluster = bytes.subarray(start, end).reduce((time, byte) => time * 256 + byte, 0)
       if (id.value === SIMPLE_BLOCK || id.value === BLOCK) {
         const view = new DataView(bytes.buffer, start)
@@ -49,6 +53,8 @@ export const openFilm = async (name: string) => {
   }
   walk(0, bytes.length)
   const drop = ({ element }: Pick<Packet, 'element'>) => { bytes[element] = VOID }
+  /** Has the film say that it lasts this long, as one that was cut off names its old length. */
+  const nameLength = (seconds: number) => { new DataView(bytes.buffer).setFloat64(duration, seconds * 1000) }
   /** The film with one more keyframe behind its end. */
   const append = async (track: number, time: number, data: Uint8Array<ArrayBuffer>) => {
     // of eight bytes, the first being their marker
@@ -60,5 +66,5 @@ export const openFilm = async (name: string) => {
     bytes.fill(255, segment + 5, segment + 12)
     return new Uint8Array(await new Blob([bytes, new Uint8Array(head), data]).arrayBuffer())
   }
-  return { bytes, tracks, packets, drop, append }
+  return { bytes, tracks, packets, drop, append, nameLength }
 }
