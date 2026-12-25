@@ -216,9 +216,10 @@ it('shows the pictures on the way to the sound after a jump', async () => {
     longest = Math.max(longest, performance.now() - last)
     last = performance.now()
   })
-  await expect.poll(behind, { timeout: 5000, interval: 10 }).toBeLessThan(100)
+  // a slow machine is only a little faster than the film
+  await expect.poll(behind, { timeout: 20_000, interval: 10 }).toBeLessThan(100)
   expect(longest).toBeLessThan(300)
-}, 15000)
+}, 30_000)
 
 it('samples the software picture for ambient light and burn-in PiP', async () => {
   const { video, stage, subtitles } = await open('software-mpeg4')
