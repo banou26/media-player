@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { SUBTITLES_OFF, createSubtitleRenderer } from '../../../src/lib/engine/subtitles'
 import { ink, readSurface } from '../react/subtitle-surface.fixture'
 import { playerAssets } from '../../../src/asset-urls'
+import { trackHeader } from './subtitle-track.fixture'
 
 /**
  * Turning subtitles off clears the picture even when jassub is still drawing the previous frame, and turning them on
@@ -29,14 +30,7 @@ const HEADER = [
 ].join('\r\n')
 
 const FRAGMENTS: SubtitleFragment[] = [
-  {
-    type: 'header',
-    streamIndex: 0,
-    content: HEADER,
-    format: ['Layer', 'Start', 'End', 'Style', 'Name', 'MarginL', 'MarginR', 'MarginV', 'Effect', 'Text'],
-    language: 'eng',
-    title: 'English',
-  },
+  trackHeader(HEADER),
   { type: 'dialogue', streamIndex: 0, start: 0, end: 4000, dialogueIndex: 0, layer: 0, content: '0,0,Default,,0,0,0,,HHHHHHHH', fields: {} },
 ]
 

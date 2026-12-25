@@ -1,10 +1,9 @@
-import type { SubtitleFragment } from 'libav-wasm/build/worker'
-
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 
 import { playerAssets } from '../../../src/asset-urls'
 import { createSubtitleRenderer } from '../../../src/lib/engine/subtitles'
 import { ink, readSurface } from '../react/subtitle-surface.fixture'
+import { trackHeader } from './subtitle-track.fixture'
 
 const FORMAT = ['Layer', 'Start', 'End', 'Style', 'Name', 'MarginL', 'MarginR', 'MarginV', 'Effect', 'Text']
 const HEADER = [
@@ -21,7 +20,7 @@ const HEADER = [
   `Format: ${FORMAT.join(', ')}`,
 ].join('\r\n')
 
-const header: SubtitleFragment = { type: 'header', streamIndex: 0, content: HEADER, format: FORMAT, language: 'eng', title: 'English' }
+const header = trackHeader(HEADER)
 
 const cleanups: (() => void)[] = []
 afterEach(() => { while (cleanups.length) cleanups.pop()?.() })
