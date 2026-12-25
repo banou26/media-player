@@ -315,7 +315,8 @@ describe('ManagedMediaSource fallback on engines without MediaSource', () => {
     await wait(200)
     expect(extraRuns).toBe(0)
 
-    // Simulate the user agent evicting forward data [4, 25) while playhead sits at 0.
+    // Simulate the user agent evicting forward data [4, 25) while playhead sits at 0. The player may still be adding to it.
+    await expect.poll(() => sb.updating).toBe(false)
     await new Promise<void>((resolve) => {
       sb.addEventListener('updateend', () => resolve(), { once: true })
       sb.remove(4, 25)
