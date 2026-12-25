@@ -171,7 +171,8 @@ describe('the chrome going idle', () => {
       clientX: left + width / 2, clientY: top + 40, bubbles: true, pointerId: 1, pointerType: 'mouse',
     }))
 
-    await untilHidden(container, 'the chrome never goes idle any more')
+    await passTheDelay()
+    expect(chromeOf(container).className, 'the chrome never goes idle any more').toContain('hide')
   }, 20_000)
 
   // as the next film of a queue does
