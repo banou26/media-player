@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { attachVolumeNormalizer } from '../../audio/volume-normalizer'
 import { canSwitchRouted, chooseSoundOutput, chosenSoundOutput, subscribeSoundOutput } from '../../audio/sound-output'
 import { startLoudnessAnalysis } from '../../audio/loudness-analysis'
-import { isAppleWebKit } from '../../engine/playback'
+import { isAppleWebKit } from '../../utils/apple'
 
 // Out here, since a context can outlive its player and would keep what a listener made in the hook can see. One that is
 // on the default output already, with an empty `sinkId`, has nowhere else to go.

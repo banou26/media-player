@@ -1,4 +1,4 @@
-import { isAppleTouch } from '../engine/playback'
+import { isAppleTouch } from '../utils/apple'
 import { setSoundOutput } from './volume-normalizer'
 
 /** Speakers or headphones, as the browser names them. They tell who someone is, so neither is for storing or logging. */
