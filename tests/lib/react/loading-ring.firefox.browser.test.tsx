@@ -2,12 +2,16 @@ import type { MediaPlayerLocalOptions } from '../../../src/lib/react/video-playe
 import type { PlayerStore } from '../../../src/lib/react/player'
 
 import { afterEach, expect, it } from 'vite-plus/test'
+import { server } from 'vite-plus/test/browser'
 import { render } from 'vitest-browser-react'
 
 import { playerAssets } from '../../../src/asset-urls'
 import { jumpTo, usePlayer } from '../../../src/lib/react/player'
 import MediaPlayer from '../../../src/lib/react/video-player'
 import { createFakeRemoteMedia } from './remote-media.fixture'
+
+// what is the player's own doing, whatever the browser, is looked at once
+const inChromium = it.skipIf(server.browser === 'firefox')
 
 const cleanups: (() => void)[] = []
 afterEach(() => { while (cleanups.length) cleanups.pop()!() })
@@ -131,7 +135,7 @@ it('does not flash at a jump inside what is loaded, nor while the sound track ch
   expect(ring.since(changed, changed + 400)).not.toContain('seen')
 })
 
-it('comes while the pictures of a silent film that the player draws are late, of which the element does not know', async () => {
+inChromium('comes while the pictures of a silent film that the player draws are late, of which the element does not know', async () => {
   const { source, video, ring, reaches } = await play('/stall-source.mp4', 30, { videoDecode: 'software', bufferSize: 512 })
   await reaches(0.2)
   source.stopped = true
@@ -142,7 +146,7 @@ it('comes while the pictures of a silent film that the player draws are late, of
   expect(video.paused, 'only the end of the film took the ring away').toBe(false)
 })
 
-it('comes at once when a media goes to a place that is not loaded, though Safari says that it could play', async () => {
+inChromium('comes at once when a media goes to a place that is not loaded, though Safari says that it could play', async () => {
   const container = stage()
   const ring = watchRing(container)
   const media = createFakeRemoteMedia()

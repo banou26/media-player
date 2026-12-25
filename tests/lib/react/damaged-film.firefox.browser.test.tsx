@@ -5,6 +5,8 @@ import { garbleData, garbleLength, PICTURE, play, SOUND, wait } from './damaged-
 
 afterEach(() => { vi.restoreAllMocks() })
 
+const inChromium = it.skipIf(server.browser === 'firefox')
+
 describe('a film with damaged spots', () => {
   it.each(['auto', 'software'] as const)('goes on behind each of them, and shows what lies between (%s)', async (videoDecode) => {
     const { container, video } = await play(3, (bytes, at) => {
@@ -15,14 +17,15 @@ describe('a film with damaged spots', () => {
     expect(!!container.querySelector('[data-software-video]')).toBe(videoDecode === 'software')
   }, 150_000)
 
-  it('goes on with the picture behind one that the software decoder refuses', async () => {
+  // the player's own decoder, which is the same in every browser
+  inChromium('goes on with the picture behind one that the software decoder refuses', async () => {
     const { container, message } = await play(3, (bytes, at) => garbleLength(bytes, at(PICTURE, 5)), { videoDecode: 'software' })
     const canvas = container.querySelector<HTMLCanvasElement>('[data-software-video]')!
     await expect.poll(() => Number(canvas.dataset.ptsMs), wait).toBeGreaterThan(6_000)
     expect(message()).toBeUndefined()
   }, 150_000)
 
-  it('says that the picture of the rest cannot be shown, until the viewer goes back', async () => {
+  inChromium('says that the picture of the rest cannot be shown, until the viewer goes back', async () => {
     const { container, video, message } = await play(3, (bytes, _, packets) => {
       for (const packet of packets) if (packet.track === PICTURE && packet.time >= 5) garbleLength(bytes, packet)
     }, { videoDecode: 'software' })
@@ -84,7 +87,7 @@ describe('a film with damaged spots', () => {
   }, 150_000)
 
   // Firefox refuses no piece
-  it.skipIf(server.browser === 'firefox')('goes on though the browser says that it ended, as Chrome sometimes does right before it says that it failed', async () => {
+  inChromium('goes on though the browser says that it ended, as Chrome sometimes does right before it says that it failed', async () => {
     const heard = vi.fn()
     const { get, set } = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime')!
     document.addEventListener('error', ({ target }) => {

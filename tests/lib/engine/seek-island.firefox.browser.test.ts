@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vite-plus/test'
+import { server } from 'vite-plus/test/browser'
 
 import { startPlayback } from '../../../src/lib/engine'
 import { playerAssets } from '../../../src/asset-urls'
@@ -16,6 +17,9 @@ import { playerAssets } from '../../../src/asset-urls'
  * counted by the reads at its keyframe's byte position.
  */
 const FIXTURE = '/loud-tone.mkv'
+
+// where the player puts its reader is the same in every browser
+const inChromium = it.skipIf(server.browser === 'firefox')
 
 const cleanups: (() => void)[] = []
 afterEach(() => {
@@ -125,7 +129,7 @@ it('prepares a runway for a seek into the end of an island ahead of the reader w
  * A keyframe, where a remuxer seek starts, and moves made while the seek or the runway is still being read, which is
  * what a prepare over a torrent outlasting its budget gets.
  */
-it.each(['after', 'while', 'before'])('positions the remuxer once for a move made %s a prepare reads its runway', async (when) => {
+inChromium.each(['after', 'while', 'before'])('positions the remuxer once for a move made %s a prepare reads its runway', async (when) => {
   const { video, controller, hold, release, reads, pos } = await open()
   const target = controller.indexes.find(({ timestamp }) => timestamp >= 20)!.timestamp
   const before = reads.length
@@ -146,7 +150,7 @@ it.each(['after', 'while', 'before'])('positions the remuxer once for a move mad
 })
 
 // the remuxer starts out positioned at 0, which is what makes this free
-it('positions nothing for a paused seek to 0 right after load', async () => {
+inChromium('positions nothing for a paused seek to 0 right after load', async () => {
   const { video, reads, pos } = await open()
   const before = reads.length
   await seek(video, 0)
