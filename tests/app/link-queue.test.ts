@@ -61,9 +61,9 @@ it('waits with the queue for a network', () => withPage(async page => {
   await current(page).toBe('Two')
   await playing(page)
 
-  // the network goes away once the link has answered and the decoder is there
+  // the network goes away once the link has answered and the decoder is there. Safari's engine looks at the film before that
   handlers.vanishing = (request, response, name) => {
-    if (request.headers.range === 'bytes=0-1023') return file(request, response, name)
+    if (/^bytes=0-(1023|4095)$/.test(request.headers.range!)) return file(request, response, name)
     void page.context().setOffline(true)
     response.destroy()
   }
