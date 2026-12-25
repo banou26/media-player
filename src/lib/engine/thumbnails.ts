@@ -161,12 +161,13 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
         })
       }
       const listed = built.at(-1)?.timestamp ?? -interval
-      if (duration - listed > (readsDownload ? UNLISTED : interval * 3)) {
+      // the last of several keyframes can last for more than an interval, and one alone is no index
+      if (duration - listed > (readsDownload ? UNLISTED : interval * (built.length > 1 ? 3 : 1.5))) {
         for (let timestamp = listed + interval; timestamp < duration; timestamp += interval) {
           built.push({ timestamp, endTime: duration, startByte: 0, endByte: length, done: readsDownload, attempts: 0 })
         }
       }
-      for (const [i, slot] of built.entries()) slot.endTime = built[i + 1]?.timestamp ?? duration
+      for (const [i, slot] of built.entries()) slot.endTime = built[i + 1]?.timestamp ?? Math.max(duration, slot.timestamp + interval)
       return built
     }
 
@@ -384,6 +385,12 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
       prioritize: (time) => {
         if (destroyed) return
         priorityTime = time
+        if (time === undefined || readsDownload) return
+        // a film can last longer than it says, or not say how long it lasts
+        for (let timestamp = slots.at(-1)?.endTime ?? 0; timestamp <= time; timestamp += interval) {
+          slots.push({ timestamp, endTime: timestamp + interval, startByte: 0, endByte: length, done: false, attempts: 0 })
+        }
+        if (indexedBytes >= 0) claimReadable(lastRanges)
       },
       destroy: () => {
         destroyed = true
