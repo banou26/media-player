@@ -44,6 +44,14 @@ describe('a film with damaged spots', () => {
     for (const second of [6, 8, 10]) await expect.poll(() => Math.floor(video.currentTime), wait).toBe(second)
   }, 150_000)
 
+  it('starts behind one that is longer than what it starts with', async () => {
+    const { container, video } = await play(0, (bytes, _, packets) => {
+      for (const packet of packets) if (packet.track === SOUND && packet.time < 3) garbleData(bytes, packet)
+    })
+    await expect.poll(() => video.currentTime, wait).toBeGreaterThan(4)
+    expect(container.querySelector('[data-software-video]')).toBeNull()
+  }, 150_000)
+
   it('goes on behind one after a jump to right behind it', async () => {
     const { video } = await play(45.5, (bytes, at) => garbleLength(bytes, at(PICTURE, 45)))
     await expect.poll(() => Math.floor(video.currentTime), wait).toBe(47)
