@@ -1,0 +1,41 @@
+name: Run
+on:
+  push:
+    branches: ['proof/run-**']
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      MEDIA_PLAYER_CARDS: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: ./.github/actions/films
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - if: true
+        run: npx playwright install --with-deps firefox
+      - run: |
+          echo "=== begin"
+          bash .github/run.sh 2>&1 || code=$?
+          echo "=== end ${code:-0}"
+          exit ${code:-0}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: screenshots
+          include-hidden-files: true
+          path: |
+            tests/**/__screenshots__/
+            .vitest-attachments/
