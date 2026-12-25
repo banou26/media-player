@@ -418,6 +418,9 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
   let failing: { cause: unknown, from: number, to: number } | undefined
   // libav takes a file for unreadable at the first read that fails while it is opened
   let opening = true
+  // whether an mp4 names an encrypted track. libav hands out such a picture as if it was none, and a browser fails at it
+  // only after seconds, or shows noise
+  let encrypted = false
   const timedRead: Read = async (offset, size) => {
     const from = performance.now()
     const data = await read(offset, size)
@@ -438,6 +441,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       try {
         const loaded = ahead?.offset === offset && ahead.size === size ? await ahead.data : undefined
         const data = loaded ?? await timedRead(offset, size)
+        encrypted ||= opening && /stsd[^]{12}enc[av]/.test(new TextDecoder('latin1').decode(data))
         failing = undefined
         const next = offset + size
         // while it opens a file, libav looks at its end as well, and may go on from another place afterwards
@@ -503,6 +507,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       if (mode !== 'auto' || !String(error?.message ?? error).includes('No playable video track')) throw error
       return fallback(audioStreamIndex)
     })
+    if (encrypted) throw labelledError('This browser cannot play the codecs in this file: {codecs}', { codecs: 'CENC' })
     const byDefault = metadata.audioStreamIndex
     const chosen = audioStreamIndex ?? chooseAudioStream?.(metadata.audioStreams ?? [])
     if (audioStreamIndex === undefined && chosen !== undefined && chosen !== byDefault) {
