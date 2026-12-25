@@ -4,7 +4,8 @@ import { wake, withPage } from './app.fixture'
 import { alerts, cors, file, handlers, list, lost, openLink, reaches, refused, strict, time, types } from './links.fixture'
 
 it('waits for the pieces of a stream that a busy server holds back', () => withPage(async page => {
-  const { handler, refused } = strict(3, name => name.endsWith('.ts'))
+  // where one takes 4, Safari's own player stops for good (WebKit 26.5, 2026-12-25)
+  const { handler, refused } = strict(5, name => name.endsWith('.ts'))
   handlers.crowded = (request, response, name) => handler(request, response, 'stream/' + name)
   await openLink(page, '/crowded/index.m3u8')
   await expect.poll(refused).toBeGreaterThan(0)
@@ -12,7 +13,7 @@ it('waits for the pieces of a stream that a busy server holds back', () => withP
   await expect.poll(async () => {
     times.push(await time(page))
     return times.at(-1)
-  }, { timeout: 60_000, interval: 200 }).toBeGreaterThan(3.5)
+  }, { timeout: 60_000, interval: 200 }).toBeGreaterThan(5.5)
   // it never jumps
   expect(Math.max(...times.slice(1).map((now, index) => now - times[index]))).toBeLessThan(1.5)
 }), 90_000)
