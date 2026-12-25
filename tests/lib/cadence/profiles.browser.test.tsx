@@ -129,6 +129,9 @@ it('switches profiles without restarting, restores the live hint and adjusts che
     await expect.poll(() => document.querySelectorAll('.cadence select').length).toBe(7)
     expect(get('.cadence')?.textContent).toContain('Higher limits can move drawings that should stay still.')
     expect(get('.cadence')?.textContent).not.toContain('Applies to new scans')
+    // Cadence has it on unless it is told otherwise
+    const reversals = [...document.querySelectorAll('.cadence label')].find((label) => label.textContent?.startsWith('Check every reversal'))
+    expect(reversals?.querySelector('input')?.checked).toBe(true)
     for (const label of ['Frame error', 'Shot error', 'Independent motion']) {
       const el = get<HTMLInputElement>('input[aria-label="' + label + '"]')
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, '3')
