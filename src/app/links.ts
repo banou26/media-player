@@ -1,6 +1,7 @@
 import type { RemuxerInput } from '@banou/media-player'
 
 import { inputToRemuxerInput } from '@banou/media-player'
+import { fetch } from '@banou/ponyfill/fetch'
 
 import { hiddenLength, isBusy, refusal } from '../lib/utils/source'
 import { isPlayable } from './files'

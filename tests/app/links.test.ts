@@ -3,9 +3,11 @@ import type { ServerResponse } from 'node:http'
 import type { Page } from 'playwright'
 import type { Handler } from './links.fixture'
 
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { expect, it } from 'vite-plus/test'
 
-import { click, fixture, playing, titles, wake, withPage } from './app.fixture'
+import { click, fixture, playing, root, titles, wake, withPage } from './app.fixture'
 import { alerts, contents, cors, file, give, handlers, host, list, lost, openLink, reaches, refused, time } from './links.fixture'
 
 /** Which kind of player has the film: the browser's own plays the link itself. */
@@ -115,6 +117,30 @@ it('loads no more than it needs of a film whose server does not know its own tag
   await reaches(page, 1)
   await expect.poll(() => ended.every(whole => whole === false)).toBe(true)
   if (!process.env.MEDIA_PLAYER_APP_ENGINE) expect(ended.length).toBeGreaterThan(0)
+}))
+
+// Safari then asks the last address for all of the film, not for a part (27.2)
+it('reads a film in parts that its server sends on to another address, beside a service worker', () => withPage(async page => {
+  writeFileSync(join(root, 'listens.js'), "addEventListener('fetch', () => {})")
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.register('/listens.js')
+    await navigator.serviceWorker.ready
+  })
+  await page.reload()
+  await page.locator('.player-app').waitFor()
+  expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
+  let moved = 0
+  handlers.moved = (_, response, name) => {
+    moved++
+    response.writeHead(302, { ...cors, location: host + '/file/' + name }).end()
+  }
+  await openLink(page, '/moved/long-gop.mkv')
+  await reaches(page, 1)
+  expect(await isOurs(page)).toBe(true)
+  const before = moved
+  await page.evaluate(() => { document.querySelector('video')!.currentTime = 24 })
+  await reaches(page, 25)
+  expect(moved, 'each part takes the way there again').toBe(before)
 }))
 
 it('gives up on a damaged film soon, which its server gives without leave to read it', () => withPage(async page => {

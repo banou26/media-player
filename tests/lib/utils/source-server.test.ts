@@ -63,6 +63,29 @@ describe('a server that gives nothing for a while', () => {
   })
 })
 
+it('is asked where it sends on to for all parts but the first, and at its own address again once that fails', async () => {
+  const other = 'https://mirror.test/video.mkv?until=noon'
+  const addresses: string[] = []
+  let good = true
+  vi.stubGlobal('fetch', async (address: string, { headers }: RequestInit) => {
+    addresses.push(address)
+    if (address === other && !good) return new Response(null, { status: 403 })
+    const part = give()((headers as Record<string, string>).Range)
+    Object.defineProperty(part, 'url', { value: other })
+    return part
+  })
+  const source = await inputToRemuxerInput({ url, length: LENGTH })
+  for (let i = 0; i < 3; i++) await source.read(i * 10, 10)
+  expect(addresses).toEqual([url, other, other])
+  good = false
+  await expect(source.read(30, 10)).rejects.toThrow('HTTP 403')
+  await vi.advanceTimersByTimeAsync(1000)
+  good = true
+  addresses.length = 0
+  for (let i = 0; i < 2; i++) await source.read(30, 10)
+  expect(addresses).toEqual([url, other])
+})
+
 describe('a server that hides Content-Range from other sites', () => {
   const withoutHead = (gives: typeof answer): typeof answer => (range) => range ? gives(range) : gone()
   /** Many let other sites read what they give, but not what they refuse. */

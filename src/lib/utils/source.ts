@@ -1,3 +1,5 @@
+import { fetch } from '@banou/ponyfill/fetch'
+
 const fromBlob = ({ blob, name }: { blob: Blob, name?: string }) => ({
   length: blob.size,
   name: name ?? (blob instanceof File ? blob.name : undefined),
@@ -50,6 +52,8 @@ const fromUrl = async (
   }
 ) => {
   const length = _length ?? await probeLength(url, credentials)
+  // where the server sends the reader on to, so that only the first part takes the way there
+  let address = url
   let caching: RequestCache = 'default'
   let failures = 0
   let failure: unknown
@@ -68,8 +72,9 @@ const fromUrl = async (
     if (end < offset) return new ArrayBuffer(0)
     /** The part, or nothing where the server sends the whole file instead, which can be gigabytes. */
     const ask = async (cache: RequestCache) => {
-      const response = await fetch(url, { headers: { Range: `bytes=${offset}-${end}` }, credentials, cache })
+      const response = await fetch(address, { headers: { Range: `bytes=${offset}-${end}` }, credentials, cache })
       if (!response.ok) throw refusal(response)
+      address = response.url || url
       if (response.status === 206 || end - offset + 1 === length) return response.arrayBuffer()
       void response.body?.cancel()
     }
@@ -87,6 +92,8 @@ const fromUrl = async (
     } catch (cause) {
       failure = cause
       failures = before + 1
+      // it can be good for some time only
+      address = url
       // anything else can be the network, which may be back soon
       const [first, most] = isBusy(cause) ? [1_000, 30_000] : [250, 2_000]
       restsUntil = performance.now() + Math.min(first * 2 ** before, most)
