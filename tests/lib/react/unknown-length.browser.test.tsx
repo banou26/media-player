@@ -21,3 +21,18 @@ it('shows a recording that names no length as the film it is', async () => {
   await expect.poll(() => video().readyState).toBeGreaterThan(2)
   expect(video().currentTime).toBe(45)
 })
+
+it('shows a raw film without sound as the film it is, and jumps to what is not loaded', async () => {
+  const source = await inputToRemuxerInput({ blob: await (await fetch('/raw.264')).blob() })
+  const { container } = await render(<MediaPlayer {...playerAssets} read={source.read} size={source.length} bufferSize={1 << 10} />)
+  const video = () => container.querySelector('video')!
+  await expect.poll(() => video()?.duration).toBeLessThan(30)
+  expect(container.querySelector('[data-software-video]')).not.toBeNull()
+  expect(video().duration).toBeGreaterThan(8)
+  expect(video().buffered.end(video().buffered.length - 1)).toBeLessThan(4)
+  video().currentTime = 8
+  await expect.poll(() => video().readyState).toBeGreaterThan(2)
+  expect(video().currentTime).toBe(8)
+  // from here on it is known better
+  expect(Math.abs(video().duration - 16)).toBeLessThan(3)
+})
