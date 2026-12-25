@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import { server } from 'vite-plus/test/browser'
+import { cleanup } from 'vitest-browser-react'
 
 import { garbleData, garbleLength, PICTURE, play, SOUND, wait } from './damaged-film.fixture'
 
@@ -144,11 +145,28 @@ it('decodes a film itself of which the browser can show nothing', async () => {
     }
     append.call(this, bytes)
   })
-  const { container, video, message } = await play(0, () => {})
+  let failures = 0
+  const places: number[] = []
+  const listening = new AbortController()
+  onTestFinished(() => listening.abort())
+  document.addEventListener('error', ({ target }) => { if (target instanceof HTMLVideoElement) failures++ }, { capture: true, signal: listening.signal })
+  document.addEventListener('timeupdate', ({ target }) => {
+    const { paused, readyState, currentTime } = target as HTMLVideoElement
+    if (!paused && readyState > 2) places.push(currentTime)
+  }, { capture: true, signal: listening.signal })
+  const { container, video, message } = await play(0, () => {}, { name: 'long-gop.mkv' })
   await expect.poll(() => video.currentTime, wait).toBeGreaterThan(2)
   expect(container.querySelector('[data-software-video]')).not.toBeNull()
   expect(message()).toBeUndefined()
   expect(silenced).not.toHaveBeenCalled()
+  expect(places[0], 'it does not begin where it was opened').toBeLessThan(1)
+  expect(failures).toBe(4)
+  // the next one in that format
+  await cleanup()
+  failures = 0
+  const next = await play(0, () => {})
+  await expect.poll(() => next.video.currentTime, wait).toBeGreaterThan(1)
+  expect(failures).toBe(1)
 }, 150_000)
 
 // Behind such a keyframe the pictures refer to ones that a decoder has not seen after a jump. Chromium's fails there.
