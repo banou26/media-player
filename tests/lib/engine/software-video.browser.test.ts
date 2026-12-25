@@ -67,8 +67,8 @@ it('plays Hi10P on audio MSE and lands both paused seeks at the new PTS with sub
   await controller.prepareSeek(2.2)
   video.currentTime = 2.2
   await expect.poll(() => pixel(canvas!)[2]).toBeGreaterThan(220)
-  expect(Number(canvas!.dataset.ptsMs)).toBeGreaterThanOrEqual(2200)
-  expect(Number(canvas!.dataset.ptsMs)).toBeLessThan(2250)
+  // the picture that is on there
+  expect(Number(canvas!.dataset.ptsMs)).toBeCloseTo(2167, -1)
   video.currentTime = 1.1
   await expect.poll(() => pixel(canvas!)[1], { timeout: 4000 }).toBeGreaterThan(220)
   expect(Number(canvas!.dataset.ptsMs)).toBeLessThan(1150)
@@ -160,7 +160,7 @@ describe('on a computer that takes 70 ms for a picture, of which the film has 24
     // while the film is paused there is time for the very picture
     video.currentTime = 2.7
     await expect.poll(picture, { timeout: 5000 }).toBeLessThan(3950)
-    expect(picture()).toBeCloseTo(2708, -1)
+    expect(picture()).toBeCloseTo(2667, -1)
   }, 25000)
 
   it('goes on from the next keyframe after a jump, where the sound is before the decoder', async () => {

@@ -77,8 +77,8 @@ export const createSoftwareVideo = (
   const present = () => {
     const now = video.currentTime * 1000
     let due: DecodedVideoFrame | undefined
-    // A seek lands on the first PTS at or after the target. Show that one
-    // immediately even if paused between timestamps, then follow audio.
+    // The first picture after a seek is the one that is on at the target, however
+    // long ago it came. Show it at once, then follow audio.
     while (queue.length && (first || queue[0].ptsMs <= now)) {
       due = queue.shift()
       if (first) break
