@@ -7,9 +7,10 @@ import { render } from 'vitest-browser-react'
 import { Artwork } from '../../src/app/artwork'
 import { Workspace } from '../../src/app/workspace'
 import { isGecko } from '../../src/lib/engine/picture-in-picture'
+import { openFilm } from '../lib/engine/matroska.fixture'
 
-const card = async (film: string) => {
-  const entry = new File([await (await fetch(film)).blob()], 'Film.webm')
+const card = async (film: string, bytes?: BlobPart) => {
+  const entry = new File([bytes ?? await (await fetch(film)).blob()], 'Film.webm')
   const app = { access: new Map([[film, { entry }]]), history: {}, playback: {} } as unknown as ReturnType<typeof useApp>
   const { container } = await render(
     <Workspace.Provider value={app}><Artwork item={{ id: film, name: entry.name } as Media} /></Workspace.Provider>)
@@ -54,11 +55,34 @@ it('shows the card of an HDR film as the player shows the film', async () => {
   expect(document.querySelector('filter')).toBeNull()
 })
 
-it('takes the picture of a card from within the film where no index leads there', async () => {
-  const image = await card('/unlisted.ts')
+const colour = async (image: HTMLImageElement) => {
   await image.decode()
   const context = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d')!
   context.drawImage(image, 0, 0, 1, 1)
+  return [...context.getImageData(0, 0, 1, 1).data]
+}
+
+it('takes the picture of a card from within the film where no index leads there', async () => {
   // the film gets lighter by 2 levels every second
-  expect(context.getImageData(0, 0, 1, 1).data[0]).toBeGreaterThan(20)
+  expect((await colour(await card('/unlisted.ts')))[0]).toBeGreaterThan(20)
+})
+
+// a second of red, one of green and two more, each from its own keyframe
+it('takes the picture of a card behind the start, where many a film is still black', async () => {
+  const [red, green] = await colour(await card('/software-mpeg4.mkv'))
+  expect(green! - red!).toBeGreaterThan(150)
+})
+
+it('takes the first picture for the card of a heavy film without an index, and does not read on for another', async () => {
+  const { nameLength, pad } = await openFilm('software-mpeg4.mkv')
+  // as one that was cut off names it
+  nameLength(300)
+  // 72 MB in its last three seconds
+  const film = await pad(1, 1_000_000, 1)
+  const slice = vi.spyOn(Blob.prototype, 'slice')
+  try {
+    const [red, green] = await colour(await card('heavy', film))
+    expect(red! - green!).toBeGreaterThan(150)
+    expect(slice.mock.calls.reduce((sum, [from = 0, to = 0]) => sum + to - from, 0)).toBeLessThan(45e6)
+  } finally { slice.mockRestore() }
 })
