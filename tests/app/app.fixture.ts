@@ -56,7 +56,8 @@ export const withPage = async (check: (page: Page) => Promise<void>, suffix = ''
   await context.route('https://fkn.app/**', route => route.fulfill({ contentType: 'text/html', body: '' }))
   const page = await context.newPage()
   const errors: string[] = []
-  page.on('pageerror', error => errors.push(error.message))
+  // WebKit tells of every request that was refused as of an error of the page
+  page.on('pageerror', ({ message }) => { if (!message.endsWith(' due to access control checks.')) errors.push(message) })
   // or Playwright takes the pickers only while it waits for one, and a press right after that finds the browser's own
   page.on('filechooser', () => {})
   try {
