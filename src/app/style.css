@@ -75,9 +75,9 @@
 .player-app button.primary { background: #e6002e; }
 .player-app button.danger { color: #ff7490; }
 .player-app button[aria-pressed="true"] { color: var(--accent); }
-.player-app button.action:enabled:hover, .player-app .nav-item:hover { color: white; background: #ffffff10; }
-.player-app button.primary:hover { background: #f03; }
-.player-app button.secondary:hover { background: #383838; }
+.player-app button.action:where(:enabled:not([aria-pressed=true])):hover, .player-app .nav-item:hover { color: white; background: #ffffff10; }
+.player-app button.primary:enabled:hover { background: #f03; }
+.player-app button.secondary:enabled:hover { background: #383838; }
 .player-app h1, .player-app h2 { letter-spacing: -.035em; font-weight: 630; line-height: 1.25; }
 .player-app h1 { font-size: clamp(2.4rem, 2.35vw, 3.4rem); }
 .player-app h2 { font-size: 2rem; }
@@ -202,7 +202,7 @@
 .search button.action { margin-right: -.8rem; }
 .toolbar-actions { gap: 1.1rem; }
 .toolbar .add { background: #232323; padding: .9rem 1.5rem; color: white; }
-.toolbar .add:hover { background: #333; }
+.toolbar button.add:hover { background: #333; }
 .toolbar .queue-toggle { gap: .5rem; padding: .8rem; }
 .toolbar .queue-toggle span { font-variant-numeric: tabular-nums; }
 .browser {
@@ -349,7 +349,7 @@
   opacity: 0;
 }
 .media-item:hover .select-item, .media-item:focus-within .select-item, [data-selecting=true] button.select-item { opacity: 1; }
-.player-app button.select-item:enabled:hover { background: #111; }
+.player-app button.select-item:where(:enabled):hover { background: #111; }
 .player-app button.select-item[aria-pressed=true] { background: var(--hot); }
 .media-item[data-selected=true] .art { outline: 2px solid var(--accent); }
 .rows .media-item, .queued {
