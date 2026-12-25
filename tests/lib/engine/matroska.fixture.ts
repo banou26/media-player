@@ -72,8 +72,8 @@ export const openFilm = async (name: string) => {
   }
   /** The film with one more keyframe behind its end. */
   const append = (track: number, time: number, data: Uint8Array<ArrayBuffer>) => write(bytes.length, [{ track, time, key: true, data: [data] }])
-  /** The film with each packet of one track this much longer, which no decoder minds. */
-  const pad = (track: number, length: number) => write(first, packets.map((packet) => ({
+  /** The film with each packet of one track this much longer, which no decoder minds. Dropped ones stay away. */
+  const pad = (track: number, length: number) => write(first, packets.filter(({ element }) => bytes[element] !== VOID).map((packet) => ({
     ...packet, data: [bytes.subarray(packet.data, packet.data + packet.size), new Uint8Array(packet.track === track ? length : 0)],
   })))
   return { bytes, tracks, packets, drop, append, pad, nameLength }
