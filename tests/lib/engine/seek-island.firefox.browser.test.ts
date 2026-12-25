@@ -82,10 +82,10 @@ const open = async () => {
     subtitles.remove()
   })
   const pos = (time: number) => controller.indexes.find(({ timestamp }) => timestamp >= time)!.pos
-  // the reader stalls at 10 s for good
-  hold(pos(10), pos(20))
+  // the reader stalls at 10 s, for good unless it is released
+  const stall = hold(pos(10), pos(20))
   await expect.poll(() => covers(video, 9.5), { timeout: 30_000 }).toBe(true)
-  return { video, controller, hold, lift, release, reads, pos }
+  return { video, controller, stall, hold, lift, release, reads, pos }
 }
 
 // an island [20, 24) ahead of a reader moved back to 2, which is what seeking forward then back leaves; `scrubbed`
@@ -147,6 +147,17 @@ inChromium.each(['after', 'while', 'before'])('positions the remuxer once for a 
   // past what the prepare read, so a second seek the move started has made its reads by then
   await expect.poll(() => covers(video, target + 6), { timeout: 10_000 }).toBe(true)
   expect(reads.slice(before).filter((offset) => offset === pos(target)).length).toBe(1)
+})
+
+it('reads on for a move to just before what is still being read, and nothing there again', async () => {
+  const { video, controller, stall, release, reads, pos } = await open()
+  const before = reads.length
+  const prepared = controller.prepareSeek(9)
+  await seek(video, 9)
+  release(stall)
+  await prepared
+  expect(covers(video, 11.5)).toBe(true)
+  expect(Math.min(...reads.slice(before))).toBeGreaterThanOrEqual(pos(10))
 })
 
 // the remuxer starts out positioned at 0, which is what makes this free

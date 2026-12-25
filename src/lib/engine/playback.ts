@@ -666,7 +666,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     const pictures = software ? createSoftwareVideo(
       videoElement, subtitleContainer, metadata.videoInfo, { readVideo },
       () => { void pump().catch(error => reportError(error, destroyed)) },
-      () => { finished = false; void seekTo(videoElement.currentTime) },
+      () => { void seekTo(videoElement.currentTime) },
       error => {
         if (readFailed()) return
         pictureFailed = true
@@ -1164,6 +1164,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       crossing = undefined
       pictures?.invalidate()
       pictureFailed = false
+      finished = false
       readDone = false
       filled = time
       stretched = []
@@ -1232,11 +1233,31 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     }
     // a rejection does not tell which of several joined pieces is damaged
     let starting = damage.to <= damage.from
-    // whether the film is about to play by itself with too little of it read. A paused one shows its picture at once
-    const gathering = () =>
-      starting && !!pending && !finished && !pictures && (videoElement.autoplay || !videoElement.paused)
-      && performance.now() - openedAt < START_WAIT_MS
-      && pending.pts + pending.duration - bufferAnchor() < startRunway()
+    /**
+     * The loaded range around the playhead, when a piece is about to go over the playhead's group in there once more. A
+     * browser takes away what follows a piece, up to the next keyframe. Once that was the picture at the playhead WebKit
+     * shows any other, for good while paused (26.5 and 27.2), and Chromium 159 stands on the last one that it had until
+     * that keyframe (2026-12-25). So such a piece goes in as one with all up to there, and the element begins anew.
+     */
+    const replaced = ({ pts, duration }: Fragment) => {
+      const time = videoElement.currentTime
+      // a film may name no keyframes, and few have a group longer than 20 s
+      const group = Math.max(activeKeyframe(time), time + PRE_EVICT)
+      if (pictures || pts > time || pts + duration <= group) return undefined
+      // the playhead can have come to its end meanwhile, where the reader goes on as a rule
+      return getTimeRanges(sourceBuffer).find((r) => r.start <= pts + BOUNDARY_SLACK && pts < r.end - 0.5 && time < r.end + 0.5)
+    }
+    /** Whether the piece that was read waits for the next ones, to go in as one with them. */
+    const gathering = () => {
+      if (!pending || finished || pictures) return false
+      const end = pending.pts + pending.duration
+      const loaded = replaced(pending)
+      // one track can end a little before the piece does
+      if (loaded) return end - 0.5 < Math.min(loaded.end, videoElement.currentTime + SEEK_RUNWAY)
+      // the film is about to play by itself with too little of it read. A paused one shows its picture at once
+      return starting && (videoElement.autoplay || !videoElement.paused) && performance.now() - openedAt < START_WAIT_MS
+        && end - bufferAnchor() < startRunway()
+    }
     const gathered = async () => {
       while (!destroyed && gathering()) await new Promise((resolve) => setTimeout(resolve, 100))
     }
@@ -1289,7 +1310,9 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         open ||= isOpenGroup(segment.data)
         // Firefox never ends a film whose last sound it gets a second time
         const loaded = pictures && endAppended && endBufferedInSource() && before.at(-1)!.start < segment.pts + 0.01
+        const anew = replaced(segment)
         if (!loaded) await appendFragment(segment)
+        if (anew && pending === segment && playheadRange()) videoElement.currentTime = lastSeekPosition = videoElement.currentTime
         if (!pictures && segment.pts < 0.05 && videoElement.currentTime < segment.pts) {
           firstSeen = lastSeekPosition = segment.pts + 0.001
           videoElement.currentTime = firstSeen
@@ -1355,7 +1378,6 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         stoppedAtBufferedEnd = false
         pending = null
         pendingAttempts = 0
-        finished = false
         await seekTo(pictures ? bufferAnchor() : playheadRange()?.end ?? bufferAnchor())
         if (!positioned && !destroyed && !elementFailed) reanchorOnPump = true
         return
@@ -1485,8 +1507,15 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
      * its runway, or the element plays to the island's end and waits there until the reader has read the
      * whole gap, which over a torrent is as long as downloading it.
      */
-    const alreadyPlayable = (time: number) =>
-      getTimeRanges(sourceBuffer).some((r) => r.start <= time && time < r.end && r.end >= lastSeekPosition) && hasRunway(time)
+    const alreadyPlayable = (time: number) => readsOn(time)
+      || (getTimeRanges(sourceBuffer).some((r) => r.start <= time && time < r.end && r.end >= lastSeekPosition) && hasRunway(time))
+
+    /**
+     * Whether the reader goes on where the range holding a position ends, give or take the second that one track can have
+     * more than the other. Then nothing there is read again.
+     */
+    const readsOn = (time: number) => !pictures && !finished && !seeking && !reanchorOnPump
+      && getTimeRanges(sourceBuffer).some((r) => r.start <= time && time < r.end && Math.abs(r.end - filled) < 1)
 
     /**
      * Whether the element can play from a GIVEN time without a fetch.
@@ -1567,11 +1596,10 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       // 2026-10-23).
       if (dragTimer) clearTimeout(dragTimer)
       dragTimer = undefined
-      finished = false
       preparing++
       prepareTarget = time
       if (pictures) preparedVideoTime = time
-      const seekPromise = seekTo(time)
+      const seekPromise = readsOn(time) ? undefined : seekTo(time)
       /*
        * Captured AFTER the seek starts, never before.
        *
@@ -1584,6 +1612,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       const run = (async () => {
         try {
           await seekPromise
+          // the reader that goes on can be at a piece already
+          while (reading && !destroyed && generation === seekGeneration) await new Promise((resolve) => setTimeout(resolve, 20))
           /*
            * Then keep reading until there is something to PLAY, not merely something to land on.
            *
@@ -1782,7 +1812,6 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         preparedVideoTime = undefined
         pictures.move()
         if (prepared !== undefined && Math.abs(prepared - time) < 0.001 && positioned) return
-        finished = false
         void seekTo(time)
         return
       }
@@ -1800,7 +1829,6 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       if (dragTimer) clearTimeout(dragTimer)
       if (!dragging) {
         dragTimer = undefined
-        finished = false
         void seekTo(time)
         return
       }
@@ -1810,7 +1838,6 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         // where the drag ENDED, which is the only position anyone is waiting on
         const settled = videoElement.currentTime
         if (alreadyPlayable(settled) || alreadyPrepared(settled)) return
-        finished = false
         void seekTo(settled)
       }, DRAG_SETTLE_MS)
     }

@@ -4,6 +4,7 @@ import { render } from 'vitest-browser-react'
 
 import MediaPlayer from '../../../src/lib/react/video-player'
 import { playerAssets } from '../../../src/asset-urls'
+import { painted as paintedNumber } from '../engine/frame-number.fixture'
 import { ink, readSurface } from './subtitle-surface.fixture'
 import { createFakeRemoteMedia } from './remote-media.fixture'
 
@@ -43,26 +44,8 @@ const sized = (width: number, height: number) => {
   return { container }
 }
 
-const canvas = document.createElement('canvas')
-canvas.width = 64
-canvas.height = 36
 /** The number the frame on screen paints, taken mod 256 to the one nearest `currentTime`. */
-const painted = (video: HTMLVideoElement, fps = FPS) => {
-  const context = canvas.getContext('2d', { willReadFrequently: true })!
-  context.drawImage(video, 0, 0, 64, 36)
-  const level = (x: number) => {
-    const value = context.getImageData(x, 18, 1, 1).data[0]!
-    // WebKit on a Mac shows a film's greys a little differently
-    const levels = server.browser === 'webkit' ? [14, 33, 50, 66, 82, 97, 110, 124, 138, 152, 165, 178, 191, 204, 216, 229]
-      : Array.from({ length: 16 }, (_, i) => 16 + 14 * i)
-    return levels.reduce((best, other, i) => (Math.abs(other - value) < Math.abs(levels[best]! - value) ? i : best), 0)
-  }
-  const n = level(48) * 16 + level(16)
-  const near = video.currentTime * fps
-  let best = n
-  for (let k = -1; k <= 2; k++) if (Math.abs(n + 256 * k - near) < Math.abs(best - near)) best = n + 256 * k
-  return best
-}
+const painted = (video: HTMLVideoElement, fps = FPS) => paintedNumber(video, video.currentTime * fps)
 
 type Source = Awaited<ReturnType<typeof httpSource>> & { bufferSize?: number }
 const player = (source: Source) => <MediaPlayer {...source} {...playerAssets} normalizeVolume={false} title="Frame step" />
@@ -590,30 +573,12 @@ describe('frame step on < and >', () => {
     await expect.poll(() => painted(video), { timeout: 5000 }).toBe(239)
   })
 
-  // A seek whose target has under 3 s of buffered runway makes the remuxer re-read the GOP in ~1 s fragments. Cutting
-  // those fragments mid-reorder-group let adjacent fragments overlap in presentation time, so Firefox MSE evicted the
-  // boundary frame and stepping through showed its neighbour twice and skipped it.
-  it('steps through every frame after a seek re-reads a B-frame GOP in short fragments', async () => {
-    const source = await httpSource(FILE)
-    let held = true
-    const waiters: (() => void)[] = []
-    const read = async (offset: number, length: number) => {
-      if (held && offset > source.size * 0.75 && offset < source.size * 0.99) {
-        await new Promise<void>((done) => waiters.push(done))
-      }
-      return source.read(offset, length)
-    }
-    const { video } = await mount({ ...source, read, bufferSize: 32_768 })
-    await expect.poll(() => bufferedTo(video), { timeout: 30_000 }).toBeGreaterThan(8.5)
-    expect(bufferedTo(video)).toBeLessThan(10.5)
-
-    // < 3 s of runway triggers a remuxer re-read of GOP 0 in ~1 s length-cut fragments
-    video.currentTime = 200.5 / FPS
-    await seeked(video)
-    held = false
-    while (waiters.length) waiters.pop()?.()
-    await expect.poll(() => bufferedTo(video), { timeout: 30_000 }).toBeGreaterThan(19)
-
+  // The first fragments of a film, as those after a seek, are about 1 s long, and one ends between frames 198 and 199.
+  // Cutting those fragments mid-reorder-group let adjacent fragments overlap in presentation time, so Firefox MSE evicted
+  // the boundary frame and stepping through showed its neighbour twice and skipped it.
+  it('steps through every frame of a B-frame GOP that came in short fragments', async () => {
+    const { video } = await mount()
+    await expect.poll(() => bufferedTo(video), { timeout: 30_000 }).toBeGreaterThan(9)
     await land(video, 197)
     for (let n = 198; n <= 210; n++) {
       await userEvent.keyboard('>')
