@@ -102,10 +102,25 @@ it.skipIf(server.browser === 'firefox')('shows the picture in step where more of
   expect(Math.abs(picture() - video.currentTime)).toBeLessThan(0.2)
 }, 15_000)
 
+/** Makes a second of the picture 20 MB, and the reader may keep 32 MB of it. */
+const heavy = ({ pad }: Film) => pad(PICTURE, 850_000)
+
 it('puts no silence where the sound only comes later, since the pictures before it are more than the reader may keep', async () => {
   const change = vi.spyOn(SourceBuffer.prototype, 'changeType')
   cleanups.push(() => change.mockRestore())
-  const { video } = await play(() => false, ({ pad }) => pad(PICTURE, 850_000))
+  const { video } = await play(() => false, heavy)
   await expect.poll(() => video.currentTime, { timeout: 10_000 }).toBeGreaterThan(1.2)
   expect(change).not.toHaveBeenCalled()
+}, 15_000)
+
+it('begins anew where the browser stands and wants more sound than such a film can give it', async () => {
+  const { video } = await play(() => false, heavy)
+  video.playbackRate = 0
+  await expect.poll(() => video.buffered.length && video.buffered.end(0), { timeout: 10_000 }).toBeGreaterThan(1)
+  const anew = vi.fn()
+  video.addEventListener('seeking', anew)
+  // as Chromium after it ran out of sound for the third time
+  Object.defineProperty(video, 'readyState', { value: HTMLMediaElement.HAVE_CURRENT_DATA })
+  await expect.poll(() => anew.mock.calls.length, { timeout: 3_000 }).toBeGreaterThan(0)
+  expect(video.currentTime).toBeLessThan(0.5)
 }, 15_000)

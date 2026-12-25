@@ -1609,7 +1609,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     let stuckSince: number | undefined
     /**
      * Where the film goes on for a playhead that stands before a stretch which the reader has passed, and found nothing
-     * for. The place itself where a read from there may still bring something.
+     * for. The place itself where a read from there may still bring something, or where the element has to begin anew.
      */
     const afterHole = () => {
       const time = videoElement.currentTime
@@ -1619,7 +1619,15 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         || readyState <= (paused ? HTMLMediaElement.HAVE_METADATA : HTMLMediaElement.HAVE_CURRENT_DATA))
       stoodAt = time
       if (seeking || preparing > 0 || dragTimer !== undefined || failedAt !== undefined || reanchorOnPump) return
+      const now = performance.now()
       if (pictures) {
+        // Each time that Chromium 151 ran out of sound it waits for twice as much, up to 3 s, until the next jump. A heavy film
+        // has a second of it at most while it stands: its reader may hold back no more pictures, and nobody takes one
+        if (!stands || paused || !pictures.audioBlocked || stopsBefore(rangeAt(time)?.end ?? 0)) stuckSince = undefined
+        else if (now - (stuckSince ??= now) > 500) {
+          stuckSince = undefined
+          return time
+        }
         if (paused || !pending || pending.silent || pictures.next === undefined) return
         // the browser tells of a jump a moment later, and what is loaded is still for the place before it
         if (videoElement.seeking && Math.abs(time - lastSeekPosition) > 0.001) return
@@ -1640,7 +1648,6 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       if (loaded || next === Infinity) {
         // Firefox 153 stood for good right before a damaged keyframe, 1 time in 180, without an error (2026-12-25)
         const stuck = !paused && !videoElement.seeking && !videoElement.ended && (loaded || mediaSource.readyState === 'ended')
-        const now = performance.now()
         if (stuck && now - (stuckSince ??= now) > STUCK_MS) onElementError()
         return
       }
@@ -1650,6 +1657,10 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     const crossHole = async () => {
       const end = afterHole()
       if (end === undefined) return
+      if (pictures && end === videoElement.currentTime) {
+        preparedVideoTime = videoElement.currentTime = end
+        return
+      }
       if (end === videoElement.currentTime) {
         await prepareSeek(end)
         if (!destroyed && videoElement.currentTime === end && hasRunway(end)) videoElement.currentTime = end
