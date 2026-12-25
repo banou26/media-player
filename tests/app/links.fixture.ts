@@ -64,6 +64,11 @@ export const openLink = (page: Page, path: string) => page.evaluate(url => {
 export const time = (page: Page) => page.evaluate(() => document.querySelector<HTMLMediaElement>('.stage video, .stage audio')?.currentTime ?? 0)
 export const reaches = (page: Page, seconds: number) => expect.poll(() => time(page), { timeout: 20_000 }).toBeGreaterThan(seconds)
 export const alerts = (page: Page, timeout = 10_000) => expect.poll(() => page.locator('.stage [role=alert]').allTextContents(), { timeout })
+/** Lets the page rest between two tries for a twentieth of the time. */
+export const hurry = (page: Page) => page.evaluate(() => {
+  const { setTimeout } = window
+  Object.assign(window, { setTimeout: (act: () => void, ms = 0) => setTimeout(act, ms > 900 ? ms / 20 : ms) })
+})
 export const lost = 'No connection. Trying again.'
 export const refused = 'Could not play this source. Try another file or link.'
 

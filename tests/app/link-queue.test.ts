@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vite-plus/test'
 
 import { click, current as title, likeSafari, nearEnd, playing, root, withPage } from './app.fixture'
-import { contents, cors, file, give, handlers, host, list, openLink } from './links.fixture'
+import { contents, cors, file, give, handlers, host, hurry, list, openLink } from './links.fixture'
 
 const current = (page: Page) => expect.poll(() => title(page), { timeout: 15_000 })
 const queue = async (page: Page, names: string[], mode = 'file') => {
@@ -77,10 +77,7 @@ it('waits with the queue for a network', () => withPage(async page => {
 }), 60_000)
 
 it('goes on in the queue past a film and a song whose server stays busy', () => withPage(async page => {
-  await page.evaluate(() => {
-    const { setTimeout } = window
-    Object.assign(window, { setTimeout: (act: () => void, ms = 0) => setTimeout(act, ms > 900 ? ms / 20 : ms) })
-  })
+  await hurry(page)
   handlers.full = (request, response, name) => {
     if (request.url!.endsWith('Four')) file(request, response, name)
     else response.writeHead(503, cors).end()

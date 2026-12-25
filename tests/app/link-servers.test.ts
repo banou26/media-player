@@ -1,7 +1,7 @@
 import { expect, it } from 'vite-plus/test'
 
 import { playing, withPage } from './app.fixture'
-import { alerts, cors, file, handlers, lost, openLink, reaches, song, strict, time } from './links.fixture'
+import { alerts, cors, file, handlers, hurry, lost, openLink, reaches, song, strict, time } from './links.fixture'
 
 it('goes on where a song was once its server is back, playing or paused', () => withPage(async page => {
   // the first answer ends early, and with the server away nothing comes after it
@@ -54,8 +54,9 @@ it('plays on from a server that counts what it is asked', () => withPage(async p
   handlers.strict = handler
   await openLink(page, '/strict/normalizer-flac.mkv')
   await playing(page)
-  await page.evaluate(() => { document.querySelector('video')!.playbackRate = 2 })
+  await page.evaluate(() => { document.querySelector('video')!.playbackRate = 4 })
   await expect.poll(refused).toBeGreaterThan(0)
+  // two reads further, each of 13 s of the film
   await expect.poll(() => time(page), { timeout: 60_000 }).toBeGreaterThan(30)
   await alerts(page).toEqual([])
   expect(refused()).toBeLessThan(20)
@@ -63,22 +64,23 @@ it('plays on from a server that counts what it is asked', () => withPage(async p
 
 it('waits with a film and a song for a server that is busy as they are opened, and asks it ever less', () => withPage(async page => {
   const waiting = page.locator('.notifications').getByText('No connection. Waiting to open test-video.mp4')
-  let asked = 0
+  let asked: number[] = []
   let away = true
   handlers.busy = (request, response, name) => {
     if (!away) return file(request, response, name)
     // the browser's own player asks as well
-    if (request.method === 'HEAD' || request.headers.range === 'bytes=0-1023') asked++
+    if (request.method === 'HEAD' || request.headers.range === 'bytes=0-1023') asked.push(performance.now())
     response.writeHead(429, cors).end()
   }
+  await hurry(page)
   for (const [path, shown] of [['test-video.mp4', () => waiting.waitFor()], ['song.wav', () => alerts(page).toEqual([lost])]] as const) {
     away = true
-    asked = 0
+    asked = []
     await openLink(page, '/busy/' + path)
     await shown()
-    await page.waitForTimeout(4_500)
-    // at once, after one second and after two more
-    expect(asked).toBe(3)
+    await expect.poll(() => asked.length).toBeGreaterThan(4)
+    // rests of 1, 2, 4 and 8 s
+    expect(asked[4]! - asked[0]!).toBeGreaterThan(15_000 / 20 - 50)
     away = false
     await playing(page)
     await alerts(page).toEqual([])
