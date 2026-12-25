@@ -126,6 +126,15 @@ it('says at once that it cannot play an encrypted film', async () => {
   await expect(open('encrypted', undefined, undefined, 'mp4')).rejects.toThrow('This browser cannot play the codecs in this file: CENC')
 }, 15000)
 
+it('plays a film of which only a sound is encrypted', async () => {
+  const film = new Uint8Array(await (await fetch('/test-video.mp4')).arrayBuffer())
+  const list = new TextDecoder('latin1').decode(film)
+  film.set(new TextEncoder().encode('enca'), list.indexOf('mp4a', list.lastIndexOf('stsd')))
+  vi.spyOn(window, 'fetch').mockResolvedValueOnce(new Response(film))
+  const { video } = await open('test-video', undefined, undefined, 'mp4')
+  await expect.poll(() => video.readyState).toBeGreaterThan(1)
+}, 15000)
+
 describe('on a computer that takes 70 ms for a picture, of which the film has 24 a second', () => {
   const start = async (fixture: string) => {
     const { video, canvas, controller } = await open(fixture, 'software', undefined, 'mkv', slowDecoder(70))
