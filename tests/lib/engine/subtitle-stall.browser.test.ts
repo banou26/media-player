@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { SUBTITLES_OFF, createSubtitleRenderer } from '../../../src/lib/engine/subtitles'
 import { ink, readSurface } from '../react/subtitle-surface.fixture'
 import { playerAssets } from '../../../src/asset-urls'
+import { trackHeader } from './subtitle-track.fixture'
 
 /**
  * Subtitles keep up while the element is UN-PAUSED and presenting nothing.
@@ -46,11 +47,9 @@ const HEADER = [
   'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
 ].join('\r\n')
 
-const FORMAT = ['Layer', 'Start', 'End', 'Style', 'Name', 'MarginL', 'MarginR', 'MarginV', 'Effect', 'Text']
-
 /** One line covering the whole declared duration, so it is on screen at the stall point. */
 const FRAGMENTS: SubtitleFragment[] = [
-  { type: 'header', streamIndex: 0, content: HEADER, format: FORMAT, language: 'eng', title: 'English' },
+  trackHeader(HEADER),
   {
     type: 'dialogue',
     streamIndex: 0,
