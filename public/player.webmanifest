@@ -31,6 +31,7 @@
           ".f4v"
         ],
         "video/x-matroska": [".mkv"],
+        "video/matroska-3d": [".mk3d"],
         "video/webm": [".webm"],
         "video/quicktime": [".mov"],
         "video/x-msvideo": [
@@ -40,36 +41,90 @@
         "video/mpeg": [
           ".mpg",
           ".mpeg",
+          ".mpe",
           ".m2v",
           ".vob"
         ],
         "video/mp2t": [
           ".ts",
           ".mts",
-          ".m2ts"
+          ".m2ts",
+          ".m2t",
+          ".tp",
+          ".trp"
         ],
         "video/3gpp": [".3gp"],
-        "video/ogg": [".ogv"],
+        "video/3gpp2": [".3g2"],
+        "video/ogg": [
+          ".ogv",
+          ".ogm"
+        ],
         "video/av1": [".av1"],
         "video/x-flv": [".flv"],
         "video/x-ms-wmv": [".wmv"],
         "video/x-ms-asf": [".asf"],
+        "video/x-ms-wtv": [".wtv"],
+        "video/x-dv": [".dv"],
+        "application/vnd.rn-realmedia": [".rm"],
+        "application/vnd.rn-realmedia-vbr": [".rmvb"],
         "application/mxf": [".mxf"],
-        "audio/mpeg": [".mp3"],
+        "audio/mpeg": [
+          ".mp3",
+          ".mp2",
+          ".mpga"
+        ],
         "audio/mp4": [
           ".m4a",
-          ".m4b"
+          ".m4b",
+          ".m4r",
+          ".alac"
         ],
         "audio/x-matroska": [".mka"],
         "audio/webm": [".weba"],
         "audio/aac": [".aac"],
         "audio/flac": [".flac"],
         "audio/wav": [".wav"],
+        "audio/x-w64": [".w64"],
         "audio/ogg": [
           ".ogg",
           ".oga",
           ".opus"
         ],
+        "audio/aiff": [
+          ".aiff",
+          ".aif",
+          ".aifc"
+        ],
+        "audio/x-caf": [".caf"],
+        "audio/basic": [".au"],
+        "audio/x-ms-wma": [".wma"],
+        "audio/x-ape": [".ape"],
+        "audio/x-wavpack": [".wv"],
+        "audio/x-tta": [".tta"],
+        "audio/x-tak": [".tak"],
+        "audio/x-musepack": [".mpc"],
+        "audio/x-shorten": [".shn"],
+        "audio/ac3": [".ac3"],
+        "audio/eac3": [
+          ".eac3",
+          ".ec3"
+        ],
+        "audio/vnd.dts": [".dts"],
+        "audio/vnd.dts.hd": [".dtshd"],
+        "audio/vnd.dolby.mlp": [
+          ".mlp",
+          ".thd"
+        ],
+        "audio/x-dsf": [".dsf"],
+        "audio/x-dff": [".dff"],
+        "audio/amr": [".amr"],
+        "audio/amr-wb": [".awb"],
+        "audio/3gpp": [".3ga"],
+        "audio/x-oma": [
+          ".oma",
+          ".aa3"
+        ],
+        "audio/vnd.rn-realaudio": [".ra"],
         "audio/x-mpegurl": [
           ".m3u",
           ".m3u8"
