@@ -681,10 +681,13 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       else reportError(failure, false, true)
     }
 
-    const readVideo: typeof remuxer.readVideo = (limits) => {
+    let picturesRead = { pts: 0, offset: 0 }
+    const readVideo: typeof remuxer.readVideo = async (limits) => {
       const read = firstPicture ?? remuxer.readVideo(limits)
       firstPicture = undefined
-      return read
+      const result = await read
+      picturesRead = { pts: result.pts, offset: result.offset }
+      return result
     }
     const pictures = software ? createSoftwareVideo(
       videoElement, subtitleContainer, metadata.videoInfo, { readVideo },
@@ -1423,6 +1426,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       try {
         if (!pending || gathering()) {
           if (pictures && soundless()) {
+            if (silent) guessDuration(picturesRead.pts, picturesRead.offset)
             // read() on a silent file only delivers subtitles. A full video
             // packet queue must never prevent the synthetic clock advancing.
             if (silent && !readDone && (pictures.needsAudio || (metadata.subtitles?.length && !pictures.audioBlocked))) {
