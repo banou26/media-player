@@ -1336,6 +1336,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
           else lose(segment)
         }
         trackAppendedEnd()
+        // Safari tells nobody that more of a film has loaded (WebKit 26.5)
+        if (isAppleWebKit()) videoElement.dispatchEvent(new Event('progress'))
         quotaAnchor = undefined
         if (pending === segment) {
           pending = null
