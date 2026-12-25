@@ -1286,11 +1286,21 @@ const pitchFixture = (name, seconds, ...codec) => async () => {
   return path
 }
 
+/** Without a container: it names no times, no keyframes and no length. */
+const rawFixture = async () => {
+  const path = PUBLIC_DIR + 'raw.264'
+  if (await exists(path)) return path
+  await mkdir(PUBLIC_DIR, { recursive: true })
+  await run('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x240:r=24:d=16', '-c:v', 'libx264', '-g', '24', '-pix_fmt', 'yuv420p', path])
+  return path
+}
+
 const softwareFixtures = [
   softwareFixture('software-hi10', 'libx264', 'yuv420p10le'),
   softwareFixture('software-mpeg4', 'mpeg4', 'yuv420p'),
   softwareFixture('software-silent', 'libx264', 'yuv420p', false),
   softwareFixture('software-av1', 'libsvtav1', 'yuv420p'),
+  rawFixture,
   hdrPqFixture('software-hdr-pq.mkv', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '4'),
   hdrPqFixture('native-hdr-pq.webm', '-c:v', 'libvpx-vp9', '-profile:v', '2', '-deadline', 'realtime', '-cpu-used', '8', '-crf', '4', '-b:v', '0'),
 ]
