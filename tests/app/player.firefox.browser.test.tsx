@@ -39,9 +39,10 @@ it('does not go on loading what the browser cannot play', async () => {
   await userEvent.click(document.body)
   const { container, getByRole } = await show({ input: new File(['no film'], 'Film.mp4') })
   await expect.element(getByRole('alert')).toHaveTextContent('Could not play this source.')
+  // the button tells it a moment after the ring
+  await expect.element(getByRole('button', { name: 'Play', exact: true })).toBeVisible()
   const turning = () => [...container.querySelectorAll('div')].filter(one => getComputedStyle(one, '::after').animationName !== 'none')
   await expect.poll(turning).toHaveLength(0)
-  expect(getByRole('button', { name: 'Play', exact: true }).elements()).toHaveLength(1)
 }, 20_000)
 
 it('plays a song to its end with no sound output', async () => {
