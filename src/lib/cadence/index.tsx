@@ -84,7 +84,8 @@ export const useCadence = (
       if (active.current === session) active.current = undefined
       renderer.destroy()
     }
-    if (cadence) return { bufferedEnd: true, onOutput: cadence.onOutput, destroy }
+    // some shots take ten times as long as others, and those come close together
+    if (cadence) return { bufferedEnd: true, loadAhead: 60, onOutput: cadence.onOutput, destroy }
     return { onOutput: renderer.onOutput, destroy }
   }, [isAnime, workerUrl, decoderUrl, wasmUrl, weightsUrl, manifestUrl, graphUrl])
   const status = useCallback(() => active.current?.status(), [])
