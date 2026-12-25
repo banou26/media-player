@@ -142,7 +142,8 @@ it.each(['/loud-tone.mkv', '/short-audio-tone.mkv'])('plays %s to the end from a
   // the front evicted, so the seek back re-positions the remuxer there
   await expect.poll(() => video.buffered.start(0), { timeout: 6_000 }).toBeGreaterThan(0.5)
   await seek(video, 0.2)
-  video.playbackRate = 4
+  // a jump right after another is taken for a drag, and waits
+  await new Promise((done) => setTimeout(done, 300))
   video.currentTime = video.duration - 2
   await expect.poll(() => video.ended, { timeout: 12_000 }).toBe(true)
 }, 30_000)
