@@ -7,6 +7,7 @@ import { subscribeAmbientVideo } from '../../../src/lib/engine/ambient'
 import { createPictureInPicture } from '../../../src/lib/engine/picture-in-picture'
 import { softwareFrame } from '../../../src/lib/engine/video-surface'
 import { painted } from '../react/subtitle-surface.fixture'
+import { slowDecoder } from './slow-decoder.fixture'
 
 const cleanups: (() => void)[] = []
 afterEach(() => { while (cleanups.length) cleanups.pop()?.() })
@@ -45,23 +46,6 @@ const pixel = (source: HTMLCanvasElement | HTMLVideoElement) => {
   const ctx = document.createElement('canvas').getContext('2d')!
   ctx.drawImage(source, 0, 0, 1, 1)
   return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3)
-}
-
-/** A decoder that takes this many ms longer for each packet. It looks at the clock once at first, then before and after each. */
-const slowDecoder = (ms: number) => {
-  const url = URL.createObjectURL(new Blob([`
-    const now = performance.now.bind(performance)
-    let looks = 0
-    addEventListener('message', () => { looks = 0 })
-    performance.now = () => {
-      const end = ++looks > 1 && looks % 2 ? now() + ${ms} : 0
-      while (now() < end);
-      return now()
-    }
-    await import('${new URL(playerAssets.libavWorkerUrl, location.href)}')
-  `], { type: 'text/javascript' }))
-  cleanups.push(() => URL.revokeObjectURL(url))
-  return url
 }
 
 it('plays Hi10P on audio MSE and lands both paused seeks at the new PTS with subtitles', async () => {
