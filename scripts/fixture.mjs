@@ -1275,6 +1275,17 @@ export const ensureSongFixture = async () => {
   return path
 }
 
+/** A song whose pitch tells the place: 300 Hz, and 5 Hz more every second. */
+const pitchFixture = (name, seconds, ...codec) => async () => {
+  const path = PUBLIC_DIR + name
+  if (await exists(path)) return path
+  await mkdir(PUBLIC_DIR, { recursive: true })
+  await run('ffmpeg', [
+    '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', `aevalsrc=0.4*sin(2*PI*(300+5*floor(t))*t):s=48000:d=${seconds}`, ...codec, '-strict', '-2', path,
+  ])
+  return path
+}
+
 const softwareFixtures = [
   softwareFixture('software-hi10', 'libx264', 'yuv420p10le'),
   softwareFixture('software-mpeg4', 'mpeg4', 'yuv420p'),
@@ -1285,7 +1296,7 @@ const softwareFixtures = [
 ]
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  for (const make of [...softwareFixtures, ensureNormalizerFixtures, ensureLoudFixture, ensureCueFixture, ensureStepFixture, ensureTrimmedFixture, ensureUnlistedFixture, ensureFragmentsFixture, ensureOpenGroupsFixture, ensureLongGopFixture, ensureSparseKeyframesFixture, ensurePictureEndsFixture, ensureShortAudioFixture, ensureShortVideoFixture, ensureShorterAudioFixture, ensureShortGopFixture, ensureEac3Fixture, ensureFixture, ensureHdrFixture, ensureNativeFixture, ensureScaleFixture, ensureSeekFixture, ensureSubRipFixture, ensureJumpFixture, ensureJumpMp4Fixture, ensureMatrixFixture, ensureMatrixDefaultFixture, ensureHeaderFixture, ensureCjkFixture, ensureStallFixture, ensureThumbnailFixture, ensureChapterFixture, ensureAnimeFixture, ensureFrameStepFixture, ensureFrameStep60Fixture, ensurePictureTimeFixture, ensurePictureWideFixture, ensurePictureTallFixture, ensurePictureTurnedFixture, ensurePictureTurnedHi10Fixture, ensurePictureTurnedMatroskaFixture, ensureTwoShapesFixture, ensureLanguagesFixture, ensureLanguagesUndFixture, ensureMarkedTracksFixture, ensureStreamFixture, ensureSongFixture, ensureEncryptedFixture]) {
+  for (const make of [...softwareFixtures, ensureNormalizerFixtures, ensureLoudFixture, ensureCueFixture, ensureStepFixture, ensureTrimmedFixture, ensureUnlistedFixture, ensureFragmentsFixture, ensureOpenGroupsFixture, ensureLongGopFixture, ensureSparseKeyframesFixture, ensurePictureEndsFixture, ensureShortAudioFixture, ensureShortVideoFixture, ensureShorterAudioFixture, ensureShortGopFixture, ensureEac3Fixture, ensureFixture, ensureHdrFixture, ensureNativeFixture, ensureScaleFixture, ensureSeekFixture, ensureSubRipFixture, ensureJumpFixture, ensureJumpMp4Fixture, ensureMatrixFixture, ensureMatrixDefaultFixture, ensureHeaderFixture, ensureCjkFixture, ensureStallFixture, ensureThumbnailFixture, ensureChapterFixture, ensureAnimeFixture, ensureFrameStepFixture, ensureFrameStep60Fixture, ensurePictureTimeFixture, ensurePictureWideFixture, ensurePictureTallFixture, ensurePictureTurnedFixture, ensurePictureTurnedHi10Fixture, ensurePictureTurnedMatroskaFixture, ensureTwoShapesFixture, ensureLanguagesFixture, ensureLanguagesUndFixture, ensureMarkedTracksFixture, ensureStreamFixture, ensureSongFixture, ensureEncryptedFixture, pitchFixture('song.wma', 90), pitchFixture('song.m4a', 10), pitchFixture('song.thd', 5), pitchFixture('song.caf', 30, '-c:a', 'alac')]) {
     const path = await make()
     const { size } = await stat(path)
     console.log(`fixture ready: ${path} (${size} bytes)`)
