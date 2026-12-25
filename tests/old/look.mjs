@@ -29,7 +29,12 @@ const until = async (done, wait = 25_000) => {
   do { now = await media(); if (done(now)) return `${Date.now() - start} ms ${JSON.stringify(now)}`; await page.waitForTimeout(100) } while (Date.now() - start < wait)
   return `NOT within ${wait / 1000} s: ${JSON.stringify(now)}`
 }
-const give = async file => { await anew(); return page.locator('input[type=file]').first().setInputFiles(`${films}/${file}`) }
+const give = async file => {
+  await anew()
+  await page.evaluate(() => document.querySelector('button[aria-label="Close player"]')?.click())
+  await page.waitForFunction(() => !document.querySelector('.stage video, .stage audio'), undefined, { timeout: 8000 }).catch(() => {})
+  await page.locator('input[type=file]').first().setInputFiles(`${films}/${file}`)
+}
 const plays = now => now.time > 0.5 && now.ready > 2 && !now.paused
 
 await step('opens', async () => {
@@ -81,16 +86,12 @@ await step('preview', async () => {
   return page.evaluate(() => { const box = document.querySelector('.thumbnail'); const source = box?.matches('canvas, img') ? box : box?.querySelector('canvas, img'); return source ? `${source.localName} ${source.width}x${source.height}` : 'NO picture' })
 })
 await step('subtitled film', async () => {
-  await page.evaluate(() => document.querySelector('button[aria-label="Close player"]')?.click())
-  await page.waitForTimeout(500)
   await give('subtitle-subrip.mkv')
   const said = await until(now => plays(now) || now.said)
   await page.waitForTimeout(3000)
   return said
 })
 await step('song', async () => {
-  await page.evaluate(() => document.querySelector('button[aria-label="Close player"]')?.click())
-  await page.waitForTimeout(500)
   await give('song.wma')
   return until(now => plays(now) || now.said)
 })

@@ -21,7 +21,7 @@ jobs:
       matrix:
         include:
           - { name: Chromium 109, playwright: 1.30.0, engine: chromium }
-          - { name: Chrome 113, playwright: 1.58.2, engine: chromium, chrome: 113.0.5672.63 }
+          - { name: Chrome 115, playwright: 1.58.2, engine: chromium, chrome: '115' }
           - { name: Chrome 116, playwright: 1.58.2, engine: chromium, chrome: '116' }
           - { name: Chrome 120, playwright: 1.58.2, engine: chromium, chrome: '120' }
           - { name: Chrome 131, playwright: 1.58.2, engine: chromium, chrome: '131' }
@@ -41,7 +41,7 @@ jobs:
           mkdir -p seen
           docker run --rm --ipc=host -e HOME=/root -e OLD_CHROME=${{ matrix.chrome }} -v "$PWD:/work" mcr.microsoft.com/playwright:v${{ matrix.playwright }}-jammy bash -c '
             mkdir /lab && cd /lab && npm init -y > /dev/null && npm install --no-audit --no-fund playwright@${{ matrix.playwright }} > /dev/null
-            (apt-get update && apt-get install -y --no-install-recommends ffmpeg) > /dev/null 2>&1
+            (apt-get update && apt-get install -y --no-install-recommends ffmpeg unzip) > /dev/null 2>&1
             if [ -n "$OLD_CHROME" ]; then export CHROME=$(npx --yes @puppeteer/browsers install chrome@$OLD_CHROME --path /lab/chrome | tail -1 | cut -d" " -f2-); echo "SEEN chrome $CHROME"; fi
             timeout 700 node /work/tests/old/look.mjs ${{ matrix.engine }} "$(cat /work/tests/old/address)" "/work/seen/picture"'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
