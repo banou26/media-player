@@ -79,6 +79,28 @@ inChromium('stays where the viewer jumped to while the film behind a hole was st
   await expect.poll(() => Math.floor(video.currentTime), { timeout: 5_000 }).toBe(3)
 }, 30_000)
 
+it('does not take a jump back for a hole before the browser has told of it', async () => {
+  const { setInterval } = window
+  let look = () => {}
+  window.setInterval = ((run: () => void, ms: number) => setInterval(look = run, ms)) as typeof window.setInterval
+  cleanups.push(() => { window.setInterval = setInterval })
+  const video = await play((await openFilm('step-tone.mkv')).bytes, 'software')
+  video.currentTime = 30
+  await expect.poll(() => video.currentTime, { timeout: 10_000 }).toBeGreaterThan(30.2)
+  const { appendBuffer } = SourceBuffer.prototype
+  const landed = await new Promise<number>((resolve) => {
+    cleanups.push(() => { SourceBuffer.prototype.appendBuffer = appendBuffer })
+    SourceBuffer.prototype.appendBuffer = function (data) {
+      SourceBuffer.prototype.appendBuffer = appendBuffer
+      appendBuffer.call(this, data)
+      video.currentTime = 1
+      look()
+      resolve(video.currentTime)
+    }
+  })
+  expect(landed).toBe(1)
+}, 20_000)
+
 // A film that FFmpeg wrote behind a slow encoder, as many of AV1, can hold its sound seconds before its picture. What is read
 // from a keyframe on then lacks the sound of the next seconds.
 it('goes on after a jump in a film that holds its sound 8 s before its picture', async () => {
