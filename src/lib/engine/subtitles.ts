@@ -376,13 +376,6 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
    * for having no `videoWidth` to size a surface from, and if nothing asks again a paused player
    * shows no subtitles at all. `seeked` covers scrubbing while paused, and `pause` covers landing on
    * a frame whose line arrived after it was presented.
-   *
-   * Trimming this list was tried and reverted. `['loadedmetadata']` alone fails
-   * `subtitle-paused-repaint.browser.test.tsx`'s turn-off case four runs out of four, while adding
-   * back EITHER of the other two passes. Neither of those events fires in that test, so what the
-   * extra listener buys is timing rather than a trigger, and the honest conclusion is that the clear
-   * when subtitles are turned off is more delicate than it looks. Do not shorten this list without
-   * running that case several times.
    */
   const REPAINT_ON = ['loadedmetadata', 'seeked', 'pause', softwareFrame] as const
   const onRepaintEvent = (event: Event) => repaint(event.type !== softwareFrame || video.paused)
