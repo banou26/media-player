@@ -49,6 +49,23 @@ it('goes on where a song was once its server is back, playing or paused', () => 
   }
 }), 60_000)
 
+it('goes on with a song that no browser knows once its server is back', () => withPage(async page => {
+  let away = false
+  handlers.flaky = (request, response, name) => {
+    if (away) response.writeHead(503, cors).end()
+    else file(request, response, name)
+  }
+  await openLink(page, '/flaky/song.wma')
+  await playing(page)
+  await hurry(page)
+  away = true
+  await page.evaluate(() => { document.querySelector('audio')!.currentTime = 80 })
+  await alerts(page).toEqual([lost])
+  away = false
+  await reaches(page, 80.5)
+  await alerts(page).toEqual([])
+}))
+
 it('plays on from a server that counts what it is asked', () => withPage(async page => {
   const { handler, refused } = strict(6)
   handlers.strict = handler
