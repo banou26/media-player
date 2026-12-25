@@ -12,7 +12,7 @@ export type Handler = (request: IncomingMessage, response: ServerResponse, name:
 
 export const cors = { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'content-range' }
 export const types: Record<string, string> = {
-  mp4: 'video/mp4', webm: 'video/webm', mkv: 'video/x-matroska', wav: 'audio/wav', ts: 'video/mp2t', m3u8: 'application/vnd.apple.mpegurl',
+  mp4: 'video/mp4', webm: 'video/webm', mkv: 'video/x-matroska', wav: 'audio/wav', wma: 'audio/x-ms-wma', ts: 'video/mp2t', m3u8: 'application/vnd.apple.mpegurl',
 }
 export const song = wave({}, 96_000 * 60, 96_000)
 export const contents = (name: string) => name === 'song.wav' ? song : readFileSync(fixture(name))
