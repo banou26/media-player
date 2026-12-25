@@ -284,6 +284,7 @@ describe('frame step on < and >', () => {
     for (let round = 0; round < 5; round++) {
       video.currentTime = (100.5 + round * 25) / FPS
       await seeked(video)
+      await playing(video)
       await wait(200 + round * 37)
       await userEvent.keyboard('k')
       await expect.poll(() => video.paused, { timeout: 2000 }).toBe(true)
