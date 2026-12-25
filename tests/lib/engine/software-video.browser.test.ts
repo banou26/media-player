@@ -122,6 +122,10 @@ it('does not start on the sound of a film whose picture it cannot decode', async
   expect(document.querySelector('video')!.hasAttribute('src')).toBe(false)
 }, 15000)
 
+it('says at once that it cannot play an encrypted film', async () => {
+  await expect(open('encrypted', undefined, undefined, 'mp4')).rejects.toThrow('This browser cannot play the codecs in this file: CENC')
+}, 15000)
+
 describe('on a computer that takes 70 ms for a picture, of which the film has 24 a second', () => {
   const start = async (fixture: string) => {
     const { video, canvas, controller } = await open(fixture, 'software', undefined, 'mkv', slowDecoder(70))
