@@ -68,9 +68,18 @@ it('plays the sound of a film file that has no picture, in a format that no brow
     await page.locator('body').getByRole('button', { name: 'Play ' + name }).click()
     await page.waitForFunction(() => document.querySelector<HTMLMediaElement>('.stage audio, .stage video')?.currentTime)
     await expect.poll(() => page.locator('.audio-cover').allTextContents()).toEqual([name])
+    expect(await page.getByText('Could not').count()).toBe(0)
     await wake(page)
     await click(page, 'Close player')
   }
+}))
+
+it('says that it cannot show the picture of a film in a format it does not know, and plays the sound', () => withPage(async page => {
+  await chooseFolder(page, 'Films', { 'Game.avi': '/unknown-picture.avi' })
+  await click(page, 'Play Game.avi')
+  await page.getByText('Could not show the picture of “Game.avi” (ZMBV).').waitFor()
+  await expect.poll(() => page.locator('.audio-cover').allTextContents()).toEqual(['Game'])
+  await playing(page)
 }))
 
 it('lets go of the decoder of a song that is closed or does not play', () => withPage(async page => {

@@ -252,6 +252,8 @@ export const usePlayback = ({
     if (source && cause instanceof Error && String(cause.cause).includes('No decodable video track')) {
       // The browser plays it: a song saved as a film, or a mov whose picture Safari can know
       const own = { ...item, audio: extension(item.name) !== 'MOV' }
+      const format = /video track: (\S+)/.exec(String(cause.cause))?.[1]
+      if (format && (own.audio || !isAppleWebKit())) notify('Could not show the picture of “' + item.name + '” (' + format.toUpperCase() + ').')
       return setPlaying({ ...playing, item: own, source: undefined, start: start && startOf(own) })
     }
     const sequence = ticket.current
