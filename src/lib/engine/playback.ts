@@ -1265,6 +1265,12 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       // the playhead can have come to its end meanwhile, where the reader goes on as a rule
       return getTimeRanges(sourceBuffer).find((r) => r.start <= pts + BOUNDARY_SLACK && pts < r.end - 0.5 && time < r.end + 0.5)
     }
+    /**
+     * Whether a jump began with only these ranges loaded and leads right behind one. WebKit takes the 1/8 s there for loaded, and then
+     * never ends the jump, also once the next piece is in (26.5 and 27.2, 2026-12-26). It does when the element begins anew.
+     */
+    const beganEarly = (loaded: { end: number }[]) => isAppleWebKit() && videoElement.seeking
+      && loaded.some(({ end }) => end <= videoElement.currentTime && videoElement.currentTime < end + 0.13)
     /** Whether the piece that was read waits for the next ones, to go in as one with them. */
     const gathering = () => {
       if (!pending || finished || pictures) return false
@@ -1330,7 +1336,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         const loaded = pictures && endAppended && endBufferedInSource() && before.at(-1)!.start < segment.pts + 0.01
         const anew = replaced(segment)
         if (!loaded) await appendFragment(segment)
-        if (anew && pending === segment && playheadRange()) videoElement.currentTime = lastSeekPosition = videoElement.currentTime
+        if ((anew || beganEarly(before)) && pending === segment && playheadRange()) videoElement.currentTime = lastSeekPosition = videoElement.currentTime
         if (!pictures && segment.pts < 0.05 && videoElement.currentTime < segment.pts) {
           firstSeen = lastSeekPosition = segment.pts + 0.001
           videoElement.currentTime = firstSeen
