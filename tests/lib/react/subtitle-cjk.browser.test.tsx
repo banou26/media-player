@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vite-plus/test'
 import { render } from 'vitest-browser-react'
 
 import MediaPlayer from '../../../src/lib/react/video-player'
-import { inkBetween, readSurface, type Ink, type SubtitleSurface } from './subtitle-surface.fixture'
+import { compareBands, readSurface, type Ink } from './subtitle-surface.fixture'
 import { playerAssets } from '../../../src/asset-urls'
 
 /**
@@ -43,29 +43,7 @@ const httpSource = async () => {
   }
 }
 
-const alpha = (surface: SubtitleSurface, box: Ink) => {
-  const out = new Uint8Array(box.width * box.height)
-  for (let y = 0; y < box.height; y++) {
-    for (let x = 0; x < box.width; x++) out[y * box.width + x] = surface.data[((box.y1 + y) * surface.width + box.x1 + x) * 4 + 3]!
-  }
-  return out
-}
-
-/** Pixels where two bands differ, or Infinity when their ink is not even the same size. */
-const compare = (surface: SubtitleSurface, first: number, second: number) => {
-  const band = (index: number) => inkBetween(surface, Math.floor(surface.height * index / 4), Math.floor(surface.height * (index + 1) / 4))
-  const a = band(first)
-  const b = band(second)
-  if (!a || !b) return { a, b, differing: 0 }
-  if (a.width !== b.width || a.height !== b.height) return { a, b, differing: Infinity }
-  const pixelsA = alpha(surface, a)
-  const pixelsB = alpha(surface, b)
-  let differing = 0
-  for (let i = 0; i < pixelsA.length; i++) if (Math.abs(pixelsA[i]! - pixelsB[i]!) > 32) differing++
-  return { a, b, differing }
-}
-
-type Comparison = ReturnType<typeof compare>
+type Comparison = ReturnType<typeof compareBands>
 
 const describeComparison = ({ a, b, differing }: Comparison) => {
   const box = (ink: Ink | null) => (ink ? `${ink.width}x${ink.height}` : 'NONE')
@@ -79,7 +57,7 @@ const mount = async (cjkFontUrl: string) => {
   return () => {
     const canvas = screen.container.querySelector('canvas')
     const surface = canvas && readSurface(canvas)
-    return surface && { latin: compare(surface, 0, 1), kana: compare(surface, 2, 3) }
+    return surface && { latin: compareBands(surface, 0, 1), kana: compareBands(surface, 2, 3) }
   }
 }
 

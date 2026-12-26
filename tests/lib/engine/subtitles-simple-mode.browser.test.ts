@@ -155,6 +155,13 @@ describe('createSubtitleRenderer simple mode optimization', () => {
     const withFont = open([{ filename: 'font.woff2', data: font }])
     withFont.renderer.pushFragments([headerFragment(), dialogueFragment(0, 0, 5000, '안녕하세요')])
     expect(withFont.look()).toEqual(drawn)
+
+    // the fonts of a film come after its first lines
+    const late = open()
+    late.renderer.pushFragments([headerFragment(), dialogueFragment(0, 0, 5000, '안녕하세요')])
+    expect(late.look()).toEqual({ page: ['안녕하세요'], textOnly: true, drawn: false })
+    late.renderer.pushAttachments([{ filename: 'font.woff2', mimetype: 'font/woff2', data: font }])
+    expect(late.look()).toEqual(drawn)
   }, 60_000)
 
   it('lazily boots JASSUB and replays buffered events when switching from simple mode to canvas mode', async () => {

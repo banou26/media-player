@@ -223,6 +223,7 @@ export const startLoudnessAnalysis = ({ node, element, scriptUrl, source, ranges
       read: (offset, size) => read(reader, offset, size),
       audioStreamIndex: reader.audioStreamIndex,
       video: 'none',
+      lateAttachments: true,
     })
     // stopped while it was being made, which stop() could not end
     if (stopped) return terminateRemuxer(remuxer)

@@ -479,8 +479,23 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
     })
   }
 
+  /** Whether the track that is on brings its own look, and with it the names of fonts that a film can carry. */
+  const usesFonts = () => {
+    const script = externalAss ?? headers.get(selected ?? SUBTITLES_OFF)?.content
+    return script !== undefined && simpleLook !== true && !isPlainText(script)
+  }
+
+  /** Takes in the fonts of the film, also once lines are on that were drawn without them. */
   const pushAttachments = (incoming: Attachment[]) => {
-    attachments = [...attachments, ...incoming.map((a) => [a.filename, new Uint8Array(a.data)] as [string, Uint8Array])]
+    if (!incoming.length) return
+    const fonts = incoming.map(({ filename, data }) => [filename, new Uint8Array(data)] as [string, Uint8Array])
+    attachments = [...attachments, ...fonts]
+    // what was page text for want of letters may be drawn now
+    if (isTextOnly() !== textOnly) return showTrack()
+    onRenderer(async (renderer) => {
+      await renderer.addFonts(fonts.map(([, data]) => data))
+      repaint()
+    })
   }
 
   const buildStreamCues = (streamIndex: number): SubtitleCue[] => {
@@ -674,6 +689,7 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
   }
 
   return {
+    usesFonts,
     pushAttachments,
     pushFragments,
     selectStream,

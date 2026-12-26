@@ -2,7 +2,7 @@ import { showHdrAsSdr } from './hdr-video'
 import { createSoftwareVideo } from './software-video'
 import { addBlackPicture, isUnheard } from './black-picture'
 import { silentFragment, silentInit, silentMime } from './silent-audio'
-import type { AudioStream, SubtitleFragment } from 'libav-wasm/build/worker'
+import type { Attachment, AudioStream, SubtitleFragment } from 'libav-wasm/build/worker'
 
 import { MediaSource } from '@banou/ponyfill/media-source'
 import { makeRemuxer } from 'libav-wasm'
@@ -290,6 +290,8 @@ const LINE_SECONDS = 10
 export const DEFAULT_BUFFER_SIZE = 2_500_000
 // how often the film loads another piece
 const PUMP_MS = 100
+// how long each read of a film's fonts that failed is left before the next one
+const FONT_RETRIES_MS = [1_000, 5_000, 15_000]
 
 type Read = (offset: number, size: number) => Promise<ArrayBuffer>
 /** Nothing in it once it is there says that it could not be read. */
@@ -355,6 +357,8 @@ type Damage = {
   seen?: boolean
 }
 const damages = new WeakMap<HTMLVideoElement, Damage>()
+/** The fonts of the film on an element, which has them at once when it starts anew, as with another sound track. */
+const filmFonts = new WeakMap<HTMLVideoElement, { length: number, files: Attachment[] }>()
 /** The formats that a browser said it can decode, and then showed nothing of a film in. */
 const unseen = new Set<string>()
 
@@ -461,6 +465,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     bufferSize,
     length,
     audioStreamIndex: streamIndex,
+    lateAttachments: true,
     read: readPiece,
   })
   // a decoder that is gone for some seconds fails everywhere, and without a pause that would leave out minutes of a
@@ -574,7 +579,29 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       onSimpleCues,
     })
     teardown.push(() => subtitles.destroy())
-    if (metadata.attachments?.length) subtitles.pushAttachments(metadata.attachments)
+    // The fonts of a film can be more than its first minutes. They load for lines that are on, once the film leaves its source time for them
+    let fontsMayLoad = false
+    let fontTurn: (() => void) | undefined
+    const readFont: Read = async (offset, size) => {
+      for (let attempt = 0; ; attempt++) {
+        if (!fontsMayLoad) await new Promise<void>((resolve) => { fontTurn = resolve })
+        try {
+          return await read(offset, size)
+        } catch (error) {
+          const wait = FONT_RETRIES_MS[attempt]
+          if (wait === undefined) throw error
+          await new Promise((resolve) => setTimeout(resolve, wait))
+        }
+      }
+    }
+    const loadFonts = async () => {
+      const known = filmFonts.get(videoElement)
+      const files = known?.length === length ? known.files : metadata.hasAttachments ? await remuxer.readAttachments(readFont) : []
+      if (destroyed) return
+      filmFonts.set(videoElement, { length, files })
+      subtitles.pushAttachments(files)
+    }
+    loadFonts().catch((error) => { if (!destroyed) console.warn('the fonts of the film did not load', error) })
 
     let outstandingError = false
     // whether it is of pictures that could not be drawn, which no read of the sound takes back until the next seek
@@ -1949,6 +1976,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         pictures?.tick()
         evict().catch(() => {})
         void crossHole()
+        fontsMayLoad = subtitles.usesFonts() && !start.filling()
+        if (fontsMayLoad) fontTurn?.()
         pump().catch((error) => reportError(error, false))
         // Every remove() puts the MediaSource back to 'open', so the end has to be re-armed, though not while a remuxer
         // seek runs: queued behind a remove() and run after a move had started one, it came before that seek's append over

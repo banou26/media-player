@@ -47,6 +47,28 @@ export const inkBetween = (surface: SubtitleSurface, from: number, to: number): 
   return { x1, y1, x2, y2, width: x2 - x1 + 1, height: y2 - y1 + 1 }
 }
 
+const alpha = (surface: SubtitleSurface, box: Ink) => {
+  const out = new Uint8Array(box.width * box.height)
+  for (let y = 0; y < box.height; y++) {
+    for (let x = 0; x < box.width; x++) out[y * box.width + x] = surface.data[((box.y1 + y) * surface.width + box.x1 + x) * 4 + 3]!
+  }
+  return out
+}
+
+/** Pixels where two quarters of the height differ, or Infinity when their ink is not even the same size. */
+export const compareBands = (surface: SubtitleSurface, first: number, second: number) => {
+  const band = (index: number) => inkBetween(surface, Math.floor(surface.height * index / 4), Math.floor(surface.height * (index + 1) / 4))
+  const a = band(first)
+  const b = band(second)
+  if (!a || !b) return { a, b, differing: 0 }
+  if (a.width !== b.width || a.height !== b.height) return { a, b, differing: Infinity }
+  const pixelsA = alpha(surface, a)
+  const pixelsB = alpha(surface, b)
+  let differing = 0
+  for (let i = 0; i < pixelsA.length; i++) if (Math.abs(pixelsA[i]! - pixelsB[i]!) > 32) differing++
+  return { a, b, differing }
+}
+
 /** The bounding box of everything the renderer actually painted. */
 export const ink = (surface: SubtitleSurface): Ink | null => inkBetween(surface, 0, surface.height)
 
