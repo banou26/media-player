@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 
 import { playerAssets } from '../../../src/asset-urls'
 import { startPlayback } from '../../../src/lib/engine'
@@ -65,7 +65,7 @@ describe('a failed media element', () => {
     expect(isMediaElementError(undefined)).toBe(false)
   })
 
-  it('stays failed when the piece of film that was on its way to it arrives', async () => {
+  const play = async () => {
     const bytes = await (await fetch('/step-tone.mkv')).arrayBuffer()
     const video = document.createElement('video')
     const subtitles = document.createElement('div')
@@ -77,6 +77,16 @@ describe('a failed media element', () => {
       onError: (error) => told.push(String(error)),
       onRecovered: () => told.push('recovered'),
     })
+    onTestFinished(() => {
+      controller.destroy()
+      video.remove()
+      subtitles.remove()
+    })
+    return { video, told }
+  }
+
+  it('stays failed when the piece of film that was on its way to it arrives', async () => {
+    const { video, told } = await play()
     const { appendBuffer } = SourceBuffer.prototype
     video.addEventListener('seeking', () => {
       vi.spyOn(SourceBuffer.prototype, 'appendBuffer').mockImplementationOnce(function (this: SourceBuffer, piece) {
@@ -90,8 +100,17 @@ describe('a failed media element', () => {
     await expect.poll(() => video.buffered.length && video.buffered.end(video.buffered.length - 1)).toBeGreaterThan(40)
     await new Promise((resolve) => setTimeout(resolve, 100))
     expect(told).toEqual(['Error: Playback failed'])
-    controller.destroy()
-    video.remove()
-    subtitles.remove()
+  })
+
+  // as WebKit 26.5, which takes the source buffer away before it says so
+  it('is told alone, without what the element refuses before it tells of it', async () => {
+    const { video, told } = await play()
+    video.addEventListener('seeking', () => {
+      Object.defineProperty(video, 'error', { value: { message: 'Media failed to decode' } })
+      vi.spyOn(SourceBuffer.prototype, 'buffered', 'get').mockImplementation(() => { throw new DOMException('The object is in an invalid state.', 'InvalidStateError') })
+      setTimeout(() => video.dispatchEvent(new Event('error')), 500)
+    }, { once: true })
+    video.currentTime = 40
+    await expect.poll(() => told).toEqual(['MediaElementError: the media element failed: Media failed to decode'])
   })
 })

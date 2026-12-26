@@ -613,6 +613,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     const reportError = (error: unknown, aborted: boolean, terminal = false) => {
       const cancelled = (error as Error)?.message === 'Cancelled'
       if (aborted && cancelled) return
+      // an element that failed refuses everything from then on, and tells of its failure a moment later
+      if (videoElement.error && !terminal) return
       console.error(error)
       // A terminal failure of the element outranks whatever was already outstanding. It is the one
       // error whose HANDLING differs, and the sequence that produces it starts with a starved
