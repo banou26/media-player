@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { userEvent } from 'vite-plus/test/browser'
 import { render } from 'vitest-browser-react'
 
 import MediaPlayer from '../../../src/lib/react/video-player'
 import { createFakeRemoteMedia } from './remote-media.fixture'
-import { click, mouseTo } from './cdp-input'
 
 let asked: string[]
 beforeEach(() => {
@@ -43,13 +43,7 @@ it('turns a phone to a wide picture in full screen, and leaves it as it is held 
   show(1920, 1080)
   expect(asked).toEqual([])
 
-  const button = container.querySelector('button.full-screen')!
-  const { left, top, width, height } = button.getBoundingClientRect()
-  const place = [left + width / 2, top + height / 2] as const
-  await mouseTo(...place)
-  // the page may still be laying itself out
-  await expect.poll(() => button.contains(document.elementFromPoint(...place))).toBe(true)
-  await click(...place)
+  await userEvent.click(container.querySelector('button.full-screen')!)
   await expect.poll(() => asked).toEqual(['landscape'])
   expect(document.fullscreenElement).not.toBeNull()
   show(1080, 1920)
