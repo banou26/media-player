@@ -146,9 +146,9 @@ const Desk = () => {
       }} />
       <div className="library" hidden={covers(playback)}><Shelves app={app} /></div>
       {playing && (
-        <div className="stage" {...theater.session}>
+        <section aria-label="Player" className="stage" {...theater.session}>
           <PlayerView key={playing.sequence} playing={playing} leave={theater.leave} fullscreen={theater.fullscreen} />
-        </div>
+        </section>
       )}
       {showQueue && <Queue />}
       <Dialogs />

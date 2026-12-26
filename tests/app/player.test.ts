@@ -47,6 +47,13 @@ it('has the whole player in a window of its own, and the way to the library in t
   await buttons(page, '.stage').toEqual(['Expand player', 'Play', 'D', 'Next', 'Toggle queue', 'Close player'])
 }))
 
+it('names the player and its film to a screen reader', () => withPage(async page => {
+  await page.locator('input[type=file]').setInputFiles(fixture('test-video.mp4'))
+  await playing(page)
+  await wake(page)
+  await page.getByRole('region', { name: 'Player' }).getByRole('heading', { level: 1, name: 'test-video.mp4' }).waitFor({ timeout: 5_000 })
+}))
+
 it('keeps the screen on for a film of our own decoder in its own window, and in the page once that is closed', () => withPage(async page => {
   // the browser's own locks, as long as each is held
   await page.context().addInitScript(() => {

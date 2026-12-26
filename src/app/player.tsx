@@ -158,7 +158,7 @@ const PlayerHeader = ({ item, leave }: { item: Playing['item'], leave: () => voi
         }}>
         <span dir="auto">{playlist?.name ?? folder?.name ?? 'Library'}</span>
       </Button>
-      <strong dir="auto">{item.name}</strong>
+      <strong role="heading" aria-level={1} dir="auto">{item.name}</strong>
       <Button icon={ListVideo} label={playback.showQueue ? 'Hide queue' : 'Show queue'} aria-pressed={playback.showQueue}
         onClick={() => playback.setShowQueue(!playback.showQueue)} />
       <Button icon={X} label="Close player" onClick={playback.close} />
