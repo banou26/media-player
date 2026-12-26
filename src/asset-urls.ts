@@ -26,9 +26,15 @@ import cjkFontUrl from './lib/assets/noto-sans-jp.otf?no-inline&url'
 // package name to its source, so it names the file directly
 import normalizerWorkletUrl from './lib/audio/volume-normalizer-worklet.js?no-inline&url'
 
+/**
+ * Whether our decoder runs here, and the browser takes what it makes. Safari's Lockdown Mode is not the only setting that takes WebAssembly away, an
+ * iPhone before iOS 17.1 has no MediaSource, and what talks to the decoder's worker needs `Promise.withResolvers` (Safari 17.4, Chrome 119, Firefox 121).
+ */
+export const hasDecoder = 'WebAssembly' in globalThis && 'withResolvers' in Promise && ('MediaSource' in globalThis || 'ManagedMediaSource' in globalThis)
+
 // libav-wasm picks one of its two builds by the same check and appends that file's name to `publicPath`, where the
 // fragment takes it.
-const decoderUrl = typeof Reflect.get(WebAssembly, 'Suspending') === 'function' ? libavJspiWasmUrl : libavWasmUrl
+const decoderUrl = 'Suspending' in (globalThis.WebAssembly ?? {}) ? libavJspiWasmUrl : libavWasmUrl
 const publicPath = decoderUrl + '#'
 
 export class DecoderLoadError extends Error {}
@@ -54,7 +60,7 @@ export const libavPath = () => {
 let warmed = false
 /** Fetch the decoder while a person is still choosing a file. It is most of the wait before a first picture. */
 export const warmDecoder = () => {
-  if (warmed) return
+  if (warmed || !hasDecoder) return
   warmed = true
   if (import.meta.env.MODE === 'package') void libavPath().catch(() => {})
   // Read to the end, or the browser may drop the response instead of keeping it for the worker.

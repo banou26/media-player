@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Access, AccessMap, LocalFile } from './files'
 import type { History, Library, Media, Progress, Repeat } from './library'
 import type { View } from './workspace'
-import { DecoderLoadError, libavPath } from '../asset-urls'
+import { DecoderLoadError, hasDecoder, libavPath } from '../asset-urls'
 import { pictureInFile } from '../lib/engine/file-picture'
 import { isAppleWebKit } from '../lib/utils/apple'
 import { settings } from '../settings'
@@ -81,7 +81,7 @@ const load = async (item: Media, access: AccessMap, gesture: boolean, wait: (sec
   // it leaves ProRes to the computer's own chip, where our decoder is busy with 1080p and too slow for 4K
   const picture = source && isAppleWebKit() ? await pictureInFile(source.read).catch(() => undefined) : undefined
   const chip = picture?.format.startsWith('ap') && document.createElement('video').canPlayType(`video/quicktime; codecs="${picture.format}"`)
-  if (!source || picture?.turn || chip) return { item: { ...item, audio: kind === 'sound' }, input, stream: kind === 'stream', subtitles }
+  if (!source || !hasDecoder || picture?.turn || chip) return { item: { ...item, audio: kind === 'sound' }, input, stream: kind === 'stream', subtitles }
   if (readDelay > 0) {
     const read = source.read
     source.read = async (offset, size) => {
