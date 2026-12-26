@@ -24,7 +24,8 @@ beforeAll(async () => {
   browser = engine === 'firefox'
     ? await firefox.launch({ firefoxUserPrefs: { 'media.volume_scale': '0.0', 'media.autoplay.default': 0 } })
     : await chromium.launch({
-      executablePath: findChrome(), headless: true, chromiumSandbox: true,
+      // where no Chrome is installed the whole browser too: the headless shell refuses to keep the screen on
+      executablePath: findChrome(), channel: 'chromium', headless: true, chromiumSandbox: true,
       args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required'],
     })
 }, 60_000)
