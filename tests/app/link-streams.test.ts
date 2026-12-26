@@ -32,8 +32,12 @@ it('checks whether a stalled stream is slow or its server is gone', () => withPa
   const held: (() => void)[] = []
   let slow = true
   let away = false
+  let reply: (() => void) | undefined
   handlers.slow = (request, response, name) => {
-    if (away) return void response.writeHead(503, cors).end()
+    if (away && request.method === 'HEAD') {
+      reply = () => response.writeHead(503, cors).end()
+      return
+    }
     const send = () => file(request, response, 'stream/' + name)
     if (slow && parseInt(name) >= 9) held.push(send)
     else send()
@@ -52,6 +56,10 @@ it('checks whether a stalled stream is slow or its server is gone', () => withPa
   await signal('progress')
   away = true
   await signal('stalled')
+  await expect.poll(() => reply).toBeDefined()
+  // Progress on an earlier piece can arrive while the server is still answering.
+  await signal('progress')
+  reply!()
   await alerts(page).toEqual([lost])
   away = slow = false
   for (const send of held) send()

@@ -52,6 +52,11 @@ export const playNative = (
     const waiting = !element.ended && (!element.paused || element.seeking)
     report(trouble ?? (offline && waiting ? 'lost' : undefined))
   }
+  const ready = () => {
+    // Progress can be for data at the old position while a seek still waits.
+    if (element.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) stall = undefined
+    tell()
+  }
   const set = (now?: Trouble) => {
     trouble = now
     tell()
@@ -158,7 +163,7 @@ export const playNative = (
       loaded = anew = true
       set()
     },
-    waiting: tell, playing: tell, canplay: tell, seeking: tell,
+    waiting: tell, playing: ready, canplay: ready, seeking: tell,
     stalled: async () => {
       // Native streams can retry silently. A slow segment also stalls, so check the server before reporting a loss.
       if (!stream || !loaded || typeof input !== 'string' || !navigator.onLine || trying || stall) return
@@ -166,14 +171,11 @@ export const playNative = (
       stall = check
       const answer = await ask(url)
       if (signal.aborted || stall !== check) return
-      check.lost = !answer || isBusy(answer)
+      if (answer && !isBusy(answer)) stall = undefined
+      else check.lost = true
       tell()
     },
-    progress: () => {
-      if (!stall) return
-      stall = undefined
-      tell()
-    },
+    progress: () => { if (stall) ready() },
     error: () => {
       // what the browser reads by itself plays on
       if (isUnheard(element.error) && !decoding) return
