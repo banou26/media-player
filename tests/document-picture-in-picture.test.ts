@@ -286,6 +286,69 @@ it('moves the whole player into a Document Picture-in-Picture window, and back w
   }
 }, 120_000)
 
+it('goes on with sound in a window that nobody has pressed, through a turn of the wheel and the next episode', async () => {
+  // with the browser's own rule on sound. What Playwright runs in a page counts as a press there, so once the window is open the page itself tells
+  const strict = await chromium.launch({ executablePath: findChrome(), chromiumSandbox: true, headless: true, args: ['--mute-audio'] })
+  try {
+    const page = await strict.newPage({ viewport: { width: 1280, height: 720 } })
+    type Told = { refused?: string, pressed: boolean, paused: boolean, time: number, next: boolean, speaker: { x: number, y: number } }
+    let told: Told | undefined
+    page.on('console', (message) => { if (message.text().startsWith('{"pressed"')) told = JSON.parse(message.text()) })
+    await page.goto(new URL(PAGE, server.resolvedUrls!.local[0]).href)
+    await page.waitForSelector('button.picture-in-picture', { timeout: 60_000 })
+    await page.evaluate(() => {
+      const first = document.querySelector('video')!
+      let refused: string | undefined
+      let quieterAt: number | undefined
+      setInterval(() => {
+        const view = window.documentPictureInPicture!.window
+        const video = view?.document.querySelector<HTMLVideoElement>('.media-player-stage video')
+        const speaker = view?.document.querySelector('button.sound')?.getBoundingClientRect()
+        if (!view || !video || !speaker) return
+        if (!refused) {
+          refused = 'not yet'
+          const other = Object.assign(view.document.createElement('video'), { src: '/test-video.mp4' })
+          view.document.body.append(other)
+          other.play().then(() => 'played', (error) => error.name).then((outcome) => {
+            other.remove()
+            refused = outcome
+          })
+        }
+        if (video.volume < 1 && quieterAt === undefined) {
+          quieterAt = video.currentTime
+          // as an app may, of its own accord
+          for (const muted of [true, false]) video.muted = muted
+        }
+        // only a film that goes on gets there
+        if (video === first && video.currentTime > quieterAt! + 0.5) window.nextEpisode!()
+        console.log(JSON.stringify({
+          pressed: view.navigator.userActivation.hasBeenActive, refused, paused: video.paused, time: video.currentTime, next: video !== first,
+          speaker: { x: speaker.x + speaker.width / 2, y: speaker.y + speaker.height / 2 },
+        }))
+      }, 100)
+    })
+    await page.evaluate(() => document.querySelector('video')!.play())
+    await page.waitForFunction(() => document.querySelector('video')!.currentTime > 0.3)
+    await wake(page)
+    const button = (await page.locator('button.picture-in-picture').boundingBox())!
+    // `click` would run something in the page once the window is open
+    const [pip] = await Promise.all([
+      page.context().waitForEvent('page'),
+      page.mouse.click(button.x + button.width / 2, button.y + button.height / 2),
+    ])
+    // the rule is on in this window
+    await expect.poll(() => told?.refused, { timeout: 10_000 }).toBe('NotAllowedError')
+
+    const { x, y } = told!.speaker
+    await pip.mouse.move(x, y)
+    await pip.mouse.wheel(0, 100)
+    await expect.poll(() => told!.next && told!.time > 0.5, { timeout: 20_000 }).toBe(true)
+    expect(told).toMatchObject({ paused: false, pressed: false })
+  } finally {
+    await strict.close()
+  }
+}, 120_000)
+
 it('lists the keys that work in the window, where f does nothing', async () => {
   const { page, problems, close } = await playing()
   try {

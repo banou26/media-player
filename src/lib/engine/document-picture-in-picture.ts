@@ -185,6 +185,36 @@ export const openDocumentPictureInPicture = async (
   }
 }
 
+/**
+ * Has a video play, and change its volume, in a window that nobody has pressed anything in yet. For sound the window is a page of its own to
+ * Chromium, and the press that opened it does not count there: `play()` is refused, and a film whose volume or `muted` changes is paused, with no
+ * error (151, 2026-12-26). The page has had its press, so each of these happens there, with the video back in the window before anything is drawn.
+ */
+export const borrowPress = (video: HTMLVideoElement) => {
+  const inPage = <T>(act: () => T) => {
+    const { ownerDocument, parentNode, nextSibling } = video
+    if (ownerDocument === document || !parentNode || ownerDocument.defaultView?.navigator.userActivation.hasBeenActive) return act()
+    document.body.append(video)
+    try {
+      return act()
+    } finally {
+      parentNode.insertBefore(video, nextSibling)
+    }
+  }
+  const own = Object.getOwnPropertyDescriptors(HTMLMediaElement.prototype)
+  const settable = ({ get, set }: PropertyDescriptor) => ({
+    configurable: true, get, set: (value: unknown) => inPage(() => set!.call(video, value)),
+  })
+  Object.defineProperties(video, {
+    play: { configurable: true, value: () => inPage(() => own.play.value!.call(video)) },
+    muted: settable(own.muted),
+    volume: settable(own.volume),
+  })
+  return () => {
+    for (const name of ['play', 'muted', 'volume']) Reflect.deleteProperty(video, name)
+  }
+}
+
 let handedOver: { pip: DocumentPictureInPictureWindow, cancel: () => void } | undefined
 
 /**

@@ -2,10 +2,11 @@ import { shownSize } from '../../engine/picture'
 import type { PictureInPictureController, PictureInPictureMode } from '../../engine'
 import type { DocumentPictureInPictureWindow } from '../../engine/document-picture-in-picture'
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { createPictureInPicture, pictureInPictureMode } from '../../engine'
 import {
+  borrowPress,
   canOpenDocumentPictureInPicture,
   handOverDocumentPictureInPicture,
   openDocumentPictureInPicture,
@@ -119,6 +120,8 @@ export const usePictureInPicture = (
     })
     setHeld(pip)
   }, [])
+
+  useLayoutEffect(() => video && held ? borrowPress(video) : undefined, [video, held])
 
   // A window the player before this one left, when an app replaces the player for the next episode. Taken once the
   // commit's other effects have run, a host's among them, which may look for the video in its own page.
