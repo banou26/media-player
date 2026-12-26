@@ -7,7 +7,7 @@ import type { Attachment, AudioStream, SubtitleFragment } from 'libav-wasm/build
 import { MediaSource } from '@banou/ponyfill/media-source'
 import { makeRemuxer } from 'libav-wasm'
 
-import { decodeBehindHole, groupKeeper, groupOf, longSamples } from './fragment'
+import { addHole, decodeBehindHole, groupKeeper, groupOf, longSamples } from './fragment'
 import { decodingInfo, detailsOf } from './media-details'
 import { getTimeRanges, updateSourceBuffer } from './source-buffer'
 import { createSubtitleRenderer, SUBTITLES_OFF } from './subtitles'
@@ -1110,15 +1110,6 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
      * each track last as long as the jump.
      */
     const holes = new Map<number, number>()
-    /** Notes one, together with those that it touches or holds. The reader finds other ends when it comes from elsewhere. */
-    const addHole = (start: number, end: number) => {
-      for (const [otherEnd, otherStart] of holes) {
-        if (otherEnd < start - 0.05 || otherEnd > end) continue
-        holes.delete(otherEnd)
-        start = Math.min(start, otherStart)
-      }
-      holes.set(end, start)
-    }
     // the tracks of the last piece that have such a packet
     let stretched: number[] = []
     const noteHole = ({ data, pts }: Fragment) => {
@@ -1126,7 +1117,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       if (pictures || tracks.size < 2) return
       decodeBehindHole(data)
       // a jump into a hole finds it later than it begins
-      if (pts - filled > HOLE) addHole(filled, pts)
+      if (pts - filled > HOLE) addHole(holes, filled, pts)
     }
     /** Whether a piece lies behind a hole that the playhead has yet to cross. Chrome plays the sound of such a piece at once. */
     const behindHole = ({ pts }: Fragment) =>
@@ -1145,7 +1136,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     const lose = ({ pts, duration }: Fragment) => {
       const end = Math.max(filled, pts + duration)
       lostFrom ??= pts
-      addHole(lostFrom, end)
+      addHole(holes, lostFrom, end)
       if (crossing === filled) crossing = end
       filled = end
       starting = false
@@ -1761,8 +1752,9 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         stuckSince = undefined
         return
       }
-      // Playback can stop a little before a gap. A seek to a frame there must still show it.
-      const reached = (edge: number) => (paused || videoElement.seeking) ? time >= edge : stopsBefore(edge)
+      // A paused seek must show the requested frame. During playback even a seek can
+      // stall just before a gap, with only 20 ms buffered in Chromium.
+      const reached = (edge: number) => paused ? time >= edge : stopsBefore(edge)
       const known = [...holes].filter(([end, start]) => time < end - 0.05 && filled > start - 0.25)
       const ends = known.filter(([, start]) => reached(start)).map(([end]) => end)
       if (ends.length) return Math.min(...ends)

@@ -52,6 +52,17 @@ const runsOf = (view: DataView) => {
 
 const isLong = (duration: number, durations: number[]) => duration > 50 * Math.min(...durations)
 
+/** Records gaps by end time. Reading from another keyframe can reveal a different span of the same gap. */
+export const addHole = (holes: Map<number, number>, start: number, end: number) => {
+  for (const [otherEnd, otherStart] of holes) {
+    if (otherEnd < start - 0.05 || otherStart > end + 0.05) continue
+    holes.delete(otherEnd)
+    start = Math.min(start, otherStart)
+    end = Math.max(end, otherEnd)
+  }
+  holes.set(end, start)
+}
+
 /**
  * The tracks of a fragment in which one sample lasts far longer than another, or is the only one, by their number. `share` is how much
  * of the track's time in the fragment it takes.
