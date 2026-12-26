@@ -431,9 +431,10 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
   let failing: { cause: unknown, from: number, to: number } | undefined
   // libav takes a file for unreadable at the first read that fails while it is opened
   let opening = true
-  // whether the picture of an mp4 is encrypted. libav hands out such a one as if it was none, and a browser fails at it
-  // only after seconds, or shows noise
+  // whether the picture of an mp4 is encrypted, and how many of its sounds. libav hands out such a one as if it was none, and
+  // a browser fails at it only after seconds, or shows noise
   let encrypted = false
+  let encryptedSounds = 0
   const timedRead: Read = async (offset, size) => {
     const from = performance.now()
     const data = await read(offset, size)
@@ -454,7 +455,12 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       try {
         const loaded = ahead?.offset === offset && ahead.size === size ? await ahead.data : undefined
         const data = loaded ?? await timedRead(offset, size)
-        encrypted ||= opening && /stsd[^]{12}encv/.test(new TextDecoder('latin1').decode(data))
+        if (opening) {
+          const header = new TextDecoder('latin1').decode(data)
+          encrypted ||= /stsd[^]{12}encv/.test(header)
+          // it can be read several times
+          encryptedSounds = Math.max(encryptedSounds, header.split(/stsd[^]{12}enca/).length - 1)
+        }
         failing = undefined
         const next = offset + size
         // while it opens a file, libav looks at its end as well, and may go on from another place afterwards
@@ -520,7 +526,9 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       if (mode !== 'auto' || !String(error?.message ?? error).includes('No playable video track')) throw error
       return fallback(audioStreamIndex)
     })
-    if (encrypted) throw labelledError('This browser cannot play the codecs in this file: {codecs}', { codecs: 'CENC' })
+    if (encrypted || encryptedSounds && encryptedSounds >= (metadata.audioStreams?.length ?? 0)) {
+      throw labelledError('This browser cannot play the codecs in this file: {codecs}', { codecs: 'CENC' })
+    }
     const byDefault = metadata.audioStreamIndex
     const chosen = audioStreamIndex ?? chooseAudioStream?.(metadata.audioStreams ?? [])
     if (audioStreamIndex === undefined && chosen !== undefined && chosen !== byDefault) {
