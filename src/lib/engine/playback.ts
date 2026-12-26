@@ -612,12 +612,6 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       onRecovered?.()
     }
 
-    /**
-     * The stretches with neither a picture nor sound: where each one ends, and where it begins. A recording has one
-     * where two parts were joined whose clock jumps ahead. `buffered` does not show it, since libav lets a packet of
-     * each track last as long as the jump.
-     */
-    const holes = new Map<number, number>()
     // whether a keyframe of the film is followed by pictures from before it
     let open = false
     // the piece that the browser rejected, which it can long before the playhead gets there, and where that was then
@@ -634,13 +628,14 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
      */
     const noteFailure = () => {
       const time = videoElement.currentTime
-      // Chrome decodes what begins up to a second behind the start of a film before the playhead has got there
-      const from = rejected?.pts ?? [...holes].find(([end, start]) => start <= time && time < end)?.[0] ?? time
+      const from = rejected?.pts ?? time
       const to = from + (rejected?.duration ?? 0)
       const when = performance.now()
       // silence has taken the place of what was left out of a film drawn here, so nothing there is damaged
       const places = pictures ? [damage, ...damage.spots] : [damage]
-      const again = when - damage.when < SAME_FAILURE_MS && places.some((place) => place.to > from - 0.5 && place.from < to + 0.5)
+      // Chrome decodes a second ahead, so it can fail behind what was left out while the playhead still stands before that
+      const stayed = !rejected && Math.abs(time - damage.began) < 0.5
+      const again = when - damage.when < SAME_FAILURE_MS && (stayed || places.some((place) => place.to > from - 0.5 && place.from < to + 0.5))
       const count = again ? damage.count + 1 : 1
       const more = count - (rejected ? 2 : 3)
       if (!again) damage.began = time
@@ -1082,6 +1077,12 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     const soundless = () => !!pictures && (silent || readDone
       || (pictures.audioBlocked && !pictures.ended && pictures.horizon > bufferAnchor() && !inHand()))
 
+    /**
+     * The stretches with neither a picture nor sound: where each one ends, and where it begins. A recording has one
+     * where two parts were joined whose clock jumps ahead. `buffered` does not show it, since libav lets a packet of
+     * each track last as long as the jump.
+     */
+    const holes = new Map<number, number>()
     /** Notes one, together with those that it touches or holds. The reader finds other ends when it comes from elsewhere. */
     const addHole = (start: number, end: number) => {
       for (const [otherEnd, otherStart] of holes) {
