@@ -1,5 +1,6 @@
 import type { WantedLines } from './playback'
 
+import { convertToBlob } from '@banou/ponyfill/canvas'
 import { makeThumbnailer } from 'libav-wasm'
 
 import { RETRY_AFTER_MS, terminateRemuxer } from './playback'
@@ -244,7 +245,7 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
       const canvas = new OffscreenCanvas(width, Math.max(1, Math.round(bitmap.height * (width / bitmap.width))))
       canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
       bitmap.close()
-      const blob = await canvas.convertToBlob({ type: 'image/webp', quality: 0.7 })
+      const blob = await convertToBlob(canvas, { type: 'image/webp', quality: 0.7 })
       if (destroyed) return
       thumbnails = [...thumbnails, { url: URL.createObjectURL(blob), startTime: slot.timestamp, endTime: slot.endTime }]
         .sort((a, b) => a.startTime - b.startTime)

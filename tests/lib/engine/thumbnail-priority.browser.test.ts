@@ -85,6 +85,20 @@ const startGenerator = async (onThumbnails: (list: ThumbnailImage[]) => void) =>
   return generator
 }
 
+// Safari answers with a PNG then, six times as large
+it('keeps a preview small in a browser that writes no WebP', async () => {
+  const { convertToBlob } = OffscreenCanvas.prototype
+  OffscreenCanvas.prototype.convertToBlob = function (options) {
+    return convertToBlob.call(this, options?.type === 'image/webp' ? { type: 'image/png' } : options)
+  }
+  cleanups.push(() => { OffscreenCanvas.prototype.convertToBlob = convertToBlob })
+  let preview: string | undefined
+  const generator = await startGenerator((list) => { preview ??= list.find(({ url }) => url)?.url })
+  generator!.update()
+  await expect.poll(() => preview, { timeout: 60_000 }).toBeTruthy()
+  expect((await (await fetch(preview!)).blob()).type).toBe('image/jpeg')
+}, 120_000)
+
 describe('thumbnail generation order', () => {
   it('walks the file start to end when nobody is pointing at it', async () => {
     const { order, onThumbnails } = decodeOrder()
