@@ -85,8 +85,6 @@ const style = css`
       font: inherit;
       @media (pointer: coarse) {
         height: 36px;
-        /* iOS zooms the page in on a field with smaller text */
-        font-size: 16px;
       }
     }
   }
