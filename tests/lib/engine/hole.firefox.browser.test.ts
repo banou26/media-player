@@ -67,6 +67,20 @@ describe.each(['passthrough', 'software'] as const)('a film with a hole in it (%
   }, 20_000)
 })
 
+it('plays across the same gap again when the last two seconds are still loaded', async () => {
+  const video = await open('passthrough')
+  video.playbackRate = 4
+  await expect.poll(() => video.currentTime, { timeout: 10_000 }).toBeGreaterThan(58.25)
+  video.pause()
+  await expect.poll(() => video.buffered.length && video.buffered.start(0)).toBeGreaterThan(57)
+  video.currentTime = 1.85
+  await expect.poll(() => video.seeking).toBe(false)
+  expect(video.currentTime).toBeCloseTo(1.85, 1)
+  await video.play()
+  await expect.poll(() => video.ended, { timeout: 8_000 }).toBe(true)
+  expect(video.currentTime).toBeCloseTo(60, 0)
+}, 30_000)
+
 // Chromium plays over a gap here, and Safari stands before it
 inChromium('fills the hole of a film drawn here from where its sound ends, when the browser took half a second more of it out, as Safari 18.4', async () => {
   const { appendBuffer, remove } = SourceBuffer.prototype

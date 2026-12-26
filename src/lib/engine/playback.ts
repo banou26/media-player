@@ -924,6 +924,13 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
 
     const bufferedSpan = () => getTimeRanges(sourceBuffer).reduce((sum, { start, end }) => sum + end - start, 0)
 
+    const remove = async (start: number, end: number) => {
+      positioned = false
+      if (pendingBufferedEnd && start < pendingBufferedEnd.to && end > pendingBufferedEnd.from - 0.1) pendingBufferedEnd = undefined
+      evicting++
+      try { await unbufferRange(start, end) } finally { evicting-- }
+    }
+
     /**
      * Removes what is behind the playhead and far ahead of it, and says whether anything went. Never a part of the run
      * being played: the reader is past it already, and does not come back for it. Behind the playhead that run begins at a
@@ -945,32 +952,22 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       const held = () => preparing > 0 || (!refused && (seeking || videoElement.seeking || dragTimer !== undefined))
       if (held() || (!refused && evicting > 0)) return false
       const before = bufferedSpan()
-      evicting++
-      const remove = (start: number, end: number) => {
-        positioned = false
-        if (pendingBufferedEnd && start < pendingBufferedEnd.to && end > pendingBufferedEnd.from - 0.1) pendingBufferedEnd = undefined
-        return unbufferRange(start, end)
+      const ct = videoElement.currentTime
+      const pre = refused ? -EVICT_TIGHT : PRE_EVICT
+      const backEnd = Math.min(ct + pre, activeKeyframe(ct) - 0.1)
+      // From 0, never from the reported start: once a group is removed, Firefox 151 reports the start
+      // 1 ms after the keyframe it still holds, so a remove from there keeps that frame for good
+      // (measured 2026-10-11).
+      if ((getTimeRanges(sourceBuffer)[0]?.start ?? Infinity) < backEnd) await remove(0, backEnd)
+      if (!destroyed && !held()) {
+        const time = videoElement.currentTime
+        const farStart = refused
+          ? Math.max(time + EVICT_TIGHT, refused.pts + refused.duration)
+          : Math.max(time + secondsAhead() + POST_EVICT, playheadRange()?.end ?? 0)
+        const farEnd = getTimeRanges(sourceBuffer).at(-1)?.end ?? 0
+        if (farEnd > farStart) await remove(farStart, farEnd)
       }
-      try {
-        const ct = videoElement.currentTime
-        const pre = refused ? -EVICT_TIGHT : PRE_EVICT
-        const backEnd = Math.min(ct + pre, activeKeyframe(ct) - 0.1)
-        // From 0, never from the reported start: once a group is removed, Firefox 151 reports the start
-        // 1 ms after the keyframe it still holds, so a remove from there keeps that frame for good
-        // (measured 2026-10-11).
-        if ((getTimeRanges(sourceBuffer)[0]?.start ?? Infinity) < backEnd) await remove(0, backEnd)
-        if (!destroyed && !held()) {
-          const time = videoElement.currentTime
-          const farStart = refused
-            ? Math.max(time + EVICT_TIGHT, refused.pts + refused.duration)
-            : Math.max(time + secondsAhead() + POST_EVICT, playheadRange()?.end ?? 0)
-          const farEnd = getTimeRanges(sourceBuffer).at(-1)?.end ?? 0
-          if (farEnd > farStart) await remove(farStart, farEnd)
-        }
-        return !destroyed && bufferedSpan() < before - 0.05
-      } finally {
-        evicting--
-      }
+      return !destroyed && bufferedSpan() < before - 0.05
     }
 
     /** How far to load ahead now. The bytes of a film without a length cannot be told. */
@@ -1026,8 +1023,9 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
      * the end of a file whose end had been removed signalled the end there, endOfStream cut the duration to
      * what was buffered, and the playhead went back to 20 s of 30 in both engines (measured 2026-10-12).
      */
-    const endInBuffer = () =>
-      finished || (endAppended && (getTimeRanges(sourceBuffer).at(-1)?.end ?? 0) >= lastAppendedEnd - 0.1)
+    const reachesEnd = (end?: number) =>
+      endAppended && (end ?? getTimeRanges(sourceBuffer).at(-1)?.end ?? 0) >= lastAppendedEnd - 0.1
+    const endInBuffer = () => finished || reachesEnd()
 
     const retainedBufferedEnd = (ranges: ReturnType<typeof getTimeRanges>, from: number): BufferedRange | undefined => {
       if (!reportBufferedEnd || software || silent || !endAppended || !ranges.length) return undefined
@@ -1761,11 +1759,13 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         stuckSince = undefined
         return
       }
+      // Playback can stop a little before a gap. A seek to a frame there must still show it.
+      const reached = (edge: number) => (paused || videoElement.seeking) ? time >= edge : stopsBefore(edge)
       const known = [...holes].filter(([end, start]) => time < end - 0.05 && filled > start - 0.25)
-      const ends = known.filter(([, start]) => stopsBefore(start)).map(([end]) => end)
+      const ends = known.filter(([, start]) => reached(start)).map(([end]) => end)
       if (ends.length) return Math.min(...ends)
       const ranges = getTimeRanges(sourceBuffer)
-      const loaded = ranges.some((r) => r.start <= time && !stopsBefore(r.end))
+      const loaded = ranges.some((r) => r.start <= time && !reached(r.end))
       const starts = ranges.map((r) => r.start).filter((start) => start - time > 0.1 && start < filled)
       const next = Math.min(...starts, ...known.map(([end]) => end))
       if (loaded || next === Infinity) {
@@ -1793,12 +1793,20 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       const held = () => pending ? behindHole(pending) : finished
       const landing = () => {
         const range = getTimeRanges(sourceBuffer).find((r) => r.end > bufferAnchor())
-        const start = Math.max(bufferAnchor(), range?.start ?? 0)
-        return range && (held() || range.end - start >= SEEK_RUNWAY) ? start : undefined
+        if (!range) return
+        const start = Math.max(bufferAnchor(), range.start)
+        // A second pass can have the whole tail in hand. No read will lengthen it.
+        if (held() || range.end - start >= SEEK_RUNWAY || reachesEnd(range.end)) return start
       }
       crossing = end
       filled = Math.max(filled, end)
       preparing++
+      // After playing up to a gap, evict the last second before adding the next part.
+      // Otherwise Firefox sends the last few frames to VideoToolbox twice and decoding fails.
+      const previous = holes.get(end)
+      if (!pictures && previous !== undefined && end - previous > HOLE && pending?.pts === end) {
+        await remove(Math.max(0, previous - 1), previous).catch(() => {})
+      }
       while (crossing !== undefined && !destroyed && !elementFailed && !held() && landing() === undefined) {
         await new Promise((resolve) => setTimeout(resolve, 50))
       }
