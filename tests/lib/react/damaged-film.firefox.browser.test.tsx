@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vite-plus/t
 import { server } from 'vite-plus/test/browser'
 import { cleanup } from 'vitest-browser-react'
 
-import { garbleData, garbleLength, PICTURE, play, SOUND, wait } from './damaged-film.fixture'
+import { garbleData, garbleLength, garbleStart, PICTURE, play, SOUND, wait } from './damaged-film.fixture'
 
 afterEach(() => { vi.restoreAllMocks() })
 
@@ -56,6 +56,14 @@ describe('a film with damaged spots', () => {
   it('goes on behind one after a jump to right behind it', async () => {
     const { video } = await play(45.5, (bytes, at) => garbleLength(bytes, at(PICTURE, 45)))
     await expect.poll(() => Math.floor(video.currentTime), wait).toBe(47)
+  }, 150_000)
+
+  it('goes on behind several keyframes in a row after a jump to right behind one of them', async () => {
+    const { video } = await play(0, (bytes, _, packets) => {
+      for (const packet of packets) if (packet.track === PICTURE && packet.time >= 29 && packet.time < 33) garbleStart(bytes, packet)
+    })
+    video.currentTime = 30.2
+    await expect.poll(() => Math.floor(video.currentTime), wait).toBe(35)
   }, 150_000)
 
   it('goes on at the next keyframe where they are 10 s apart, and shows what comes before', async () => {
