@@ -51,12 +51,16 @@ const pixel = (source: HTMLCanvasElement | HTMLVideoElement) => {
 it('plays Hi10P on audio MSE and lands both paused seeks at the new PTS with subtitles', async () => {
   // Chrome for Testing on macOS decodes High 10. Simulate a browser
   // without that profile, while leaving the audio and muxer real.
-  const supports = MediaSource.isTypeSupported
-  MediaSource.isTypeSupported = type => !/avc1\.6e/i.test(type) && supports.call(MediaSource, type)
-  cleanups.push(() => { MediaSource.isTypeSupported = supports })
+  const supports = MediaSource.isTypeSupported.bind(MediaSource)
+  const codecs = vi.spyOn(MediaSource, 'isTypeSupported').mockImplementation(type => !/avc1\.6e/i.test(type) && supports(type))
+  cleanups.push(() => codecs.mockRestore())
   const { video, canvas, controller, subtitles } = await open('software-hi10')
   expect(video.videoWidth).toBe(0)
-  expect(canvas?.getContext('webgl2')).toBeTruthy()
+  // Headless Firefox on Linux can have only the 2D renderer.
+  if (!canvas?.getContext('webgl2')) {
+    expect(document.createElement('canvas').getContext('webgl2')).toBeNull()
+    expect(canvas?.getContext('2d')).toBeTruthy()
+  }
   expect(pixel(canvas!)[0]).toBeGreaterThan(220)
   expect(canvas!.width).toBe(427)
   expect(subtitles.clientHeight).toBeCloseTo(360, -1)
