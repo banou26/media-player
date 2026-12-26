@@ -155,15 +155,20 @@ describe('the controls while they are in use', () => {
     await expect.poll(opacity).toBe('1')
   }, 60_000)
 
-  it('can be seen in the few colours of a high contrast mode', async () => {
+  it.each(['dark', 'light'])('can be seen in the few colours of a %s high contrast mode', async (scheme) => {
     const { container, media, one } = await mount({ autoplayNext: true })
     media.advanceTo(600)
-    await cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] })
+    await cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }, { name: 'prefers-color-scheme', value: scheme }] })
     try {
       const paint = (element: Element, pseudo?: string) => getComputedStyle(element, pseudo).backgroundColor
+      const surround = [...container.querySelectorAll('div')].map((element) => paint(element)).find((colour) => !colour.endsWith(', 0)'))
+      expect(surround, 'what is around the film, below its controls').toBe('rgb(17, 17, 17)')
+      for (const icon of container.querySelectorAll('.control-bar svg')) expect(getComputedStyle(icon).stroke).toBe('rgb(255, 255, 255)')
       expect(paint(one('.progress-bar .play'))).toBe('rgb(255, 0, 51)')
       expect(getComputedStyle(one('.volume-handle').parentElement!).backgroundImage).toContain('gradient')
       await userEvent.click(one('button.settings'))
+      const icons = [...container.querySelectorAll('.popover svg')].map((icon) => getComputedStyle(icon).stroke)
+      expect(new Set(icons)).toEqual(new Set([scheme === 'dark' ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)']))
       const [track, knob] = [() => paint(one('.switch')), () => paint(one('.switch'), '::after')]
       const before = track()
       expect(knob()).not.toBe(before)

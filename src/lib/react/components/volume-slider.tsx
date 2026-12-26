@@ -37,9 +37,6 @@ const style = css`
     background: #ccc;
     border-radius: 4px;
 
-    /* drawn over the film, whatever colours the system wants for a page */
-    forced-color-adjust: none;
-
     width: 80px;
     height: 3px;
     /* the control bar has under 360px to fit every button once the slider is always open, so the

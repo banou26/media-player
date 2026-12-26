@@ -69,6 +69,10 @@ export const popoverStyle = css`
   display: flex;
   flex-direction: column;
 
+  forced-color-adjust: auto;
+  @media (forced-colors: active) {
+    svg { stroke: currentColor !important; }
+  }
   border-radius: 8px;
   background-color: rgba(28,28,28,0.95);
   /* Firefox has a picture in picture button of its own on the video, and hears a press there first unless what covers

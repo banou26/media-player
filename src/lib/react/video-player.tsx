@@ -1162,6 +1162,9 @@ const frameStyle = (seamless: boolean) => css`
    */
   color-scheme: dark;
 
+  /* The chrome is drawn over the film, whatever colours the system wants for a page. The menus take those. */
+  forced-color-adjust: none;
+
   /**
    * The other half of owning the chrome's own scale.
    *
