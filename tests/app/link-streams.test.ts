@@ -3,6 +3,62 @@ import { expect, it } from 'vite-plus/test'
 import { wake, withPage } from './app.fixture'
 import { alerts, cors, file, handlers, list, lost, openLink, reaches, refused, strict, time, types } from './links.fixture'
 
+it('reports an offline stream only when playback needs a missing piece', () => withPage(async page => {
+  let drop: (() => void) | undefined
+  let offline = false
+  handlers.interrupted = (request, response, name) => {
+    if (offline) return void response.destroy()
+    if (name === '9.ts' && !drop) drop = () => response.destroy()
+    else file(request, response, 'stream/' + name)
+  }
+  await openLink(page, '/interrupted/index.m3u8')
+  await reaches(page, 0.2)
+  await expect.poll(() => drop).toBeDefined()
+  offline = true
+  await page.context().setOffline(true)
+  drop!()
+  await reaches(page, await time(page) + 0.3)
+  await alerts(page).toEqual([])
+  await page.evaluate(() => { document.querySelector('video')!.currentTime = 20 })
+  await alerts(page).toEqual([lost])
+  offline = false
+  await page.context().setOffline(false)
+  await reaches(page, 21)
+  expect(await time(page)).toBeLessThan(26)
+  await alerts(page).toEqual([])
+}), 60_000)
+
+it('checks whether a stalled stream is slow or its server is gone', () => withPage(async page => {
+  const held: (() => void)[] = []
+  let slow = true
+  let away = false
+  handlers.slow = (request, response, name) => {
+    if (away) return void response.writeHead(503, cors).end()
+    const send = () => file(request, response, 'stream/' + name)
+    if (slow && parseInt(name) >= 9) held.push(send)
+    else send()
+  }
+  await openLink(page, '/slow/index.m3u8')
+  await reaches(page, 0.2)
+  await page.evaluate(() => { document.querySelector('video')!.currentTime = 20 })
+  await page.waitForFunction(() => document.querySelector('video')!.readyState < HTMLMediaElement.HAVE_FUTURE_DATA)
+  await expect.poll(() => held.length).toBeGreaterThan(0)
+  // The browser sends this even when the server has accepted every request.
+  const signal = (type: string) => page.evaluate(type => document.querySelector('video')!.dispatchEvent(new Event(type)), type)
+  const checked = page.waitForResponse(response => response.request().method() === 'HEAD' && response.url().endsWith('/slow/index.m3u8'))
+  await signal('stalled')
+  await checked
+  expect(await page.locator('.stage [role=alert]').allTextContents()).toEqual([])
+  await signal('progress')
+  away = true
+  await signal('stalled')
+  await alerts(page).toEqual([lost])
+  away = slow = false
+  for (const send of held) send()
+  await reaches(page, 21)
+  await alerts(page).toEqual([])
+}))
+
 it('waits for the pieces of a stream that a busy server holds back', () => withPage(async page => {
   // where one takes 4, Safari's own player stops for good (WebKit 26.5, 2026-12-25)
   const { handler, refused } = strict(5, name => name.endsWith('.ts'))

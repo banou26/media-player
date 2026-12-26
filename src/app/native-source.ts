@@ -42,10 +42,15 @@ export const playNative = (
   let triedAt = -Infinity
   // how often in a row it was seen to have decoded no picture
   let dark = 0
+  let stall: { lost: boolean } | undefined
 
   const tell = () => {
     const stuck = trouble === 'failed' || element.error || element.readyState < HTMLMediaElement.HAVE_FUTURE_DATA
-    report(stuck ? trouble : undefined)
+    if (!stuck) return report()
+    // A stream can wait for the network without raising an error that needs a restart.
+    const offline = typeof input === 'string' && (!navigator.onLine || stall?.lost)
+    const waiting = !element.ended && (!element.paused || element.seeking)
+    report(trouble ?? (offline && waiting ? 'lost' : undefined))
   }
   const set = (now?: Trouble) => {
     trouble = now
@@ -153,7 +158,22 @@ export const playNative = (
       loaded = anew = true
       set()
     },
-    waiting: tell, playing: tell, canplay: tell,
+    waiting: tell, playing: tell, canplay: tell, seeking: tell,
+    stalled: async () => {
+      // Native streams can retry silently. A slow segment also stalls, so check the server before reporting a loss.
+      if (!stream || !loaded || typeof input !== 'string' || !navigator.onLine || trying || stall) return
+      const check = { lost: false }
+      stall = check
+      const answer = await ask(url)
+      if (signal.aborted || stall !== check) return
+      check.lost = !answer || isBusy(answer)
+      tell()
+    },
+    progress: () => {
+      if (!stall) return
+      stall = undefined
+      tell()
+    },
     error: () => {
       // what the browser reads by itself plays on
       if (isUnheard(element.error) && !decoding) return
@@ -182,6 +202,10 @@ export const playNative = (
     },
   }
   for (const [type, act] of Object.entries(events)) element.addEventListener(type, act, { signal })
+  if (typeof input === 'string') {
+    window.addEventListener('offline', tell, { signal })
+    window.addEventListener('online', tell, { signal })
+  }
   // Safari stands still at damage in an M4A, and in a song that it takes for an MP3 over the tag in front of it
   let stood = NaN
   const watch = setInterval(() => {
