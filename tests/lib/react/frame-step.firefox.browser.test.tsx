@@ -598,12 +598,17 @@ describe('frame step on < and >', () => {
     await expect.poll(() => surface()?.width, { timeout: 5000 }).toBe(1280)
     const lineShown = () => {
       const read = readSurface(surface()!)
-      return read ? !!ink(read) : false
+      return read && !!ink(read)
+    }
+    const step = async (key: '<' | '>', frame: number) => {
+      await userEvent.keyboard(key)
+      // A seek and the worker's redraw are separate. Only judge the line on the requested frame.
+      await expect.poll(() => video.seeking ? undefined : Math.floor(video.currentTime * FPS), { timeout: 15_000 }).toBe(frame)
     }
     await expect.poll(lineShown, { timeout: 3000 }).toBe(false)
-    await userEvent.keyboard('>')
+    await step('>', 48)
     await expect.poll(lineShown, { timeout: 3000 }).toBe(true)
-    await userEvent.keyboard('<')
+    await step('<', 47)
     await expect.poll(lineShown, { timeout: 3000 }).toBe(false)
   })
 
