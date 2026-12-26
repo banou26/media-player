@@ -1,5 +1,6 @@
 import type Hls from 'hls.js'
 
+import { hasDecoder } from '../asset-urls'
 import { isUnheard } from '../lib/engine/black-picture'
 import { isBusy } from '../lib/utils/source'
 import { decodeSong } from './decoded-song'
@@ -135,7 +136,7 @@ export const playNative = (
       // the browser's own player needs no leave from the server to read a stream
       own = true
       await open()
-    } else if (!decoding) {
+    } else if (!decoding && hasDecoder) {
       decoding = true
       loaded = false
       await open()
