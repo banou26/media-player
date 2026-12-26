@@ -1386,9 +1386,13 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
           if (videoElement.paused && !videoElement.autoplay) videoElement.currentTime = lastSeekPosition = firstSeen
         }
         const end = segment.pts + segment.duration
-        const reached = segment.silent ? end : endOf(segment)
+        let reached = segment.silent ? end : endOf(segment)
         // the pictures drawn here may go on in there, with silence
-        if (pictures && reached < end) await unbufferRange(reached - 0.001, end)
+        if (pictures && reached < end) {
+          await unbufferRange(reached - 0.001, end)
+          // Safari 18.4 takes the last half second before it out as well
+          reached = Math.min(reached, rangeAt(segment.pts)?.end ?? segment.pts)
+        }
         starting = false
         rejected = undefined
         accepted = true
