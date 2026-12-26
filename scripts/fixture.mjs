@@ -157,6 +157,7 @@ export const ensureStallFixture = async () => {
     '-y', '-loglevel', 'error',
     '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=24:duration=4',
     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-profile:v', 'baseline', '-level', '3.0', '-g', '24',
+    '-x264-params', 'colorprim=bt709:transfer=bt709:colormatrix=bt709',
     '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
     STALL_FIXTURE_PATH,
   ])
