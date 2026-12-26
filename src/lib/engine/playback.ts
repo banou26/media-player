@@ -1291,6 +1291,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     // a rejection does not tell which of several joined pieces is damaged
     let starting = damage.to <= damage.from
     const keepGroups = groupKeeper()
+    // whether the browser had the last piece, and was not given it once more
+    let passed = false
     /** The loaded range that a piece goes over once more. It goes in as one with the rest of its group then, or all up to the end of the range. */
     const loadedUnder = ({ pts, duration }: Fragment) => pictures ? undefined
       : getTimeRanges(sourceBuffer).find((r) => r.start < pts + duration - 0.25 && pts < r.end - 0.5)
@@ -1373,10 +1375,19 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         }
         open ||= isOpenGroup(segment.data)
         // Firefox never ends a film whose last sound it gets a second time
-        const loaded = pictures && endAppended && endBufferedInSource() && before.at(-1)!.start < segment.pts + 0.01
-        const anew = replacesPicture(segment)
-        keepGroups(segment.data)
-        if (!loaded) await appendFragment(segment)
+        const ends = pictures && endAppended && endBufferedInSource() && before.at(-1)!.start < segment.pts + 0.01
+        const under = keepGroups(segment.data) === 'whole' ? loadedUnder(segment) : undefined
+        // the film would stop for a moment where the playhead is in there, 0.1 s in Firefox 153 and 0.6 s in WebKit 26.5. Not at the seam with what
+        // was loaded right before it, for the sound of a piece begins a little before its pictures
+        const has = ends || (!!under && under.start < segment.pts + 0.05 && segment.pts + segment.duration <= under.end
+          && !before.some(({ end }) => end < under.start && end > under.start - 1))
+        const anew = !has && replacesPicture(segment)
+        if (has) passed = true
+        else {
+          if (passed) newRun().catch(() => {})
+          passed = false
+          await appendFragment(segment)
+        }
         if ((anew || beganEarly(before)) && pending === segment && playheadRange()) videoElement.currentTime = lastSeekPosition = videoElement.currentTime
         if (!pictures && segment.pts < 0.05 && videoElement.currentTime < segment.pts) {
           // in whole milliseconds, for Chrome rounds down to a microsecond, and that is before it

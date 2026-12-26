@@ -94,15 +94,16 @@ export const isOpenGroup = (data: ArrayBuffer) =>
  * Keeps the groups of pictures whole that a browser has. It drops all that follows in a group where a picture is replaced, also when another
  * one only lasts into it, and Chromium 151 still calls that loaded.
  *
- * The function this returns is given each fragment before the browser is. It tells whether no more than whole groups are replaced, as one that
- * the browser had begins right behind the fragment. By then the fragment's pictures end: in whole milliseconds, as Matroska's are, those of one
- * group in five end a millisecond late.
+ * The function this returns is given each fragment before the browser is, and tells what it holds: `whole` groups, or the `rest` of one, where a
+ * group that the browser had begins right behind it. By then the fragment's pictures end: in whole milliseconds, as Matroska's are, those of
+ * one group in five end a millisecond late.
  */
 export const groupKeeper = () => {
   const begins = new Map<number, Set<number>>()
-  return (data: ArrayBuffer) => {
+  return (data: ArrayBuffer): 'whole' | 'rest' | undefined => {
     const view = new DataView(data)
-    let whole = true
+    let begun: boolean | undefined
+    let ended = true
     for (const { track, keyed, durations, shown, start } of runsOf(view)) {
       if (keyed) begins.set(track, (begins.get(track) ?? new Set()).add(Math.min(...shown)))
       // sound has no groups, nor have pictures that are keyframes all
@@ -111,9 +112,10 @@ export const groupKeeper = () => {
       const ends = shown.map((time, i) => time + durations[i]!)
       const end = Math.max(...ends)
       const next = [...known].find((time) => Math.abs(time - end) < durations[ends.indexOf(end)]! / 2)
-      whole = next !== undefined
+      begun ??= keyed
+      ended = next !== undefined
       if (next !== undefined && next < end) view.setBigUint64(start, view.getBigUint64(start) - BigInt(end - next))
     }
-    return whole
+    return !ended ? undefined : begun === false ? 'rest' : 'whole'
   }
 }

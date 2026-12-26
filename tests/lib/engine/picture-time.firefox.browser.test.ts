@@ -135,6 +135,24 @@ it('keeps the picture while the reader comes by from an earlier place', async ()
   expect(painted(video, 636)).toBe(636)
 }, 60_000)
 
+it('does not stop the film while the reader comes by', async () => {
+  const video = await open()
+  await expect.poll(() => covers(video, 26), { timeout: 30_000 }).toBe(true)
+  await frameAt(video, 600)
+  await expect.poll(() => !covers(video, 2) && covers(video, 54), { timeout: 30_000 }).toBe(true)
+  await frameAt(video, 48)
+  await frameAt(video, 583)
+  video.muted = true
+  await video.play()
+  const stops: string[] = []
+  for (const type of ['seeking', 'waiting']) video.addEventListener(type, () => stops.push(type))
+  await expect.poll(() => covers(video, 57), { timeout: 30_000 }).toBe(true)
+  expect(stops).toEqual([])
+  video.pause()
+  // in what the browser had, and in the group that it had only a part of
+  for (const frame of [800, 1230, 1360]) expect(await frameAt(video, frame)).toBe(frame)
+}, 60_000)
+
 // a jump to right before what is loaded has the reader go over that once more, a few seconds at a time
 it('shows the picture of a loaded place while the reader is in the middle of its group', async () => {
   // its index is at the end
