@@ -2,7 +2,7 @@ import type { PlaybackTap } from './playback-tap'
 
 import { makeRemuxer } from 'libav-wasm'
 
-import { isFilling, loadTimeOf, openWorker, terminateRemuxer } from '../engine/playback'
+import { isFilling, loadTimeOf, terminateRemuxer } from '../engine/playback'
 
 /** The file the analysis reads, the same one playback plays. */
 export type LoudnessSource = {
@@ -215,7 +215,7 @@ export const startLoudnessAnalysis = ({ node, element, scriptUrl, source, ranges
   const loop = async (reader: LoudnessSource) => {
     if (held()) await yieldToFilm(reader)
     if (stopped || whole()) return detach()
-    remuxer = await openWorker(makeRemuxer, {
+    remuxer = await makeRemuxer({
       publicPath: reader.publicPath,
       workerUrl: reader.libavWorkerUrl,
       workerOptions: { type: 'module' },

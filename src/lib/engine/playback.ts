@@ -294,40 +294,10 @@ const PUMP_MS = 100
 type Read = (offset: number, size: number) => Promise<ArrayBuffer>
 /** Nothing in it once it is there says that it could not be read. */
 type Piece = { offset: number, size: number, data?: Promise<ArrayBuffer | void>, there?: boolean }
-const readers = new WeakMap<Worker, () => void>()
-
-/** Calls without recording the stack. The recording holds every function on it, and through them their player. */
-const untraced = <Args extends unknown[], Result>(call: (...args: Args) => Result) => (...args: Args) => {
-  const limit: unknown = Reflect.get(Error, 'stackTraceLimit')
-  if (typeof limit !== 'number') return call(...args)
-  Reflect.set(Error, 'stackTraceLimit', 0)
-  try { return call(...args) } finally { Reflect.set(Error, 'stackTraceLimit', limit) }
-}
-
-/**
- * Opens a libav worker that lets go of its player. osra 0.6.17 never frees a connection once something sent over it can
- * reach what came back, so each file played left its whole player in memory: 250 elements and 170 listeners (Chromium
- * 151, 2026-12-22). Two things could. The reader, which `terminateRemuxer` empties, and the error a read in progress is
- * cancelled with, by closing or by a seek.
- */
-export const openWorker = async <Options extends { read: Read }, Opened extends { worker: Worker }>(
-  make: (options: Options) => Promise<Opened>, options: Options,
-) => {
-  let read: Read | undefined = options.read
-  const opened = await make({
-    ...options, read: (offset: number, size: number) => read ? read(offset, size) : Promise.reject(new Error('The player is closed')),
-  })
-  readers.set(opened.worker, () => { read = undefined })
-  for (const [name, method] of Object.entries(opened)) {
-    if (typeof method === 'function') Object.assign(opened, { [name]: untraced(method as (...args: unknown[]) => unknown) })
-  }
-  return opened
-}
 
 // destroy() only terminates after a round trip into the wasm, so terminate on our own clock too
 export const terminateRemuxer = (remuxer: { worker: Worker, destroy: () => Promise<void> }) => {
   const { worker } = remuxer
-  readers.get(worker)?.()
   const bail = setTimeout(() => worker.terminate(), 2_000)
   void remuxer
     .destroy()
@@ -483,7 +453,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       }
     }
   }
-  const make = (streamIndex: number | undefined) => openWorker(makeRemuxer, {
+  const make = (streamIndex: number | undefined) => makeRemuxer({
     publicPath,
     workerUrl: libavWorkerUrl,
     video: software ? 'software' : 'passthrough',
