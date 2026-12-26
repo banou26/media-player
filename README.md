@@ -26,9 +26,14 @@ already in the library, also when another program or computer wrote them. Open w
 native formats or HLS.
 The remote site must allow the browser to read the media.
 
-The app uses `@fkn/lib/opfs` for the catalogue, playlists, saved moments and optional progress on this
-device, falling back to IndexedDB when OPFS is unavailable. Native file and directory handles
-are stored separately in IndexedDB. The player's settings (subtitle look, languages, volume, sound and picture)
+When you create or rename a playlist, the app finishes saving before it shows the new name
+in the library or in another open tab. If the save fails, you can still use the playlist in
+the current tab. A warning tells you that reloading may lose the change.
+
+The app stores the catalogue, playlists, saved moments and optional progress on this device
+in the browser's origin private file system (OPFS). Browsers without support for writing to
+OPFS use IndexedDB instead. Native file and directory handles are stored separately in IndexedDB.
+The player's settings (subtitle look, languages, volume, sound and picture)
 are kept in this browser and, once someone signs in, in one encrypted file of their FKN account, which the website,
 the installed app and [the apps that embed the player](#in-another-fkn-app) share. Local media stays on disk. Browsers with the File System
 Access pickers can renew access after reload. Other browsers provide a snapshot through the file
