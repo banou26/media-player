@@ -551,27 +551,33 @@ export const CJK_HEADER = [
   '',
 ].join('\n')
 
-export const ensureCjkFixture = async () => {
-  if (await exists(CJK_FIXTURE_PATH)) return CJK_FIXTURE_PATH
+const makeCjkFixture = async (path, duration, ...more) => {
+  if (await exists(path)) return path
   await mkdir(PUBLIC_DIR, { recursive: true })
 
-  const subs = CJK_FIXTURE_PATH + '.ass'
+  const subs = path + '.ass'
   await writeFile(subs, CJK_HEADER)
   await run('ffmpeg', [
     '-y', '-loglevel', 'error',
-    '-f', 'lavfi', '-i', 'color=c=0x101010:size=1920x1080:rate=24:duration=6',
-    '-f', 'lavfi', '-i', 'sine=frequency=440:duration=6',
+    '-f', 'lavfi', '-i', `color=c=0x101010:size=1920x1080:rate=24:duration=${duration}`,
+    '-f', 'lavfi', '-i', `sine=frequency=440:duration=${duration}`,
     '-i', subs,
     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-g', '24',
     '-c:a', 'aac',
     '-c:s', 'copy',
     '-map', '0:v', '-map', '1:a', '-map', '2:s',
     '-metadata:s:s:0', 'language=jpn',
-    CJK_FIXTURE_PATH,
+    ...more, path,
   ])
   await rm(subs, { force: true })
-  return CJK_FIXTURE_PATH
+  return path
 }
+export const ensureCjkFixture = () => makeCjkFixture(CJK_FIXTURE_PATH, 6)
+/** Longer, and with the face for its kana inside, which is more than the rest of the film. */
+export const ensureFilmFontsFixture = () => makeCjkFixture(
+  PUBLIC_DIR + 'film-fonts.mkv', 30,
+  '-attach', fileURLToPath(new URL('../src/lib/assets/noto-sans-jp.otf', import.meta.url)), '-metadata:s:t', 'mimetype=font/otf',
+)
 
 export const LANGUAGES_FIXTURE = 'languages.mkv'
 export const LANGUAGES_FIXTURE_PATH = PUBLIC_DIR + LANGUAGES_FIXTURE
@@ -1307,7 +1313,7 @@ const softwareFixtures = [
 ]
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  for (const make of [...softwareFixtures, ensureNormalizerFixtures, ensureLoudFixture, ensureCueFixture, ensureStepFixture, ensureTrimmedFixture, ensureUnlistedFixture, ensureFragmentsFixture, ensureOpenGroupsFixture, ensureLongGopFixture, ensureSparseKeyframesFixture, ensurePictureEndsFixture, ensureShortAudioFixture, ensureShortVideoFixture, ensureShorterAudioFixture, ensureShortGopFixture, ensureEac3Fixture, ensureFixture, ensureHdrFixture, ensureNativeFixture, ensureScaleFixture, ensureSeekFixture, ensureSubRipFixture, ensureJumpFixture, ensureJumpMp4Fixture, ensureMatrixFixture, ensureMatrixDefaultFixture, ensureHeaderFixture, ensureCjkFixture, ensureStallFixture, ensureThumbnailFixture, ensureChapterFixture, ensureAnimeFixture, ensureFrameStepFixture, ensureFrameStep60Fixture, ensurePictureTimeFixture, ensurePictureWideFixture, ensurePictureTallFixture, ensurePictureTurnedFixture, ensurePictureTurnedHi10Fixture, ensurePictureTurnedMatroskaFixture, ensureTwoShapesFixture, ensureLanguagesFixture, ensureLanguagesUndFixture, ensureMarkedTracksFixture, ensureStreamFixture, ensureSongFixture, ensureEncryptedFixture, pitchFixture('song.wma', 90), pitchFixture('song.m4a', 10), pitchFixture('song.thd', 5), pitchFixture('song.caf', 30, '-c:a', 'alac'), pitchFixture('unknown-picture.avi', 10, '-f', 'lavfi', '-i', 'color=red:s=64x64:r=5:d=10', '-c:v', 'zmbv'), pitchFixture('broken-picture.avi', 10, '-f', 'lavfi', '-i', 'color=red:s=64x64:r=5:d=10', '-c:v', 'mpeg4', '-bsf:v', 'noise=amount=1'), pitchFixture('two-sounds.mp4', 5, '-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=24:d=5', '-map', '1', '-map', '0', '-map', '0', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac'), pitchFixture('no-b-frames.mkv', 12, '-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=24:d=12', '-c:v', 'libx264', '-bf', '0', '-g', '999', '-pix_fmt', 'yuv420p', '-c:a', 'aac'), pitchFixture('late-keyframe.mp4', 5, '-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=24000/1001:d=5', '-c:v', 'libx264', '-bf', '0', '-pix_fmt', 'yuv420p', '-bsf:v', "setts=pts='PTS+DURATION*(eq(N,0)-eq(N,1))':dts=DTS-DURATION", '-c:a', 'aac')]) {
+  for (const make of [...softwareFixtures, ensureNormalizerFixtures, ensureLoudFixture, ensureCueFixture, ensureStepFixture, ensureTrimmedFixture, ensureUnlistedFixture, ensureFragmentsFixture, ensureOpenGroupsFixture, ensureLongGopFixture, ensureSparseKeyframesFixture, ensurePictureEndsFixture, ensureShortAudioFixture, ensureShortVideoFixture, ensureShorterAudioFixture, ensureShortGopFixture, ensureEac3Fixture, ensureFixture, ensureHdrFixture, ensureNativeFixture, ensureScaleFixture, ensureSeekFixture, ensureSubRipFixture, ensureJumpFixture, ensureJumpMp4Fixture, ensureMatrixFixture, ensureMatrixDefaultFixture, ensureHeaderFixture, ensureCjkFixture, ensureFilmFontsFixture, ensureStallFixture, ensureThumbnailFixture, ensureChapterFixture, ensureAnimeFixture, ensureFrameStepFixture, ensureFrameStep60Fixture, ensurePictureTimeFixture, ensurePictureWideFixture, ensurePictureTallFixture, ensurePictureTurnedFixture, ensurePictureTurnedHi10Fixture, ensurePictureTurnedMatroskaFixture, ensureTwoShapesFixture, ensureLanguagesFixture, ensureLanguagesUndFixture, ensureMarkedTracksFixture, ensureStreamFixture, ensureSongFixture, ensureEncryptedFixture, pitchFixture('song.wma', 90), pitchFixture('song.m4a', 10), pitchFixture('song.thd', 5), pitchFixture('song.caf', 30, '-c:a', 'alac'), pitchFixture('unknown-picture.avi', 10, '-f', 'lavfi', '-i', 'color=red:s=64x64:r=5:d=10', '-c:v', 'zmbv'), pitchFixture('broken-picture.avi', 10, '-f', 'lavfi', '-i', 'color=red:s=64x64:r=5:d=10', '-c:v', 'mpeg4', '-bsf:v', 'noise=amount=1'), pitchFixture('two-sounds.mp4', 5, '-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=24:d=5', '-map', '1', '-map', '0', '-map', '0', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac'), pitchFixture('no-b-frames.mkv', 12, '-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=24:d=12', '-c:v', 'libx264', '-bf', '0', '-g', '999', '-pix_fmt', 'yuv420p', '-c:a', 'aac'), pitchFixture('late-keyframe.mp4', 5, '-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=24000/1001:d=5', '-c:v', 'libx264', '-bf', '0', '-pix_fmt', 'yuv420p', '-bsf:v', "setts=pts='PTS+DURATION*(eq(N,0)-eq(N,1))':dts=DTS-DURATION", '-c:a', 'aac')]) {
     const path = await make()
     const { size } = await stat(path)
     console.log(`fixture ready: ${path} (${size} bytes)`)

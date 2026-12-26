@@ -46,7 +46,7 @@ export const decodeSong = (element: HTMLMediaElement, input: File | string) => {
     let failure: unknown
     const remuxer = await makeRemuxer({
       publicPath: await libavPath(), workerUrl: libavWorkerUrl, workerOptions: { type: 'module' },
-      video: 'none', audioCodecs: [], bufferSize: READ_BYTES, length,
+      video: 'none', audioCodecs: [], lateAttachments: true, bufferSize: READ_BYTES, length,
       read: (offset: number, size: number) => {
         reached = Math.min(offset + size, length)
         return read(offset, size).catch(cause => {
