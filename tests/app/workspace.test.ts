@@ -927,7 +927,7 @@ it('takes names for the same however their accents are stored', () => withPage(a
   expect(await titles(page)).toEqual([two])
 }))
 
-it('reconnects a folder and a file whose accents have come to be stored another way', () => withPage(async page => {
+it('reconnects a folder and a file whose accents have come to be stored another way, and a file that has grown since', () => withPage(async page => {
   const [one, two] = ['NFC', 'NFD'].map(form => 'Amélie'.normalize(form))
   await chooseFolder(page, two, { 'Before.mp4': '/test-video.mp4' })
   await heading(page, two)
@@ -941,7 +941,7 @@ it('reconnects a folder and a file whose accents have come to be stored another 
   await page.getByRole('button', { name: 'Play After.mp4' }).waitFor()
 
   await page.addInitScript(() => Object.defineProperty(window, 'showOpenFilePicker', { value: undefined }))
-  const film = (name: string) => ({ name: name + '.mp4', mimeType: 'video/mp4', buffer: readFileSync(fixture('test-video.mp4')) })
+  const film = (name: string, more = '') => ({ name: name + '.mp4', mimeType: 'video/mp4', buffer: Buffer.concat([readFileSync(fixture('test-video.mp4')), Buffer.from(more)]) })
   await page.locator('input[type=file]').setInputFiles(film(two))
   await playing(page)
   await saved(page, two + '.mp4')
@@ -949,7 +949,7 @@ it('reconnects a folder and a file whose accents have come to be stored another 
   await click(page, 'Videos', 'nav')
   await click(page, 'Play ' + two + '.mp4')
   const [picker] = await Promise.all([page.waitForEvent('filechooser'), click(page, 'Choose file', 'dialog')])
-  await picker.setFiles(film(one))
+  await picker.setFiles(film(one, '\0\0\0\bfree'))
   await playing(page)
 }))
 
