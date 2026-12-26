@@ -7,13 +7,14 @@ import type { Attachment, AudioStream, SubtitleFragment } from 'libav-wasm/build
 import { MediaSource } from '@banou/ponyfill/media-source'
 import { makeRemuxer } from 'libav-wasm'
 
-import { decodeBehindHole, groupKeeper, isOpenGroup, longSamples } from './fragment'
+import { decodeBehindHole, groupKeeper, groupOf, longSamples } from './fragment'
 import { decodingInfo, detailsOf } from './media-details'
 import { getTimeRanges, updateSourceBuffer } from './source-buffer'
 import { createSubtitleRenderer, SUBTITLES_OFF } from './subtitles'
 import { fileTurns } from './video-surface'
 import { labelledError } from '../labels'
 import { isAppleWebKit } from '../utils/apple'
+import { isChromiumEngine } from '../utils/chromium'
 import { isBusy } from '../utils/source'
 import type { LabelledError } from '../labels'
 import type { FilmInit, MediaDetails } from './media-details'
@@ -853,7 +854,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       throw labelledError('The MediaSource closed before a SourceBuffer could be created')
     }
 
-    const { appendBuffer, unbufferRange, endOfStream, setDuration, newRun } = updateSourceBuffer(sourceBuffer, mediaSource)
+    const { appendBuffer, unbufferRange, endOfStream, setDuration, newRun, appendBehind } = updateSourceBuffer(sourceBuffer, mediaSource)
     if (!elementFailed && !videoElement.error && !destroyed) {
       try {
         await Promise.all([appendBuffer(silent ? silentInit() : metadata.data), black?.start()])
@@ -1266,7 +1267,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         if (data.byteLength) {
           const piece = { data, pts, duration }
           if (!leaveOut(piece)) pending = piece
-          await newRun()
+          fresh = true
           if (!gathering()) await flushPending()
         }
         if (generation === seekGeneration) tellOfReads()
@@ -1291,8 +1292,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     // a rejection does not tell which of several joined pieces is damaged
     let starting = damage.to <= damage.from
     const keepGroups = groupKeeper()
-    // whether the browser had the last piece, and was not given it once more
-    let passed = false
+    // whether the next piece begins a run: it does not go on where the last one ended that the browser was given
+    let fresh = false
     /** The loaded range that a piece goes over once more. It goes in as one with the rest of its group then, or all up to the end of the range. */
     const loadedUnder = ({ pts, duration }: Fragment) => pictures ? undefined
       : getTimeRanges(sourceBuffer).find((r) => r.start < pts + duration - 0.25 && pts < r.end - 0.5)
@@ -1351,10 +1352,11 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     }
     // silence is of a type of its own, which the source buffer is told whenever it takes turns with the film's sound
     let takesSilence = silent
-    const appendFragment = ({ data, pts, duration, silent: next = false }: Fragment) => {
+    const appendFragment = ({ data, pts, duration, silent: next = false }: Fragment, behind = false) => {
       const changed = next !== takesSilence && appendBuffer(next ? silentInit() : metadata.data, next ? silentMime : mime)
       takesSilence = next
-      return Promise.all([changed, appendBuffer(data), black?.cover(Math.min(filled, pts), pts + duration)])
+      // the keyframe can lie a millisecond before `pts`, by rounding or where its group was moved, and no picture lasts less than four
+      return Promise.all([changed, behind ? appendBehind(data, pts - 0.004) : appendBuffer(data), black?.cover(Math.min(filled, pts), pts + duration)])
     }
 
     const flushPending = async () => {
@@ -1364,6 +1366,14 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       const playhead = videoElement.currentTime
       const append = async () => {
         const before = getTimeRanges(sourceBuffer)
+        // Firefox never ends a film whose last sound it gets a second time
+        const ends = pictures && endAppended && endBufferedInSource() && before.at(-1)!.start < segment.pts + 0.01
+        const under = keepGroups(segment.data) === 'whole' ? loadedUnder(segment) : undefined
+        // the film would stop for a moment where the playhead is in there, 0.1 s in Firefox 153 and 0.6 s in WebKit 26.5. Not at the seam with what
+        // was loaded right before it, for the sound of a piece begins a little before its pictures
+        const has = ends || (!!under && under.start < segment.pts + 0.05 && segment.pts + segment.duration <= under.end
+          && !before.some(({ end }) => end < under.start && end > under.start - 1))
+        if (fresh && !(has && !pictures)) newRun().catch(() => {})
         // the clock needs sound from where it stands, and the film's can begin later than its picture
         while (pictures && segment.pts - filled > 0.05) {
           // a hole of the picture too is crossed, not waited out
@@ -1373,21 +1383,14 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
           if (pending !== segment) return
           filled += start.duration
         }
-        open ||= isOpenGroup(segment.data)
-        // Firefox never ends a film whose last sound it gets a second time
-        const ends = pictures && endAppended && endBufferedInSource() && before.at(-1)!.start < segment.pts + 0.01
-        const under = keepGroups(segment.data) === 'whole' ? loadedUnder(segment) : undefined
-        // the film would stop for a moment where the playhead is in there, 0.1 s in Firefox 153 and 0.6 s in WebKit 26.5. Not at the seam with what
-        // was loaded right before it, for the sound of a piece begins a little before its pictures
-        const has = ends || (!!under && under.start < segment.pts + 0.05 && segment.pts + segment.duration <= under.end
-          && !before.some(({ end }) => end < under.start && end > under.start - 1))
+        const group = groupOf(segment.data)
+        open ||= group === 'open'
         const anew = !has && replacesPicture(segment)
-        if (has) passed = true
-        else {
-          if (passed) newRun().catch(() => {})
-          passed = false
-          await appendFragment(segment)
+        if (!has) {
+          await appendFragment(segment, fresh && !pictures && group === 'closed' && isChromiumEngine()
+            && before.some(({ start, end }) => start < segment.pts - 0.1 && end > segment.pts - 0.5))
         }
+        if (pending === segment) fresh = has
         if ((anew || beganEarly(before)) && pending === segment && playheadRange()) videoElement.currentTime = lastSeekPosition = videoElement.currentTime
         if (!pictures && segment.pts < 0.05 && videoElement.currentTime < segment.pts) {
           // in whole milliseconds, for Chrome rounds down to a microsecond, and that is before it
@@ -1535,7 +1538,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
             if (stale() || readFailed()) return
             if (over !== undefined) {
               onOutput?.({ type: 'run', pts: metadata.timestampOffset, from: pts })
-              newRun().catch(() => {})
+              fresh = true
             } else if (!missing) complete.add(pictures ? activeKeyframe(pts) : pts)
             guessDuration(pts, offset)
             pictures?.audioRead(backpressure)

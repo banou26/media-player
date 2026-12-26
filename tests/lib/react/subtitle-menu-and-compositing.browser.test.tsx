@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { render } from 'vitest-browser-react'
 
 import MediaPlayer from '../../../src/lib/react/video-player'
-import { isChromiumEngine } from '../../../src/lib/react/components/chrome'
+import { isChromiumEngine } from '../../../src/lib/utils/chromium'
 import { playerAssets } from '../../../src/asset-urls'
 import { createFakeRemoteMedia } from './remote-media.fixture'
 

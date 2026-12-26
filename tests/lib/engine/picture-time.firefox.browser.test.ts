@@ -135,6 +135,18 @@ it('keeps the picture while the reader comes by from an earlier place', async ()
   expect(painted(video, 636)).toBe(636)
 }, 60_000)
 
+// what is read for a jump to right behind loaded film begins at a keyframe in there, with a little sound from before it
+it('keeps the last pictures before a keyframe that the reader begins at', async () => {
+  const video = await open()
+  await expect.poll(() => covers(video, 4), { timeout: 30_000 }).toBe(true)
+  await frameAt(video, 330)
+  await expect.poll(() => covers(video, 41), { timeout: 30_000 }).toBe(true)
+  expect(covers(video, 47), 'the place has to lie behind what is loaded or this proves nothing').toBe(false)
+  await frameAt(video, 1150)
+  await expect.poll(() => covers(video, 52), { timeout: 30_000 }).toBe(true)
+  for (const frame of [957, 958, 959, 960]) expect(await frameAt(video, frame)).toBe(frame)
+}, 60_000)
+
 it('does not stop the film while the reader comes by', async () => {
   const video = await open()
   await expect.poll(() => covers(video, 26), { timeout: 30_000 }).toBe(true)
@@ -149,8 +161,8 @@ it('does not stop the film while the reader comes by', async () => {
   await expect.poll(() => covers(video, 57), { timeout: 30_000 }).toBe(true)
   expect(stops).toEqual([])
   video.pause()
-  // in what the browser had, and in the group that it had only a part of
-  for (const frame of [800, 1230, 1360]) expect(await frameAt(video, frame)).toBe(frame)
+  // in what the browser had, up to the end of that, and in the group that it had only a part of
+  for (const frame of [800, 957, 958, 959, 1197, 1198, 1199, 1230, 1360]) expect(await frameAt(video, frame)).toBe(frame)
 }, 60_000)
 
 // a jump to right before what is loaded has the reader go over that once more, a few seconds at a time

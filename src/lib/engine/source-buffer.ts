@@ -76,5 +76,26 @@ export const updateSourceBuffer = (sourceBuffer: SourceBuffer, mediaSource: Medi
       if (mediaSource.readyState === 'open' && !sourceBuffer.updating) sourceBuffer.abort()
     })
 
-  return { appendBuffer, unbufferRange, endOfStream, setDuration, newRun }
+  /**
+   * Appends the first fragment of a new run, whose pictures begin at `from`, right behind loaded ones. Its sound begins a little before them, 0.1 s
+   * in most films, and Chromium takes the loaded pictures away from there on without a word (151 and 158, 2026-12-26). So that sound goes in alone.
+   */
+  const appendBehind = (buffer: ArrayBuffer, from: number) =>
+    enqueue(async () => {
+      try {
+        sourceBuffer.appendWindowEnd = from
+        sourceBuffer.appendBuffer(buffer)
+        await waitForUpdate(sourceBuffer)
+        // this also opens the window again
+        sourceBuffer.abort()
+        sourceBuffer.appendWindowStart = from
+        sourceBuffer.appendBuffer(buffer)
+        await waitForUpdate(sourceBuffer)
+      } finally {
+        // refused once the element has failed
+        try { Object.assign(sourceBuffer, { appendWindowStart: 0, appendWindowEnd: Infinity }) } catch {}
+      }
+    })
+
+  return { appendBuffer, unbufferRange, endOfStream, setDuration, newRun, appendBehind }
 }

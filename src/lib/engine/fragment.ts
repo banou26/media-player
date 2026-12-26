@@ -84,11 +84,13 @@ export const decodeBehindHole = (data: ArrayBuffer) => {
 }
 
 /**
- * Whether a fragment begins with a keyframe and then has pictures that are shown before it. Those can refer to pictures from before the
- * keyframe, which are missing after a jump to there.
+ * What a fragment that begins with a keyframe has after it: `open` when some of the pictures are shown before it. Those can refer to pictures
+ * from before the keyframe, which are missing after a jump to there.
  */
-export const isOpenGroup = (data: ArrayBuffer) =>
-  runsOf(new DataView(data)).some(({ keyed, shown }) => keyed && shown.some((time) => time < shown[0]!))
+export const groupOf = (data: ArrayBuffer) => {
+  const pictures = runsOf(new DataView(data)).find(({ keyed }) => keyed)?.shown
+  return pictures && (pictures.some((time) => time < pictures[0]!) ? 'open' : 'closed')
+}
 
 /**
  * Keeps the groups of pictures whole that a browser has. It drops all that follows in a group where a picture is replaced, also when another
