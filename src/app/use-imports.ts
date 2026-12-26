@@ -198,7 +198,7 @@ export const useImports = ({ access, library, update, go, notify, playback, add 
       if (request) {
         const replacing = request.item
         const item = result.items[0]
-        if (item.name.normalize() !== replacing.name.normalize() || item.size !== replacing.size) return notify('Choose “' + replacing.name + '” to reconnect.')
+        if (item.name.normalize() !== replacing.name.normalize()) return notify('Choose “' + replacing.name + '” to reconnect.')
         save(replacing.id, result.access.get(item.id)!)
         void playback.play(replacing, request.queue, request.resume)
         return
