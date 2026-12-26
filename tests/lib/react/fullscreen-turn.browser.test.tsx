@@ -43,9 +43,13 @@ it('turns a phone to a wide picture in full screen, and leaves it as it is held 
   show(1920, 1080)
   expect(asked).toEqual([])
 
-  const { left, top, width, height } = container.querySelector('button.full-screen')!.getBoundingClientRect()
-  await mouseTo(left + width / 2, top + height / 2)
-  await click(left + width / 2, top + height / 2)
+  const button = container.querySelector('button.full-screen')!
+  const { left, top, width, height } = button.getBoundingClientRect()
+  const place = [left + width / 2, top + height / 2] as const
+  await mouseTo(...place)
+  // the page may still be laying itself out
+  await expect.poll(() => button.contains(document.elementFromPoint(...place))).toBe(true)
+  await click(...place)
   await expect.poll(() => asked).toEqual(['landscape'])
   expect(document.fullscreenElement).not.toBeNull()
   show(1080, 1920)
