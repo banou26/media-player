@@ -133,6 +133,7 @@ export type TimelineSnapshot = { time: number, decisions: readonly CadenceDecisi
 type Props = {
   settings: Preferences
   anime: boolean
+  chooseProfile?: boolean
   status: () => string | undefined
   timeline?: () => TimelineSnapshot
   update: (settings: Preferences) => void
@@ -374,7 +375,7 @@ const AnimeInfoTip = () => {
 }
 
 /** The viewer can edit both profiles while the layer is off. A blank percentage restores that check's default. */
-export const CadenceSettings = ({ settings, anime, status, timeline, update }: Props) => {
+export const CadenceSettings = ({ settings, anime, chooseProfile = true, status, timeline, update }: Props) => {
   const { preset, checks: limits } = settings
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const advancedId = useId()
@@ -425,22 +426,24 @@ export const CadenceSettings = ({ settings, anime, status, timeline, update }: P
 
   return (
     <section css={style} className="cadence" aria-label="Interpolation">
-      <div className="row">
-        <span className="pair">
-          Anime
-          <AnimeInfoTip />
-        </span>
-        <button type="button" role="switch" aria-label="Anime" aria-checked={anime}
-          onClick={() => update({ ...settings, anime: !anime })}>
-          {anime ? 'On' : 'Off'}<span className={anime ? 'switch on' : 'switch'} />
-        </button>
-      </div>
-      <div className="row">
-        <span>{anime ? 'Cadence' : 'FlyHigh Engine'}</span>
-        {settings.anime === undefined
-          ? <span className="note">Automatic</span>
-          : <button type="button" className="reset" onClick={() => update({ ...settings, anime: undefined })}>Use automatic</button>}
-      </div>
+      {chooseProfile && <>
+        <div className="row">
+          <span className="pair">
+            Anime
+            <AnimeInfoTip />
+          </span>
+          <button type="button" role="switch" aria-label="Anime" aria-checked={anime}
+            onClick={() => update({ ...settings, anime: !anime })}>
+            {anime ? 'On' : 'Off'}<span className={anime ? 'switch on' : 'switch'} />
+          </button>
+        </div>
+        <div className="row">
+          <span>{anime ? 'Cadence' : 'FlyHigh Engine'}</span>
+          {settings.anime === undefined
+            ? <span className="note">Automatic</span>
+            : <button type="button" className="reset" onClick={() => update({ ...settings, anime: undefined })}>Use automatic</button>}
+        </div>
+      </>}
       <Status read={status} />
       {anime && <>
         <SceneTimeline read={timeline} revision={revision} />

@@ -10,8 +10,8 @@ import { animeProfile, preference, readPreferences, resolveBufferMs, savePrefere
 import { describeCadenceReason } from './reason'
 import { CadenceSettings } from './settings'
 
-/** Supply the worker shipped with this build and the host's licensed FlyHigh v0.22.0 assets. */
-export type CadenceAssets = { workerUrl: string, decoderUrl?: string, flyHigh: FlyHighAssets }
+/** The optional second profile requires the host's licensed FlyHigh v0.22.0 assets. */
+export type CadenceAssets = { workerUrl: string, decoderUrl?: string, flyHigh?: FlyHighAssets }
 
 type Session = { video: HTMLVideoElement, cadence?: Cadence, status: () => string }
 const labels: Record<FlyHighStatus, string> = {
@@ -33,13 +33,12 @@ export const useCadence = (
     // what comes back from the app is mostly what was just chosen here, and the same profile must not start the analysis again
     setSettings((now) => JSON.stringify(readPreferences(now)) === JSON.stringify(next) ? now : next)
   }, [JSON.stringify(profile)])
-  const isAnime = animeProfile(settings, anime)
+  const isAnime = !flyHigh || animeProfile(settings, anime)
   const mode = settings.preset === 'custom' ? settings.checks : settings.preset
   const bufferMs = resolveBufferMs(settings)
   const selected = useRef(mode)
   const selectedBufferMs = useRef(bufferMs)
   const active = useRef<Session | undefined>(undefined)
-  const { wasmUrl, weightsUrl, manifestUrl, graphUrl } = flyHigh
   useLayoutEffect(() => {
     selected.current = mode
     active.current?.cadence?.setMode(mode)
@@ -60,7 +59,7 @@ export const useCadence = (
       })
       : undefined
     const renderer = cadence ?? attachFlyHigh({
-      video, canvas, wasmUrl, weightsUrl, manifestUrl, graphUrl,
+      video, canvas, ...flyHigh!,
       onStatus: (status) => { message = labels[status] },
     })
     const session: Session = {
@@ -87,7 +86,7 @@ export const useCadence = (
     // some shots take ten times as long as others, and those come close together
     if (cadence) return { bufferedEnd: true, loadAhead: 60, onOutput: cadence.onOutput, destroy }
     return { onOutput: renderer.onOutput, destroy }
-  }, [isAnime, workerUrl, decoderUrl, wasmUrl, weightsUrl, manifestUrl, graphUrl])
+  }, [isAnime, workerUrl, decoderUrl, flyHigh?.wasmUrl, flyHigh?.weightsUrl, flyHigh?.manifestUrl, flyHigh?.graphUrl])
   const status = useCallback(() => active.current?.status(), [])
   const timeline = useCallback(() => {
     const current = active.current
@@ -98,7 +97,7 @@ export const useCadence = (
   return {
     label: 'Cadence', preference, mount, renderer: isAnime ? 'cadence' : 'flyhigh',
     available: typeof navigator !== 'undefined' && !!navigator.gpu && typeof OffscreenCanvas !== 'undefined',
-    settings: <CadenceSettings settings={settings} anime={isAnime} status={status} timeline={timeline}
+    settings: <CadenceSettings settings={settings} anime={isAnime} chooseProfile={!!flyHigh} status={status} timeline={timeline}
       update={(next) => {
         setSettings(next)
         if (kept.onSettingsChange) kept.onSettingsChange({ cadence: next })

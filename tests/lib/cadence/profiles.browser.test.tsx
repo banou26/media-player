@@ -98,6 +98,21 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
+it('offers only Cadence when the host supplies no FlyHigh assets', async () => {
+  clear()
+  const Settings = () => {
+    const layer = useCadence({ workerUrl: assets.workerUrl }, false)
+    return <div data-renderer={layer.renderer}>{layer.settings}</div>
+  }
+  const view = await render(<Settings />)
+  try {
+    expect(view.container.querySelector('[data-renderer=cadence]')).toBeTruthy()
+    expect(view.container.querySelector('select[aria-label=Interpolation]')).toBeTruthy()
+    expect(view.container.querySelector('[aria-label=Anime]')).toBeNull()
+    expect(view.container.textContent).not.toContain('FlyHigh')
+  } finally { await view.unmount() }
+})
+
 it('switches profiles without restarting, restores the live hint and adjusts checks on the same worker', async () => {
   clear()
   const source = await input()
