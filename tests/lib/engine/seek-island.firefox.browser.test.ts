@@ -171,8 +171,10 @@ inChromium('positions nothing for a paused seek to 0 right after load', async ()
 
 // a removal this pipeline did not make, as the browser's own eviction on append can make
 it('plays from a seek back to where the remuxer was positioned once the browser removed the data there', async () => {
+  const timers = vi.spyOn(window, 'setInterval')
   const addSourceBuffer = vi.spyOn(MediaSource.prototype, 'addSourceBuffer')
   const { video } = await open()
+  const tick = timers.mock.calls.find(([, delay]) => delay === 100)![0] as () => void
   const sourceBuffer = addSourceBuffer.mock.results[0].value as SourceBuffer
   await seek(video, 3)
   await video.play()
@@ -181,6 +183,10 @@ it('plays from a seek back to where the remuxer was positioned once the browser 
   sourceBuffer.remove(0, 2.5)
   await new Promise((done) => sourceBuffer.addEventListener('updateend', done, { once: true }))
   video.currentTime = 0
+  // The loading timer can see the new time before the browser dispatches seeking.
+  tick()
+  tick()
+  expect(video.currentTime).toBe(0)
   await expect.poll(() => video.currentTime, { timeout: 8_000 }).toBeGreaterThan(1)
   // and did not jump over a hole there
   expect(covers(video, 0.5)).toBe(true)

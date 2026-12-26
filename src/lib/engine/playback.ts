@@ -1728,6 +1728,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     const stopsBefore = (place: number) => place - videoElement.currentTime < 0.25 * Math.max(1, videoElement.playbackRate)
     let stoodAt: number | undefined
     let stuckSince: number | undefined
+    let reportedSeek: number | undefined
     /**
      * Where the film goes on for a playhead that stands before a stretch which the reader has passed, and found nothing
      * for. The place itself where a read from there may still bring something, or where the element has to begin anew.
@@ -1735,6 +1736,9 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     const afterHole = () => {
       const time = videoElement.currentTime
       const { paused, readyState } = videoElement
+      // currentTime changes before the seeking event. Until then the reader can be past a gap
+      // the browser just made by eviction, even on a return to the reader's last seek position.
+      if (videoElement.seeking && reportedSeek !== time) return
       // on its way to a place right behind what has loaded, WebKit 26.5 waits with a `readyState` of 3
       const stands = time === stoodAt && ((videoElement.seeking && !playableAt(time))
         || readyState <= (paused ? HTMLMediaElement.HAVE_METADATA : HTMLMediaElement.HAVE_CURRENT_DATA))
@@ -1750,8 +1754,6 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
           return time
         }
         if (paused || !pending || pending.silent || pictures.next === undefined) return
-        // the browser tells of a jump a moment later, and what is loaded is still for the place before it
-        if (videoElement.seeking && Math.abs(time - lastSeekPosition) > 0.001) return
         const next = Math.min(pending.pts, pictures.next)
         return next - time > HOLE ? next : undefined
       }
@@ -1887,6 +1889,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       if (destroyed || elementFailed || videoElement.error) return
       crossing = undefined
       const time = videoElement.currentTime
+      reportedSeek = time
       if (time < firstSeen && videoElement.paused) {
         videoElement.currentTime = firstSeen
         return
@@ -1930,8 +1933,13 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       }, DRAG_SETTLE_MS)
     }
     if (!elementFailed && !destroyed) {
+      const onSeeked = () => { reportedSeek = undefined }
       videoElement.addEventListener('seeking', onSeeking)
-      teardown.push(() => videoElement.removeEventListener('seeking', onSeeking))
+      videoElement.addEventListener('seeked', onSeeked)
+      teardown.push(() => {
+        videoElement.removeEventListener('seeking', onSeeking)
+        videoElement.removeEventListener('seeked', onSeeked)
+      })
       if (!late) pictures?.start(0)
       if (!silent) {
         onOutput?.({ type: 'init', data: metadata.data, audioMimeType: metadata.info.output.audioMimeType, audioStreamIndex: selectedAudio })
