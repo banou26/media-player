@@ -4,7 +4,7 @@ import { appendFileSync, copyFileSync, mkdirSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vite-plus/test'
 
-import { chooseFolder, click, fixture, playing, stored, titles, wake, wave, withPage, work } from './app.fixture'
+import { chooseFolder, click, fixture, heading, playing, stored, titles, wake, wave, withPage, work } from './app.fixture'
 
 const open = async (page: Page) => {
   await page.reload()
@@ -64,6 +64,7 @@ it('adds a folder dropped on the queue or on a playlist to it, and opens one dro
   await click(page, 'New playlist', 'nav')
   await page.fill('#playlist-name', 'Weekend')
   await click(page, 'Create playlist', 'dialog')
+  await heading(page, 'Weekend')
   await dropOn(page, '.browser', season)
   await expect.poll(() => titles(page)).toEqual(files)
   expect(await page.locator('h1').innerText()).toBe('Weekend')

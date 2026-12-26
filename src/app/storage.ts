@@ -95,8 +95,9 @@ export const openLibrary = async () => {
     save: (next: Library) => {
       const temporary = new Set(next.media.filter(item => item.temporary).map(item => item.id))
       const library = temporary.size ? removeMedia(next, temporary) : next
-      channel.postMessage({ library } satisfies Change)
-      return write(cataloguePath, library)
+      return write(cataloguePath, library).then(() => {
+        channel.postMessage({ library } satisfies Change)
+      })
     },
     remember: (next: History) => {
       channel.postMessage({ history: next } satisfies Change)

@@ -125,6 +125,8 @@ const useNavigation = () => {
 /** The app owns navigation, order and storage. Playback stays mounted while the library changes. */
 export const useWorkspace = (store: Collection) => {
   const [library, update] = useState(store.data)
+  const [savingPlaylist, setSavingPlaylist] = useState(false)
+  const clearVersion = useRef(0)
   const [history, setHistory] = useState(store.history)
   const [dialog, show] = useState<Dialog>()
   const [message, setMessage] = useState('')
@@ -137,8 +139,9 @@ export const useWorkspace = (store: Collection) => {
   useEffect(() => () => clearTimeout(timer.current), [])
   const saveError = useCallback(() => notify('Storage unavailable. Changes may be lost on reload.'), [notify])
   useEffect(() => {
-    if (store.data !== library) void store.save(library).catch(saveError)
-  }, [store, library, saveError])
+    // A whole-library write during a playlist save would replace the new name with the old one.
+    if (!savingPlaylist && store.data !== library) void store.save(library).catch(saveError)
+  }, [store, library, savingPlaylist, saveError])
   useEffect(() => {
     if (store.history !== history) void store.remember(history).catch(saveError)
   }, [store, history, saveError])
@@ -215,11 +218,25 @@ export const useWorkspace = (store: Collection) => {
     access: store.access, library, update, go, notify, playback, add,
   })
 
-  const create = (name: string, ids: string[]) => {
-    const list = { name, id: crypto.randomUUID(), ids: [...new Set(ids)] }
-    update(lib => ({ ...lib, playlists: [...lib.playlists, list] }))
-    go({ playlist: list.id })
-    if (playback.expanded) playback.setExpanded(false)
+  const savePlaylist = async (name: string, ids: string[], existing?: Playlist) => {
+    const version = clearVersion.current
+    const id = existing?.id ?? crypto.randomUUID()
+    const change = (lib: Library): Library => ({
+      ...lib,
+      playlists: existing
+        ? lib.playlists.map(list => list.id === id ? { ...list, name } : list)
+        : [...lib.playlists, { name, id, ids: [...new Set(ids)] }],
+    })
+    // A reload can interrupt a write even after its bytes have been handed to the browser.
+    // Publish the new name after close, and keep edits made while it was saving.
+    const next = change(library)
+    setSavingPlaylist(true)
+    await store.save(next).catch(saveError)
+    setSavingPlaylist(false)
+    if (clearVersion.current !== version) return id
+    if (latest.current === library) store.data = next
+    update(current => current === library ? next : change(current))
+    return id
   }
   const removeList = (list: Playlist) => show({
     type: 'confirm', title: 'Delete “' + list.name + '”?', action: 'Delete playlist',
@@ -256,6 +273,7 @@ export const useWorkspace = (store: Collection) => {
   const clearLibrary = () => show({
     type: 'confirm', title: 'Clear playlists, file references and history on this device?', action: 'Clear library',
     accept: () => {
+      clearVersion.current++
       imports.stop()
       playback.close()
       playback.setRepeat('off')
@@ -284,7 +302,7 @@ export const useWorkspace = (store: Collection) => {
   return {
     library, history, items, access: store.access, songs, message, notify, dialog, show, patch, playlist, folder, directory,
     ...navigation, page,
-    playback, imports, setQueue, add, changeList, create, removeList, forget, clearHistory, clearLibrary,
+    playback, imports, setQueue, add, changeList, savePlaylist, savingPlaylist, removeList, forget, clearHistory, clearLibrary,
     favorite, bookmark, watched, reorder,
   }
 }

@@ -97,7 +97,7 @@ const PickMedia = ({ playlist }: { playlist: Playlist }) => {
 }
 
 const PlaylistForm = ({ list, ids }: { list?: Playlist, ids: string[] }) => {
-  const { library, changeList, add, show, create, items } = useApp()
+  const { library, add, show, savePlaylist, savingPlaylist: saving, go, playback, items } = useApp()
   const [text, setText] = useState(list?.name ?? '')
   const name = text.trim()
   const taken = library.playlists.some(p => p.id !== list?.id && p.name.normalize().toLowerCase() === name.normalize().toLowerCase())
@@ -106,7 +106,7 @@ const PlaylistForm = ({ list, ids }: { list?: Playlist, ids: string[] }) => {
   const temporary = selected.some(id => items.get(id)?.temporary)
   return (
     <Modal title={list ? 'Rename playlist' : existing ? 'Add to playlist' : 'New playlist'}>
-      {existing && <div className="playlist-choices">
+      {existing && <div className="playlist-choices" inert={saving}>
         {library.playlists.map(p => {
           const included = ids.every(id => p.ids.includes(id))
           return <Button key={p.id} icon={ListMusic} disabled={included}
@@ -115,25 +115,30 @@ const PlaylistForm = ({ list, ids }: { list?: Playlist, ids: string[] }) => {
           </Button>
         })}
       </div>}
-      <form onSubmit={event => {
+      <form aria-busy={saving} onSubmit={async event => {
         event.preventDefault()
-        if (!name || taken) return
-        if (list) changeList(list.id, current => ({ ...current, name }))
-        else create(name, selected)
+        if (!name || taken || saving) return
+        const form = event.currentTarget
+        const id = await savePlaylist(name, selected, list)
+        if (!form.isConnected) return
+        if (!list) {
+          go({ playlist: id })
+          if (playback.expanded) playback.setExpanded(false)
+        }
         show(undefined)
       }}>
         <label htmlFor="playlist-name">{existing ? 'Or create a playlist' : 'Playlist name'}</label>
-        <input id="playlist-name" value={text} placeholder="Playlist name" maxLength={100}
+        <input id="playlist-name" disabled={saving} value={text} placeholder="Playlist name" maxLength={100}
           onChange={event => setText(event.target.value)} />
         {taken && <small role="alert">This name is taken.</small>}
-        {!list && !ids.length && !!library.media.length && <details>
+        {!list && !ids.length && !!library.media.length && <details inert={saving}>
           <summary>Choose from library{selected.length ? ' (' + selected.length + ')' : ''}</summary>
           <LibraryChoices selected={selected} onSelect={setSelected} />
         </details>}
         {temporary && <small>Temporary links expire when you close this tab.</small>}
         <div className="modal-actions">
-          <Button onClick={() => show(undefined)}>Cancel</Button>
-          <Button type="submit" className="primary" disabled={!name || taken}>{list ? 'Save' : 'Create playlist'}</Button>
+          <Button onClick={() => show(undefined)}>{saving ? 'Close' : 'Cancel'}</Button>
+          <Button type="submit" className="primary" disabled={!name || taken || saving}>{saving ? 'Saving…' : list ? 'Save' : 'Create playlist'}</Button>
         </div>
       </form>
     </Modal>
