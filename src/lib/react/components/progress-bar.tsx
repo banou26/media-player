@@ -44,8 +44,6 @@ const style = css`
 
   user-select: none;
   cursor: pointer;
-  /* drawn over the film, whatever colours the system wants for a page */
-  forced-color-adjust: none;
 
   :hover {
     .background-bar {
