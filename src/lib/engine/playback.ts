@@ -200,18 +200,15 @@ const MAX_APPEND_ATTEMPTS = 5
 const SOURCE_OPEN_TIMEOUT = 15_000
 // MSE fires SourceBuffer `error` ahead of the media thread's element `error` event.
 const INIT_ERROR_SETTLE_MS = 500
-// Measured 2026-11-29 across 20 codecs: decodingInfo agrees with MediaSource.isTypeSupported 20/20
-// in Chromium 151 and Firefox 151, while Safari 27.2's MediaSource.isTypeSupported returns true for
-// VP9 Profiles 1 and 3 (vp09.01/03) and AV1 High/Professional (av01.1/2) before CoreMedia fails
-// decode with MediaError code 3; navigator.mediaCapabilities.decodingInfo reports those false while
-// returning true for decodable profiles. Probe at 640x360 rather than 64x64 because Chrome on Linux
-// decodes HEVC only via hardware (NVDEC, VaapiOnNvidiaGPUs), and NVDEC's minimum HEVC resolution
-// is 144x144 (measured 2026-12-05 in Chrome 158: 64x64/128x128 return supported: false while
-// 144x144..3840x2160 return true; WebKit 26.5 still rejects vp09.01/03 and av01.1/2 at 640x360).
-// H.264 in 10 bits, 4:2:2 or 4:4:4 it says yes to, and then fails to decode (iOS 26.5, 2026-12-23).
-const isVideoCodecSupported = async (videoCodec: string): Promise<boolean> =>
-  !(isAppleWebKit() && /^avc[13]\.(6e|7a|f4)/i.test(videoCodec))
-    && decodingInfo(videoCodec, 640, 360, 24).then((info) => info.supported !== false, () => true)
+// MediaSource can accept profiles the decoder rejects, including VP9 profiles 1 and 3 in Safari.
+const isVideoCodecSupported = async (codec: string, video: FilmInit['videoInfo']) => {
+  // H.264 in 10 bits, 4:2:2 or 4:4:4 passes both checks and fails to decode on iOS 26.5.
+  if (isAppleWebKit() && /^avc[13]\.(6e|7a|f4)/i.test(codec)) return false
+  // The usual 640 by 360 probe clears NVDEC's 144 by 144 HEVC minimum but exceeds AV1 level 2.0.
+  // WebKit rejects that combination even when the actual 320 by 240 film plays.
+  const av1 = codec.startsWith('av01.') ? video : undefined
+  return decodingInfo(codec, av1?.width || 640, av1?.height || 360, av1?.fps || 24).then(info => info.supported !== false, () => true)
+}
 // WebKit's GPUProcess blocks its main thread across two CoreAudio HAL cycles (~160 to 190 ms) on
 // AudioQueuePause/Stop when tearing down an active player. Assigning the next MediaSource queues an
 // async CreateManager behind Destroy, while the first appendBuffer calls synchronous AddTrack; if
@@ -518,7 +515,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     const videoMime = `video/mp4; codecs="${codecs}"`
     if (!software && (!videoCodec || !MediaSource.isTypeSupported(videoMime)
       || !MediaSource.isTypeSupported(`video/mp4; codecs="${videoCodec}"`)
-      || !(await isVideoCodecSupported(videoCodec)))) {
+      || !(await isVideoCodecSupported(videoCodec, metadata.videoInfo)))) {
       if (mode === 'passthrough') {
         if (!videoCodec) throw labelledError('The video codec in this file could not be identified')
         throw labelledError('This browser cannot play the codecs in this file: {codecs}', { codecs })
@@ -670,7 +667,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       const format = videoCodec?.slice(0, 4) ?? ''
       const blind = (damage.spots.length > 0 || unseen.has(format)) && !!format && !damage.seen && damage.software === undefined
         && !/audio/i.test(videoElement.error?.message ?? '')
-      if (mode === 'auto' && !software && (blind || count > 1 && open && /^avc/.test(format))) {
+      if (mode === 'auto' && !software && (blind || count > 1 && open && format.startsWith('avc'))) {
         damage.software = true
         damage.spots = []
         if (blind) {
@@ -729,7 +726,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         reportError(error, destroyed)
       },
     ) : undefined
-    teardown.push(pictures ? pictures.destroy : showHdrAsSdr(videoElement, metadata.videoInfo))
+    teardown.push(pictures ? () => pictures.destroy() : showHdrAsSdr(videoElement, metadata.videoInfo))
     onAudioStreams?.(audioStreams, selectedAudio)
 
     const mediaSource = new MediaSource()

@@ -152,6 +152,23 @@ describe('MediaCapabilities video codec support check', () => {
     ])
   }, 30_000)
 
+  it('checks the size of a small AV1 film before deciding that its level is unsupported', async () => {
+    const source = await httpSource('/software-av1.mkv')
+    const { video, subtitles } = mountElements()
+    overrideMediaCapabilities(async (config, nativeCheck) => {
+      const info = await nativeCheck(config)
+      const { width, height } = config.video!
+      // AV1 level 2.0 allows 147456 pixels. The film fits, but 640 by 360 does not.
+      return { ...info, supported: width * height <= 147456 }
+    })
+    const controller = await startPlayback({
+      videoElement: video, subtitleContainer: subtitles, length: source.size, read: source.read, ...playerAssets,
+    })
+    cleanups.push(controller.destroy)
+    await expect.poll(() => video.videoHeight).toBe(240)
+    expect(controller.videoMimeType).toMatch(/^av01\./)
+  }, 15_000)
+
   it('probes above hardware HEVC decoder minimum resolution floors such as NVDEC 144x144', async () => {
     const seen: MediaDecodingConfiguration[] = []
     overrideMediaCapabilities(async (config, nativeCheck) => {
