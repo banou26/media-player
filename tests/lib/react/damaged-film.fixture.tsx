@@ -51,11 +51,11 @@ export const play = async (
   )
   const video = container.querySelector('video')!
   video.muted = true
-  await expect.poll(() => video.readyState, wait).toBeGreaterThan(HTMLMediaElement.HAVE_CURRENT_DATA)
+  const message = () => container.querySelector('[role=alert]')?.textContent
+  await expect.poll(() => message() ?? video.readyState > HTMLMediaElement.HAVE_CURRENT_DATA, wait).toBeTruthy()
   if (start) video.currentTime = start
   return {
-    container, video, reads,
-    message: () => container.querySelector('[role=alert]')?.textContent,
+    container, video, reads, message,
     slowDown: (ms: number) => { delay = ms },
   }
 }

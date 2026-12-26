@@ -26,15 +26,15 @@ describe('a film with damaged spots', () => {
     expect(message()).toBeUndefined()
   }, 150_000)
 
-  inChromium('says that none of the first pictures can be shown, until the viewer goes to one that can', async () => {
+  inChromium.each([[15, 'goes on to the first picture that the software decoder can show'], [60, 'says so when it can show none']])('(%i s of damage) %s', async (seconds) => {
     const { container, video, message } = await play(0, (bytes, _, packets) => {
-      for (const packet of packets) if (packet.track === PICTURE && packet.time < 20) garbleLength(bytes, packet)
+      for (const packet of packets) if (packet.track === PICTURE && packet.time < seconds) garbleLength(bytes, packet)
     }, { videoDecode: 'software' })
-    await expect.poll(message, wait).toBe('Playback failed')
-    video.currentTime = 30
-    await expect.poll(message, wait).toBeUndefined()
+    if (seconds === 60) return expect.poll(message, wait).toBe('Playback failed')
+    video.playbackRate = 4
     const canvas = container.querySelector<HTMLCanvasElement>('[data-software-video]')!
-    await expect.poll(() => Number(canvas.dataset.ptsMs), wait).toBeGreaterThan(29_900)
+    await expect.poll(() => Number(canvas.dataset.ptsMs), wait).toBeGreaterThan((seconds + 1) * 1000)
+    expect(message()).toBeUndefined()
   }, 150_000)
 
   it('plays up to one that the browser refuses long before, and over another on the way there', async () => {
@@ -51,6 +51,16 @@ describe('a film with damaged spots', () => {
     })
     await expect.poll(() => video.currentTime, wait).toBeGreaterThan(4)
     expect(container.querySelector('[data-software-video]')).toBeNull()
+  }, 150_000)
+
+  // as of a download that is not complete. The player's own decoder looks for a picture in the first 300
+  it.each([3, 15])('leaves a film to the browser that has no picture in its first %i s', async (seconds) => {
+    const { container, video, message } = await play(0, (bytes, _, packets) => {
+      for (const { track, time, data, size } of packets) if (track === PICTURE && time < seconds) bytes.fill(0, data, data + size)
+    })
+    await expect.poll(() => video.currentTime, wait).toBeGreaterThan(seconds + 1.5)
+    expect(container.querySelector('[data-software-video]')).toBeNull()
+    expect(message()).toBeUndefined()
   }, 150_000)
 
   it('goes on behind one after a jump to right behind it', async () => {
