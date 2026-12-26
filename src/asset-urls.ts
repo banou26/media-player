@@ -30,7 +30,7 @@ import normalizerWorkletUrl from './lib/audio/volume-normalizer-worklet.js?no-in
  * Whether our decoder runs here, and the browser takes what it makes. Safari's Lockdown Mode is not the only setting that takes WebAssembly away, an
  * iPhone before iOS 17.1 has no MediaSource, and what talks to the decoder's worker needs `Promise.withResolvers` (Safari 17.4, Chrome 119, Firefox 121).
  */
-export const hasDecoder = 'WebAssembly' in globalThis && 'withResolvers' in Promise && ('MediaSource' in globalThis || 'ManagedMediaSource' in globalThis)
+export const hasDecoder = 'WebAssembly' in globalThis && ('MediaSource' in globalThis || 'ManagedMediaSource' in globalThis)
 
 // libav-wasm picks one of its two builds by the same check and appends that file's name to `publicPath`, where the
 // fragment takes it.
