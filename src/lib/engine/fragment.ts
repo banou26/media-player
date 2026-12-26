@@ -10,12 +10,12 @@ const NO_KEYFRAME = 0x10000
 const SAMPLE_FIELDS = [DURATION, 0x200, 0x400, OFFSET]
 
 /**
- * How long the samples of each track of a fragment last, and whether they begin with a keyframe that others follow. The rest is where the
- * fragment says something: at `start` when the first is decoded, at `samples` how long each lasts, and at `offsets` how much later each
- * is shown.
+ * How long the samples of each track of a fragment last, when each is shown, and whether they begin with a keyframe that others follow. The
+ * rest is where the fragment says something: at `start` when the first is decoded, at `samples` how long each lasts, and at `offsets` how
+ * much later each is shown.
  */
 const runsOf = (view: DataView) => {
-  const runs: { track: number, keyed: boolean, durations: number[], start: number, samples: number[], offsets: number[] }[] = []
+  const runs: { track: number, keyed: boolean, durations: number[], shown: number[], start: number, samples: number[], offsets: number[] }[] = []
   let track = 0
   let start = 0
   let alike = 1
@@ -34,13 +34,16 @@ const runsOf = (view: DataView) => {
       const first = at + 16 + (flags & 1 ? 4 : 0) + (flags & 4 ? 4 : 0)
       const size = 4 * SAMPLE_FIELDS.filter((field) => flags & field).length
       const samples = Array.from({ length: view.getUint32(at + 12) }, (_, i) => first + i * size)
-      runs.push({
-        track, start, samples,
-        // the first sample has flags of its own then
-        keyed: !!(flags & 4) && !(view.getUint32(first - 4) & NO_KEYFRAME),
-        durations: samples.map((sample) => flags & DURATION ? view.getUint32(sample) : alike),
-        offsets: flags & OFFSET ? samples.map((sample) => sample + size - 4) : [],
+      const durations = samples.map((sample) => flags & DURATION ? view.getUint32(sample) : alike)
+      const offsets = flags & OFFSET ? samples.map((sample) => sample + size - 4) : []
+      let decoded = Number(view.getBigUint64(start))
+      const shown = durations.map((duration, i) => {
+        decoded += duration
+        return decoded - duration + (offsets.length ? view.getInt32(offsets[i]!) : 0)
       })
+      // the first sample has flags of its own then
+      const keyed = !!(flags & 4) && !(view.getUint32(first - 4) & NO_KEYFRAME)
+      runs.push({ track, keyed, durations, shown, start, samples, offsets })
     }
   }
   walk(0, view.byteLength)
@@ -84,14 +87,33 @@ export const decodeBehindHole = (data: ArrayBuffer) => {
  * Whether a fragment begins with a keyframe and then has pictures that are shown before it. Those can refer to pictures from before the
  * keyframe, which are missing after a jump to there.
  */
-export const isOpenGroup = (data: ArrayBuffer) => {
-  const view = new DataView(data)
-  return runsOf(view).some(({ keyed, durations, offsets }) => {
-    let decoded = 0
-    return keyed && offsets.some((offset, i) => {
-      const shown = decoded + view.getInt32(offset)
-      decoded += durations[i]!
-      return shown < view.getInt32(offsets[0]!)
-    })
-  })
+export const isOpenGroup = (data: ArrayBuffer) =>
+  runsOf(new DataView(data)).some(({ keyed, shown }) => keyed && shown.some((time) => time < shown[0]!))
+
+/**
+ * Keeps the groups of pictures whole that a browser has. It drops all that follows in a group where a picture is replaced, also when another
+ * one only lasts into it, and Chromium 151 still calls that loaded.
+ *
+ * The function this returns is given each fragment before the browser is. It tells whether no more than whole groups are replaced, as one that
+ * the browser had begins right behind the fragment. By then the fragment's pictures end: in whole milliseconds, as Matroska's are, those of one
+ * group in five end a millisecond late.
+ */
+export const groupKeeper = () => {
+  const begins = new Map<number, Set<number>>()
+  return (data: ArrayBuffer) => {
+    const view = new DataView(data)
+    let whole = true
+    for (const { track, keyed, durations, shown, start } of runsOf(view)) {
+      if (keyed) begins.set(track, (begins.get(track) ?? new Set()).add(Math.min(...shown)))
+      // sound has no groups, nor have pictures that are keyframes all
+      const known = begins.get(track)
+      if (!known) continue
+      const ends = shown.map((time, i) => time + durations[i]!)
+      const end = Math.max(...ends)
+      const next = [...known].find((time) => Math.abs(time - end) < durations[ends.indexOf(end)]! / 2)
+      whole = next !== undefined
+      if (next !== undefined && next < end) view.setBigUint64(start, view.getBigUint64(start) - BigInt(end - next))
+    }
+    return whole
+  }
 }

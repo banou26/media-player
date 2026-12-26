@@ -35,8 +35,8 @@ const seek = (video: HTMLVideoElement, time: number) =>
     video.currentTime = time
   })
 
-const open = async () => {
-  const size = Number((await fetch(FIXTURE, { method: 'HEAD' })).headers.get('content-length'))
+const open = async (film = FIXTURE) => {
+  const size = Number((await fetch(film, { method: 'HEAD' })).headers.get('content-length'))
   expect(size, 'run `node scripts/fixture.mjs` to generate the test media').toBeGreaterThan(0)
   const video = document.createElement('video')
   video.muted = true
@@ -50,7 +50,7 @@ const open = async () => {
     read: async (offset, length) => {
       const end = Math.min(offset + length, size) - 1
       if (end < offset) return new ArrayBuffer(0)
-      return (await fetch(FIXTURE, { headers: { range: `bytes=${offset}-${end}` } })).arrayBuffer()
+      return (await fetch(film, { headers: { range: `bytes=${offset}-${end}` } })).arrayBuffer()
     },
     onOutput: (output) => { if (output.type === 'run') remuxerSeeks++ },
     ...playerAssets,
@@ -77,4 +77,16 @@ it('shows the frame at a quick seek forward after a seek back behind the reader'
   const shown = await seek(video, target)
   expect(Math.abs(shown - target), `a seek to ${target} showed ${shown}`).toBeLessThan(FRAME)
   expect(remuxerSeeks() - before, 'remuxer seeks from the seek back on').toBe(0)
+}, 60_000)
+
+// Matroska's whole milliseconds have the last picture before 60 s end at 60.001
+it('shows the frames of a group that a seek to right before it was read up to', async () => {
+  const { video } = await open('/anime-chapters.mkv')
+  await seek(video, 60.5)
+  // enough for the reader to rest once it is there
+  await expect.poll(() => runway(video, 60.5), { timeout: 30_000 }).toBeGreaterThan(29)
+  await seek(video, 59)
+  await expect.poll(() => runway(video, 59), { timeout: 30_000 }).toBeGreaterThan(5)
+  const shown = await seek(video, 60.55)
+  expect(Math.abs(shown - 60.55), `a seek to 60.55 showed ${shown}`).toBeLessThan(1 / 12)
 }, 60_000)

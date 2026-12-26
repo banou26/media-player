@@ -27,7 +27,8 @@ const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
 const covers = (video: HTMLVideoElement, time: number) =>
   [...Array(video.buffered.length)].some((_, i) => video.buffered.start(i) <= time && time < video.buffered.end(i))
 
-const open = async (film = FIXTURE) => {
+/** `before` hears how far into the film each read begins, and the read waits for what it returns. */
+const open = async (film = FIXTURE, before?: (share: number) => void | Promise<void>) => {
   const size = Number((await fetch(film, { method: 'HEAD' })).headers.get('content-length'))
   expect(size, 'run `node scripts/fixture.mjs` to generate the test media').toBeGreaterThan(0)
   const video = document.createElement('video')
@@ -37,7 +38,9 @@ const open = async (film = FIXTURE) => {
     videoElement: video,
     subtitleContainer: subtitles,
     length: size,
+    bufferSize: before && 1 << 10,
     read: async (offset, length) => {
+      await before?.(offset / size)
       const end = Math.min(offset + length, size) - 1
       if (end < offset) return new ArrayBuffer(0)
       return (await fetch(film, { headers: { range: `bytes=${offset}-${end}` } })).arrayBuffer()
@@ -130,6 +133,27 @@ it('keeps the picture while the reader comes by from an earlier place', async ()
   await expect.poll(() => covers(video, 56.5), { timeout: 30_000 }).toBe(true)
   await sleep(150)
   expect(painted(video, 636)).toBe(636)
+}, 60_000)
+
+// a jump to right before what is loaded has the reader go over that once more, a few seconds at a time
+it('shows the picture of a loaded place while the reader is in the middle of its group', async () => {
+  // its index is at the end
+  let loads = 60
+  let held = 0
+  const video = await open(FIXTURE, (share) => {
+    if (share * 60 < loads) return
+    held++
+    return new Promise(() => {})
+  })
+  loads = 55
+  video.currentTime = 45
+  await expect.poll(() => covers(video, 53), { timeout: 30_000 }).toBe(true)
+  loads = 44
+  held = 0
+  video.currentTime = 39
+  await expect.poll(() => held, { timeout: 30_000 }).toBeGreaterThan(0)
+  await sleep(300)
+  expect(await frameAt(video, 1127)).toBe(1127)
 }, 60_000)
 
 it('stands on the first picture of a trimmed film that is to be seen, at the start and back there', async () => {

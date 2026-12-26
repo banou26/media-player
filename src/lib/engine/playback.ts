@@ -7,7 +7,7 @@ import type { Attachment, AudioStream, SubtitleFragment } from 'libav-wasm/build
 import { MediaSource } from '@banou/ponyfill/media-source'
 import { makeRemuxer } from 'libav-wasm'
 
-import { decodeBehindHole, isOpenGroup, longSamples } from './fragment'
+import { decodeBehindHole, groupKeeper, isOpenGroup, longSamples } from './fragment'
 import { decodingInfo, detailsOf } from './media-details'
 import { getTimeRanges, updateSourceBuffer } from './source-buffer'
 import { createSubtitleRenderer, SUBTITLES_OFF } from './subtitles'
@@ -1290,19 +1290,20 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     }
     // a rejection does not tell which of several joined pieces is damaged
     let starting = damage.to <= damage.from
+    const keepGroups = groupKeeper()
+    /** The loaded range that a piece goes over once more. It goes in as one with the rest of its group then, or all up to the end of the range. */
+    const loadedUnder = ({ pts, duration }: Fragment) => pictures ? undefined
+      : getTimeRanges(sourceBuffer).find((r) => r.start < pts + duration - 0.25 && pts < r.end - 0.5)
     /**
-     * The loaded range around the playhead, when a piece is about to go over the playhead's group in there once more. A
-     * browser takes away what follows a piece, up to the next keyframe. Once that was the picture at the playhead WebKit
-     * shows any other, for good while paused (26.5 and 27.2), and Chromium 159 stands on the last one that it had until
-     * that keyframe (2026-12-25). So such a piece goes in as one with all up to there, and the element begins anew.
+     * Whether the group at the playhead is replaced by a piece. WebKit then shows any other picture, for good while paused (26.5 and 27.2), and
+     * Chromium 159 stands on the last one that it had until the next group (2026-12-25), unless the element begins anew.
      */
-    const replaced = ({ pts, duration }: Fragment) => {
+    const replacesPicture = (piece: Fragment) => {
       const time = videoElement.currentTime
       // a film may name no keyframes, and few have a group longer than 20 s
       const group = Math.max(activeKeyframe(time), time + PRE_EVICT)
-      if (pictures || pts > time || pts + duration <= group) return undefined
-      // the playhead can have come to its end meanwhile, where the reader goes on as a rule
-      return getTimeRanges(sourceBuffer).find((r) => r.start <= pts + BOUNDARY_SLACK && pts < r.end - 0.5 && time < r.end + 0.5)
+      // the playhead can have come to the end of what is loaded meanwhile, where the reader goes on as a rule
+      return piece.pts <= time && piece.pts + piece.duration > group && time < (loadedUnder(piece)?.end ?? -1) + 0.5
     }
     /**
      * Whether a jump began with only these ranges loaded and leads right behind one. WebKit takes the 1/8 s there for loaded, and then
@@ -1314,9 +1315,9 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     const gathering = () => {
       if (!pending || finished || pictures) return false
       const end = pending.pts + pending.duration
-      const loaded = replaced(pending)
-      // one track can end a little before the piece does
-      if (loaded) return end - 0.5 < Math.min(loaded.end, videoElement.currentTime + SEEK_RUNWAY)
+      const loaded = loadedUnder(pending)
+      // one track can end a little before the piece does, and what a browser takes at once has a limit
+      if (loaded) return end - 0.5 < loaded.end && pending.data.byteLength < MOST_BYTES_AHEAD / 2 && !keepGroups(pending.data)
       // the film is about to play by itself with too little of it read. A paused one shows its picture at once
       return starting && (videoElement.autoplay || !videoElement.paused) && performance.now() - openedAt < START_WAIT_MS
         && end - bufferAnchor() < startRunway()
@@ -1373,7 +1374,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         open ||= isOpenGroup(segment.data)
         // Firefox never ends a film whose last sound it gets a second time
         const loaded = pictures && endAppended && endBufferedInSource() && before.at(-1)!.start < segment.pts + 0.01
-        const anew = replaced(segment)
+        const anew = replacesPicture(segment)
+        keepGroups(segment.data)
         if (!loaded) await appendFragment(segment)
         if ((anew || beganEarly(before)) && pending === segment && playheadRange()) videoElement.currentTime = lastSeekPosition = videoElement.currentTime
         if (!pictures && segment.pts < 0.05 && videoElement.currentTime < segment.pts) {
