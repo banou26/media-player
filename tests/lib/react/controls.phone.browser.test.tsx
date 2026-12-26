@@ -46,6 +46,20 @@ it('fits every control in, with the offer to skip above the seek bar', async () 
   expect(skip.getBoundingClientRect().bottom).toBeLessThan(all('.progress-bar')[0].getBoundingClientRect().top)
 })
 
+it('gives every field in a menu letters that an iPhone does not zoom in on', async () => {
+  const { all } = await mount({ duration: 60, bookmarks: [{ time: 5 }], onBookmarksChange: () => {} })
+  all('button.settings')[0].click()
+  await expect.poll(() => all('.popover > div').some((row) => row.textContent === 'Chapters')).toBe(true)
+  all('.popover > div').find((row) => row.textContent === 'Chapters')!.click()
+  await expect.poll(() => all('.moment button').length).toBeGreaterThan(0)
+  all('.moment button')[0].click()
+  await expect.poll(() => all('.popover input').length).toBe(1)
+  const other = document.createElement('input')
+  other.style.fontSize = '12px'
+  all('.popover')[0].append(other)
+  expect(all('.popover input').map((field) => getComputedStyle(field).fontSize)).toEqual(['16px', '16px'])
+})
+
 it('has subtitle settings that are large enough for a finger', async () => {
   const { all } = await mount({
     externalSubtitles: [{ id: 'one', language: 'en', label: 'One', format: 'srt', content: '1\n00:00:01,000 --> 00:01:00,000\nA line\n' }],

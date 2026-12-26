@@ -40,6 +40,8 @@ export const popoverStyle = css`
   scroll-padding-top: 42px;
   @media (pointer: coarse) {
     scroll-padding-top: 48px;
+    /* iOS zooms the page in on a field with smaller text, and leaves it so */
+    input { font-size: 16px !important; }
   }
   /* The usual width, or what the longest words of a translation need beyond it. */
   width: min-content;
