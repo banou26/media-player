@@ -1,6 +1,6 @@
 import type { Page } from 'playwright'
 
-import { copyFileSync, mkdirSync } from 'node:fs'
+import { appendFileSync, copyFileSync, mkdirSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vite-plus/test'
 
@@ -11,6 +11,14 @@ const open = async (page: Page) => {
   await page.locator('.player-app').waitFor()
 }
 const inSidebar = (page: Page, name: string) => page.locator('nav').getByRole('button', { name, exact: true })
+const dropOn = async (page: Page, target: string, path: string) => {
+  const client = await page.context().newCDPSession(page)
+  const { x, y, width, height } = (await page.locator(target).boundingBox())!
+  const data = { items: [], files: [path], dragOperationsMask: 1 }
+  for (const type of ['dragEnter', 'dragOver', 'drop'] as const) {
+    await client.send('Input.dispatchDragEvent', { type, x: x + width / 2, y: y + height / 2, data })
+  }
+}
 
 it('knows a folder that is added again, where the browser keeps no handle of it, but not another one of its name', () => withPage(async page => {
   const add = async (parent: string, names: string[], container: string) => {
@@ -42,20 +50,12 @@ it('adds a folder dropped on the queue or on a playlist to it, and opens one dro
   const season = join(work, 'Season 2')
   mkdirSync(join(season, 'Extras'), { recursive: true })
   for (const name of ['Show 10.mp4', 'Show 9.mp4', 'Extras/Bloopers.mp4']) copyFileSync(fixture('test-video.mp4'), join(season, name))
-  const client = await page.context().newCDPSession(page)
-  const dropOn = async (target: string) => {
-    const { x, y, width, height } = (await page.locator(target).boundingBox())!
-    const data = { items: [], files: [season], dragOperationsMask: 1 }
-    for (const type of ['dragEnter', 'dragOver', 'drop'] as const) {
-      await client.send('Input.dispatchDragEvent', { type, x: x + width / 2, y: y + height / 2, data })
-    }
-  }
   const files = ['Show 9', 'Show 10', 'Bloopers']
   await page.locator('input[type=file]').setInputFiles([fixture('normalizer-aac.mp4')])
   await playing(page)
   await wake(page)
   await click(page, 'Show queue')
-  await dropOn('.queue')
+  await dropOn(page, '.queue', season)
   await expect.poll(() => titles(page, '.queue')).toEqual(['normalizer-aac', ...files])
   await wake(page)
   await click(page, 'Back to library')
@@ -64,12 +64,12 @@ it('adds a folder dropped on the queue or on a playlist to it, and opens one dro
   await click(page, 'New playlist', 'nav')
   await page.fill('#playlist-name', 'Weekend')
   await click(page, 'Create playlist', 'dialog')
-  await dropOn('.browser')
+  await dropOn(page, '.browser', season)
   await expect.poll(() => titles(page)).toEqual(files)
   expect(await page.locator('h1').innerText()).toBe('Weekend')
 
   await click(page, 'Home', 'nav')
-  await dropOn('.browser')
+  await dropOn(page, '.browser', season)
   await page.locator('h1').getByText('Season 2', { exact: true }).waitFor()
 }))
 
@@ -152,4 +152,16 @@ it('names the artists of a folder once it may be read again', () => withPage(asy
   await click(page, 'Back to library')
   await click(page, 'Artists')
   await expect.poll(artists).toEqual(['Nadia Wells', 'Oslo Trio'])
+}))
+
+it('plays on in a film that is still being written to the disk', () => withPage(async page => {
+  const film = join(work, 'Film.mkv')
+  copyFileSync(fixture('normalizer-flac.mkv'), film)
+  await dropOn(page, '.welcome', film)
+  await playing(page)
+  appendFileSync(film, 'more')
+  // Chromium looks at the second of the last change
+  utimesSync(film, new Date(), new Date(Date.now() + 5_000))
+  await page.evaluate(() => { document.querySelector('video')!.currentTime = 55 })
+  await page.waitForFunction(() => document.querySelector('video')!.currentTime > 55.2)
 }))

@@ -1,3 +1,5 @@
+import type { RemuxerInput } from '@banou/media-player'
+
 import type { Access } from './files'
 import type { Media } from './library'
 import type { HdrTransfer } from '../lib/engine/hdr-video'
@@ -63,17 +65,17 @@ const nativePreview = (file: File, audio?: boolean, hdr?: HdrTransfer) => new Pr
   video.src = url
 })
 
-const keyframe = async (file: File, signal: AbortSignal) => {
+const keyframe = async (source: RemuxerInput, signal: AbortSignal) => {
   signal.throwIfAborted()
   const publicPath = await libavPath()
   signal.throwIfAborted()
   let left = Infinity
   const reader = await makeThumbnailer({
-    publicPath, workerUrl: libavWorkerUrl, workerOptions: { type: 'module' }, length: file.size,
+    publicPath, workerUrl: libavWorkerUrl, workerOptions: { type: 'module' }, length: source.length,
     read: (offset, size) => {
       signal.throwIfAborted()
       if ((left -= size) < 0) throw new Error('Too far')
-      return file.slice(offset, offset + size).arrayBuffer()
+      return source.read(offset, size)
     },
   })
   const decode = async () => {
@@ -117,7 +119,7 @@ const preview = async (item: Media, access: Access, signal: AbortSignal): Promis
   const hdr = !item.audio && isGecko() ? await hdrTransfer(local.file) : undefined
   const result = await nativePreview(local.file, item.audio, hdr)
   if (result.image || item.audio || !hasDecoder) return result
-  return keyframe(local.file, signal).catch(() => result)
+  return keyframe(local.source, signal).catch(() => result)
 }
 
 // Several shelves can show the same title. Limit active decoders and keep only small, session-only previews.

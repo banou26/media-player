@@ -1,7 +1,7 @@
 import type { ExternalSubtitleTrack, RemuxerInput, SleepTimer } from '@banou/media-player'
 import type { Dispatch, SetStateAction } from 'react'
 
-import { inputToRemuxerInput, readDroppedSubtitleFiles } from '@banou/media-player'
+import { readDroppedSubtitleFiles } from '@banou/media-player'
 import { useEffect, useRef, useState } from 'react'
 
 import type { Access, AccessMap, LocalFile } from './files'
@@ -66,13 +66,12 @@ const load = async (item: Media, access: AccessMap, gesture: boolean, wait: (sec
   // A new entry tells every preview from this folder that it can be read again.
   if (handle && gesture && await requestRead(handle.entry)) access.set(key, { ...handle })
   const local = handle && await readFile(item, handle)
-  const input = item.url ?? local?.file
+  const input = local?.file ?? item.url
   if (!input) throw new Error('File unavailable')
   if (item.audio) return { item, input, subtitles: [] }
 
   const [{ kind, source }, subtitles] = await Promise.all([
-    typeof input === 'string' ? lookAt(input, item.name, wait)
-      : inputToRemuxerInput({ blob: input }).then(source => ({ kind: 'film', source })),
+    local ? { kind: 'film', source: local.source } : lookAt(item.url!, item.name, wait),
     local ? tracksFor(local.subtitles).catch(() => []) : [],
   ])
   if (kind === 'list') return

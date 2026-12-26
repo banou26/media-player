@@ -170,12 +170,25 @@ const fileAt = async (root: FileSystemDirectoryHandle, path: string) => {
 export const isThere = async (entry: Entry) =>
   isFolder(entry) && (entry as Directory).values().next().then(() => true, () => false)
 
+/** Each change on the disk ends a `File` (Chromium 151, WebKit 26.5), as while a film is still being downloaded. A handle gives a new one. */
+const open = async (entry: LocalFile) => {
+  const file = await asFile(entry)
+  const { name, size: length } = file
+  let latest = file
+  const part = (offset: number, size: number) => latest.slice(offset, Math.min(offset + size, length)).arrayBuffer()
+  const read = (offset: number, size: number) => part(offset, size).catch(async () => {
+    latest = await asFile(entry)
+    return part(offset, size)
+  })
+  return { file, source: { name, length, read } }
+}
+
 export const resolveFile = async (item: Media, { entry, subtitles = [] }: Access) => {
-  if (!isFolder(entry)) return { file: await asFile(entry), subtitles }
+  if (!isFolder(entry)) return { ...await open(entry), subtitles }
   const path = item.directory ?? ''
-  const file = await (await fileAt(entry, path + item.name)).getFile()
+  const film = await open(await fileAt(entry, path + item.name))
   const tracks = await Promise.all((item.subtitles ?? []).slice(0, 32).map(track => fileAt(entry, path + track).catch(() => null)))
-  return { file, subtitles: tracks.filter(track => track !== null) }
+  return { ...film, subtitles: tracks.filter(track => track !== null) }
 }
 
 /** Percent encoded text as it reads. What cannot be decoded stays as it is. */
