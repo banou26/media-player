@@ -1755,7 +1755,9 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         const next = Math.min(pending.pts, pictures.next)
         return next - time > HOLE ? next : undefined
       }
-      if (!stands) {
+      // A damaged ending can shorten the film under the playhead. Seeking to that new end
+      // again on each tick keeps the browser from completing its own move there.
+      if (!stands || (mediaSource.readyState === 'ended' && time >= videoElement.duration)) {
         stuckSince = undefined
         return
       }
@@ -1803,7 +1805,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       preparing++
       // After playing up to a gap, evict the last second before adding the next part.
       // Otherwise Firefox sends the last few frames to VideoToolbox twice and decoding fails.
-      const previous = holes.get(end)
+      // Keep them at a damaged ending, where they can be the last playable frames.
+      const previous = lostFrom === undefined ? holes.get(end) : undefined
       if (!pictures && previous !== undefined && end - previous > HOLE && pending?.pts === end) {
         await remove(Math.max(0, previous - 1), previous).catch(() => {})
       }

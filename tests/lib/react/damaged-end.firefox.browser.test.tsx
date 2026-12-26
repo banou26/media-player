@@ -37,7 +37,12 @@ describe('a film whose rest is damaged', () => {
     expect(reads.filter((offset) => offset > far[0]! && offset < far[1]!)).toEqual([])
   }, 150_000)
 
-  it.each([['step-tone.mkv', 57, 59], ['long-gop.mkv', 3, 20]])('ends when only its last moments are damaged (%s)', async (name, start, end) => {
+  // At 19.16 s Firefox is still seeking when the damaged last group shortens the film to 18.226 s.
+  it.each([
+    ['step-tone.mkv', 57, 59],
+    ['long-gop.mkv', 3, 20],
+    ['long-gop.mkv', 19.16, 20],
+  ] as const)('ends when only its last moments are damaged (%s from %s s)', async (name, start, end) => {
     const { video } = await play(start, (bytes, at) => garbleLength(bytes, at(PICTURE, end)), { name })
     video.playbackRate = 4
     await expect.poll(() => video.ended, wait).toBe(true)
