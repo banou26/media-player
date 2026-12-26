@@ -4,10 +4,11 @@ const TFHD = 0x74666864
 const TFDT = 0x74666474
 const TRUN = 0x7472756e
 const DURATION = 0x100
+const FLAGS = 0x400
 const OFFSET = 0x800
 const NO_KEYFRAME = 0x10000
 // what a trun may say of each sample, in this order: its duration, size, flags and composition offset
-const SAMPLE_FIELDS = [DURATION, 0x200, 0x400, OFFSET]
+const SAMPLE_FIELDS = [DURATION, 0x200, FLAGS, OFFSET]
 
 /**
  * How long the samples of each track of a fragment last, when each is shown, and whether they begin with a keyframe that others follow. The
@@ -15,10 +16,11 @@ const SAMPLE_FIELDS = [DURATION, 0x200, 0x400, OFFSET]
  * much later each is shown.
  */
 const runsOf = (view: DataView) => {
-  const runs: { track: number, keyed: boolean, durations: number[], shown: number[], start: number, samples: number[], offsets: number[] }[] = []
+  const runs: { track: number, keyed: boolean, continuation: boolean, durations: number[], shown: number[], start: number, samples: number[], offsets: number[] }[] = []
   let track = 0
   let start = 0
   let alike = 1
+  let defaultFlags = 0
   const walk = (from: number, to: number) => {
     for (let at = from; at + 8 <= to; at += Math.max(8, view.getUint32(at))) {
       const type = view.getUint32(at + 4)
@@ -26,7 +28,9 @@ const runsOf = (view: DataView) => {
       if (type === TFHD) {
         const flags = view.getUint32(at + 8)
         track = view.getUint32(at + 12)
-        if (flags & 8) alike = view.getUint32(at + 16 + (flags & 1 ? 8 : 0) + (flags & 2 ? 4 : 0))
+        const defaults = at + 16 + (flags & 1 ? 8 : 0) + (flags & 2 ? 4 : 0)
+        if (flags & 8) alike = view.getUint32(defaults)
+        defaultFlags = flags & 0x20 ? view.getUint32(defaults + (flags & 8 ? 4 : 0) + (flags & 0x10 ? 4 : 0)) : 0
       }
       if (type === TFDT) start = at + 12
       if (type !== TRUN) continue
@@ -43,7 +47,8 @@ const runsOf = (view: DataView) => {
       })
       // the first sample has flags of its own then
       const keyed = !!(flags & 4) && !(view.getUint32(first - 4) & NO_KEYFRAME)
-      runs.push({ track, keyed, durations, shown, start, samples, offsets })
+      const continuation = !!(defaultFlags & NO_KEYFRAME) && !keyed && !(flags & FLAGS)
+      runs.push({ track, keyed, continuation, durations, shown, start, samples, offsets })
     }
   }
   walk(0, view.byteLength)
@@ -95,12 +100,14 @@ export const decodeBehindHole = (data: ArrayBuffer) => {
 }
 
 /**
- * What a fragment that begins with a keyframe has after it: `open` when some of the pictures are shown before it. Those can refer to pictures
- * from before the keyframe, which are missing after a jump to there.
+ * An open group has pictures shown before its keyframe. They may refer to pictures missing after a seek.
+ * A continuation has no keyframe. Leave unknown flags and runs with individual sample flags to the browser.
  */
 export const groupOf = (data: ArrayBuffer) => {
-  const pictures = runsOf(new DataView(data)).find(({ keyed }) => keyed)?.shown
-  return pictures && (pictures.some((time) => time < pictures[0]!) ? 'open' : 'closed')
+  const runs = runsOf(new DataView(data))
+  const pictures = runs.find(({ keyed }) => keyed)?.shown
+  if (pictures) return pictures.some((time) => time < pictures[0]!) ? 'open' : 'closed'
+  return runs.some(({ continuation }) => continuation) ? 'continuation' : undefined
 }
 
 /**

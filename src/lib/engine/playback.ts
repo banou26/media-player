@@ -652,7 +652,9 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
      */
     const noteFailure = () => {
       const time = videoElement.currentTime
-      const from = rejected?.pts ?? time
+      // When a damaged tail shortens the film, the clock can land exactly at the end
+      // of the piece that failed. Include that piece in the retry's 50 ms tolerance.
+      const from = rejected?.pts ?? (time === videoElement.duration ? Math.max(0, time - 0.05) : time)
       const to = from + (rejected?.duration ?? 0)
       const when = performance.now()
       // silence has taken the place of what was left out of a film drawn here, so nothing there is damaged
@@ -1149,6 +1151,12 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     /** Whether a piece is not to be shown, since it is one that the element failed at. Its place is a hole then, or silence fills it. */
     const leaveOut = (piece: Fragment) => {
       const { pts } = piece
+      // After damage the sound alone can look like a playable range. Leave out pictures
+      // that still depend on a missing frame until the next keyframe.
+      if (!pictures && lostFrom !== undefined && pts > lostFrom && groupOf(piece.data) === 'continuation') {
+        lose(piece)
+        return true
+      }
       // the sound of the last piece can go on behind it
       const end = readDone ? Infinity : pts + piece.duration
       // right after a seek a piece is a second long, else it is all from a keyframe to the next, most of which can be sound
@@ -1718,6 +1726,9 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     let stoodAt: number | undefined
     let stuckSince: number | undefined
     let reportedSeek: number | undefined
+    // Removing a damaged ending can make the browser move back to the new duration.
+    // Rereading the target would append the damaged data and extend the film again.
+    const shortened = () => lostFrom !== undefined && mediaSource.readyState === 'ended'
     /**
      * Where the film goes on for a playhead that stands before a stretch which the reader has passed, and found nothing
      * for. The place itself where a read from there may still bring something, or where the element has to begin anew.
@@ -1729,7 +1740,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       // the browser just made by eviction, even on a return to the reader's last seek position.
       if (videoElement.seeking && reportedSeek !== time) return
       // on its way to a place right behind what has loaded, WebKit 26.5 waits with a `readyState` of 3
-      const stands = time === stoodAt && ((videoElement.seeking && !playableAt(time))
+      const still = time === stoodAt
+      const stands = still && ((videoElement.seeking && !playableAt(time))
         || readyState <= (paused ? HTMLMediaElement.HAVE_METADATA : HTMLMediaElement.HAVE_CURRENT_DATA))
       stoodAt = time
       if (seeking || preparing > 0 || dragTimer !== undefined || failedAt !== undefined || reanchorOnPump) return
@@ -1746,8 +1758,12 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
         const next = Math.min(pending.pts, pictures.next)
         return next - time > HOLE ? next : undefined
       }
-      // A damaged ending can shorten the film under the playhead. Seeking to that new end
-      // again on each tick keeps the browser from completing its own move there.
+      // WebKit 18.4 can report playing between the ends of the two tracks without
+      // advancing the clock. Let it play out first, even after a seek into the last frame.
+      if (still && !paused && videoElement.playbackRate > 0 && shortened() && time >= lastAppendedEnd && time < videoElement.duration - 0.001) {
+        if (now - (stuckSince ??= now) > 500) videoElement.currentTime = videoElement.duration
+        return
+      }
       if (!stands || (mediaSource.readyState === 'ended' && time >= videoElement.duration)) {
         stuckSince = undefined
         return
@@ -1893,6 +1909,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       crossing = undefined
       const time = videoElement.currentTime
       reportedSeek = time
+      if (shortened() && time >= videoElement.duration) return
       if (time < firstSeen && videoElement.paused) {
         videoElement.currentTime = firstSeen
         return
