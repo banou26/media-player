@@ -372,11 +372,13 @@ export const cancelStart = (video: HTMLVideoElement) => {
 
 /**
  * Where an element failed last in the film of that length, which is a stretch when the browser rejected a piece, how
- * often in a row, and what is left out of the film since, or whether the player decodes it instead. An element that
- * failed has to be started again, so this outlives a start.
+ * often in a row, and what is left out of the film since. An element that failed has to be started again, so this
+ * outlives a start.
  */
 type Damage = {
-  length: number, from: number, to: number, when: number, count: number, spots: { from: number, to: number }[], software?: boolean
+  length: number, from: number, to: number, when: number, count: number, spots: { from: number, to: number }[]
+  /** Whether the player decodes it instead. False once its own decoder did not get over the start of it either. */
+  software?: boolean
   /** Where the playhead was at the first failure of the row, before it went on behind what is left out. */
   began: number
   /** Whether the browser ever had a picture of it to show. */
@@ -551,17 +553,31 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     // libav can know a format and still not decode it, as AV1, for which it only has a graphics card's decoder. The first
     // picture tells
     let firstPicture = software ? remuxer.readVideo() : undefined
-    await firstPicture?.catch((error) => {
-      // a film whose first pictures are all damaged is no reason to blame the format
-      if (failedAt !== undefined || String(error).includes('Invalid data')) return
+    // whether it is behind 300 damaged ones, at which libav gives up
+    let late = false
+    const began = await firstPicture?.then(({ frames }) => frames[0] && frames[0].ptsMs / 1000, async (error) => {
+      if (failedAt !== undefined) return
       const codecs = metadata.videoInfo.codec.toUpperCase()
-      throw labelledError('This browser cannot play the codecs in this file: {codecs}', { codecs }, { cause: error })
+      if (!String(error).includes('Invalid data')) {
+        throw labelledError('This browser cannot play the codecs in this file: {codecs}', { codecs }, { cause: error })
+      }
+      late = await remuxer.seek(metadata.info.input.duration / 2).then(() => remuxer.readVideo()).then(({ frames }) => frames.length > 0, () => false)
+      if (!late) throw labelledError('Playback failed', undefined, { cause: error })
+      firstPicture = undefined
     })
     const audioStreams = metadata.audioStreams ?? []
     const selectedAudio = audioStreams.some((s) => s.streamIndex === chosen) ? chosen! : byDefault
 
     // from here on it touches the element
     if (latestStart.get(videoElement) !== start) throw new Error('Cancelled')
+    // a recording can begin a second or two before its first keyframe
+    if (damage.software && !damage.seen && (late || began && began > damage.began + 2)) {
+      // what the browser showed nothing of is damaged, so that goes on with it behind the damage
+      damage.software = false
+      if (began) damage.spots.push({ from: damage.began, to: began - 0.05 })
+      runTeardown()
+      return startPlayback(options)
+    }
     start.end = runTeardown
     fetchAhead()
     fileTurns.set(videoElement, turn)
@@ -642,7 +658,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       // Shows nothing of the film, though some of it was left out. Chrome 160 on Linux says that it can decode HEVC with an
       // NVIDIA card, and cannot (2026-12-25). The next film in that format needs no more than one failure
       const format = videoCodec?.slice(0, 4) ?? ''
-      const blind = (damage.spots.length > 0 || unseen.has(format)) && !!format && !damage.seen && !/audio/i.test(videoElement.error?.message ?? '')
+      const blind = (damage.spots.length > 0 || unseen.has(format)) && !!format && !damage.seen && damage.software === undefined
+        && !/audio/i.test(videoElement.error?.message ?? '')
       if (mode === 'auto' && !software && (blind || count > 1 && open && /^avc/.test(format))) {
         damage.software = true
         damage.spots = []
@@ -761,7 +778,11 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     // Pushed AFTER the load() reset so reversed teardown detaches the error listener first.
     videoElement.addEventListener('error', onElementError)
     teardown.push(() => videoElement.removeEventListener('error', onElementError))
-    videoElement.addEventListener('loadeddata', () => { damage.seen = true }, { once: true })
+    videoElement.addEventListener('loadeddata', () => {
+      if (software || destroyed) return
+      damage.seen = true
+      unseen.delete(videoCodec!.slice(0, 4))
+    }, { once: true })
     for (const type of ['timeupdate', 'pause', 'ended']) {
       videoElement.addEventListener(type, onFalseEnd, true)
       teardown.push(() => videoElement.removeEventListener(type, onFalseEnd, true))
@@ -883,7 +904,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     // whether nothing was removed since, so everything read forward from there is still buffered
     let positioned = true
     let evicting = 0
-    let reanchorOnPump = false
+    let reanchorOnPump = late
     let activePrepare: { time: number, generation: number, promise: Promise<void> } | undefined
     // Where the playhead sat when a quota refusal could not free anything inside the kept window, so
     // pump() waits for playback to move, cross a keyframe, or stall for 1 s instead of spinning while paused.
@@ -1884,7 +1905,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
     if (!elementFailed && !destroyed) {
       videoElement.addEventListener('seeking', onSeeking)
       teardown.push(() => videoElement.removeEventListener('seeking', onSeeking))
-      pictures?.start(0)
+      if (!late) pictures?.start(0)
       if (!silent) {
         onOutput?.({ type: 'init', data: metadata.data, audioMimeType: metadata.info.output.audioMimeType, audioStreamIndex: selectedAudio })
         onOutput?.({ type: 'run', pts: metadata.timestampOffset, from: 0 })
