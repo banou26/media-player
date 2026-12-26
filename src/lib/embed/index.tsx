@@ -160,7 +160,11 @@ export const EmbeddedPlayer = ({ mount, video, fallback = null, onPlayer, ...opt
   if (state === 'failed') return fallback
   return (
     <div css={style} data-opening={state === 'opening' ? '' : undefined}>
-      <iframe key={left ? 'again' : 'first'} ref={frame} title={options.title ?? 'Video'} allow={ALLOW} referrerPolicy='origin' style={{ opacity: state === 'open' ? 1 : 0 }} />
+      {/* a press on it would take the keys from the app, and nothing in there hands them back yet */}
+      <iframe
+        key={left ? 'again' : 'first'} ref={frame} title={options.title ?? 'Video'} allow={ALLOW} referrerPolicy='origin'
+        inert={state !== 'open'} style={{ opacity: state === 'open' ? 1 : 0 }}
+      />
     </div>
   )
 }

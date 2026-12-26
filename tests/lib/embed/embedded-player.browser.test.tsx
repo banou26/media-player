@@ -269,6 +269,17 @@ describe('the viewer\'s player in an app\'s page', () => {
     expect(heard).toEqual(['keydown', 'keydown', 'cancel'])
   }, 60_000)
 
+  it('leaves the keys to the app until the player is there', async () => {
+    const { container } = await render(
+      <dialog ref={(dialog) => dialog?.showModal()}><EmbeddedPlayer mount={() => new Promise(() => {})} video={1} /></dialog>, box(),
+    )
+    const dialog = container.querySelector('dialog')!
+    // beside the ring in its middle
+    await userEvent.click(dialog.querySelector('iframe')!, { force: true, position: { x: 20, y: 20 } })
+    await userEvent.keyboard('{Escape}')
+    await expect.poll(() => dialog.open).toBe(false)
+  })
+
   it('takes only the options an app has, as plain data, and tells it nothing of what the viewer picks', async () => {
     const iframe = document.createElement('iframe')
     box().container.append(iframe)
