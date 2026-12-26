@@ -13,7 +13,7 @@ export const refocus = (element?: Element | null) => {
   element.scrollIntoView({ block: 'nearest' })
 }
 
-const isThere = (element: Element) => element.isConnected && element.checkVisibility()
+const isThere = (element: Element) => element.getClientRects().length > 0
 
 /**
  * What a key has pressed can be gone afterwards, as an entry taken out of a list is, or a button of the player whose film

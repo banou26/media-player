@@ -771,7 +771,10 @@ export const mediaPlayer = (
 ): MediaPlayerHandle => {
   refuseBadOrigin(options.origin)
   const controller = new AbortController()
-  const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal
+  const { signal } = controller
+  const given = options.signal
+  if (given?.aborted) controller.abort(given.reason)
+  given?.addEventListener('abort', () => controller.abort(given.reason), { signal })
 
   const playerId = options.id ?? DEFAULT_PLAYER_ID
   const state: PlayerSnapshot = { ...EMPTY_SNAPSHOT }
