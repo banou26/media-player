@@ -25,6 +25,7 @@ import { usePlayback } from './hooks/use-playback'
 import { useFrameStep } from './hooks/use-frame-step'
 import { useSeekThumbnails } from './hooks/use-thumbnails'
 import { usePicture } from './hooks/use-picture'
+import { useScreenTurn } from './hooks/use-screen-turn'
 import { useBehindWindow, usePictureInPicture } from './hooks/use-picture-in-picture'
 import { usePassThroughPictureInPicture } from './hooks/use-pass-through-picture-in-picture'
 import { useVolumeNormalizer } from './hooks/use-volume-normalizer'
@@ -1045,6 +1046,8 @@ const PlayerRoot = ({
     onHostFullscreenActive(hostFullscreenActive)
   }, [hostFullscreenActive, onHostFullscreenActive])
   useEffect(() => () => onHostFullscreenActive(null), [onHostFullscreenActive])
+  const ownFullscreen = usePlayer((state) => state.fullscreen)
+  useScreenTurn(media, hostFullscreenActive ?? ownFullscreen)
 
   const ambientBars = ambient.configured && ambientVideo !== null && ambient.mounted && ambient.bars
     ? {
