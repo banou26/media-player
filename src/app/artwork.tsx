@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Check, Clapperboard, Disc3, Link2, Play, Unplug } from 'lucide-react'
 import { makeThumbnailer } from 'libav-wasm'
 
-import { libavPath, libavWorkerUrl } from '../asset-urls'
+import { hasDecoder, libavPath, libavWorkerUrl } from '../asset-urls'
 import { hdrFilter } from '../lib/engine/hdr-video'
 import { isGecko } from '../lib/engine/picture-in-picture'
 import { resolveFile } from './files'
@@ -116,7 +116,7 @@ const preview = async (item: Media, access: Access, signal: AbortSignal): Promis
   // Firefox copies an HDR picture with the values of the file, which look gray, and does not tell that it is one
   const hdr = !item.audio && isGecko() ? await hdrTransfer(local.file) : undefined
   const result = await nativePreview(local.file, item.audio, hdr)
-  if (result.image || item.audio) return result
+  if (result.image || item.audio || !hasDecoder) return result
   return keyframe(local.file, signal).catch(() => result)
 }
 

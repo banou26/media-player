@@ -38,7 +38,7 @@ export const useVolumeNormalizer = (
   const [refused, setRefused] = useState(false)
   const [node, setNode] = useState<AudioWorkletNode | null>(null)
   const output = useSyncExternalStore(subscribeSoundOutput, chosenSoundOutput)
-  const allowed = !output || canSwitchRouted()
+  const allowed = 'AudioContext' in globalThis && (!output || canSwitchRouted())
   // refuses every element, but only once it would be routed, and a preset alone is no reason to have it try
   const webkit = isAppleWebKit()
   const wanted = (enabled || !!preset && !webkit) && allowed
