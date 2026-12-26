@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { MoreHorizontal } from 'lucide-react'
 
@@ -16,6 +16,9 @@ export const Button = ({ icon: Icon, children, label, className = '', ...props }
   </button>
 )
 
+/** Not before Safari 17, Chrome 114 and Firefox 125. A menu lies in the page there, and the next press beside it closes it. */
+const hasPopover = 'popover' in HTMLElement.prototype
+
 /** Use the top layer so menus in scrolling rails and media grids are never clipped. */
 export const Menu = ({ label, icon = MoreHorizontal, title, children, className = '' }: {
   label: string, icon?: LucideIcon, title?: ReactNode, children: ReactNode, className?: string
@@ -23,33 +26,45 @@ export const Menu = ({ label, icon = MoreHorizontal, title, children, className 
   const id = useId()
   const popup = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
+  const hide = () => {
+    if (hasPopover) popup.current?.hidePopover()
+    else setOpen(false)
+  }
+  useEffect(() => {
+    if (!open || hasPopover) return
+    const press = ({ target }: Event) => { if (!popup.current!.contains(target as Node)) setOpen(false) }
+    document.addEventListener('pointerdown', press)
+    return () => document.removeEventListener('pointerdown', press)
+  }, [open])
   return (
     <>
       <Button icon={icon} label={label} className={className} aria-controls={id} aria-expanded={open}
         onClick={event => {
           const panel = popup.current!
-          if (panel.matches(':popover-open')) return panel.hidePopover()
+          if (hasPopover ? panel.matches(':popover-open') : open) return hide()
           const rect = event.currentTarget.getBoundingClientRect()
           // its size decides on its place
           flushSync(() => setOpen(true))
-          panel.showPopover()
-          const { width, height } = panel.getBoundingClientRect()
+          if (hasPopover) panel.showPopover()
+          panel.style.top = panel.style.left = '0'
+          // outside of the top layer it is placed in the list around it
+          const { width, height, x, y } = panel.getBoundingClientRect()
           const below = innerHeight - rect.bottom - 8
           const top = below < height && rect.top > below ? rect.top - height - 5 : rect.bottom + 5
-          panel.style.top = Math.max(8, Math.min(top, innerHeight - height - 8)) + 'px'
-          panel.style.left = Math.max(8, Math.min(rect.right - width, innerWidth - width - 8)) + 'px'
+          panel.style.top = Math.max(8, Math.min(top, innerHeight - height - 8)) - y + 'px'
+          panel.style.left = Math.max(8, Math.min(rect.right - width, innerWidth - width - 8)) - x + 'px'
           if (event.detail === 0) panel.querySelector('button')?.focus()
         }}>
         {title}
       </Button>
-      <div className="menu" popover="auto" ref={popup} id={id} role="group" aria-label={label}
+      <div className="menu" popover={hasPopover ? 'auto' : undefined} hidden={!open} ref={popup} id={id} role="group" aria-label={label}
         onToggle={event => setOpen(event.newState === 'open')}
         onBlur={({ currentTarget, relatedTarget }) => {
           // Tab went on behind it. The button that opened it closes it by itself.
-          if (relatedTarget && !currentTarget.contains(relatedTarget) && relatedTarget.getAttribute('aria-controls') !== id) currentTarget.hidePopover()
+          if (relatedTarget && !currentTarget.contains(relatedTarget) && relatedTarget.getAttribute('aria-controls') !== id) hide()
         }}
         onClick={event => {
-          if ((event.target as HTMLElement).closest('button')) popup.current?.hidePopover()
+          if ((event.target as HTMLElement).closest('button')) hide()
         }}
         onKeyDown={event => {
           if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return

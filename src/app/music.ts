@@ -101,5 +101,5 @@ export const inAlbumOrder = (tracks: Media[], tags: Map<Media, Song>) => {
     const { disc = 1, track = 0 } = tags.get(item) ?? {}
     return disc * 10_000 + track
   }
-  return tracks.toSorted((a, b) => position(a) - position(b))
+  return [...tracks].sort((a, b) => position(a) - position(b))
 }
