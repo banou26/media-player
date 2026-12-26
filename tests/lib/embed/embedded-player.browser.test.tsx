@@ -147,7 +147,7 @@ describe('the viewer\'s player in an app\'s page', () => {
     const video = await reader('/test-video.mp4')
     const props = { ...video, autoplay: true, autoplayNext: true }
     const { frame, page, player, update } = await open({ video: 1, ...props })
-    const row = () => [...page().querySelectorAll('.popover > div')].find((element) => element.textContent?.startsWith('Sleep timer'))?.textContent
+    const row = () => [...page().querySelectorAll('.popover > div')].find((element) => element.textContent?.startsWith('Sleep timer'))?.textContent?.replace('\u00a0', ' ')
     await press(page, 'button.settings')
     await press(page, '.popover > div', 'Sleep timer')
     await press(page, '.popover > div', '15 minutes')
@@ -197,7 +197,7 @@ describe('the viewer\'s player in an app\'s page', () => {
   it('leaves the sleep timer to an app that keeps it, off as well', async () => {
     const props = { ...await reader('/test-video.mp4'), autoplayNext: true }
     const { page, update } = await open({ video: 1, ...props })
-    const row = () => [...page().querySelectorAll('.popover > div')].find((element) => element.textContent?.startsWith('Sleep timer'))?.textContent
+    const row = () => [...page().querySelectorAll('.popover > div')].find((element) => element.textContent?.startsWith('Sleep timer'))?.textContent?.replace('\u00a0', ' ')
     await press(page, 'button.settings')
     await press(page, '.popover > div', 'Sleep timer')
     await press(page, '.popover > div', '15 minutes')

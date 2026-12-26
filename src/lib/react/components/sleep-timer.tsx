@@ -23,7 +23,8 @@ export const SleepTimerLeft = ({ value }: { value: SleepTimer }) => {
     return () => clearInterval(timer)
   }, [])
   if (value === 'episode') return format(LABELS.endOfEpisode)
-  return number(Math.max(0, Math.ceil((value - now) / MINUTE)), { style: 'unit', unit: 'minute' })
+  // on one line, also beside a long label on a phone
+  return number(Math.max(0, Math.ceil((value - now) / MINUTE)), { style: 'unit', unit: 'minute' }).replace(' ', '\u00a0')
 }
 
 export const SleepTimerPage = ({ timer: { value, setValue }, onBack }: { timer: SleepTimerControl, onBack: () => void }) => {

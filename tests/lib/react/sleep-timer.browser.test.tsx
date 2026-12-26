@@ -2,7 +2,7 @@ import type { SleepTimer } from '../../../src/lib'
 import type { FakeRemoteMedia } from './remote-media.fixture'
 
 import { useState } from 'react'
-import { userEvent } from 'vite-plus/test/browser'
+import { page, userEvent } from 'vite-plus/test/browser'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { cleanup, render } from 'vitest-browser-react'
 
@@ -18,6 +18,7 @@ const reported: (SleepTimer | null)[] = []
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] }) })
 afterEach(async () => {
   vi.useRealTimers()
+  await page.viewport(1280, 720)
   // a player going away may still report
   await cleanup()
   reported.length = 0
@@ -54,7 +55,7 @@ const mount = async (props: Parameters<typeof Host>[0] = {}) => {
 }
 
 const rows = (root: Element) => [...root.querySelectorAll<HTMLElement>('.popover > div')]
-const texts = (root: Element) => rows(root).map((row) => row.textContent)
+const texts = (root: Element) => rows(root).map((row) => row.textContent?.replace('\u00a0', ' '))
 const openSettings = (root: Element) => {
   if (!root.querySelector('.popover')) root.querySelector<HTMLElement>('button.settings')!.click()
 }
@@ -115,6 +116,15 @@ describe('the sleep timer in the settings menu', () => {
     await expect.poll(left).toBe('Sleep timerEnd of this episode')
     await press(root, 'Sleep timer')
     await expect.poll(() => texts(root)[6]).toBe('End of this episode✓')
+  })
+
+  it('leaves the number and its unit together beside a long label on a phone', async () => {
+    await page.viewport(360, 640)
+    const { root } = await mount({ language: 'el', timer: Date.now() + 30 * MINUTE })
+    openSettings(root)
+    const left = () => rows(root).find((row) => row.textContent?.startsWith('Χρονοδιακόπτης'))?.querySelector('.secondary')
+    await expect.poll(() => !!left(), { timeout: 5_000 }).toBe(true)
+    expect(left()!.getBoundingClientRect().height).toBeLessThan(20)
   })
 
   it('is set from the keyboard, with nothing played or paused by it', async () => {
