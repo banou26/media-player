@@ -126,13 +126,18 @@ it('says at once that it cannot play an encrypted film', async () => {
   await expect(open('encrypted', undefined, undefined, 'mp4')).rejects.toThrow('This browser cannot play the codecs in this file: CENC')
 }, 15000)
 
-it('plays a film of which only a sound is encrypted', async () => {
-  const film = new Uint8Array(await (await fetch('/test-video.mp4')).arrayBuffer())
+it('plays a film of which one sound is encrypted, and says at once when there is no other', async () => {
+  const film = new Uint8Array(await (await fetch('/two-sounds.mp4')).arrayBuffer())
   const list = new TextDecoder('latin1').decode(film)
-  film.set(new TextEncoder().encode('enca'), list.indexOf('mp4a', list.lastIndexOf('stsd')))
-  vi.spyOn(window, 'fetch').mockResolvedValueOnce(new Response(film))
-  const { video } = await open('test-video', undefined, undefined, 'mp4')
+  const [first, second] = [...list.matchAll(/(?:stsd[^]{12})mp4a/g)].map(({ index }) => index + 16)
+  const locked = (...sounds: number[]) => {
+    for (const sound of sounds) film.set(new TextEncoder().encode('enca'), sound)
+    vi.spyOn(window, 'fetch').mockResolvedValueOnce(new Response(film.slice()))
+    return open('two-sounds', undefined, undefined, 'mp4')
+  }
+  const { video } = await locked(second!)
   await expect.poll(() => video.readyState).toBeGreaterThan(1)
+  await expect(locked(first!, second!)).rejects.toThrow('This browser cannot play the codecs in this file: CENC')
 }, 15000)
 
 describe('on a computer that takes 70 ms for a picture, of which the film has 24 a second', () => {
