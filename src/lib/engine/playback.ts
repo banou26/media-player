@@ -1,9 +1,9 @@
 import { showHdrAsSdr } from './hdr-video'
 import { createSoftwareVideo } from './software-video'
-import { addBlackPicture, isUnheard } from './black-picture'
 import { silentFragment, silentInit, silentMime } from './silent-audio'
 import type { Attachment, AudioStream, SubtitleFragment } from 'libav-wasm/build/worker'
 
+import { addBlackPicture, isUnheard } from '@banou/ponyfill/black-picture'
 import { MediaSource } from '@banou/ponyfill/media-source'
 import { makeRemuxer } from 'libav-wasm'
 

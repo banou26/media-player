@@ -2,11 +2,11 @@ import { shownSize } from '../../engine/picture'
 import type { PictureInPictureController, PictureInPictureMode } from '../../engine'
 import type { DocumentPictureInPictureWindow } from '../../engine/document-picture-in-picture'
 
+import { borrowPress } from '@banou/ponyfill/media-element'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { createPictureInPicture, pictureInPictureMode } from '../../engine'
 import {
-  borrowPress,
   canOpenDocumentPictureInPicture,
   handOverDocumentPictureInPicture,
   openDocumentPictureInPicture,

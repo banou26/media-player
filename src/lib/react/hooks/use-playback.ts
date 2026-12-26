@@ -4,10 +4,10 @@ import type { Labels } from '../labels'
 import type { PlaybackErrorEntry, TrackChoice } from '../source-feature'
 import type { ExternalSubtitleTrack, MediaPlayerLocalOptions } from '../video-player'
 
+import { isUnheard } from '@banou/ponyfill/black-picture'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { isMediaElementError, startPlayback, toAssSubtitles } from '../../engine'
-import { isUnheard } from '../../engine/black-picture'
 import { cancelStart, LOAD_AHEAD } from '../../engine/playback'
 import { hasLines } from '../../engine/subtitle-convert'
 import { fileTurns, softwareSurfaces } from '../../engine/video-surface'

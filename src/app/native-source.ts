@@ -1,7 +1,8 @@
 import type Hls from 'hls.js'
 
+import { isUnheard } from '@banou/ponyfill/black-picture'
+
 import { hasDecoder } from '../asset-urls'
-import { isUnheard } from '../lib/engine/black-picture'
 import { isBusy } from '../lib/utils/source'
 import { decodeSong } from './decoded-song'
 import { ask, isOffline, rest } from './links'
