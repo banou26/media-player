@@ -6,6 +6,7 @@ import { defineConfig, lazyPlugins } from 'vite-plus'
 import react from '@vitejs/plugin-react'
 import { playwright } from 'vite-plus/test/browser-playwright'
 
+import { collectLicences } from './scripts/licences'
 import { findChrome } from './tests/find-chrome'
 
 // They want a sound card, a graphics card or a machine that does nothing else, and run apart from the rest on GitHub
@@ -101,6 +102,8 @@ const immutableAssets = (): Plugin => ({
   },
 })
 
+const licences = collectLicences()
+
 // player.fkn.app. The library it consumes lives at src/lib and is built separately by
 // vite.lib.config.ts, so this config never sees a library concern.
 export default defineConfig({
@@ -123,11 +126,14 @@ export default defineConfig({
     // to the source, so a change to either shows up with no build step in between.
     alias: {
       buffer: 'buffer/',
+      'rvfc-polyfill': fileURLToPath(new URL('./scripts/empty.mjs', import.meta.url)),
       '@banou/media-player': fileURLToPath(new URL('./src/lib/index.tsx', import.meta.url)),
     },
     dedupe: ['react', 'react-dom'],
   },
+  worker: { plugins: licences.worker },
   plugins: lazyPlugins(() => [
+    licences.main, licences.dev,
     react({
       jsxImportSource: '@emotion/react',
     }),

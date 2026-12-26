@@ -39,6 +39,17 @@ const check = async () => {
       .map(path => path.replace(/^\.\//, '')),
   ]
   for (const path of required) assert.ok(paths.includes(path), 'Missing ' + path)
+  const licences = bytes('app/licenses/all.txt').toString()
+  for (const name of ['libav-wasm', 'jassub', 'lfa-ponyfill', 'FFmpeg', 'Noto Sans JP', 'Liberation Sans', 'Anime4K']) {
+    assert.ok(licences.includes(name), 'No licence for ' + name)
+  }
+  assert.ok(!licences.includes('rvfc-polyfill'))
+  assert.ok(!paths.some(file => /\.(?:bin|xz)$|\/flyhighfg[^/]*\.json$/.test(file)), 'Unexpected model or source archive')
+  const renderer = paths.filter(path => /\/jassub-worker(?:-modern)?-[\w-]{8}\.wasm$/.test(path))
+  assert.equal(renderer.length, 2, 'Ship exactly one pair of subtitle decoders')
+  for (const file of paths.filter(path => path.endsWith('.js'))) {
+    assert.ok(!bytes(file).includes('_rvfcpolyfillmap'), 'Global frame shim in ' + file)
+  }
   // Chrome reads the second, so the test below would not miss the first, which Safari reads.
   for (const name of ['libav', 'libav-jspi']) {
     assert.ok(paths.some(path => new RegExp(`^app/assets/${name}-[\\w-]{8}\\.wasm$`).test(path)), 'Missing ' + name)

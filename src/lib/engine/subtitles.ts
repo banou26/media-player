@@ -389,7 +389,9 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
    * shows no subtitles at all. `seeked` covers scrubbing while paused, and `pause` covers landing on
    * a frame whose line arrived after it was presented.
    */
-  const REPAINT_ON = ['loadedmetadata', 'seeked', 'pause', softwareFrame] as const
+  const hasFrames = typeof video.requestVideoFrameCallback === 'function'
+  const REPAINT_ON = ['loadedmetadata', 'seeked', 'pause', softwareFrame]
+  if (!hasFrames && !softwareSurfaces.has(video)) REPAINT_ON.push('loadeddata', 'resize', 'timeupdate')
   const onRepaintEvent = (event: Event) => repaint(event.type !== softwareFrame || video.paused)
 
   /** Lets go of the renderer. The next track to draw starts another. */
@@ -443,9 +445,9 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
     // Not handed to the constructor, which attaches it with a `setVideo` nothing catches: that rejects with `ready`, so a
     // renderer that cannot start would leave an unhandled rejection in the host page.
     const instance = jassub
-    // Audio-only MSE never fires a native video frame callback. The
-    // software surface sizes the container and drives manualRender instead.
-    if (softwareSurfaces.has(video)) {
+    // Without frame callbacks, drive manualRender from media events. An audio-only
+    // element also needs this path when we decode the picture ourselves.
+    if (!hasFrames || softwareSurfaces.has(video)) {
       canvas.style.cssText += ';position:absolute;inset:0;width:100%;height:100%'
     } else void instance.setVideo(video).catch(startFailed)
     // jassub does not say that its worker cannot be loaded: `ready` then never settles.

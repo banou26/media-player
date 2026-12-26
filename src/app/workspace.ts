@@ -13,7 +13,7 @@ import { useImports } from './use-imports'
 import { usePlayback } from './use-playback'
 
 type Dialog =
-  | { type: 'link' | 'create' | 'settings' | 'help' | 'privacy' }
+  | { type: 'link' | 'create' | 'settings' | 'help' | 'privacy' | 'licences' }
   | { type: 'add', ids: string[] }
   | { type: 'rename' | 'pick', playlist: Playlist }
   | { type: 'reconnect', request: Reconnect }

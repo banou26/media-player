@@ -3,7 +3,7 @@ import type { SoundPreset } from '@banou/media-player'
 import type { Place } from '../settings/store'
 
 import { useEffect, useState } from 'react'
-import { Info, Minus, Plus, Trash2 } from 'lucide-react'
+import { FileText, Info, Minus, Plus, Trash2 } from 'lucide-react'
 
 import { SOUND_PRESETS } from '../lib/audio/sound-presets'
 import { LABELS } from '../lib/labels'
@@ -125,6 +125,7 @@ export const Preferences = () => {
       <div className="settings-actions">
         <Button icon={Trash2} disabled={!Object.keys(history).length} onClick={clearHistory}>Clear history</Button>
         <Button icon={Info} onClick={() => show({ type: 'privacy' })}>Storage and privacy</Button>
+        <Button icon={FileText} onClick={() => show({ type: 'licences' })}>Licences</Button>
       </div>
     </>
   )

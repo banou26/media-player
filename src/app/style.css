@@ -409,13 +409,20 @@ button.more { margin: 2.6rem auto; }
 .modal form { display: flex; flex-direction: column; gap: 1rem; }
 .modal-actions { justify-content: flex-end; margin-top: 2rem; }
 .modal form > label, .modal p { font-size: 1.35rem; color: #ccc; }
-.modal form input:not([type=checkbox]) {
+.modal form input:not([type=checkbox]), .modal .notice-search {
   background: #101010;
   border-radius: .7rem;
   padding: 1.2rem;
   border: 1px solid #3e3e3e;
   width: 100%;
 }
+.modal:has(.licences) { width: min(64rem, calc(100vw - 3.2rem)); }
+.licences { height: min(46rem, 90dvh - 21rem); min-height: 10rem; overflow: auto; overscroll-behavior: contain; margin-top: 1.2rem; }
+.licences details { border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.licences summary { cursor: pointer; padding: 1.3rem .4rem; font-weight: 500; }
+.licences summary:focus-visible { outline-offset: -.2rem; }
+.licences summary:hover { background: #ffffff0a; }
+.licences pre { margin: 0 .4rem 1.6rem; white-space: pre-wrap; font: inherit; font-size: 1.3rem; line-height: 1.6; color: #ddd; }
 .modal input::placeholder { color: #999; }
 .modal input[type=checkbox] { appearance: auto; width: 1.7rem; height: 1.7rem; cursor: pointer; accent-color: #e80032; }
 .modal .check { display: flex; align-items: center; gap: 1rem; margin-top: .5rem; }

@@ -1,3 +1,5 @@
+import { posix } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineConfig, lazyPlugins } from 'vite-plus'
 import react from '@vitejs/plugin-react'
 
@@ -7,7 +9,8 @@ import { dependencies, peerDependencies, devDependencies } from './package.json'
 // the host supplies them, and a peer that fell out of this list would be BUNDLED, which is the exact
 // duplicate-React failure the peer range exists to prevent.
 const externals = [
-  ...Object.keys(dependencies ?? {}),
+  // Hosts import our copy of JASSUB without its global video callback shim.
+  ...Object.keys(dependencies ?? {}).filter(name => name !== 'jassub'),
   ...Object.keys(peerDependencies ?? {}),
   // Cadence's browser client must match the bundled worker.
   ...Object.keys(devDependencies ?? {}).filter((name) => name !== '@banou/cadence'),
@@ -22,6 +25,15 @@ export default defineConfig({
   fmt: { semi: false, singleQuote: true },
   // public/ holds test media, which vite copies into whatever outDir it is building.
   publicDir: false,
+  // Keep the hint on the emitted URLs too. A host may itself build a library.
+  experimental: {
+    renderBuiltUrl(file, { hostId, hostType }) {
+      if (hostType !== 'js') return
+      const path = posix.relative(posix.dirname(hostId), file) + '?no-inline'
+      return { runtime: `new URL(${JSON.stringify('./' + path)}, import.meta.url).href` }
+    },
+  },
+  resolve: { alias: { 'rvfc-polyfill': fileURLToPath(new URL('./scripts/empty.mjs', import.meta.url)) } },
   build: {
     target: 'esnext',
     outDir: 'dist',
@@ -42,9 +54,25 @@ export default defineConfig({
     },
     rollupOptions: {
       external: isExternal,
+      output: { assetFileNames: 'assets/[name]-[hash][extname]' },
     },
   },
   plugins: lazyPlugins(() => [
+    {
+      name: 'separate-subtitle-assets',
+      enforce: 'pre',
+      transform(code, id) {
+        if (!id.endsWith('/jassub/dist/jassub.js')) return
+        // The host supplies these three URLs. A second worker would also collide with the host's own worker manifest.
+        // Keep the optional legacy decoder and font as files in both library builds.
+        return code.replace(/new URL\('([.][^']+)', import[.]meta[.]url\)(?:[.]href)?/g, (_, file: string) => {
+          if (file === './worker/worker.js' || file.startsWith('./wasm/jassub-worker-modern.')) {
+            return `(() => { throw new Error('Missing JASSUB asset URL for ${file}') })()`
+          }
+          return `new URL('${file}?no-inline', import.meta.url).href`
+        })
+      },
+    },
     react({
       jsxImportSource: '@emotion/react',
     }),

@@ -1,26 +1,12 @@
-import { describe, expect, it } from 'vite-plus/test'
+import { describe, expect, it, onTestFinished } from 'vite-plus/test'
 import { render } from 'vitest-browser-react'
 
 import MediaPlayer from '../../../src/lib/react/video-player'
 import { ink, readSurface } from './subtitle-surface.fixture'
 import { playerAssets } from '../../../src/asset-urls'
 
-/**
- * Subtitles follow the playhead while the video is actually PLAYING.
- *
- * This is the one thing jassub 2 does entirely by itself, and until this file nothing in the suite
- * touched it. Every other subtitle test measures a paused player, because the `autoplay` prop is
- * inert in this rig: an unmuted `play()` is rejected with `NotAllowedError`, so the element sits at
- * time zero and the renderer's own repaints put the first line on screen. Drop `video` from the
- * JASSUB constructor, or let its `requestVideoFrameCallback` loop regress, and the picture freezes on
- * whatever was last drawn while every one of those tests stays green.
- *
- * Muting is what makes playback possible here, and it costs nothing: `muted` is output only, so
- * `currentTime`, the decode path and everything measured below are identical either way.
- *
- * `subtitle-seek.mkv` is the fixture because its only line ends at 2.5s of a 6s picture, so simply
- * letting it play past that point has to take the line off the screen.
- */
+// The only cue ends at 2.5 s. The remaining video must play without any pause or seek
+// that could force the subtitles to redraw, both with frame callbacks and without them.
 const FIXTURE = '/subtitle-seek.mkv'
 const LINE_ENDS = 2.5
 const BOX = { width: 1920, height: 1080 }
@@ -55,13 +41,17 @@ const inkOf = (root: ParentNode) => {
 }
 
 describe('subtitles while the video is playing', () => {
-  it('takes the line off the screen when the playhead passes its end time', async () => {
-    const source = await httpSource()
-    if (!source) {
-      // eslint-disable-next-line no-console
-      console.warn('skipped: run `node scripts/fixture.mjs` to generate the test media')
-      return
+  it.each([true, false])('takes the line off the screen at its end with frame callbacks available = %s', async callbacks => {
+    if (!callbacks) {
+      const prototype = HTMLVideoElement.prototype
+      const native = Object.getOwnPropertyDescriptor(prototype, 'requestVideoFrameCallback')
+      if (native) {
+        Reflect.deleteProperty(prototype, 'requestVideoFrameCallback')
+        onTestFinished(() => { Object.defineProperty(prototype, 'requestVideoFrameCallback', native) })
+      }
     }
+    const source = await httpSource()
+    if (!source) throw new Error('Run npm run fixtures to generate ' + FIXTURE)
 
     const screen = await render(
       <MediaPlayer {...source} {...playerAssets} title="Playing" />,
@@ -70,6 +60,7 @@ describe('subtitles while the video is playing', () => {
     await expect.poll(() => !!inkOf(screen.container), { timeout: 60_000 }).toBe(true)
 
     const video = screen.container.querySelector('video')!
+    if (!callbacks) expect(typeof video.requestVideoFrameCallback).toBe('undefined')
     // the whole file has to be buffered BEFORE the measurement window opens, or a late fragment
     // burst would repaint on its own and this would stop being a test of the frame callback
     await expect.poll(

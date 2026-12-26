@@ -6,6 +6,7 @@ import { ArrowRight, Check, FilePlus2, FolderOpen, ListMusic, Plus, Trash2, X } 
 
 import { Button } from './controls'
 import { natural, searchable, toggle } from './library'
+import { Licences } from './licences'
 import { Preferences } from './preferences'
 import { useApp } from './workspace'
 
@@ -182,6 +183,7 @@ export const Dialogs = () => {
     case 'pick': return <PickMedia playlist={dialog.playlist} />
     case 'link': return <OpenLink />
     case 'settings': return <Modal title="Settings"><Preferences /></Modal>
+    case 'licences': return <Modal title="Licences"><Licences back={() => show({ type: 'settings' })} /></Modal>
     case 'privacy': return (
       <Modal title="Storage and privacy">
         <p>Local media stays on your device. This browser keeps the library, playlists, saved links and moments, settings and access to files you choose. Playback history is optional.</p>

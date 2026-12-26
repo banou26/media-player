@@ -216,7 +216,21 @@ so it is page text too when most of its lines have such letters, as is a track o
 `normalizerWorkletUrl` is this package's own `dist/volume-normalizer-worklet.js`, one plain module with no imports
 that copies fine or imports as a url; see [the volume normalizer](#the-volume-normalizer).
 
-### jassub's assets are imported, not copied
+### Third-party licences
+
+Open **Settings > Licences** in the app. The build collects the licences and
+source references for the player and its workers in
+[licenses/all.txt](https://player.fkn.app/licenses/all.txt). The npm archive
+contains the same notices under `app/licenses/all.txt`. The list includes
+FFmpeg 7.1 with the [decoder's patches and build instructions](https://github.com/banou26/libav-wasm/tree/v0.8.22)
+and [FFmpeg 7.1.3 for Cadence](decoder/README.md).
+
+The library bundles the JavaScript interface to JASSUB without its global frame
+callback shim. The app drives subtitles from media events on browsers without
+frame callbacks. JASSUB's worker and binary assets remain separate files. Keep
+the asset imports below when integrating the player.
+
+### JASSUB worker and assets
 
 jassub 2's worker is an ES module that imports `abslink` and `lfa-ponyfill` by bare specifier plus
 five relative siblings, and it spawns a nested worker of its own. Copying one file out of
@@ -532,10 +546,12 @@ The switch starts off. The player remembers your changes on this site.
   Independent motion is a separate percentage. Increase it before loading a file
   or seek back before the shot to scan again. Other checks still apply.
 * **Anime off** selects [FlyHigh Engine](https://github.com/getflyhigh/flyhigh-engine)
-  for other video. It targets 60 fps, skips streams already at that rate and limits
-  the working picture to the pixel count of 1080p.
-* **Use automatic** restores the current title’s hint. A local file with no hint
-  starts with Anime on. A standalone link can pass `?anime=1` or `?anime=0`.
+  when a host supplies its licensed assets. It targets 60 fps, skips streams already
+  at that rate and limits the working picture to the pixel count of 1080p.
+* **Use automatic** restores the current title's hint in hosts with both profiles.
+  Without `flyHigh` the hook offers only Cadence. The standalone app and embedded
+  widget keep the original picture for titles marked as non-anime, including
+  standalone links with `?anime=0`.
 
 Native playback keeps the clock, sound and captions. Disabling the layer releases
 the renderer without reloading the video. Protected, remote and software-decoded
@@ -568,9 +584,9 @@ function Watch({ anime, ...props }) {
 
 FlyHigh Engine 0.22.0 is Apache-2.0. The [FlyHighFG weights](vendor/flyhigh/README.md)
 are separately licensed CC BY-NC 4.0. Commercial products require a separate
-license. The package excludes the weights. Supply your licensed assets from the
-[web release](https://github.com/getflyhigh/flyhigh-engine/releases/tag/v0.22.0).
-The free standalone player uses the unmodified assets with [attribution](/flyhigh/README.md).
+license. The public site and npm archive omit the model weights. Supply your
+licensed assets from the [web release](https://github.com/getflyhigh/flyhigh-engine/releases/tag/v0.22.0)
+to enable the second profile in your app.
 
 A host can supply a switchable layer as `videoLayer={{ label, preference, available, mount }}`.
 Use a stable factory for `mount` and a separate local storage key for `preference`.

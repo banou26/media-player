@@ -1,0 +1,16 @@
+JASSUB 2.5.38
+https://github.com/ThaUnknown/jassub/tree/fe37d397b19d328d549844f892f40aed3e5a4a9e
+
+The files in this folder come from this revision and its submodules.
+The player uses the FreeType Project licence option.
+
+libass.txt     lib/libass/COPYING
+harfbuzz.txt   lib/harfbuzz/COPYING
+brotli.txt     lib/brotli/LICENSE
+freetype.txt   lib/freetype/docs/FTL.TXT
+jassub.txt     build/license_fullnotice (NTP, NTP with disclaimer, Zlib, BSL-1)
+
+mit.txt         MIT terms from JASSUB's LICENSE, for MIT packages that lack a copy
+
+The Apache, SIL OFL and LGPL texts come from the installed packages and
+the player's existing font, engine and decoder notices.

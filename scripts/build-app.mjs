@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 
 import { build } from 'vite-plus'
 
@@ -12,10 +12,16 @@ const libraryAssets = new Map([
   ['./lib/assets/noto-sans-jp.otf', './noto-sans-jp.otf'],
 ])
 
+// Both builds use the same subtitle decoder and worker. Keep a single copy in the archive.
+const shared = new Set(existsSync('dist/assets') ? readdirSync('dist/assets').map(file => 'assets/' + file) : [])
+
 // public/ also holds test media and local files. Copy only the runtime files below.
 await build({
   mode: 'package',
   base: '/app/',
+  experimental: {
+    renderBuiltUrl: file => shared.has(file) ? '/dist/' + file : undefined,
+  },
   build: {
     outDir: 'app', emptyOutDir: true, copyPublicDir: false, chunkImportMap: false,
     rollupOptions: {
@@ -40,6 +46,12 @@ await build({
   }],
 })
 
+for (const file of shared) {
+  if (!existsSync('app/' + file)) continue
+  if (!readFileSync('app/' + file).equals(readFileSync('dist/' + file))) throw new Error('Different copies of ' + file)
+  rmSync('app/' + file)
+}
+
 const manifest = JSON.parse(readFileSync('public/player.webmanifest', 'utf8'))
 for (const icon of manifest.icons) {
   icon.src = icon.src.replace(/^\//, '')
@@ -49,10 +61,6 @@ writeFileSync('app/player.webmanifest', JSON.stringify(manifest, null, 2) + '\n'
 copyFileSync('node_modules/@fontsource-variable/montserrat/LICENSE', 'app/montserrat-license.txt')
 mkdirSync('app/anime4k')
 copyFileSync('vendor/anime4k/LICENSE', 'app/anime4k/LICENSE')
-mkdirSync('app/flyhigh')
-for (const file of ['README.md', 'NOTICE', 'LICENSE', 'WEIGHTS_LICENSE.md']) {
-  copyFileSync('vendor/flyhigh/' + file, 'app/flyhigh/' + file)
-}
 
 // FKN supplies the document and imports main directly. Reuse Vite's actual entry and stylesheets.
 const html = readFileSync('app/index.html', 'utf8')
