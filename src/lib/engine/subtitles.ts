@@ -370,6 +370,16 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
       .catch(rendererFailed)
   }
 
+  let screen: MediaQueryList | undefined
+  /** The video keeps its box when the window goes to a sharper screen, so nothing else tells of it. */
+  const watchScreen = () => {
+    screen?.removeEventListener('change', watchScreen)
+    screen = matchMedia(`(resolution: ${devicePixelRatio}dppx)`)
+    screen.addEventListener('change', watchScreen)
+    relayout()
+  }
+  watchScreen()
+
   /**
    * The element events that change what should be on screen without presenting a frame.
    *
@@ -704,6 +714,7 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
     setOnStreams: (cb: (streams: SubtitleStream[]) => void) => { onStreams = cb },
     destroy: () => {
       destroyed = true
+      screen?.removeEventListener('change', watchScreen)
       if (simpleMode) onSimpleCues?.([], false)
       simpleCuesByStream.clear()
       externalSimpleCues = null

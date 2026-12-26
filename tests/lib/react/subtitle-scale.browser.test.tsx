@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vite-plus/test'
+// `cdp().send` is typed by the provider's augmentation, which nothing else in tests/ loads
+/// <reference types="@vitest/browser-playwright" />
+import { cdp } from 'vite-plus/test/browser'
+import { describe, expect, it, vi } from 'vite-plus/test'
 import { render } from 'vitest-browser-react'
 
 import MediaPlayer from '../../../src/lib/react/video-player'
@@ -89,6 +92,29 @@ describe('how big a subtitle comes out', () => {
     for (const axis of ['width', 'height'] as const) {
       expect(box![axis] / expected[axis], `${axis}: ${report}`).toBeGreaterThan(0.9)
       expect(box![axis] / expected[axis], `${axis}: ${report}`).toBeLessThan(1.1)
+    }
+  }, 120_000)
+
+  // a laptop's own, for one, from the monitor beside it
+  it('draws it as sharp as the screen that the window goes to', async () => {
+    const asked = vi.spyOn(window, 'matchMedia')
+    const goTo = async (deviceScaleFactor: number) => {
+      await cdp().send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor, mobile: false })
+      await expect.poll(() => devicePixelRatio).toBe(deviceScaleFactor)
+      // Chrome tells a page of a real move, not of this one
+      for (const { value } of asked.mock.results.slice()) if (/resolution/.test(value.media) && !value.matches) value.dispatchEvent(new Event('change'))
+    }
+    try {
+      const screen = await render(<MediaPlayer {...(await httpSource())!} {...playerAssets} title="Subtitle scale" autoplay />, sized())
+      const height = () => screen.container.querySelector('canvas')?.height
+      await expect.poll(height, { timeout: 60_000 }).toBe(BOX.height)
+      for (const ratio of [2, 1.5, 1]) {
+        await goTo(ratio)
+        await expect.poll(height, { timeout: 5_000 }).toBe(BOX.height * ratio)
+      }
+    } finally {
+      asked.mockRestore()
+      await cdp().send('Emulation.clearDeviceMetricsOverride')
     }
   }, 120_000)
 })
