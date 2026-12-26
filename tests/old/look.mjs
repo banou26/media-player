@@ -102,6 +102,16 @@ await step('library', async () => {
   await page.waitForTimeout(2500)
   return (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 300)
 })
+await step('menu', async () => {
+  const button = page.getByRole('button', { name: 'Actions for test-video.mp4', exact: true })
+  await button.click({ timeout: 8000 })
+  await page.locator('.menu:visible').first().waitFor({ timeout: 4000 })
+  const seen = await page.locator('.menu:visible').count()
+  await page.screenshot({ path: `${shots}-menu-open.png` })
+  await page.getByRole('heading', { name: 'Home' }).first().click({ timeout: 4000 })
+  await page.waitForTimeout(300)
+  return `${seen} open, then ${await page.locator('.menu:visible').count()}`
+})
 await step('settings', async () => {
   await page.locator('nav').getByRole('button', { name: 'Settings', exact: true }).click({ timeout: 8000 })
   await page.locator('dialog').waitFor({ timeout: 8000 })
