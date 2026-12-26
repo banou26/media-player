@@ -139,13 +139,20 @@ const PlaylistForm = ({ list, ids }: { list?: Playlist, ids: string[] }) => {
   )
 }
 
+const isAddress = (text: string) => {
+  try {
+    const { username, password } = new URL(text)
+    return /^https?:\/\//i.test(text) && !username && !password
+  } catch { return false }
+}
+
 const OpenLink = () => {
   const { imports, show } = useApp()
   const [value, setValue] = useState('')
   const [save, setSave] = useState(true)
   const text = value.trim()
   const temporary = /[?#]/.test(text)
-  const valid = /^https?:\/\//i.test(text) && URL.canParse(text) && !new URL(text).username && !new URL(text).password
+  const valid = isAddress(text)
   return (
     <Modal title="Open link">
       <form onSubmit={event => {

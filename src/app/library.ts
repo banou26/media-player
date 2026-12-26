@@ -80,7 +80,7 @@ export const ordered = (items: Media[], sort: Sort, history: History) => {
       default: return 0
     }
   }
-  return items.toSorted((a, b) => rank(a) - rank(b)
+  return [...items].sort((a, b) => rank(a) - rank(b)
     || (sort === 'descending' ? -1 : 1) * natural(a.name, b.name))
 }
 
@@ -110,7 +110,12 @@ const sameSeries = (a: string, b: string) => {
 /** Everything left unfinished, and the next episode of each series whose latest one was finished. */
 export const upNext = (media: Media[], history: History) => {
   const played = ordered(media.filter(item => !item.missing && history[item.id]), 'recent', history)
-  const places = Map.groupBy(media, place)
+  const places = new Map<string, Media[]>()
+  for (const item of media) {
+    const near = places.get(place(item))
+    if (near) near.push(item)
+    else places.set(place(item), [item])
+  }
   const seen = new Set<string>()
   return played.flatMap(item => {
     const unfinished = resumable(item, history[item.id])
@@ -201,8 +206,13 @@ export const adopt = (own: Library, saved: Library): Library => {
   const media = [...saved.media, ...links]
   const ids = new Set(media.map(item => item.id))
   /** Each link goes behind the entry it stood behind. */
-  const rejoin = (list: string[], old: string[] = []) => old.reduce((next, id, index) =>
-    links.some(link => link.id === id) ? next.toSpliced(next.indexOf(old[index - 1]) + 1, 0, id) : next, list)
+  const rejoin = (list: string[], old: string[] = []) => {
+    const next = [...list]
+    old.forEach((id, index) => {
+      if (links.some(link => link.id === id)) next.splice(next.indexOf(old[index - 1]) + 1, 0, id)
+    })
+    return next
+  }
   return {
     ...saved, media, queue: own.queue.filter(id => ids.has(id)),
     favorites: rejoin(saved.favorites, own.favorites),
