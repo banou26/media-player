@@ -2,7 +2,7 @@ import type { WantedLines } from './playback'
 
 import { makeThumbnailer } from 'libav-wasm'
 
-import { openWorker, RETRY_AFTER_MS, terminateRemuxer } from './playback'
+import { RETRY_AFTER_MS, terminateRemuxer } from './playback'
 import { isBusy } from '../utils/source'
 
 /** A preview the generator made, covering `startTime` up to `endTime`. An empty `url` is a gap with no preview. */
@@ -111,7 +111,7 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
   const last: { failure?: unknown } = {}
   let reading: WantedLines | undefined
   // a thumbnailer, not a remuxer: readKeyframe seeks backward, which an output muxer cannot follow
-  const remuxer = await openWorker(makeThumbnailer, {
+  const remuxer = await makeThumbnailer({
     publicPath,
     workerUrl,
     workerOptions: { type: 'module' },
