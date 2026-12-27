@@ -98,18 +98,46 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
+const Settings = () => {
+  const layer = useCadence({ workerUrl: assets.workerUrl }, false)
+  return <div data-renderer={layer.renderer}>{layer.settings}</div>
+}
+
 it('offers only Cadence when the host supplies no FlyHigh assets', async () => {
   clear()
-  const Settings = () => {
-    const layer = useCadence({ workerUrl: assets.workerUrl }, false)
-    return <div data-renderer={layer.renderer}>{layer.settings}</div>
-  }
   const view = await render(<Settings />)
   try {
     expect(view.container.querySelector('[data-renderer=cadence]')).toBeTruthy()
     expect(view.container.querySelector('select[aria-label=Interpolation]')).toBeTruthy()
     expect(view.container.querySelector('[aria-label=Anime]')).toBeNull()
     expect(view.container.textContent).not.toContain('FlyHigh')
+  } finally { await view.unmount() }
+})
+
+it('keeps a saved edge depth of 8 and shows the 16 px default after clearing or resetting it', async () => {
+  clear()
+  const key = preference + '.settings'
+  localStorage.setItem(key, JSON.stringify({ preset: 'custom', checks: { edgeDepth: 8 } }))
+  const view = await render(<Settings />)
+  try {
+    const depth = () => get<HTMLInputElement>('input[aria-label="Edge depth"]')
+    const saved = () => JSON.parse(localStorage.getItem(key)!).checks
+    expect(depth().value).toBe('8')
+    setInput(depth(), '')
+    await expect.poll(saved).not.toHaveProperty('edgeDepth')
+    expect(depth().value).toBe('')
+    expect(depth().placeholder).toBe('16')
+
+    setInput(depth(), '8')
+    await expect.poll(saved).toHaveProperty('edgeDepth', 8)
+    await click('.cadence button.reset')
+    const select = get<HTMLSelectElement>('select[aria-label=Interpolation]')
+    await expect.poll(() => select.value).toBe('auto')
+    select.value = 'custom'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    await expect.poll(() => depth()?.value).toBe('')
+    expect(depth().placeholder).toBe('16')
+    expect(saved()).not.toHaveProperty('edgeDepth')
   } finally { await view.unmount() }
 })
 

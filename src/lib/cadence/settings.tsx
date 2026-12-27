@@ -467,7 +467,7 @@ export const CadenceSettings = ({ settings, anime, chooseProfile = true, status,
           {limit('independentPercent', 'Independent motion', 'Auto')}
           <span className="note warn">Higher limits can move drawings that should stay still.</span>
           {limit('reversedPercent', 'Reversed motion limit', '10', limits.dragged === 'keep')}
-          {limit('edgeDepth', 'Edge depth', '8', limits.edge === 'keep')}
+          {limit('edgeDepth', 'Edge depth', '16', limits.edge === 'keep')}
           <label className="row">Check every reversal
             <input type="checkbox" disabled={!!limits.dragged && limits.dragged !== 'skip'} checked={limits.dragEverywhere ?? true}
               onChange={(e) => edit({ dragEverywhere: e.currentTarget.checked })} />

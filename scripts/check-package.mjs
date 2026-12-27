@@ -39,6 +39,8 @@ const check = async () => {
       .map(path => path.replace(/^\.\//, '')),
   ]
   for (const path of required) assert.ok(paths.includes(path), 'Missing ' + path)
+  const cadenceWorker = readFileSync(new URL(import.meta.resolve('@banou/cadence/worker.js')))
+  assert.ok(bytes('dist/cadence-worker.js').equals(cadenceWorker), 'Packaged Cadence worker differs from the installed version')
   const licences = bytes('app/licenses/all.txt').toString()
   for (const name of ['libav-wasm', 'jassub', 'lfa-ponyfill', 'FFmpeg', 'Noto Sans JP', 'Liberation Sans', 'Anime4K']) {
     assert.ok(licences.includes(name), 'No licence for ' + name)

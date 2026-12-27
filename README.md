@@ -550,6 +550,8 @@ The switch starts off. The player remembers your changes on this site.
   frame and on average in a shot. A frame limit replaces the local patch check.
   Independent motion is a separate percentage. Increase it before loading a file
   or seek back before the shot to scan again. Other checks still apply.
+  **Edge depth** sets how far a picture defect must reach in from the edge to
+  count. Clear the field to use 16 pixels, the Auto default. Strict uses 8.
 * **Anime off** selects [FlyHigh Engine](https://github.com/getflyhigh/flyhigh-engine)
   when a host supplies its licensed assets. It targets 60 fps, skips streams already
   at that rate and limits the working picture to the pixel count of 1080p.
@@ -559,8 +561,11 @@ The switch starts off. The player remembers your changes on this site.
   standalone links with `?anime=0`.
 
 Native playback keeps the clock, sound and captions. Disabling the layer releases
-the renderer without reloading the video. Protected, remote and software-decoded
-sources should use the original picture.
+the renderer without reloading the video. After a graphics failure, Cadence waits
+10 seconds and retries on newly arriving video. Each further failure doubles the
+wait until a new playback run starts. Already buffered video plays at its original
+frame rate. Protected, remote and software-decoded sources should use the original
+picture.
 
 The opt-in React hook is available separately from the main player entry.
 Keep the assets on the player’s origin. Pass the current title's optional boolean
