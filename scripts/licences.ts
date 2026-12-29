@@ -41,7 +41,7 @@ const licences = (roots: Set<string>) => {
     ['Anime4K', text('vendor/anime4k/LICENSE')],
     ['Apache License 2.0', text('src/lib/flyhigh/vendor/LICENSE')],
     ['Brotli', notice('brotli')],
-    ['FFmpeg 7.1.3 (Cadence)', text('decoder/README.md') + '\n\n' + text('decoder/LICENSE.md')],
+    ['FFmpeg 9.1 (Cadence)', text('decoder/README.md') + '\n\n' + text('decoder/LICENSE.md')],
     ['FlyHigh Engine 0.22.0 (web bindings)', text('src/lib/flyhigh/vendor/NOTICE')],
     ['FreeType', notice('freetype')],
     ['FriBidi', 'GNU LGPL 2.1 or later.\nhttps://github.com/fribidi/fribidi/tree/68162babff4f39c4e2dc164a5e825af93bda9983'],

@@ -87,7 +87,7 @@
     "!src/lib/**/__screenshots__/**",
     "!src/lib/**/.vitest-attachments/**",
     "decoder",
-    "!decoder/ffmpeg-7.1.3.tar.xz"
+    "!decoder/ffmpeg-*.tar.xz"
   ],
   "scripts": {
     "dev": "vp dev --port 4560",
@@ -105,7 +105,7 @@
   },
   "author": "Banou26",
   "dependencies": {
-    "@banou/ponyfill": "^0.0.22",
+    "@banou/ponyfill": "^0.0.23",
     "@formatjs/intl": "^6.1.4",
     "@videojs/core": "10.0.0-beta.26",
     "@videojs/react": "10.0.0-beta.26",
@@ -121,7 +121,7 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "@banou/cadence": "0.1.0-alpha.18",
+    "@banou/cadence": "0.1.0-alpha.19",
     "@emotion/react": "^11.14.0",
     "@fkn/lib": "^0.9.115",
     "@fkn/package-manifest": "0.1.18",

@@ -9,24 +9,32 @@ export PATH="$sdk/bin:$PATH"
 test -x "$sdk/bin/clang"
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
-if [[ -n "${FFMPEG_TAR:-}" ]]; then
-  cp "$FFMPEG_TAR" "$dir/ffmpeg.tar.xz"
+archive=${FFMPEG_TAR:-"$here/ffmpeg-9.1.tar.xz"}
+if [[ -n "${FFMPEG_TAR:-}" || -f "$archive" ]]; then
+  cp "$archive" "$dir/ffmpeg.tar.xz"
 else
-  curl -fsSL --max-time 300 --retry 2 https://ffmpeg.org/releases/ffmpeg-7.1.3.tar.xz -o "$dir/ffmpeg.tar.xz"
+  curl -fsSL --max-time 300 --retry 2 https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz -o "$dir/ffmpeg.tar.xz"
 fi
 cd "$dir"
-echo 'f0bf043299db9e3caacb435a712fc541fbb07df613c4b893e8b77e67baf3adbe  ffmpeg.tar.xz' | shasum -a 256 -c -
+echo '1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433  ffmpeg.tar.xz' | shasum -a 256 -c -
 tar -xJf ffmpeg.tar.xz
-cd ffmpeg-7.1.3
+cd ffmpeg-9.1
+# Engines run memory.copy and memory.fill as calls out of the module, which costs more than the few bytes of most copies here.
+flags="-O3 -flto -msimd128 -mno-bulk-memory -mno-bulk-memory-opt -fvisibility=hidden"
 ./configure --target-os=none --arch=wasm32 --enable-cross-compile \
   --cc=clang --ld=clang --ar=llvm-ar --nm=llvm-nm --ranlib=llvm-ranlib --strip=llvm-strip --host-cc=cc \
-  --disable-everything --disable-asm --disable-runtime-cpudetect --disable-programs --disable-doc \
-  --disable-avfilter --disable-avdevice --disable-avformat --disable-swscale --disable-swresample \
-  --disable-postproc --disable-network --disable-pthreads --disable-w32threads --disable-os2threads \
+  --disable-everything --disable-runtime-cpudetect --disable-programs --disable-doc \
+  --disable-avfilter --disable-avdevice --disable-swscale --disable-swresample \
+  --disable-network --disable-pthreads --disable-w32threads --disable-os2threads \
   --disable-autodetect --disable-debug --disable-shared --enable-static --enable-decoder=h264,hevc \
-  --extra-cflags="-O3 -msimd128 -mbulk-memory -D_WASI_EMULATED_SIGNAL -fvisibility=hidden -ffunction-sections -fdata-sections" \
+  --extra-cflags="$flags -D_WASI_EMULATED_SIGNAL -ffunction-sections -fdata-sections" \
   --extra-ldflags=-lwasi-emulated-signal
 make -j"${JOBS:-4}" libavcodec/libavcodec.a libavutil/libavutil.a
-clang -O3 -msimd128 -mbulk-memory -fvisibility=hidden -I. -mexec-model=reactor \
-  "$here/packets.c" -Llibavcodec -Llibavutil -lavcodec -lavutil -lwasi-emulated-signal -lwasi-emulated-process-clocks -lm \
-  -Wl,--gc-sections -Wl,--strip-all -Wl,--max-memory=1073741824 -Wl,-z,stack-size=2097152 -o "$dest"
+
+for name in packets hevc residual; do
+  clang $flags -std=gnu17 -DHAVE_AV_CONFIG_H -I. -Wno-pointer-sign -c "$here/$name.c" -o "$name.o"
+done
+# Linking with -flto pulls in extra C library imports. wasm-opt slows this decoder down.
+clang -O3 --no-wasm-opt -mexec-model=reactor packets.o hevc.o residual.o -Llibavcodec -Llibavutil -lavcodec -lavutil \
+  -lwasi-emulated-signal -lwasi-emulated-process-clocks -lm \
+  -Wl,--lto-O3 -Wl,--gc-sections -Wl,--strip-all -Wl,--max-memory=1073741824 -Wl,-z,stack-size=2097152 -o "$dest"

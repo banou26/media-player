@@ -228,7 +228,7 @@ source references for the player and its workers in
 [licenses/all.txt](https://player.fkn.app/licenses/all.txt). The npm archive
 contains the same notices under `app/licenses/all.txt`. The list includes
 FFmpeg 7.1 with the [decoder's patches and build instructions](https://github.com/banou26/libav-wasm/tree/v0.8.22)
-and [FFmpeg 7.1.3 for Cadence](decoder/README.md).
+and [FFmpeg 9.1 for Cadence](decoder/README.md).
 
 The library bundles the JavaScript interface to JASSUB without its global frame
 callback shim. The app drives subtitles from media events on browsers without
@@ -604,6 +604,10 @@ See [the app integration](src/cadence.ts). A switchable layer can replay up to 3
 or 128 compressed fragments from the current run when enabled. Only the enabled layer
 starts a worker. When the player has already buffered more, a seek can supply a fresh run.
 The optional [decoder](decoder/README.md) supplies the original video planes for analysis.
+Update the worker and decoder together, including any copies hosted by your app.
+When analysis falls behind, Cadence leaves that stretch of video at its original
+frame rate and resumes smoothing further ahead. The timeline shows the whole
+interval as original. Playback continues without skipping any of the film.
 
 ### Anime4K
 

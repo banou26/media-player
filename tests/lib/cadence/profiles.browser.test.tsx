@@ -47,6 +47,8 @@ const assets = {
   workerUrl: '/worker.js',
   flyHigh: { wasmUrl: '/module.wasm', graphUrl: '/graph', weightsUrl: '/weights', manifestUrl: '/manifest' },
 }
+// Both renderers are mocks. Firefox on Linux can run these controls without exposing WebGPU.
+const useMockLayer = (...args: Parameters<typeof useCadence>) => ({ ...useCadence(...args), available: true })
 const input = async () => {
   const blob = await (await fetch('/test-video.mkv')).blob()
   return { size: blob.size, read: (pos: number, len: number) => blob.slice(pos, pos + len).arrayBuffer() }
@@ -60,7 +62,7 @@ const Player = ({
   source: Awaited<ReturnType<typeof input>>
   onMount?: (instance: ReturnType<VideoLayer>, isAnime: boolean) => void
 }) => {
-  const layer = useCadence(assets, anime)
+  const layer = useMockLayer(assets, anime)
   const mountRef = useRef(layer.mount)
   const rendererRef = useRef(layer.renderer)
   const onMountRef = useRef(onMount)
@@ -207,7 +209,7 @@ it('keeps the profile with the settings of an app that keeps them, and goes on w
   const changes: PlayerSettings[] = []
   const Kept = ({ settings }: { settings: PlayerSettings }) => {
     const kept = { settings, onSettingsChange: (change: PlayerSettings) => changes.push(change) }
-    const layer = useCadence(assets, true, kept)
+    const layer = useMockLayer(assets, true, kept)
     return <MediaPlayer {...source} {...playerAssets} {...kept} thumbnailsEnabled={false} readsDownload videoLayer={layer} />
   }
   const view = await render(<Kept settings={{ videoLayer: preference }} />)
@@ -329,13 +331,19 @@ it('renders scene timeline only for Cadence with distinct colors, Now playhead, 
     await expect.poll(() => get('output.note')?.textContent).toBe('Original · no clear camera movement')
     expect(get('output.note')?.textContent).not.toContain('bound')
 
+    const scenesBeforeSkip = mocks.state.decisions
+    mocks.state.decisions = [{ start: 0, end: 13, converted: false, reason: 'skipped to keep up' }, ...scenesBeforeSkip.slice(2)]
+    await expect.poll(() => get('output.note')?.textContent).toBe('Original · skipped smoothing to keep up')
+    await expect.poll(() => [...bar.querySelectorAll<HTMLElement>('[data-scene]')].map(el => el.dataset.scene))
+      .toEqual(['original', 'interpolated'])
+
     mocks.state.decisions = [{
       start: 0,
       end: 6,
       converted: false,
       reason: 'layers are switched off: 2.91% of the frame stays still over one moving track',
       independentPercent: 2.912,
-    }, ...mocks.state.decisions.slice(1)]
+    }, ...scenesBeforeSkip.slice(1)]
     await expect.poll(() => get('output.note')?.textContent).toBe('Original · 2.91% independent motion')
     expect(get('output.note')?.textContent).not.toContain('layers')
 

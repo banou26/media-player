@@ -41,10 +41,20 @@ const check = async () => {
   for (const path of required) assert.ok(paths.includes(path), 'Missing ' + path)
   const cadenceWorker = readFileSync(new URL(import.meta.resolve('@banou/cadence/worker.js')))
   assert.ok(bytes('dist/cadence-worker.js').equals(cadenceWorker), 'Packaged Cadence worker differs from the installed version')
+  for (const file of ['README.md', 'COPYING.LGPLv2.1', 'LICENSE.md', 'build.sh', 'packets.c', 'hevc.c', 'residual.c']) {
+    const path = 'decoder/' + file
+    assert.ok(bytes(path).equals(readFileSync(path)), 'Mismatched decoder source or notice: ' + path)
+  }
+  // An older decoder exports the same name but cannot distinguish HEVC preroll from requested pictures.
+  const decoder = new WebAssembly.Module(bytes('decoder/cadence-video.wasm'))
+  const wasi = Object.fromEntries(WebAssembly.Module.imports(decoder).map(({ name }) => [name, () => { throw new Error(name) }]))
+  const { receive } = new WebAssembly.Instance(decoder, { wasi_snapshot_preview1: wasi }).exports
+  assert.equal(receive.length, 1, 'Cadence decoder must accept the first requested picture index')
   const licences = bytes('app/licenses/all.txt').toString()
-  for (const name of ['libav-wasm', 'jassub', 'lfa-ponyfill', 'FFmpeg', 'Noto Sans JP', 'Liberation Sans', 'Anime4K']) {
+  for (const name of ['libav-wasm', 'jassub', 'lfa-ponyfill', 'FFmpeg 9.1 (Cadence)', 'Noto Sans JP', 'Liberation Sans', 'Anime4K']) {
     assert.ok(licences.includes(name), 'No licence for ' + name)
   }
+  assert.ok(licences.includes(bytes('decoder/README.md').toString().trim()), 'Missing decoder source links')
   assert.ok(!licences.includes('rvfc-polyfill'))
   assert.ok(!paths.some(file => /\.(?:bin|xz)$|\/flyhighfg[^/]*\.json$/.test(file)), 'Unexpected model or source archive')
   const renderer = paths.filter(path => /\/jassub-worker(?:-modern)?-[\w-]{8}\.wasm$/.test(path))
