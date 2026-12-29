@@ -121,7 +121,7 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "@banou/cadence": "0.1.0-alpha.25",
+    "@banou/cadence": "0.1.0-alpha.26",
     "@emotion/react": "^11.14.0",
     "@fkn/lib": "^0.9.115",
     "@fkn/package-manifest": "0.1.18",
