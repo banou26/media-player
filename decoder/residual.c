@@ -114,10 +114,25 @@ static av_noinline int last_prefix(Bins *bins, uint8_t *states, int step, int mo
 }
 
 /* A bit for each coefficient from `n` down to 0 that is not zero, below those already in `found`. If `any` is set, at least
- * one is. */
-static av_noinline uint32_t significant(Bins *bins, uint32_t found, int n, uint8_t *states, const uint8_t *context, uint8_t *first, int any) {
+ * one is. Keep a repeated context local until its last flag. Above 4 by 4
+ * with both neighbours coded, flags 15 to 1 use context 2. With neither
+ * coded in a diagonal scan, flags 15 to 6 use context 0 and 5 to 1 use 1.
+ * The final flag can use a different context or be inferred. */
+static av_noinline uint32_t significant(Bins *bins, uint32_t found, int n, uint8_t *states, const uint8_t *context,
+                                        uint8_t *first, int any, int repeated) {
     Bins b = *bins;
-    for (; n > 0; n--) found = 2 * found + bin(&b, states + context[n]);
+    if (repeated) {
+        if (repeated == 1 && n >= 6) {
+            uint8_t s = states[0];
+            do found = 2 * found + bin(&b, &s); while (--n >= 6);
+            states[0] = s;
+        }
+        uint8_t s = states[repeated];
+        for (; n > 0; n--) found = 2 * found + bin(&b, &s);
+        states[repeated] = s;
+    } else {
+        for (; n > 0; n--) found = 2 * found + bin(&b, states + context[n]);
+    }
     found = 2 * found + (any && !found ? 1 : bin(&b, first));
     *bins = b;
     return found;
@@ -303,7 +318,10 @@ void ff_hevc_hls_residual_coding(HEVCLocalContext *lc, const HEVCPPS *pps, int x
             else if (chroma) first += log2_size == 3 ? 9 : 12;
             else first += (i > 0 ? 3 : 0) + (log2_size > 3 ? 21 : scan == SCAN_DIAG ? 9 : 15);
             uint8_t *const flags = states + SIGNIFICANT_COEFF_FLAG_OFFSET;
-            found = significant(&b, found, n, flags + first, context, flags + (i ? first + 2 : chroma ? 27 : 0), middle);
+            const int repeated = log2_size == 2 ? 0 :
+                                 !near && scan == SCAN_DIAG ? 1 : near == 3 ? 2 : 0;
+            found = significant(&b, found, n, flags + first, context,
+                                flags + (i ? first + 2 : chroma ? 27 : 0), middle, repeated);
         }
         if (!found) continue;
         const int count = __builtin_popcount(found), hidden = pps->sign_data_hiding_flag && (found & -found) << 4 <= found;

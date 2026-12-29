@@ -603,6 +603,10 @@ Use a stable factory for `mount` and a separate local storage key for `preferenc
 See [the app integration](src/cadence.ts). A switchable layer can replay up to 32 MiB
 or 128 compressed fragments from the current run when enabled. Only the enabled layer
 starts a worker. When the player has already buffered more, a seek can supply a fresh run.
+On a backward seek, Cadence can reuse a buffered ending of up to 1440 pictures
+(about a minute at 24 fps) and 16 MiB of compressed video. If the ending exceeds
+either limit, the video can play at its original frame rate through that stretch.
+
 The optional [decoder](decoder/README.md) supplies the original video planes for analysis.
 Update the worker and decoder together, including any copies hosted by your app.
 When analysis falls behind, Cadence leaves that stretch of video at its original

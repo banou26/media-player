@@ -10,11 +10,13 @@ picture it needs first so the decoder can discard earlier HEVC pictures with mis
 - [Unmodified FFmpeg 9.1 archive](https://player.fkn.app/cadence/ffmpeg-9.1.tar.xz)
 - [LGPL 2.1](https://player.fkn.app/cadence/COPYING.LGPLv2.1) and [FFmpeg notices](https://player.fkn.app/cadence/LICENSE.md)
 - [Packet and picture adapter](https://player.fkn.app/cadence/packets.c)
+- [H.264 interpolation, deblocking and weighting](https://player.fkn.app/cadence/avc.c)
 - [HEVC vector operations](https://player.fkn.app/cadence/hevc.c) and [coefficient reader](https://player.fkn.app/cadence/residual.c)
 - [Build script](https://player.fkn.app/cadence/build.sh)
 
-The build links the two HEVC files above in place of the corresponding FFmpeg routines.
-Both are LGPL 2.1 or later. The npm package includes the three C files, notices and build script.
+The build links the H.264 and HEVC routines above in place of selected FFmpeg routines.
+They use the same LGPL 2.1 or later terms. The npm package includes all four C files,
+notices and the build script.
 
 ## Rebuild
 

@@ -538,6 +538,9 @@ INLINE V distance(V a, V b) { return wasm_i16x8_abs(SUB(a, b)); }
 /* Eight lines across an edge between blocks. Each half of them has its own limit `tc` and makes its own choice between no
  * filter, a weak and a strong one. */
 INLINE void deblock(uint8_t *pix, ptrdiff_t stride, int beta, const int32_t *tcs, int bits, int upright) {
+    /* A zero threshold rules out both filters. With both limits zero
+     * neither half can change a sample. Avoid fetching the block. */
+    if (!beta || !(tcs[0] | tcs[1])) return;
     V r[8];
     uint8_t *const at = pix - 4 * (upright ? SIZE(bits) : stride);
     UNROLL for (int i = 0; i < 8; i++) r[i] = samples(at + i * stride, bits);
