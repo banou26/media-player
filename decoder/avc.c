@@ -184,7 +184,7 @@ void ff_h264qpel_init(H264QpelContext *c, int depth) {
 }
 #undef FRACTIONS
 
-/* H.264 inter luma edge filters and prediction weights at 8 bits. */
+/* H.264 inter edge filters and prediction weights at 8 bits. */
 #include "libavcodec/h264dsp.h"
 #define ff_h264dsp_init scalar_dsp_init
 static void scalar_dsp_init(H264DSPContext *c, int depth, int chroma);
@@ -205,6 +205,57 @@ AVC_INLINE v128_t clipped(v128_t v, v128_t cap) {
 AVC_INLINE v128_t near_value(v128_t a, v128_t b, int tolerance) {
     return wasm_i16x8_lt(wasm_i16x8_abs(MINUS(a, b)), CONST16(tolerance));
 }
+
+/* Four adjacent bytes from each of four rows, in display order. */
+AVC_INLINE v128_t chroma_lines(const uint8_t *ptr, ptrdiff_t stride) {
+    v128_t v = wasm_v128_load32_zero(ptr);
+    v = wasm_v128_load32_lane(ptr + stride, v, 1);
+    v = wasm_v128_load32_lane(ptr + 2 * stride, v, 2);
+    v = wasm_v128_load32_lane(ptr + 3 * stride, v, 3);
+    return v;
+}
+
+/* Four limits, two samples per limit. A zero limit leaves both
+ * centre samples unchanged. The signed numerator fits in 16 bits. */
+AVC_INLINE void chroma_edge(uint8_t *p, ptrdiff_t stride, int alpha, int beta, const int8_t *tc, int across) {
+    if (!alpha || !beta) return;
+    const v128_t limits = wasm_i16x8_extend_low_i8x16(wasm_v128_load32_zero(tc));
+    const v128_t cap = wasm_i16x8_max(CONST16(0), wasm_i16x8_shuffle(limits, limits, 0, 0, 1, 1, 2, 2, 3, 3));
+    v128_t p1, p0, q0, q1;
+    if (across) {
+        const v128_t a = chroma_lines(p - 2, stride), b = chroma_lines(p - 2 + 4 * stride, stride);
+#define STRIP(i) wasm_u16x8_extend_low_u8x16(wasm_i8x16_shuffle(a, b, \
+        i, 4 + i, 8 + i, 12 + i, 16 + i, 20 + i, 24 + i, 28 + i, 0, 0, 0, 0, 0, 0, 0, 0))
+        p1 = STRIP(0); p0 = STRIP(1); q0 = STRIP(2); q1 = STRIP(3);
+#undef STRIP
+    } else {
+        p1 = wasm_u16x8_load8x8(p - 2 * stride);
+        p0 = wasm_u16x8_load8x8(p - stride);
+        q0 = wasm_u16x8_load8x8(p);
+        q1 = wasm_u16x8_load8x8(p + stride);
+    }
+    const v128_t on = AND16(near_value(p0, q0, alpha), AND16(near_value(p1, p0, beta), near_value(q1, q0, beta)));
+    const v128_t diff = PLUS(wasm_i16x8_shl(MINUS(q0, p0), 2), MINUS(p1, q1));
+    const v128_t delta = clipped(SHIFT16(PLUS(diff, CONST16(4)), 3), AND16(cap, on));
+    const v128_t out = wasm_u8x16_narrow_i16x8(PLUS(p0, delta), MINUS(q0, delta));
+    if (across) {
+        const v128_t pairs = wasm_i8x16_shuffle(out, out, 0, 8, 1, 9, 2, 10, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15);
+        wasm_v128_store16_lane(p - 1, pairs, 0);
+        wasm_v128_store16_lane(p - 1 + stride, pairs, 1);
+        wasm_v128_store16_lane(p - 1 + 2 * stride, pairs, 2);
+        wasm_v128_store16_lane(p - 1 + 3 * stride, pairs, 3);
+        wasm_v128_store16_lane(p - 1 + 4 * stride, pairs, 4);
+        wasm_v128_store16_lane(p - 1 + 5 * stride, pairs, 5);
+        wasm_v128_store16_lane(p - 1 + 6 * stride, pairs, 6);
+        wasm_v128_store16_lane(p - 1 + 7 * stride, pairs, 7);
+    } else {
+        wasm_v128_store64_lane(p - stride, out, 0);
+        wasm_v128_store64_lane(p, out, 1);
+    }
+}
+
+static void chroma_h8(uint8_t *p, ptrdiff_t s, int a, int b, int8_t *tc) { chroma_edge(p, s, a, b, tc, 1); }
+static void chroma_v8(uint8_t *p, ptrdiff_t s, int a, int b, int8_t *tc) { chroma_edge(p, s, a, b, tc, 0); }
 
 AVC_INLINE void turn_avc(v128_t *r) {
     AVC_UNROLL for (int i = 0; i < 3; i++) {
@@ -310,6 +361,8 @@ BIWEIGHT(16)
 void ff_h264dsp_init(H264DSPContext *c, int depth, int chroma) {
     scalar_dsp_init(c, depth, chroma);
     if (depth != 8 || chroma != 1) return;
+    c->h_loop_filter_chroma = chroma_h8;
+    c->v_loop_filter_chroma = chroma_v8;
     c->v_loop_filter_luma = avc_v;
     c->h_loop_filter_luma = avc_h;
     c->biweight_pixels_tab[0] = avc_biweight_16;

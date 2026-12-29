@@ -21,7 +21,7 @@ Calling `receive(first)` still returns packed pictures, as do frames with padded
 - [Unmodified FFmpeg 9.1 archive](https://player.fkn.app/cadence/ffmpeg-9.1.tar.xz)
 - [LGPL 2.1](https://player.fkn.app/cadence/COPYING.LGPLv2.1) and [FFmpeg notices](https://player.fkn.app/cadence/LICENSE.md)
 - [Packet and picture adapter](https://player.fkn.app/cadence/packets.c)
-- [H.264 prediction, deblocking and weighting](https://player.fkn.app/cadence/avc.c)
+- [8-bit H.264 prediction, weighting and deblocking of inter-coded luma and chroma](https://player.fkn.app/cadence/avc.c)
 - [H.264 arithmetic decoding (CABAC)](https://player.fkn.app/cadence/avc-bin.c)
 - [HEVC vector operations](https://player.fkn.app/cadence/hevc.c) and [coefficient reader](https://player.fkn.app/cadence/residual.c)
 - [Build script](https://player.fkn.app/cadence/build.sh)
