@@ -20,7 +20,7 @@ describe('the package exports', () => {
         'app/index.js', 'app/assets/player.js', 'app/assets/libav.wasm', 'app/player.webmanifest', 'store/cover.webp', 'fkn.json',
         'dist/index.js', 'dist/cadence/index.js', 'dist/cadence-worker.js', 'src/lib/react/components/video-layer.tsx',
         'src/lib/assets/noto-sans-jp.otf',
-        'decoder/cadence-video.wasm', 'decoder/packets.c', 'decoder/avc.c', 'decoder/hevc.c', 'decoder/residual.c',
+        'decoder/cadence-video.wasm', 'decoder/packets.c', 'decoder/avc.c', 'decoder/avc-bin.c', 'decoder/hevc.c', 'decoder/residual.c',
         'decoder/build.sh', 'decoder/COPYING.LGPLv2.1', 'decoder/LICENSE.md', 'decoder/README.md',
       ]
       const excluded = [

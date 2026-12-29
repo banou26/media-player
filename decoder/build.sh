@@ -31,10 +31,12 @@ flags="-O3 -flto -msimd128 -mno-bulk-memory -mno-bulk-memory-opt -fvisibility=hi
   --extra-ldflags=-lwasi-emulated-signal
 make -j"${JOBS:-4}" libavcodec/libavcodec.a libavutil/libavutil.a
 
-for name in packets hevc residual avc; do
+objects=()
+for name in packets hevc residual avc avc-bin; do
   clang $flags -std=gnu17 -DHAVE_AV_CONFIG_H -I. -Wno-pointer-sign -c "$here/$name.c" -o "$name.o"
+  objects+=("$name.o")
 done
 # Linking with -flto pulls in extra C library imports. wasm-opt slows this decoder down.
-clang -O3 --no-wasm-opt -mexec-model=reactor packets.o hevc.o residual.o avc.o -Llibavcodec -Llibavutil -lavcodec -lavutil \
+clang -O3 --no-wasm-opt -mexec-model=reactor "${objects[@]}" -Llibavcodec -Llibavutil -lavcodec -lavutil \
   -lwasi-emulated-signal -lwasi-emulated-process-clocks -lm \
   -Wl,--lto-O3 -Wl,--gc-sections -Wl,--strip-all -Wl,--max-memory=1073741824 -Wl,-z,stack-size=2097152 -o "$dest"

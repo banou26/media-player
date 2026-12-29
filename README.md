@@ -605,10 +605,12 @@ or 128 compressed fragments from the current run when enabled. Only the enabled 
 starts a worker. When the player has already buffered more, a seek can supply a fresh run.
 On a backward seek, Cadence can reuse a buffered ending of up to 1440 pictures
 (about a minute at 24 fps) and 16 MiB of compressed video. If the ending exceeds
-either limit, the video can play at its original frame rate through that stretch.
+either limit or starts with a group that needs earlier pictures, playback can
+continue at the original frame rate through that stretch.
 
 The optional [decoder](decoder/README.md) supplies the original video planes for analysis.
-Update the worker and decoder together, including any copies hosted by your app.
+Update the worker and decoder together. If you copy them to your own server,
+give changed files new URLs so the browser loads both from the same build.
 When analysis falls behind, Cadence leaves that stretch of video at its original
 frame rate and resumes smoothing further ahead. The timeline shows the whole
 interval as original. Playback continues without skipping any of the film.

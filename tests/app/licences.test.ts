@@ -22,7 +22,7 @@ it('credits software, worker libraries and fonts from the built site', () => {
   expect(licences).toContain('GNU LESSER GENERAL PUBLIC LICENSE')
   expect(licences).toContain('https://github.com/banou26/libav-wasm/tree/v')
   expect(licences).toContain('FFmpeg 9.1 (Cadence)')
-  for (const file of ['ffmpeg-9.1.tar.xz', 'packets.c', 'avc.c', 'hevc.c', 'residual.c', 'build.sh', 'LICENSE.md', 'COPYING.LGPLv2.1']) {
+  for (const file of ['ffmpeg-9.1.tar.xz', 'packets.c', 'avc.c', 'avc-bin.c', 'hevc.c', 'residual.c', 'build.sh', 'LICENSE.md', 'COPYING.LGPLv2.1']) {
     expect(licences).toContain('https://player.fkn.app/cadence/' + file)
   }
   expect(licences).not.toContain('rvfc-polyfill')

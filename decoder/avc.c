@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
-/* H.264 quarter-sample, chroma and deblocking arithmetic as in FFmpeg.
+/* H.264 prediction, weighting and deblocking as in FFmpeg.
  * Copyright (c) 2000, 2001 Fabrice Bellard
  * Copyright (c) 2002-2004 Michael Niedermayer
  * Copyright (c) 2003-2010 Michael Niedermayer
@@ -19,6 +19,18 @@ static av_always_inline v128_t get_bytes(const uint8_t *p, int w) {
     return w == 8 ? wasm_v128_load64_zero(p) : wasm_v128_load32_zero(p);
 }
 
+/* At an integer position keep the original bytes and round just once
+ * when averaging the second prediction. */
+static av_always_inline void avc_copy(uint8_t *d, const uint8_t *s, ptrdiff_t stride, int h, int w, int avg) {
+    for (int j = 0; j < h; j++, d += stride, s += stride) {
+        v128_t v = w == 16 ? wasm_v128_load(s) : get_bytes(s, w);
+        if (avg) v = wasm_u8x16_avgr(v, w == 16 ? wasm_v128_load(d) : get_bytes(d, w));
+        if (w == 16) wasm_v128_store(d, v);
+        else if (w == 8) wasm_v128_store64_lane(d, v, 0);
+        else wasm_v128_store32_lane(d, v, 0);
+    }
+}
+
 static av_always_inline v128_t horizontal(const uint8_t *s, int x, int w) {
     const v128_t a = wasm_u16x8_extend_low_u8x16(get_bytes(s, w));
     if (!x) return wasm_i16x8_shl(a, 3);
@@ -34,6 +46,10 @@ static av_always_inline void write_chroma(uint8_t *d, v128_t v, int w, int avg) 
 }
 
 static av_always_inline void interpolate(uint8_t *d, const uint8_t *s, ptrdiff_t stride, int h, int x, int y, int w, int avg) {
+    if (!(x | y)) {
+        avc_copy(d, s, stride, h, w, avg);
+        return;
+    }
     if (!y) {
         for (int i = 0; i < h; i++) {
             const v128_t t = wasm_i16x8_add(horizontal(s + i * stride, x, w), wasm_i16x8_splat(4));
@@ -144,6 +160,12 @@ static av_noinline void qpel_block(uint8_t *dst, const uint8_t *src, ptrdiff_t s
 #define BLOCKS(w, x, y) \
     static void put_ ## w ## _ ## x ## y(uint8_t *d, const uint8_t *s, ptrdiff_t stride) { qpel_block(d, s, stride, w, x, y, 0); } \
     static void avg_ ## w ## _ ## x ## y(uint8_t *d, const uint8_t *s, ptrdiff_t stride) { qpel_block(d, s, stride, w, x, y, 1); }
+#define WHOLE(w) \
+    static void put_ ## w ## _00(uint8_t *d, const uint8_t *s, ptrdiff_t stride) { avc_copy(d, s, stride, w, w, 0); } \
+    static void avg_ ## w ## _00(uint8_t *d, const uint8_t *s, ptrdiff_t stride) { avc_copy(d, s, stride, w, w, 1); }
+WHOLE(8)
+WHOLE(16)
+#undef WHOLE
 FRACTIONS(BLOCKS, 8)
 FRACTIONS(BLOCKS, 16)
 #undef BLOCKS
@@ -154,13 +176,15 @@ void ff_h264qpel_init(H264QpelContext *c, int depth) {
 #define ASSIGN(w, x, y) \
     c->put_h264_qpel_pixels_tab[w == 8][4 * y + x] = put_ ## w ## _ ## x ## y; \
     c->avg_h264_qpel_pixels_tab[w == 8][4 * y + x] = avg_ ## w ## _ ## x ## y;
+    ASSIGN(8, 0, 0)
+    ASSIGN(16, 0, 0)
     FRACTIONS(ASSIGN, 8)
     FRACTIONS(ASSIGN, 16)
 #undef ASSIGN
 }
 #undef FRACTIONS
 
-/* H.264 inter luma edge filters and single-reference weights at 8 bits. */
+/* H.264 inter luma edge filters and prediction weights at 8 bits. */
 #include "libavcodec/h264dsp.h"
 #define ff_h264dsp_init scalar_dsp_init
 static void scalar_dsp_init(H264DSPContext *c, int depth, int chroma);
@@ -259,11 +283,37 @@ WEIGHT(8)
 WEIGHT(16)
 #undef WEIGHT
 
+/* Pair the two predictions for a signed dot product. The products,
+ * combined offset and rounding stay in 32 bits through the final shift. */
+AVC_INLINE void avc_biweight(uint8_t *d, uint8_t *s, ptrdiff_t stride, int h, int shift, int wd, int ws, int offset, int w) {
+    const v128_t weights = wasm_i32x4_splat((wd & 65535u) | (uint32_t)ws << 16);
+    const v128_t bias = wasm_i32x4_splat(((offset + 1) | 1) * (1 << shift));
+    for (int j = 0; j < h; j++, d += stride, s += stride) {
+        AVC_UNROLL for (int i = 0; i < w; i += 8) {
+            const v128_t a = wasm_u16x8_load8x8(d + i), b = wasm_u16x8_load8x8(s + i);
+            const v128_t lo = wasm_i16x8_shuffle(a, b, 0, 8, 1, 9, 2, 10, 3, 11);
+            const v128_t hi = wasm_i16x8_shuffle(a, b, 4, 12, 5, 13, 6, 14, 7, 15);
+            const v128_t x = wasm_i32x4_shr(wasm_i32x4_add(wasm_i32x4_dot_i16x8(lo, weights), bias), shift + 1);
+            const v128_t y = wasm_i32x4_shr(wasm_i32x4_add(wasm_i32x4_dot_i16x8(hi, weights), bias), shift + 1);
+            const v128_t pix = wasm_i16x8_narrow_i32x4(x, y);
+            wasm_v128_store64_lane(d + i, wasm_u8x16_narrow_i16x8(pix, pix), 0);
+        }
+    }
+}
+#define BIWEIGHT(w) static void avc_biweight_ ## w(uint8_t *d, uint8_t *s, ptrdiff_t stride, int h, int l, int a, int b, int o) { \
+    avc_biweight(d, s, stride, h, l, a, b, o, w); \
+}
+BIWEIGHT(8)
+BIWEIGHT(16)
+#undef BIWEIGHT
+
 void ff_h264dsp_init(H264DSPContext *c, int depth, int chroma) {
     scalar_dsp_init(c, depth, chroma);
     if (depth != 8 || chroma != 1) return;
     c->v_loop_filter_luma = avc_v;
     c->h_loop_filter_luma = avc_h;
+    c->biweight_pixels_tab[0] = avc_biweight_16;
+    c->biweight_pixels_tab[1] = avc_biweight_8;
     c->weight_pixels_tab[0] = avc_weight_16;
     c->weight_pixels_tab[1] = avc_weight_8;
 }
