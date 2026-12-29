@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { build, preview } from 'vite-plus'
 
-declare module 'vitest' {
+declare module 'vite-plus/test' {
   interface ProvidedContext {
     site: { root: string, url: string }
   }

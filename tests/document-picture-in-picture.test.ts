@@ -22,22 +22,22 @@ import { findChrome } from './find-chrome'
 const ROOT = join(import.meta.dirname, '..')
 const PAGE = 'tests/fixtures/document-picture-in-picture/index.html'
 
-declare global {
-  interface Window {
-    documentPictureInPicture?: {
-      window: (Window & typeof globalThis) | null
-      requestWindow: (size: { width: number, height: number }) => Promise<Window>
-    }
-    asked?: { width: number, height: number }
-    nextEpisode?: () => void
-    emotionSheet?: { insert: (rule: string) => void }
-    marked?: HTMLVideoElement
-    videoOnMount?: boolean
+// The fixture can remove the API, even when the DOM types declare it unconditionally.
+declare const window: {
+  documentPictureInPicture?: {
+    window: (Window & typeof globalThis) | null
+    requestWindow: (size?: { width?: number, height?: number }) => Promise<Window>
   }
+  asked?: { width?: number, height?: number }
+  nextEpisode?: () => void
+  emotionSheet?: { insert: (rule: string) => void }
+  marked?: HTMLVideoElement
+  videoOnMount?: boolean
 }
 
+// The bar moves before React binds the window's shortcuts. Wait for the button to reflect the move.
 const opened = (page: Page) => page.waitForFunction(
-  () => !!window.documentPictureInPicture?.window?.document.querySelector('.control-bar'),
+  () => !!window.documentPictureInPicture?.window?.document.querySelector('button.picture-in-picture[aria-pressed="true"]'),
   null,
   { timeout: 10_000 },
 )

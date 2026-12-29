@@ -38,7 +38,7 @@ it('does not go on loading what the browser cannot play', async () => {
   // or it may not start by itself
   await userEvent.click(document.body)
   const { container, getByRole } = await show({ input: new File(['no film'], 'Film.mp4') })
-  await expect.element(getByRole('alert')).toHaveTextContent('Could not play this source.')
+  await expect.element(getByRole('alert')).toHaveTextContent('Could not play this source. Try another file or link.')
   // the button tells it a moment after the ring
   await expect.element(getByRole('button', { name: 'Play', exact: true })).toBeVisible()
   const turning = () => [...container.querySelectorAll('div')].filter(one => getComputedStyle(one, '::after').animationName !== 'none')

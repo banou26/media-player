@@ -92,7 +92,7 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          # vite-plus 0.3.3 asks for ^20.19.0 || ^22.18.0 || >=24.11.0
+          # Vite+ 1.11.1 requires Node 22.18 or later on this release line.
           node-version: 22
           cache: npm
 
@@ -125,4 +125,5 @@ jobs:
           path: |
             tests/**/__screenshots__/
             .vitest-attachments/
+          include-hidden-files: true
           if-no-files-found: ignore

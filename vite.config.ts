@@ -149,6 +149,11 @@ export default defineConfig({
   // page is only ever opened by a test, or by FKN.
   optimizeDeps: {
     entries: ['index.html', 'src/embed.ts'],
+    // Vitest 5 leaves both React runtimes in the browser prebundle. Rolldown then inlines the production
+    // runtime's undefined jsxDEV into Emotion, so the first JSX element throws before a test can render it.
+    rolldownOptions: process.env.VITEST
+      ? { transform: { define: { 'process.env.NODE_ENV': '"test"' } } }
+      : undefined,
   },
   /**
    * Two kinds of project, because they prove different things.
@@ -159,6 +164,7 @@ export default defineConfig({
    * reacting to real events.
    */
   test: {
+    attachmentsDir: '.vitest-attachments',
     // Vitest gives a wait 1 s, a test 5 to 15 s and a hook 10 to 30 s, which a busy machine needs more than. What passes
     // waits for none of them
     expect: { poll: { timeout: 10_000 } },

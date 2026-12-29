@@ -132,7 +132,7 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^6.0.3",
-    "@vitest/browser-playwright": "4.1.11",
+    "@vitest/browser-playwright": "5.1.2",
     "buffer": "^6.0.3",
     "hls.js": "^1.6.16",
     "idb-keyval": "^6.3.0",
@@ -142,13 +142,13 @@
     "react-dom": "^19.0.0",
     "shx": "^0.3.4",
     "typescript": "^7.0.2",
-    "vite": "npm:@voidzero-dev/vite-plus-core@0.3.3",
-    "vite-plus": "0.3.3",
-    "vitest-browser-react": "^2.2.0"
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4001",
+    "vite-plus": "1.11.1",
+    "vitest-browser-react": "^2.3.0"
   },
   "overrides": {
-    "vite": "npm:@voidzero-dev/vite-plus-core@0.3.3",
-    "vitest": "4.1.11"
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4001",
+    "vitest": "5.1.2"
   },
   "repository": {
     "type": "git",

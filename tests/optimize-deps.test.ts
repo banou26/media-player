@@ -34,6 +34,9 @@ it('the scan a browser test run starts from has every package the pages of the a
       if (transformed.has(url) || url.includes('/node_modules/')) return
       transformed.add(url)
       await client.transformRequest(url)
+      // A URL module exports a string. Vite also links its raw asset for hot updates, but the page never
+      // imports that file as JavaScript (in particular, the decoder's WebAssembly has its own loader).
+      if (new URLSearchParams(url.split('?')[1]).has('url')) return
       const imported = (await client.moduleGraph.getModuleByUrl(url))?.importedModules ?? []
       await Promise.all([...imported].map((module) => transform(module.url)))
     }

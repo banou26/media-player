@@ -18,14 +18,15 @@ const installed = (pattern: RegExp): [string, LockEntry][] =>
 
 describe('the vite-plus toolchain is pinned as one release', () => {
   const vitePlus = lock.packages['node_modules/vite-plus'] as LockEntry
-  const core = `npm:@voidzero-dev/vite-plus-core@${vitePlus.version}`
+  const core = vitePlus.dependencies?.vite
 
   it('the vite alias names the core of the installed vite-plus, everywhere npm reads it', () => {
     expect(manifest.devDependencies['vite-plus']).toBe(vitePlus.version)
+    expect(core).toMatch(/^npm:@voidzero-dev\/vite-plus-core@\d/)
     expect(manifest.devDependencies.vite).toBe(core)
     expect(manifest.overrides.vite).toBe(core)
-    const vites = installed(/(^|\/)node_modules\/vite$/).map(([, entry]) => `${entry.name}@${entry.version}`)
-    expect(vites).toEqual([`@voidzero-dev/vite-plus-core@${vitePlus.version}`])
+    const vites = installed(/(^|\/)node_modules\/vite$/).map(([, entry]) => `npm:${entry.name}@${entry.version}`)
+    expect(vites).toEqual([core])
   })
 
   it('the vitest pin is the vitest vite-plus itself depends on', () => {
