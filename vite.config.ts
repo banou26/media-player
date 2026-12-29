@@ -1,5 +1,6 @@
 import type { Plugin } from 'vite-plus'
 
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 import { defineConfig, lazyPlugins } from 'vite-plus'
@@ -94,9 +95,14 @@ const browser = (engine: 'chromium' | 'firefox' | 'webkit' = 'chromium') => ({
  * index.html under that path's rules, so /assets/* would keep that page for a year under a script's address. It reads
  * 100 rules at most, so the smallest files go without.
  */
-const immutableAssets = (): Plugin => ({
-  name: 'player-immutable-assets',
+const siteAssets = (): Plugin => ({
+  name: 'player-site-assets',
   apply: (_, { command, mode }) => command === 'build' && mode !== 'package',
+  transformIndexHtml(html) {
+    // The handler has to precede the module and stylesheet it can recover.
+    const start = readFileSync(new URL('./scripts/site-start.js', import.meta.url), 'utf8')
+    return html.replace('</title>', () => `</title>\n    <script>\n${start}</script>`)
+  },
   generateBundle(_, bundle) {
     const size = (file: string) => {
       const output = bundle[file]
@@ -143,7 +149,7 @@ export default defineConfig({
     react({
       jsxImportSource: '@emotion/react',
     }),
-    immutableAssets(),
+    siteAssets(),
   ]),
   server: {
     fs: {
