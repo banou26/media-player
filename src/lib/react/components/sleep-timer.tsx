@@ -51,7 +51,7 @@ export const SleepTimerPage = ({ timer: { value, setValue }, onBack }: { timer: 
       selected={chosen.get(value) ?? value ?? undefined}
       onSelect={choose}
       onBack={onBack}
-      offLabel={format(LABELS.sleepOff)}
+      offLabel={format(LABELS.off)}
     />
   )
 }

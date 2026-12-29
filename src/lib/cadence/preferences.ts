@@ -1,6 +1,6 @@
-import type { CadenceChecks, CadenceMode } from '@banou/cadence'
+import type { CadenceChecks, CadenceMode, CadenceMotionBlur, CadencePictureRate } from '@banou/cadence'
 
-import { CADENCE_BUFFER_MS } from '@banou/cadence'
+import { CADENCE_BUFFER_MS, CADENCE_MOTION_BLURS, CADENCE_PICTURE_RATES } from '@banou/cadence'
 
 /** One viewer preference per origin. The optional title hint is never saved here. */
 export type Preferences = {
@@ -8,9 +8,13 @@ export type Preferences = {
   preset: Exclude<CadenceMode, object> | 'custom'
   checks: CadenceChecks
   bufferMs?: number
+  pictureRate?: CadencePictureRate
+  motionBlur?: CadenceMotionBlur
 }
 
 export const preference = 'media-player.cadence'
+export const defaultPictureRate = 60
+export const defaultMotionBlur = 'off'
 const key = preference + '.settings'
 const actions = ['edge', 'blob', 'stuck', 'torn', 'carried', 'dragged']
 const percentages = ['frameErrorPercent', 'shotErrorPercent', 'independentPercent', 'heldPercent', 'reversedPercent']
@@ -32,10 +36,9 @@ export const clampBufferMs = (value: number): number => {
 export const resolveBufferMs = (settings: Pick<Preferences, 'bufferMs'>): number =>
   isValidBufferMs(settings.bufferMs) ? settings.bufferMs : CADENCE_BUFFER_MS.default
 
-/** Concise worst-case 1080p60 RGBA8 decode/worker-to-page buffer estimate for a target window in ms. */
-export const estimateCadenceBuffer = (bufferMs: number): { frames: number, mib: number } => {
-  const ms = clampBufferMs(bufferMs)
-  const frames = Math.ceil(ms * 0.06)
+/** Approximate RGBA8 picture storage for the requested lead at normal playback speed. */
+export const estimateCadenceBuffer = (bufferMs: number, pictureRate: CadencePictureRate = defaultPictureRate): { frames: number, mib: number } => {
+  const frames = Math.ceil(clampBufferMs(bufferMs) * pictureRate / 1000)
   const mib = Math.round((frames * 1920 * 1080 * 4) / (1024 * 1024))
   return { frames, mib }
 }
@@ -51,6 +54,8 @@ export const readPreferences = (saved = stored()): Preferences => {
     if (typeof saved?.anime === 'boolean') result.anime = saved.anime
     if (['auto', 'strict', 'original', 'keep', 'custom'].includes(saved?.preset)) result.preset = saved.preset
     if (isValidBufferMs(saved?.bufferMs)) result.bufferMs = saved.bufferMs
+    if (CADENCE_PICTURE_RATES.includes(saved?.pictureRate)) result.pictureRate = saved.pictureRate
+    if (CADENCE_MOTION_BLURS.includes(saved?.motionBlur)) result.motionBlur = saved.motionBlur
     result.checks = Object.fromEntries(Object.entries(saved?.checks ?? {}).filter(([name, value]) => {
       if (actions.includes(name)) return value === 'skip' || value === 'shot' || value === 'keep'
       if (name === 'fallback' || name === 'dragEverywhere') return typeof value === 'boolean'

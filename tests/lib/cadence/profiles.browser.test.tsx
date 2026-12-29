@@ -9,6 +9,7 @@ import { useCadence } from '../../../src/lib/cadence'
 import { MediaPlayer } from '../../../src/lib'
 import { playerAssets } from '../../../src/asset-urls'
 import { preference } from '../../../src/lib/cadence/preferences'
+import { LabelsProvider } from '../../../src/lib/react/labels'
 
 type Decision = { start: number, end: number, converted: boolean, reason: string, independentPercent?: number }
 
@@ -17,29 +18,35 @@ const mocks = vi.hoisted(() => {
   const stopOther = vi.fn()
   const outputAnime = vi.fn()
   const mode = vi.fn()
+  const setPictureRate = vi.fn()
+  const setMotionBlur = vi.fn()
   const setBufferMs = vi.fn((ms: number) => { state.bufferMs = ms })
   const defaultDecisions: Decision[] = [
     { start: 0, end: 15, converted: false, reason: '2.18% independent motion' },
     { start: 15, end: 18, converted: true, reason: 'moved' },
   ]
-  const state = { decisions: defaultDecisions, bufferMs: 300 }
-  const anime = vi.fn((options?: { bufferMs?: number }) => {
+  const state = { decisions: defaultDecisions, bufferMs: 300, motion: true }
+  const anime = vi.fn((options?: { bufferMs?: number, pictureRate?: number, motionBlur?: string }) => {
     state.bufferMs = options?.bufferMs ?? 300
     return {
       onOutput: outputAnime,
       destroy: stopAnime,
       setMode: mode,
       setBufferMs,
+      setPictureRate: state.motion ? setPictureRate : undefined,
+      setMotionBlur: state.motion ? setMotionBlur : undefined,
       stats: () => ({ visible: false, bufferMs: state.bufferMs }),
       decisions: () => state.decisions,
     }
   })
   const other = vi.fn(() => ({ onOutput: vi.fn(), destroy: stopOther }))
-  return { anime, other, stopAnime, stopOther, outputAnime, mode, setBufferMs, state, defaultDecisions }
+  return { anime, other, stopAnime, stopOther, outputAnime, mode, setBufferMs, setPictureRate, setMotionBlur, state, defaultDecisions }
 })
 vi.mock('@banou/cadence', () => ({
   attachCadence: mocks.anime,
   CADENCE_BUFFER_MS: { min: 100, default: 300, max: 1000 },
+  CADENCE_PICTURE_RATES: [30, 36, 40, 48, 60, 120],
+  CADENCE_MOTION_BLURS: ['off', 'light', 'sphinx30'],
 }))
 vi.mock('../../../src/lib/flyhigh', () => ({ attachFlyHigh: mocks.other }))
 
@@ -80,6 +87,12 @@ const Player = ({
 }
 
 const get = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
+const control = (name: string) => get<HTMLSelectElement>(`.cadence select[aria-label="${name}"]`)
+const choose = (name: string, value: string) => {
+  const select = control(name)
+  select.value = value
+  select.dispatchEvent(new Event('change', { bubbles: true }))
+}
 const click = async (selector: string) => {
   await expect.poll(() => !!get(selector)).toBe(true)
   get(selector).click()
@@ -95,6 +108,7 @@ const setInput = (el: HTMLInputElement, value: string) => {
 afterEach(() => {
   mocks.state.decisions = mocks.defaultDecisions
   mocks.state.bufferMs = 300
+  mocks.state.motion = true
   clear()
   vi.restoreAllMocks()
   vi.clearAllMocks()
@@ -115,6 +129,129 @@ it('offers only Cadence when the host supplies no FlyHigh assets', async () => {
     expect(view.container.textContent).not.toContain('FlyHigh')
   } finally { await view.unmount() }
 })
+
+it('lets the viewer choose frame rate and motion blur before enabling Cadence', async () => {
+  clear()
+  const key = preference + '.settings'
+  localStorage.setItem(key, JSON.stringify({ preset: 'custom', checks: { edgeDepth: 9 }, bufferMs: 500 }))
+  const view = await render(<Settings />)
+  try {
+    const rate = control('Frame rate')
+    const blur = control('Motion blur')
+    expect([...rate.options].map(o => o.text)).toEqual(['30 fps', '36 fps', '40 fps', '48 fps', '60 fps', '120 fps'])
+    expect([...blur.options].map(o => o.text)).toEqual(['Off', 'Light', 'Sphinx 30 ms'])
+    expect([rate.value, blur.value]).toEqual(['60', 'off'])
+    choose('Frame rate', '120')
+    await click('.cadence button.disclosure')
+    const estimate = () => get('[data-cadence-buffer-estimate]')?.textContent
+    await expect.poll(estimate).toBe('About 60 frames ahead at 120 fps · 475 MiB at 1080p (1×)')
+    choose('Motion blur', 'sphinx30')
+    const saved = () => JSON.parse(localStorage.getItem(key)!)
+    await expect.poll(saved).toEqual({
+      preset: 'custom', checks: { edgeDepth: 9 }, bufferMs: 500, pictureRate: 120, motionBlur: 'sphinx30',
+    })
+    await click('.cadence button.reset')
+    await expect.poll(() => control('Interpolation').value).toBe('auto')
+    await click('[data-cadence-buffer-reset]')
+    await expect.poll(estimate).toBe('About 36 frames ahead at 120 fps · 285 MiB at 1080p (1×)')
+    expect(saved()).toEqual({ preset: 'auto', checks: {}, pictureRate: 120, motionBlur: 'sphinx30' })
+    choose('Frame rate', '60')
+    await expect.poll(saved).toEqual({ preset: 'auto', checks: {}, motionBlur: 'sphinx30' })
+    choose('Motion blur', 'off')
+    await expect.poll(saved).toEqual({ preset: 'auto', checks: {} })
+    expect(mocks.anime).not.toHaveBeenCalled()
+  } finally { await view.unmount() }
+})
+
+it('translates the motion controls without translating the saved choices', async () => {
+  clear()
+  const view = await render(<LabelsProvider language="fr"><Settings /></LabelsProvider>)
+  try {
+    await expect.poll(() => control('Flou de mouvement')?.options[1]?.text).toBe('Léger')
+    expect(control('Fréquence d’images').value).toBe('60')
+    choose('Flou de mouvement', 'light')
+    await expect.poll(() => JSON.parse(localStorage.getItem(preference + '.settings')!).motionBlur).toBe('light')
+    await view.rerender(<LabelsProvider language="ja"><Settings /></LabelsProvider>)
+    await expect.poll(() => control('モーションブラー')?.value).toBe('light')
+    expect(control('フレームレート').value).toBe('60')
+  } finally { await view.unmount() }
+})
+
+it('hides the controls for an attached renderer without live motion settings', async () => {
+  clear()
+  mocks.state.motion = false
+  localStorage.setItem(preference + '.settings', JSON.stringify({ pictureRate: 120, motionBlur: 'light' }))
+  const source = await input()
+  const view = await render(<Player anime source={source} />)
+  try {
+    await click('.settings')
+    await click('[role=switch][aria-label=Cadence]')
+    await expect.poll(() => mocks.anime.mock.calls.length).toBe(1)
+    await click('.layer-open')
+    await click('.cadence button.disclosure')
+    expect(control('Interpolation').value).toBe('auto')
+    expect(control('Frame rate')).toBeNull()
+    expect(control('Motion blur')).toBeNull()
+    expect(get('[data-cadence-buffer-estimate]').textContent).toContain('18 frames ahead at 60 fps')
+  } finally { await view.unmount() }
+})
+
+it('updates only the requested motion control on the same running renderer, including host changes', async () => {
+  clear()
+  const source = await input()
+  const changes: PlayerSettings[] = []
+  const hostProfile = { preset: 'custom', checks: { edgeDepth: 8 }, pictureRate: 36, motionBlur: 'light' }
+  const Kept = ({ profile }: { profile?: PlayerSettings['cadence'] }) => {
+    const kept = {
+      settings: { videoLayer: preference, cadence: profile },
+      onSettingsChange: (change: PlayerSettings) => changes.push(change),
+    }
+    const layer = useMockLayer(assets, true, kept)
+    return <MediaPlayer {...source} {...playerAssets} {...kept} thumbnailsEnabled={false} readsDownload videoLayer={layer} />
+  }
+  const view = await render(<Kept profile={hostProfile} />)
+  try {
+    await expect.poll(() => mocks.anime.mock.calls.length, { timeout: 10_000 }).toBe(1)
+    expect(mocks.anime).toHaveBeenCalledWith(expect.objectContaining({ pictureRate: 36, motionBlur: 'light' }))
+    const video = get<HTMLVideoElement>('video')
+    const canvas = get('[data-video-layer]')
+    const src = video.currentSrc
+    await click('.settings')
+    await click('.layer-open')
+    await expect.poll(() => control('Frame rate')?.value).toBe('36')
+    expect(control('Motion blur').value).toBe('light')
+    choose('Frame rate', '48')
+    await expect.poll(() => mocks.setPictureRate.mock.calls).toEqual([[48]])
+    expect(mocks.setMotionBlur).not.toHaveBeenCalled()
+    choose('Motion blur', 'sphinx30')
+    await expect.poll(() => mocks.setMotionBlur.mock.calls).toEqual([['sphinx30']])
+    expect(changes).toEqual([
+      { cadence: { ...hostProfile, pictureRate: 48 } },
+      { cadence: { ...hostProfile, pictureRate: 48, motionBlur: 'sphinx30' } },
+    ])
+    expect(localStorage.getItem(preference + '.settings')).toBeNull()
+    await view.rerender(<Kept profile={JSON.parse(JSON.stringify(changes[1]!.cadence))} />)
+    expect(mocks.setPictureRate).toHaveBeenCalledOnce()
+    expect(mocks.setMotionBlur).toHaveBeenCalledOnce()
+    await view.rerender(<Kept profile={{ ...hostProfile, pictureRate: 40, motionBlur: 'sphinx30' }} />)
+    await expect.poll(() => mocks.setPictureRate.mock.calls).toEqual([[48], [40]])
+    expect(mocks.setMotionBlur).toHaveBeenCalledOnce()
+    expect(mocks.mode).not.toHaveBeenCalled()
+    expect(mocks.setBufferMs).not.toHaveBeenCalled()
+    await view.rerender(<Kept />)
+    await expect.poll(() => control('Frame rate').value).toBe('60')
+    expect(control('Motion blur').value).toBe('off')
+    expect(mocks.setPictureRate.mock.lastCall).toEqual([60])
+    expect(mocks.setMotionBlur.mock.lastCall).toEqual(['off'])
+    expect(changes).toHaveLength(2)
+    expect(mocks.anime).toHaveBeenCalledOnce()
+    expect(mocks.stopAnime).not.toHaveBeenCalled()
+    expect(get('[data-video-layer]')).toBe(canvas)
+    expect(get('video')).toBe(video)
+    expect(video.currentSrc).toBe(src)
+    expect(video.playbackRate).toBe(1)
+  } finally { await view.unmount() }
+}, 20_000)
 
 it('keeps a saved edge depth of 8 and shows the 16 px default after clearing or resetting it', async () => {
   clear()
@@ -228,7 +365,7 @@ it('switches profiles without restarting, restores the live hint and adjusts che
     const select = get<HTMLSelectElement>('select[aria-label=Interpolation]')
     select.value = 'custom'
     select.dispatchEvent(new Event('change', { bubbles: true }))
-    await expect.poll(() => document.querySelectorAll('.cadence select').length).toBe(7)
+    await expect.poll(() => !!control('Reversed motion')).toBe(true)
     expect(get('.cadence')?.textContent).toContain('Higher limits can move drawings that should stay still.')
     expect(get('.cadence')?.textContent).not.toContain('Applies to new scans')
     // Cadence has it on unless it is told otherwise
@@ -438,7 +575,7 @@ it('floats Anime info popover outside menu layout without reflow or clipping acr
       const menu = get('.popover.layer-settings')
       const playerBox = menu.closest('[data-fullscreen], .control-bar')?.parentElement ?? container
       const beforeMenu = menu.getBoundingClientRect()
-      const beforeScroll = menu.scrollHeight
+      const beforeScroll = get('.cadence').scrollHeight
       const info = get<HTMLButtonElement>('[aria-label="About Anime"]')
       const infoRect = info.getBoundingClientRect()
 
@@ -452,7 +589,7 @@ it('floats Anime info popover outside menu layout without reflow or clipping acr
       const afterMenu = menu.getBoundingClientRect()
       expect(afterMenu.top).toBe(beforeMenu.top)
       expect(afterMenu.height).toBe(beforeMenu.height)
-      expect(menu.scrollHeight).toBe(beforeScroll)
+      expect(get('.cadence').scrollHeight).toBe(beforeScroll)
 
       const tipRect = tip.getBoundingClientRect()
       const boxRect = playerBox.getBoundingClientRect()
@@ -562,7 +699,7 @@ it('resizes playback buffer live via slider or whole-ms input without restarting
     const select = get<HTMLSelectElement>('select[aria-label=Interpolation]')
     select.value = 'custom'
     select.dispatchEvent(new Event('change', { bubbles: true }))
-    await expect.poll(() => document.querySelectorAll('.cadence select').length).toBe(7)
+    await expect.poll(() => !!control('Reversed motion')).toBe(true)
     const frameError = get<HTMLInputElement>('input[aria-label="Frame error"]')
     setInput(frameError, '4')
     await expect.poll(() => JSON.parse(localStorage.getItem(preference + '.settings')!).checks.frameErrorPercent).toBe(4)
@@ -585,7 +722,7 @@ it('resizes playback buffer live via slider or whole-ms input without restarting
   }
 }, 20000)
 
-it('hides Advanced buffer UI for FlyHigh and restores persisted bufferMs across profile switch and remount', async () => {
+it('keeps frame rate, blur and buffer across FlyHigh and remount without applying them to FlyHigh', async () => {
   clear()
   const source = await input()
   let view = await render(<Player anime source={source} />)
@@ -595,6 +732,10 @@ it('hides Advanced buffer UI for FlyHigh and restores persisted bufferMs across 
     await click('.settings')
     await click('[role=switch][aria-label=Cadence]')
     await click('.layer-open')
+    choose('Frame rate', '36')
+    await expect.poll(() => mocks.setPictureRate.mock.lastCall).toEqual([36])
+    choose('Motion blur', 'light')
+    await expect.poll(() => mocks.setMotionBlur.mock.lastCall).toEqual(['light'])
     await click('.cadence button.disclosure')
     setInput(get<HTMLInputElement>('.cadence input[aria-label="Playback buffer"]'), '550')
     await expect.poll(() => mocks.state.bufferMs).toBe(550)
@@ -603,10 +744,14 @@ it('hides Advanced buffer UI for FlyHigh and restores persisted bufferMs across 
     await expect.poll(() => mocks.other.mock.calls.length).toBe(1)
     expect(document.querySelector('.cadence button.disclosure')).toBeNull()
     expect(document.querySelector('.cadence input[aria-label="Playback buffer"]')).toBeNull()
+    expect(control('Frame rate')).toBeNull()
+    expect(control('Motion blur')).toBeNull()
 
     await click('[role=switch][aria-label=Anime]')
     await expect.poll(() => mocks.anime.mock.calls.length).toBe(2)
-    expect(mocks.anime).toHaveBeenLastCalledWith(expect.objectContaining({ bufferMs: 550 }))
+    expect(mocks.anime).toHaveBeenLastCalledWith(expect.objectContaining({ bufferMs: 550, pictureRate: 36, motionBlur: 'light' }))
+    expect(control('Frame rate').value).toBe('36')
+    expect(control('Motion blur').value).toBe('light')
   } finally {
     await view.unmount()
   }
@@ -618,7 +763,7 @@ it('hides Advanced buffer UI for FlyHigh and restores persisted bufferMs across 
     await click('.settings')
     await click('[role=switch][aria-label=Cadence]')
     await expect.poll(() => mocks.anime.mock.calls.length).toBe(3)
-    expect(mocks.anime).toHaveBeenLastCalledWith(expect.objectContaining({ bufferMs: 550 }))
+    expect(mocks.anime).toHaveBeenLastCalledWith(expect.objectContaining({ bufferMs: 550, pictureRate: 36, motionBlur: 'light' }))
   } finally {
     await view.unmount()
   }
@@ -639,6 +784,17 @@ it('supports keyboard controls and avoids horizontal overflow in a narrow 320x22
     await click('.layer-open')
 
     const menu = get('.popover.layer-settings')
+    const rate = control('Frame rate')
+    const blur = control('Motion blur')
+    expect(rate.getBoundingClientRect().width).toBe(blur.getBoundingClientRect().width)
+    rate.focus()
+    await userEvent.keyboard('{ArrowUp}')
+    await expect.poll(() => rate.value).toBe('48')
+    await userEvent.keyboard('{Tab}')
+    expect(document.activeElement).toBe(blur)
+    await userEvent.keyboard('{ArrowDown}')
+    await expect.poll(() => blur.value).toBe('light')
+    expect(video.playbackRate).toBe(1)
     const disclosure = get<HTMLButtonElement>('.cadence button.disclosure')
     disclosure.focus()
     await userEvent.keyboard('{Enter}')
@@ -663,7 +819,11 @@ it('supports keyboard controls and avoids horizontal overflow in a narrow 320x22
     expect(narrowEstimate.querySelector('.nowrap')!.getClientRects()).toHaveLength(1)
     const menuRect = menu.getBoundingClientRect()
     expect(menu.scrollWidth).toBeLessThanOrEqual(menu.clientWidth + 1)
+    const scroller = get('.cadence')
+    expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth + 1)
     for (const el of [
+      rate,
+      blur,
       disclosure,
       slider,
       numberInput,
@@ -702,6 +862,7 @@ it('keeps sticky back header opaque over scrolled rows in Advanced and Custom an
 
       const menu = get('.popover.layer-settings')
       const back = get<HTMLButtonElement>('.popover.layer-settings button.back')
+      const scroller = get('.cadence')
       const select = get<HTMLSelectElement>('select[aria-label=Interpolation]')
       select.value = 'keep'
       select.dispatchEvent(new Event('change', { bubbles: true }))
@@ -732,15 +893,17 @@ it('keeps sticky back header opaque over scrolled rows in Advanced and Custom an
       expect(chevronRect.width).toBeLessThanOrEqual(18)
       expect(chevronRect.height).toBeLessThanOrEqual(18)
 
-      // Menu overflows vertically and allows wheel scrolling (no preventDefault)
-      expect(menu.scrollHeight).toBeGreaterThan(menu.clientHeight + 10)
+      // Keep tab stops in a separate scroll area so the header can never cover them.
+      expect(scroller.getBoundingClientRect().top).toBeGreaterThanOrEqual(back.getBoundingClientRect().bottom - 1)
+      expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight + 10)
       const wheelEvent = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 120 })
-      menu.dispatchEvent(wheelEvent)
+      scroller.dispatchEvent(wheelEvent)
       expect(wheelEvent.defaultPrevented).toBe(false)
 
       const assertHeaderOnTop = async (scrollTop: number) => {
-        menu.scrollTop = scrollTop
+        scroller.scrollTop = scrollTop
         await new Promise((r) => requestAnimationFrame(() => r(undefined)))
+        expect(scroller.scrollTop).toBeGreaterThan(0)
         const menuRect = menu.getBoundingClientRect()
         const backRect = back.getBoundingClientRect()
         expect(Math.round(backRect.top)).toBe(Math.round(menuRect.top))
@@ -755,13 +918,13 @@ it('keeps sticky back header opaque over scrolled rows in Advanced and Custom an
 
       // Scroll mid-way so the Cadence row sits at the top edge, and all the way down
       await assertHeaderOnTop(44)
-      await assertHeaderOnTop(menu.scrollHeight)
+      await assertHeaderOnTop(scroller.scrollHeight)
 
       // Tab forward from back button through buffer controls and Shift+Tab back up without slipping under sticky header
-      menu.scrollTop = 0
+      scroller.scrollTop = 0
       back.focus()
       const visited: HTMLElement[] = []
-      const targets: HTMLElement[] = [numberInput, slider, resetButton]
+      const targets: HTMLElement[] = [control('Frame rate'), control('Motion blur'), numberInput, slider, resetButton]
       for (let i = 0; i < 12; i++) {
         await userEvent.keyboard('{Tab}')
         const active = document.activeElement as HTMLElement | null
@@ -786,7 +949,7 @@ it('keeps sticky back header opaque over scrolled rows in Advanced and Custom an
         await userEvent.keyboard('{Shift>}{Tab}{/Shift}')
         const active = document.activeElement as HTMLElement | null
         if (!active) break
-        if (active === select || active === disclosure || active === animeSwitch) {
+        if (active === select || active === disclosure || active === animeSwitch || targets.includes(active)) {
           await new Promise((r) => requestAnimationFrame(() => r(undefined)))
           const menuRect = menu.getBoundingClientRect()
           const backRect = back.getBoundingClientRect()
@@ -799,8 +962,8 @@ it('keeps sticky back header opaque over scrolled rows in Advanced and Custom an
       expect(document.activeElement).toBe(animeSwitch)
 
       // Pointer reachability after scrolling to bottom in Advanced
-      const { menuRect, backRect } = await assertHeaderOnTop(menu.scrollHeight)
-      for (const control of [numberInput, slider, resetButton]) {
+      const { menuRect, backRect } = await assertHeaderOnTop(scroller.scrollHeight)
+      for (const control of targets) {
         control.scrollIntoView({ block: 'nearest' })
         await new Promise((r) => requestAnimationFrame(() => r(undefined)))
         const rect = control.getBoundingClientRect()
@@ -814,9 +977,9 @@ it('keeps sticky back header opaque over scrolled rows in Advanced and Custom an
       // Custom mode + Advanced open: scroll mid-way and bottom, confirm header stays opaque on top and resets remain unobstructed
       select.value = 'custom'
       select.dispatchEvent(new Event('change', { bubbles: true }))
-      await expect.poll(() => document.querySelectorAll('.cadence select').length).toBe(7)
+      await expect.poll(() => !!control('Reversed motion')).toBe(true)
       await assertHeaderOnTop(180)
-      const customBottom = await assertHeaderOnTop(menu.scrollHeight)
+      const customBottom = await assertHeaderOnTop(scroller.scrollHeight)
       const resetChecks = [...document.querySelectorAll<HTMLButtonElement>('.cadence button.reset')]
         .find((el) => el.textContent === 'Reset Cadence checks')!
       resetChecks.scrollIntoView({ block: 'nearest' })

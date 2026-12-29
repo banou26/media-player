@@ -73,6 +73,39 @@ it('rejects non-integer and out-of-range bufferMs values without discarding vali
   }
 })
 
+it('round trips every motion preference without tying it to a preset or buffer', () => {
+  const store = new Map<string, string>()
+  vi.stubGlobal('localStorage', { getItem: (key: string) => store.get(key), setItem: (key: string, value: string) => store.set(key, value) })
+  for (const pictureRate of [30, 36, 40, 48, 60, 120] as const) {
+    for (const motionBlur of ['off', 'light', 'sphinx30'] as const) {
+      const chosen = { preset: 'custom' as const, checks: { edgeDepth: 12 }, bufferMs: 550, pictureRate, motionBlur }
+      savePreferences(chosen)
+      expect(readPreferences()).toEqual(chosen)
+    }
+  }
+})
+
+it('ignores invalid rate and blur settings independently, including values of the wrong type', () => {
+  const profile = { preset: 'strict', checks: { heldPercent: 0 } }
+  for (const pictureRate of [0, -1, 24, 60.01, 90, 240, NaN, Infinity, '60', true, null, [48]]) {
+    const kept = { ...profile, motionBlur: 'sphinx30' }
+    expect(readPreferences({ ...kept, pictureRate })).toEqual(kept)
+  }
+  for (const motionBlur of ['sphinx', 'sphinx48', 'film', 'Light', 'constructor', 0.25, ['light'], true, null]) {
+    const kept = { ...profile, pictureRate: 48 }
+    expect(readPreferences({ ...kept, motionBlur })).toEqual(kept)
+  }
+})
+
+it('estimates the chosen number of pictures at normal speed, rounding up only the final count', () => {
+  expect(estimateCadenceBuffer(300, 30)).toEqual({ frames: 9, mib: 71 })
+  expect(estimateCadenceBuffer(300, 36)).toEqual({ frames: 11, mib: 87 })
+  expect(estimateCadenceBuffer(300, 40)).toEqual({ frames: 12, mib: 95 })
+  expect(estimateCadenceBuffer(300, 48)).toEqual({ frames: 15, mib: 119 })
+  expect(estimateCadenceBuffer(300, 60)).toEqual(estimateCadenceBuffer(300))
+  expect(estimateCadenceBuffer(300, 120)).toEqual({ frames: 36, mib: 285 })
+})
+
 it('clamps out-of-range bufferMs and estimates frames and memory', () => {
   expect(clampBufferMs(50)).toBe(CADENCE_BUFFER_MS.min)
   expect(clampBufferMs(275.6)).toBe(276)

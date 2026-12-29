@@ -6,7 +6,7 @@ import type { MediaPlayerOptions } from '../react/video-player'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { attachCadence } from '@banou/cadence'
 import { attachFlyHigh } from '../flyhigh'
-import { animeProfile, preference, readPreferences, resolveBufferMs, savePreferences } from './preferences'
+import { animeProfile, defaultMotionBlur, defaultPictureRate, preference, readPreferences, resolveBufferMs, savePreferences } from './preferences'
 import { describeCadenceReason } from './reason'
 import { CadenceSettings } from './settings'
 
@@ -29,8 +29,8 @@ export const useCadence = (
 ): SwitchableLayer => {
   const profile = kept.settings?.cadence
   const [settings, setSettings] = useState(() => readPreferences(profile))
+  const [motionSupported, setMotionSupported] = useState(true)
   useEffect(() => {
-    if (!profile) return
     const next = readPreferences(profile)
     // what comes back from the app is mostly what was just chosen here, and the same profile must not start the analysis again
     setSettings((now) => JSON.stringify(readPreferences(now)) === JSON.stringify(next) ? now : next)
@@ -38,23 +38,27 @@ export const useCadence = (
   const isAnime = !flyHigh || animeProfile(settings, anime)
   const mode = settings.preset === 'custom' ? settings.checks : settings.preset
   const bufferMs = resolveBufferMs(settings)
-  const selected = useRef(mode)
-  const selectedBufferMs = useRef(bufferMs)
+  const { pictureRate = defaultPictureRate, motionBlur = defaultMotionBlur } = settings
+  const selected = useRef({ mode, bufferMs, pictureRate, motionBlur })
   const active = useRef<Session | undefined>(undefined)
   useLayoutEffect(() => {
-    selected.current = mode
-    active.current?.slowHevc()
-    active.current?.cadence?.setMode(mode)
-  }, [mode])
-  useLayoutEffect(() => {
-    selectedBufferMs.current = bufferMs
-    active.current?.cadence?.setBufferMs(bufferMs)
-  }, [bufferMs])
+    const previous = selected.current
+    selected.current = { mode, bufferMs, pictureRate, motionBlur }
+    const cadence = active.current?.cadence
+    if (!cadence) return
+    if (JSON.stringify(previous.mode) !== JSON.stringify(mode)) {
+      active.current?.slowHevc()
+      cadence.setMode(mode)
+    }
+    if (previous.bufferMs !== bufferMs) cadence.setBufferMs(bufferMs)
+    if (previous.pictureRate !== pictureRate) cadence.setPictureRate?.(pictureRate)
+    if (previous.motionBlur !== motionBlur) cadence.setMotionBlur?.(motionBlur)
+  }, [mode, bufferMs, pictureRate, motionBlur])
   const mount = useCallback<VideoLayer>(({ video, canvas }) => {
     let message = 'Waiting for analysis'
     const cadence = isAnime
       ? attachCadence({
-        video, canvas, workerUrl, decoderUrl, mode: selected.current, bufferMs: selectedBufferMs.current,
+        video, canvas, workerUrl, decoderUrl, ...selected.current,
         onEvent: (event) => {
           if (event.type === 'original') message = event.reason
           if (event.type === 'ready') message = 'Checking motion'
@@ -99,6 +103,7 @@ export const useCadence = (
       renderer.destroy()
     }
     if (!cadence) return { onOutput: renderer.onOutput, destroy }
+    setMotionSupported(typeof cadence.setPictureRate === 'function' && typeof cadence.setMotionBlur === 'function')
     video.addEventListener('timeupdate', slowHevc)
     // some shots take ten times as long as others, and those come close together
     return {
@@ -120,7 +125,8 @@ export const useCadence = (
   return {
     label: 'Cadence', preference, mount, renderer: isAnime ? 'cadence' : 'flyhigh',
     available: typeof navigator !== 'undefined' && !!navigator.gpu && typeof OffscreenCanvas !== 'undefined',
-    settings: <CadenceSettings settings={settings} anime={isAnime} chooseProfile={!!flyHigh} status={status} timeline={timeline}
+    settings: <CadenceSettings settings={settings} anime={isAnime} chooseProfile={!!flyHigh} motionSupported={motionSupported}
+      status={status} timeline={timeline}
       update={(next) => {
         setSettings(next)
         if (kept.onSettingsChange) kept.onSettingsChange({ cadence: next })

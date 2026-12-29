@@ -99,6 +99,18 @@ export const playWidget = async (root, { entry, protocol }, contents) => {
     // by the clock, since FKN's frame is out of view and gets no animation frames
     await fkn.waitForFunction(() => JSON.parse(window.file).values.normalizeVolume === false, undefined, { polling: 100 })
     assert.deepEqual(await fkn.evaluate(() => JSON.parse(window.file)), { file: 'theirs', values: { subtitleSize: 1.5, normalizeVolume: false } })
+    await frame.locator('.layer-open').click()
+    const rate = frame.getByRole('combobox', { name: 'Frame rate' })
+    const blur = frame.getByRole('combobox', { name: 'Motion blur' })
+    assert.deepEqual([await rate.inputValue(), await blur.inputValue()], ['60', 'off'])
+    await rate.selectOption('48')
+    await blur.selectOption('sphinx30')
+    await fkn.waitForFunction(() => JSON.parse(window.file).values.cadence?.motionBlur === 'sphinx30', undefined, { polling: 100 })
+    assert.deepEqual(await fkn.evaluate(() => JSON.parse(window.file).values.cadence), {
+      preset: 'auto', checks: {}, pictureRate: 48, motionBlur: 'sphinx30',
+    })
+    await frame.locator('.layer-settings .back').click()
+    assert.equal(await frame.getByRole('switch', { name: 'Cadence', exact: true }).getAttribute('aria-checked'), 'false')
     // the first closes the menu, the second is of no use to the player
     await page.keyboard.press('Escape')
     await page.keyboard.press('Escape')

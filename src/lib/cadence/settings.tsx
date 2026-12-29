@@ -2,15 +2,17 @@
 import type { CadenceAction, CadenceCheck, CadenceChecks, CadenceDecision } from '@banou/cadence'
 import type { Preferences } from './preferences'
 
-import { CADENCE_BUFFER_MS } from '@banou/cadence'
+import { CADENCE_BUFFER_MS, CADENCE_MOTION_BLURS, CADENCE_PICTURE_RATES } from '@banou/cadence'
 import { css } from '@emotion/react'
 import { ChevronDown, ChevronRight, Info } from 'lucide-react'
-import { clampBufferMs, estimateCadenceBuffer, resolveBufferMs } from './preferences'
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
+import { LABELS } from '../labels'
+import { useLabels } from '../react/labels'
 import { usePlayerWindow } from '../react/player-window'
 import { TooltipLayerContext } from '../react/tooltip-layer'
+import { clampBufferMs, defaultMotionBlur, defaultPictureRate, estimateCadenceBuffer, resolveBufferMs } from './preferences'
 
 const style = css`
   &.cadence {
@@ -20,11 +22,15 @@ const style = css`
     box-sizing: border-box;
     color-scheme: dark;
     font-size: 13px;
-    flex-shrink: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 4px;
     min-width: 0;
   }
   .row, .pair { display: flex; gap: 6px; align-items: center; }
   .row { justify-content: space-between; min-height: 36px; }
+  .motion { white-space: normal; overflow-wrap: anywhere; }
+  .motion select { width: min(144px, 56%); flex-shrink: 0; font-variant-numeric: tabular-nums; }
   .pair { justify-content: start; }
   button, select, input { color: inherit; font: inherit; border-radius: 5px; }
   button, select { cursor: pointer; }
@@ -134,6 +140,7 @@ type Props = {
   settings: Preferences
   anime: boolean
   chooseProfile?: boolean
+  motionSupported: boolean
   status: () => string | undefined
   timeline?: () => TimelineSnapshot
   update: (settings: Preferences) => void
@@ -379,15 +386,19 @@ const AnimeInfoTip = () => {
 }
 
 /** The viewer can edit both profiles while the layer is off. A blank percentage restores that check's default. */
-export const CadenceSettings = ({ settings, anime, chooseProfile = true, status, timeline, update }: Props) => {
+export const CadenceSettings = ({ settings, anime, chooseProfile = true, motionSupported, status, timeline, update }: Props) => {
+  const { format } = useLabels()
   const { preset, checks: limits } = settings
+  const pictureRate = motionSupported ? settings.pictureRate ?? defaultPictureRate : defaultPictureRate
+  const motionBlur = settings.motionBlur ?? defaultMotionBlur
+  const blurLabels = { off: format(LABELS.off), light: format(LABELS.lightBlur), sphinx30: 'Sphinx 30 ms' }
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const advancedId = useId()
   const bufferInputId = useId()
   const bufferMs = resolveBufferMs(settings)
   const [bufferDraft, setBufferDraft] = useState(() => String(bufferMs))
   useEffect(() => { setBufferDraft(String(bufferMs)) }, [bufferMs])
-  const estimate = estimateCadenceBuffer(bufferMs)
+  const estimate = estimateCadenceBuffer(bufferMs, pictureRate)
   const commitBuffer = (next: number) => {
     const clamped = clampBufferMs(next)
     const stored = clamped === CADENCE_BUFFER_MS.default ? undefined : clamped
@@ -451,7 +462,7 @@ export const CadenceSettings = ({ settings, anime, chooseProfile = true, status,
       <Status read={status} />
       {anime && <>
         <SceneTimeline read={timeline} revision={revision} />
-        <label className="row">
+        <label className="row motion">
           Interpolation
           <select aria-label="Interpolation" value={preset}
             onChange={(e) => update({ ...settings, preset: e.currentTarget.value as Preferences['preset'] })}>
@@ -463,6 +474,28 @@ export const CadenceSettings = ({ settings, anime, chooseProfile = true, status,
           </select>
         </label>
         {preset === 'keep' && <span className="note warn">Keeping flagged frames can show artifacts and move independent drawings.</span>}
+        {motionSupported && <>
+          <label className="row motion">
+            {format(LABELS.frameRate)}
+            <select aria-label={format(LABELS.frameRate)} value={pictureRate}
+              onChange={({ currentTarget }) => {
+                const rate = CADENCE_PICTURE_RATES.find(value => value === Number(currentTarget.value))
+                update({ ...settings, pictureRate: rate === defaultPictureRate ? undefined : rate })
+              }}>
+              {CADENCE_PICTURE_RATES.map(rate => <option key={rate} value={rate}>{`${rate} fps`}</option>)}
+            </select>
+          </label>
+          <label className="row motion">
+            {format(LABELS.motionBlur)}
+            <select aria-label={format(LABELS.motionBlur)} value={motionBlur}
+              onChange={({ currentTarget }) => {
+                const blur = CADENCE_MOTION_BLURS.find(value => value === currentTarget.value)
+                update({ ...settings, motionBlur: blur === defaultMotionBlur ? undefined : blur })
+              }}>
+              {CADENCE_MOTION_BLURS.map(blur => <option key={blur} value={blur}>{blurLabels[blur]}</option>)}
+            </select>
+          </label>
+        </>}
         {preset === 'custom' && <>
           <span className="group">Tolerances</span>
           {limit('frameErrorPercent', 'Frame error', 'Local', limits.blob === 'keep')}
@@ -558,7 +591,7 @@ export const CadenceSettings = ({ settings, anime, chooseProfile = true, status,
               />
               <span className="note buffer-estimate" data-cadence-buffer-estimate="">
                 {`About ${estimate.frames} frames ahead at `}
-                <span className="nowrap">60 fps</span>
+                <span className="nowrap">{`${pictureRate} fps`}</span>
                 {' · '}
                 <span className="nowrap">{`${estimate.mib} MiB at 1080p (1×)`}</span>
               </span>

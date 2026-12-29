@@ -546,6 +546,13 @@ Hosts that supply FlyHigh assets also offer an **Anime** switch to choose betwee
   SDR H.264 or HEVC at 23.976 or 24 fps. Auto holds flagged frames. Strict leaves
   the entire shot original on a warning. Keep can show visible artifacts. Original
   keeps measuring while showing the source.
+* **Frame rate** sets the target for interpolated pictures to 30, 36, 40, 48, 60
+  or 120 fps. The default is 60. Lower values give gentler smoothing. Changing
+  this setting leaves playback speed and sound alone. A new rate can take effect
+  on the next scene. The playback buffer estimate uses the selected rate.
+* **Motion blur** starts **Off**. Choose **Light** for a subtle blur or
+  **Sphinx 30 ms** for a softer, centre-weighted blur along the camera movement.
+  Rate and blur are remembered independently of the interpolation mode.
 * **Custom** selects Hold frame, Skip shot or Keep independently for each of six
   checks. Set both error fields to 3 to allow up to 3% unsupported pixels in one
   frame and on average in a shot. A frame limit replaces the local patch check.
