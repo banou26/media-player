@@ -134,6 +134,80 @@ describe('player settings on one device', () => {
   })
 })
 
+describe('Cadence settings', () => {
+  const original = { preset: 'custom', checks: { edgeDepth: 8 }, pictureRate: 48 }
+
+  it('keeps a new rate when a second tab changes only blur before the storage event', () => {
+    const browser = createBrowser()
+    const first = browser.open()
+    first.change({ cadence: original })
+    const second = browser.open()
+    first.change({ cadence: { ...original, pictureRate: 120 } })
+    second.change({ cadence: { ...original, motionBlur: 'light' } })
+    expect(browser.open().get().cadence).toEqual({ ...original, pictureRate: 120, motionBlur: 'light' })
+  })
+
+  it('leaves checks from a newer player intact on a rate change', async () => {
+    const latest = { ...original, checks: { edgeDepth: 8, futureCheck: 1 } }
+    const account = createAccount({ cadence: latest })
+    const settings = createBrowser().open()
+    await settings.connect(account.fs)
+    settings.change({ cadence: { ...original, pictureRate: 36 } })
+    await settings.sync()
+    expect(account.values().cadence).toEqual({ ...latest, pictureRate: 36 })
+  })
+
+  it('keeps independent edits and resets from two devices, including after a reload', async () => {
+    const account = createAccount({ cadence: { ...original, future: 7 } })
+    const browser = createBrowser()
+    const phone = browser.open()
+    const laptop = createBrowser().open()
+    await Promise.all([phone.connect(account.fs), laptop.connect(account.fs)])
+    phone.change({ cadence: { ...original, pictureRate: 120 } })
+    laptop.change({ cadence: { ...original, motionBlur: 'sphinx30' } })
+    await Promise.all([phone.sync(), laptop.sync()])
+    await phone.sync()
+    const both = { ...original, future: 7, pictureRate: 120, motionBlur: 'sphinx30' }
+    expect(account.values().cadence).toEqual(both)
+    expect(browser.open().get().cadence).toEqual(both)
+    await laptop.sync()
+    phone.change({ cadence: { ...both, pictureRate: undefined } })
+    laptop.change({ cadence: { ...both, motionBlur: undefined, bufferMs: 450 } })
+    await phone.sync()
+    await laptop.sync()
+    await phone.sync()
+    expect(browser.open().get().cadence).toEqual({ preset: 'custom', checks: { edgeDepth: 8 }, future: 7, bufferMs: 450 })
+  })
+
+  it('keeps the account profile when blur is first chosen as the account opens', async () => {
+    const account = createAccount({ cadence: original })
+    const settings = createBrowser().open()
+    account.afterRead = async () => {
+      account.afterRead = async () => {}
+      settings.change({ cadence: { preset: 'auto', checks: {}, motionBlur: 'light' } })
+    }
+    await settings.connect(account.fs)
+    expect(settings.get().cadence).toEqual({ ...original, motionBlur: 'light' })
+    await settings.flush()
+    expect(account.values().cadence).toEqual({ ...original, motionBlur: 'light' })
+  })
+
+  it('applies an edit during a write on top of the incoming rate', async () => {
+    const account = createAccount({ cadence: original })
+    const settings = createBrowser().open()
+    await settings.connect(account.fs)
+    account.put(JSON.stringify({ file: 'first', values: { cadence: { ...original, pictureRate: 40 } } }))
+    settings.change({ muted: true })
+    account.beforeWrite = async () => {
+      account.beforeWrite = async () => {}
+      settings.change({ cadence: { ...original, motionBlur: 'light' } })
+    }
+    await settings.sync()
+    await settings.flush()
+    expect(account.values()).toEqual({ muted: true, cadence: { ...original, pictureRate: 40, motionBlur: 'light' } })
+  })
+})
+
 describe('player settings in an account', () => {
   it('start from the account at the first sign in, and this device only fills the gaps', async () => {
     const account = createAccount({ subtitleSize: 2 })

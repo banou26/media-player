@@ -1,6 +1,7 @@
 import type { PlayerSettings } from '@banou/media-player'
 
 import { SOUND_PRESETS } from '../lib/audio/sound-presets'
+import { readPreferences } from '../lib/cadence/preferences'
 import { languageTag } from '../lib/language'
 
 /** The FKN account storage, as `@fkn/lib/cloud/fs` gives it. */
@@ -66,6 +67,19 @@ const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.st
 const changesSince = (base: Values, values: Values) =>
   Object.fromEntries(Object.entries(values).filter(([name, value]) => !same(base[name], value)))
 const valuesOf = ({ device, account }: Saved) => account?.values ?? device
+
+// Cadence reports the whole profile for one edit. Resetting an optional control removes its key from saved JSON.
+const applyChanges = (latest: Values, base: Values, change: Values) => {
+  const next = { ...latest, ...change }
+  if (isRecord(latest.cadence) && isRecord(change.cadence)) {
+    const before = readPreferences(base.cadence ?? null)
+    const after = readPreferences(change.cadence)
+    const profile = { ...latest.cadence, ...changesSince(before, after) }
+    for (const key of Object.keys(before)) if (!Object.hasOwn(after, key)) delete profile[key]
+    next.cadence = profile
+  }
+  return next
+}
 
 const within = async <T>(answer: Promise<T>) => {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -148,9 +162,9 @@ export const createSettings = (storage: Storage | undefined, together: Together)
       if (remote.lost && !await isOpen()) return 'locked'
       const saved = load()
       const known = saved.account && (remote.lost || saved.account.file === remote.file) ? saved.account : undefined
-      const values = !known ? { ...saved.device, ...remote.values, ...changesSince(older, saved.device) }
+      const values = !known ? applyChanges({ ...saved.device, ...remote.values }, older, changesSince(older, saved.device))
         : remote.lost ? known.values
-          : { ...remote.values, ...changesSince(known.base, known.values) }
+          : applyChanges(remote.values, known.base, changesSince(known.base, known.values))
       const file = remote.file ?? crypto.randomUUID()
       // whoever is signed in now has a sync of their own waiting
       if (account !== accounts) return place
@@ -169,7 +183,7 @@ export const createSettings = (storage: Storage | undefined, together: Together)
       const now = load()
       const since = changesSince(valuesOf(saved), valuesOf(now))
       older = now.device
-      keep({ device: now.device, account: { file, base: values, values: { ...values, ...since } } })
+      keep({ device: now.device, account: { file, base: values, values: applyChanges(values, valuesOf(saved), since) } })
       if (Object.keys(since).length) send()
       return 'account'
     }
@@ -202,8 +216,9 @@ export const createSettings = (storage: Storage | undefined, together: Together)
     /** Another tab saved something. */
     refresh: show,
     change: (change: PlayerSettings) => {
-      const { device, account } = load()
-      keep(account ? { device, account: { ...account, values: { ...account.values, ...tagged(change) } } } : { device: { ...device, ...tagged(change) } })
+      const saved = load()
+      const values = applyChanges(valuesOf(saved), shown, tagged(change))
+      keep(saved.account ? { device: saved.device, account: { ...saved.account, values } } : { device: values })
       if (cloud && place !== 'device') send()
     },
     /** What an earlier version kept elsewhere, for the names this device has nothing for. */
