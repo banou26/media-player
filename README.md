@@ -549,7 +549,8 @@ Hosts that supply FlyHigh assets also offer an **Anime** switch to choose betwee
 * **Frame rate** sets the target for interpolated pictures to 30, 36, 40, 48, 60
   or 120 fps. The default is 60. Lower values give gentler smoothing. Changing
   this setting leaves playback speed and sound alone. A new rate can take effect
-  on the next scene. The playback buffer estimate uses the selected rate.
+  on the next scene. When a scene uses a different rate, the status shows
+  that rate. The playback buffer estimate uses the selected rate.
 * **Motion blur** starts **Off**. Choose **Light** for a subtle blur or
   **Sphinx 30 ms** for a softer, centre-weighted blur along the camera movement.
   Rate and blur are remembered independently of the interpolation mode.

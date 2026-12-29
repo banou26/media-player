@@ -18,16 +18,17 @@ const mocks = vi.hoisted(() => {
   const stopOther = vi.fn()
   const outputAnime = vi.fn()
   const mode = vi.fn()
-  const setPictureRate = vi.fn()
+  const setPictureRate = vi.fn((rate: number) => { state.pictureRate = rate })
   const setMotionBlur = vi.fn()
   const setBufferMs = vi.fn((ms: number) => { state.bufferMs = ms })
   const defaultDecisions: Decision[] = [
     { start: 0, end: 15, converted: false, reason: '2.18% independent motion' },
     { start: 15, end: 18, converted: true, reason: 'moved' },
   ]
-  const state = { decisions: defaultDecisions, bufferMs: 300, motion: true }
+  const state = { decisions: defaultDecisions, bufferMs: 300, motion: true, pictureRate: 60, effectivePictureRate: 60 }
   const anime = vi.fn((options?: { bufferMs?: number, pictureRate?: number, motionBlur?: string }) => {
     state.bufferMs = options?.bufferMs ?? 300
+    state.pictureRate = options?.pictureRate ?? 60
     return {
       onOutput: outputAnime,
       destroy: stopAnime,
@@ -35,7 +36,9 @@ const mocks = vi.hoisted(() => {
       setBufferMs,
       setPictureRate: state.motion ? setPictureRate : undefined,
       setMotionBlur: state.motion ? setMotionBlur : undefined,
-      stats: () => ({ visible: false, bufferMs: state.bufferMs }),
+      stats: () => ({
+        bufferMs: state.bufferMs, pictureRate: state.pictureRate, effectivePictureRate: state.effectivePictureRate,
+      }),
       decisions: () => state.decisions,
     }
   })
@@ -109,6 +112,7 @@ afterEach(() => {
   mocks.state.decisions = mocks.defaultDecisions
   mocks.state.bufferMs = 300
   mocks.state.motion = true
+  mocks.state.effectivePictureRate = 60
   clear()
   vi.restoreAllMocks()
   vi.clearAllMocks()
@@ -193,6 +197,27 @@ it('hides the controls for an attached renderer without live motion settings', a
     expect(control('Frame rate')).toBeNull()
     expect(control('Motion blur')).toBeNull()
     expect(get('[data-cadence-buffer-estimate]').textContent).toContain('18 frames ahead at 60 fps')
+  } finally { await view.unmount() }
+})
+
+it('shows a different active rate without replacing the requested rate', async () => {
+  clear()
+  const source = await input()
+  const view = await render(<Player anime source={source} />)
+  try {
+    await click('.settings')
+    await click('[role=switch][aria-label=Cadence]')
+    await click('.layer-open')
+    await expect.poll(() => !!control('Frame rate')).toBe(true)
+    const status = () => get('output.note')?.textContent
+    get('[data-video-layer]').hidden = false
+    await expect.poll(status).toBe('Cadence on screen')
+    choose('Frame rate', '120')
+    await expect.poll(status).toBe('Cadence on screen · 60 fps')
+    expect(control('Frame rate').value).toBe('120')
+    mocks.state.effectivePictureRate = 120
+    await expect.poll(status).toBe('Cadence on screen')
+    expect(JSON.parse(localStorage.getItem(preference + '.settings')!).pictureRate).toBe(120)
   } finally { await view.unmount() }
 })
 

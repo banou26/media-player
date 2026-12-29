@@ -84,7 +84,12 @@ export const useCadence = (
       slowHevc,
       status: () => {
         if (!cadence) return message
-        if (!canvas.hidden) return 'Cadence on screen'
+        if (!canvas.hidden) {
+          const { effectivePictureRate, pictureRate } = cadence.stats()
+          return effectivePictureRate && effectivePictureRate !== pictureRate
+            ? `Cadence on screen · ${effectivePictureRate} fps`
+            : 'Cadence on screen'
+        }
         const time = video.currentTime
         const shot = cadence.decisions().find(({ start, end }) => time >= start && time < end)
         if (shot) {
