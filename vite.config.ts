@@ -67,8 +67,14 @@ const browser = (engine: 'chromium' | 'firefox' | 'webkit' = 'chromium') => ({
     ? playwright({
       launchOptions: {
         executablePath: process.env.MEDIA_PLAYER_FIREFOX,
-        // no sound output, as on GitHub's runner, but for the tests of all browsers, of which some want one
-        firefoxUserPrefs: { 'media.volume_scale': '0.0', 'media.cubeb.force_null_context': !firefoxAll },
+        firefoxUserPrefs: {
+          'media.volume_scale': '0.0',
+          // Only the full cross-browser suite needs a sound output.
+          'media.cubeb.force_null_context': !firefoxAll,
+          // Vitest 5 enables late import maps. Firefox 153 crashes at startup with them on Linux.
+          // Let Vitest use its request interception fallback for module mocks.
+          'dom.multiple_import_maps.enabled': false,
+        },
       },
     })
     : playwright({
