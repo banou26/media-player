@@ -7,6 +7,15 @@ picture it needs first so the decoder can discard earlier HEVC pictures with mis
 After a packet or picture fails, the worker discards the decoder and creates a fresh one
 on the next read. Resetting the failed instance can leave partial H.264 coefficients behind.
 
+## Reading a picture
+
+If the decoder exports `plane`, a worker can call `receive(first, 1)` to accept separate
+Y, U and V planes. For a returned index at or above `first`, check `picture()` first.
+It gives the start of one packed picture, or zero when the rows are tight but the
+planes have gaps between them. In that case `plane(0)`, `plane(1)` and `plane(2)`
+give the three starts. Read only visible samples, before the next receive or reset.
+Calling `receive(first)` still returns packed pictures, as do frames with padded rows.
+
 ## Corresponding source
 
 - [Unmodified FFmpeg 9.1 archive](https://player.fkn.app/cadence/ffmpeg-9.1.tar.xz)

@@ -12,8 +12,9 @@
 static AVCodecContext *video;
 static AVPacket *packet;
 static AVFrame *frame;
-/* The output lies in the decoder's own planes. `shown` keeps them from being reused. Only when they have gaps it is a copy
- * in `image`, which gets its memory with the first such picture: at 8K there is none to spare. */
+static int separate_picture;
+/* Keep a borrowed picture alive until the next receive. Only allocate
+ * a packed copy when the consumer cannot read the decoder's layout. */
 static AVFrame *shown;
 static AVBufferPool *planes;
 static uint8_t *image, *output;
@@ -103,9 +104,11 @@ int send_frame(int pts, int key) {
 }
 
 /* A nonnegative result names the picture, -1 asks for more input, lower results reject the decode.
- * Only pictures at or after first are requested. Older JS callers pass zero by default. */
+ * Only pictures at or after first are requested. A worker can read tight
+ * planes separately. An omitted argument is zero in older JS callers. */
 EXPORT("receive")
-int receive_frame(int first) {
+int receive_frame(int first, int separate) {
+    separate_picture = 0;
     int r = avcodec_receive_frame(video, frame);
     if (r == AVERROR(EAGAIN) || r == AVERROR_EOF) return -1;
     if (r < 0 || frame->decode_error_flags) return -2;
@@ -127,18 +130,25 @@ int receive_frame(int first) {
         output = NULL;
         return pts;
     }
-    int gaps = 0;
+    int gaps = 0, padded = 0;
     for (int n = 0; n < 3; n++) {
         if (!frame->data[n] || frame->linesize[n] < row(n)) return -5;
-        gaps |= frame->linesize[n] != row(n) || (n && frame->data[n] != frame->data[n - 1] + row(n - 1) * rows(n - 1));
+        padded |= frame->linesize[n] != row(n);
+        gaps |= n && frame->data[n] != frame->data[n - 1] + row(n - 1) * rows(n - 1);
     }
-    if (gaps && !image && !(image = av_malloc(picture_bytes))) return -7;
     av_frame_unref(shown);
-    if (!gaps) {
+    if (!padded && !gaps) {
         av_frame_move_ref(shown, frame);
         output = shown->data[0];
         return pts;
     }
+    if (!padded && separate) {
+        /* avcodec_receive_frame releases this frame on the next call. */
+        separate_picture = 1;
+        output = NULL;
+        return pts;
+    }
+    if (!image && !(image = av_malloc(picture_bytes))) return -7;
     uint8_t *to = output = image;
     for (int n = 0; n < 3; n++) for (int y = 0; y < rows(n); y++, to += row(n))
         memcpy(to, frame->data[n] + y * frame->linesize[n], row(n));
@@ -150,8 +160,16 @@ uint8_t *picture(void) {
     return output;
 }
 
+/* A null picture after a requested, successful separate receive
+ * identifies three tight planes with space between them. */
+EXPORT("plane")
+uint8_t *plane(unsigned n) {
+    return separate_picture && n < 3 ? frame->data[n] : NULL;
+}
+
 EXPORT("reset")
 void reset(void) {
+    separate_picture = 0;
     avcodec_flush_buffers(video);
     av_frame_unref(frame);
     av_packet_unref(packet);

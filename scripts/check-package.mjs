@@ -45,11 +45,13 @@ const check = async () => {
     const path = 'decoder/' + file
     assert.ok(bytes(path).equals(readFileSync(path)), 'Mismatched decoder source or notice: ' + path)
   }
-  // An older decoder exports the same name but cannot distinguish HEVC preroll from requested pictures.
+  // Older decoders expose receive too, but can only return packed pictures.
   const decoder = new WebAssembly.Module(bytes('decoder/cadence-video.wasm'))
   const wasi = Object.fromEntries(WebAssembly.Module.imports(decoder).map(({ name }) => [name, () => { throw new Error(name) }]))
-  const { receive } = new WebAssembly.Instance(decoder, { wasi_snapshot_preview1: wasi }).exports
-  assert.equal(receive.length, 1, 'Cadence decoder must accept the first requested picture index')
+  const { receive, picture, plane } = new WebAssembly.Instance(decoder, { wasi_snapshot_preview1: wasi }).exports
+  assert.equal(receive.length, 2, 'Cadence decoder must accept the first picture index and the separate-plane flag')
+  assert.equal(typeof picture, 'function', 'Missing packed Cadence picture')
+  assert.equal(typeof plane, 'function', 'Missing Cadence plane reader')
   const licences = bytes('app/licenses/all.txt').toString()
   for (const name of ['libav-wasm', 'jassub', 'lfa-ponyfill', 'FFmpeg 9.1 (Cadence)', 'Noto Sans JP', 'Liberation Sans', 'Anime4K']) {
     assert.ok(licences.includes(name), 'No licence for ' + name)
