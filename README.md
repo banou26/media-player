@@ -538,8 +538,9 @@ until a pointer that hovers moves again.
 ### Cadence
 
 On [player.fkn.app](https://player.fkn.app/), enable **Cadence** under Settings.
-The arrow beside the switch opens the profile and interpolation controls.
+The arrow beside the switch opens the interpolation controls.
 The switch starts off. The player remembers your changes on this site.
+Hosts that supply FlyHigh assets also offer an **Anime** switch to choose between profiles.
 
 * **Anime on** selects Cadence. It checks camera motion locally with WebGPU for 1080p
   SDR H.264 or HEVC at 23.976 or 24 fps. Auto holds flagged frames. Strict leaves
@@ -1038,5 +1039,9 @@ npm run build      # the app, into build/
 npm run build-lib  # the library, into dist/
 ```
 
-The app opens on an empty player: black, with the chrome and nothing else. Drop a file anywhere, click
-to pick one, or paste a URL.
+Drop a file onto the app, choose one from disk or open a URL.
+
+On a machine with WebGPU, run `npm run fixtures`, `npm run build` and
+`node tests/cadence-player.mjs` to check playback with and without Cadence.
+For a visible interpolation check, pass the path to a 24 fps clip with a smooth pan
+in the first 45 seconds. Set `PLAYER_ORIGIN` to test a deployed site.
