@@ -117,7 +117,16 @@ INLINE Output bi_to(uint8_t *dst, ptrdiff_t stride, const int16_t *other, int bi
 #define ROWS for (int y = 0; y < h; y++, s += ss, d += o->stride, p += MAX_PB_SIZE)
 #define TWO_ROWS for (int y = 0; y < h; y += 2, s += 2 * ss, d += 2 * o->stride, p += 2 * MAX_PB_SIZE)
 
+INLINE void copy(uint8_t *, ptrdiff_t, const uint8_t *, ptrdiff_t, int, int);
+
 INLINE void pixels(const Output *o, const uint8_t *src, ptrdiff_t ss, int w, int h, int bits, int kind) {
+    /* The reference can be the current picture. If it could overlap the
+     * output, keep the weighted predictor's order of reads and writes. */
+    if (kind == UNI && ((uintptr_t)src >= (uintptr_t)o->dst + h * o->stride ||
+                        (uintptr_t)o->dst >= (uintptr_t)src + h * ss)) {
+        copy(o->dst, o->stride, src, ss, w * SIZE(bits), h);
+        return;
+    }
     const int bias = 0;
 #define COLUMN(lanes) ROWS put(o, kind, bits, lanes, bias, d, p, SHL(samples(s, bits), 14 - bits));
     COLUMNS
@@ -283,6 +292,8 @@ INLINE void chroma_hv(const Output *o, const uint8_t *src, ptrdiff_t ss, int w, 
  * go there. */
 static HEVCDSPContext plain_functions[2];
 
+/* A weighted slice may keep the default weights for a block. With no
+ * offset, each weight equal to its divisor gives the ordinary prediction. */
 /* FFmpeg's five signatures for one filter. `RUN(kind)` runs it on `src`, `ss`, `w`, `h`, `mx`, `my` and `o`. */
 #define OUTPUTS(name, taps, bits, bias, RUN)                                                                            \
 static void name ## _ ## bits(int16_t *dst, const uint8_t *src, ptrdiff_t ss, int h, intptr_t mx, intptr_t my, int w) \
@@ -291,6 +302,10 @@ static void name ## _uni_ ## bits(uint8_t *dst, ptrdiff_t ds, const uint8_t *src
 { const Output to = { dst, ds, (const int16_t *)dst }, *o = &to; RUN(bits, UNI) }                                       \
 static void name ## _uni_w_ ## bits(uint8_t *dst, ptrdiff_t ds, const uint8_t *src, ptrdiff_t ss, int h, int denom, int weight, \
                                     int offset, intptr_t mx, intptr_t my, int w) {                                      \
+    if (!offset && weight == (1 << denom)) {                                                                            \
+        name ## _uni_ ## bits(dst, ds, src, ss, h, mx, my, w);                                                          \
+        return;                                                                                                         \
+    }                                                                                                                   \
     if (!fits(weight, denom, bits)) {                                                                                   \
         plain_functions[bits > 8].put_hevc_ ## taps ## _uni_w[1][!!my][!!mx](dst, ds, src, ss, h, denom, weight, offset, mx, my, w); \
         return;                                                                                                         \
@@ -303,6 +318,10 @@ static void name ## _bi_ ## bits(uint8_t *dst, ptrdiff_t ds, const uint8_t *src,
 { const Output to = { dst, ds, other }, *o = &to; RUN(bits, BI) }                                                       \
 static void name ## _bi_w_ ## bits(uint8_t *dst, ptrdiff_t ds, const uint8_t *src, ptrdiff_t ss, const int16_t *other, int h, \
                                    int denom, int weight0, int weight1, int offset, intptr_t mx, intptr_t my, int w) {  \
+    if (!offset && weight0 == (1 << denom) && weight1 == weight0) {                                                     \
+        name ## _bi_ ## bits(dst, ds, src, ss, other, h, mx, my, w);                                                    \
+        return;                                                                                                         \
+    }                                                                                                                   \
     if (!fits(weight0, denom, bits) || !fits(weight1, denom, bits)) {                                                   \
         plain_functions[bits > 8].put_hevc_ ## taps ## _bi_w[1][!!my][!!mx](dst, ds, src, ss, other, h, denom, weight0, weight1, offset, mx, my, w); \
         return;                                                                                                         \

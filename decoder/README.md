@@ -23,12 +23,16 @@ Calling `receive(first)` still returns packed pictures, as do frames with padded
 - [Packet and picture adapter](https://player.fkn.app/cadence/packets.c)
 - [8-bit H.264 prediction, weighting and deblocking of inter-coded luma and chroma](https://player.fkn.app/cadence/avc.c)
 - [H.264 arithmetic decoding (CABAC)](https://player.fkn.app/cadence/avc-bin.c)
-- [HEVC vector operations](https://player.fkn.app/cadence/hevc.c) and [coefficient reader](https://player.fkn.app/cadence/residual.c)
+- [8-bit and 10-bit HEVC motion compensation, filtering and transforms](https://player.fkn.app/cadence/hevc.c) and [coefficient reader](https://player.fkn.app/cadence/residual.c)
 - [Build script](https://player.fkn.app/cadence/build.sh)
 
 The build links the H.264 and HEVC routines above in place of selected FFmpeg routines.
 They use the same LGPL 2.1 or later terms. The npm package includes all five C files,
 notices and the build script. The FFmpeg archive stays unmodified.
+
+For HEVC blocks with default weights and zero offset, the decoder uses the unweighted
+prediction filters. It copies whole samples directly when the source and destination
+blocks are disjoint.
 
 ## Rebuild
 
