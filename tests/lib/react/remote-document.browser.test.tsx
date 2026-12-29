@@ -50,7 +50,7 @@ describe('a video in another document', () => {
 
     // The duration only arrives as a message from the far side, so this failing means the mirror
     // never took a snapshot, or the events never crossed.
-    await expect.element(screen.getByText('0:05'), { timeout: 20_000 }).toBeInTheDocument()
+    await expect.element(screen.getByText(/\/ 0:05$/), { timeout: 20_000 }).toBeInTheDocument()
 
     // ... and the chrome renders no element of its own: the picture belongs to the other document.
     expect(screen.container.querySelector('video')).toBeNull()

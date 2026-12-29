@@ -23,7 +23,7 @@ const UND_FIXTURE = '/languages-und.mkv'
  */
 const MARKED_FIXTURE = '/marked-tracks.mkv'
 /** How long the player says each of them is. */
-const LENGTHS: Record<string, string> = { [FIXTURE]: '0:06', [UND_FIXTURE]: '0:07', [MARKED_FIXTURE]: '0:08' }
+const LENGTHS = { [FIXTURE]: /\/ 0:06$/, [UND_FIXTURE]: /\/ 0:07$/, [MARKED_FIXTURE]: /\/ 0:08$/ }
 
 const sized = () => {
   const container = document.createElement('div')
@@ -102,9 +102,9 @@ const openAudio = async (root: Element) => {
   await expect.poll(() => rowsOf(root).length, { timeout: 5_000 }).toBeGreaterThan(2)
 }
 
-const mount = async (props: Local, fixture = FIXTURE) => {
+const mount = async (props: Local, fixture: keyof typeof LENGTHS = FIXTURE) => {
   const screen = await render(<MediaPlayer {...await httpSource(fixture)} {...playerAssets} {...props} />, sized())
-  await expect.element(screen.getByText(LENGTHS[fixture]!), { timeout: 30_000 }).toBeInTheDocument()
+  await expect.element(screen.getByText(LENGTHS[fixture]), { timeout: 30_000 }).toBeInTheDocument()
   return screen.container
 }
 
@@ -164,7 +164,7 @@ describe('preferred languages, on a file the player plays', () => {
   it('keeps a pick for its own file, so the next file starts in the preferred languages', async () => {
     const preferences = { preferredAudioLanguage: 'Japanese', preferredSubtitleLanguage: 'en' }
     const screen = await render(<MediaPlayer {...await httpSource()} {...playerAssets} {...preferences} />, sized())
-    await expect.element(screen.getByText('0:06'), { timeout: 30_000 }).toBeInTheDocument()
+    await expect.element(screen.getByText(LENGTHS[FIXTURE]), { timeout: 30_000 }).toBeInTheDocument()
     const root = screen.container
     await openSubtitles(root)
     click(row(root, 'Japanese'))
@@ -177,7 +177,7 @@ describe('preferred languages, on a file the player plays', () => {
 
     const next = await httpSource(UND_FIXTURE)
     await screen.rerender(<MediaPlayer {...next} {...playerAssets} {...preferences} />)
-    await expect.element(screen.getByText('0:07'), { timeout: 30_000 }).toBeInTheDocument()
+    await expect.element(screen.getByText(LENGTHS[UND_FIXTURE]), { timeout: 30_000 }).toBeInTheDocument()
     await openAudio(root)
     await expect.poll(() => ticked(root), { timeout: 10_000 }).toBe('Japanese')
     await openSubtitles(root)

@@ -58,7 +58,7 @@ describe('the local arm, on a real file', () => {
 
     // The duration only reaches the chrome once libav has opened the file and the store has taken the
     // metadata, so this failing means the pipeline never got that far.
-    await expect.element(screen.getByText('0:05'), { timeout: 30_000 }).toBeInTheDocument()
+    await expect.element(screen.getByText(/\/ 0:05$/), { timeout: 30_000 }).toBeInTheDocument()
 
     // A <video> of its own, unlike the remote arm.
     expect(screen.container.querySelector('video')).not.toBeNull()

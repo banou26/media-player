@@ -56,7 +56,7 @@ describe('a click on the seek bar', () => {
 
     const screen = await render(<MediaPlayer {...source} {...playerAssets} title="Gesture" />, sized())
     const video = () => screen.container.querySelector('video')!
-    await expect.element(screen.getByText('0:05'), { timeout: 30_000 }).toBeInTheDocument()
+    await expect.element(screen.getByText(/\/ 0:05$/), { timeout: 30_000 }).toBeInTheDocument()
 
     /**
      * The hit area, which is a CHILD of `.progress-bar` rather than the bar itself.

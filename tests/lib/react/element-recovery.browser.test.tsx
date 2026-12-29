@@ -70,7 +70,7 @@ describe('a media element that has failed', () => {
 
     const video = () => screen.container.querySelector('video')
     // the duration reaching the chrome is what says the pipeline got all the way through libav
-    await expect.element(screen.getByText('0:05'), { timeout: 30_000 }).toBeInTheDocument()
+    await expect.element(screen.getByText(/\/ 0:05$/), { timeout: 30_000 }).toBeInTheDocument()
 
     /**
      * A fresh MediaSource means a fresh object url, which is the cheapest honest proof that the
