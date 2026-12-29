@@ -13,7 +13,9 @@ import { CadenceSettings } from './settings'
 /** The optional second profile requires the host's licensed FlyHigh v0.22.0 assets. */
 export type CadenceAssets = { workerUrl: string, decoderUrl?: string, flyHigh?: FlyHighAssets }
 
-type Session = { video: HTMLVideoElement, cadence?: Cadence, status: () => string }
+type Session = { video: HTMLVideoElement, cadence?: Cadence, status: () => string, slowHevc: () => boolean }
+// Reattaching a layer to the same file replays its init buffer. The next file gets a different one.
+const slowFiles = new WeakSet<ArrayBuffer>()
 const labels: Record<FlyHighStatus, string> = {
   loading: 'Preparing FlyHigh', original: 'Original on screen', interpolating: 'FlyHigh on screen',
   unavailable: 'FlyHigh unavailable',
@@ -41,6 +43,7 @@ export const useCadence = (
   const active = useRef<Session | undefined>(undefined)
   useLayoutEffect(() => {
     selected.current = mode
+    active.current?.slowHevc()
     active.current?.cadence?.setMode(mode)
   }, [mode])
   useLayoutEffect(() => {
@@ -62,9 +65,19 @@ export const useCadence = (
       video, canvas, ...flyHigh!,
       onStatus: (status) => { message = labels[status] },
     })
+    let hevc: ArrayBuffer | undefined
+    // A skipped interval has no shot event. Remember it while the menu is closed and before a seek clears the decisions.
+    const slowHevc = () => {
+      if (!hevc || !cadence) return false
+      if (slowFiles.has(hevc)) return true
+      if (!cadence.decisions().some(d => !d.converted && d.reason === 'skipped to keep up')) return false
+      slowFiles.add(hevc)
+      return true
+    }
     const session: Session = {
       video,
       cadence,
+      slowHevc,
       status: () => {
         if (!cadence) return message
         if (!canvas.hidden) return 'Cadence on screen'
@@ -80,18 +93,28 @@ export const useCadence = (
     }
     active.current = session
     const destroy = () => {
+      video.removeEventListener('timeupdate', slowHevc)
+      slowHevc()
       if (active.current === session) active.current = undefined
       renderer.destroy()
     }
+    if (!cadence) return { onOutput: renderer.onOutput, destroy }
+    video.addEventListener('timeupdate', slowHevc)
     // some shots take ten times as long as others, and those come close together
-    if (cadence) return { bufferedEnd: true, loadAhead: 60, onOutput: cadence.onOutput, destroy }
-    return { onOutput: renderer.onOutput, destroy }
+    return {
+      bufferedEnd: true, loadAhead: 60, destroy,
+      onOutput: output => {
+        if (output.type === 'init') hevc = output.videoCodec === 'hevc' ? output.data : undefined
+        if (output.type === 'run') slowHevc()
+        cadence.onOutput(output)
+      },
+    }
   }, [isAnime, workerUrl, decoderUrl, flyHigh?.wasmUrl, flyHigh?.weightsUrl, flyHigh?.manifestUrl, flyHigh?.graphUrl])
   const status = useCallback(() => active.current?.status(), [])
   const timeline = useCallback(() => {
     const current = active.current
     return current?.cadence
-      ? { time: current.video.currentTime, decisions: current.cadence.decisions() }
+      ? { time: current.video.currentTime, decisions: current.cadence.decisions(), slowHevc: current.slowHevc() }
       : { time: 0, decisions: [] as readonly CadenceDecision[] }
   }, [])
   return {

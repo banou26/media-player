@@ -21,16 +21,24 @@ afterEach(() => vi.restoreAllMocks())
 it('gives the local layer remuxed bytes and a canvas over the video without intercepting clicks', async () => {
   const input = await source()
   const events: string[] = []
+  let codec: string | undefined
   const destroy = vi.fn()
   const layer: VideoLayer = ({ canvas, video }) => {
     expect(canvas.hidden).toBe(true)
     expect(canvas.previousElementSibling).toBe(video)
     canvas.hidden = false
-    return { onOutput: (o) => events.push(o.type), destroy }
+    return {
+      onOutput: (o) => {
+        if (o.type === 'init') codec = o.videoCodec
+        events.push(o.type)
+      },
+      destroy,
+    }
   }
   const r = await render(<MediaPlayer {...input} {...playerAssets} thumbnailsEnabled={false} readsDownload videoLayer={layer} />)
   await expect.poll(() => events.includes('fragment'), { timeout: 10_000 }).toBe(true)
   expect(events.slice(0, 3)).toEqual(['init', 'run', 'fragment'])
+  expect(codec).toBe('h264')
   const canvas = document.querySelector<HTMLCanvasElement>('canvas[data-video-layer]')!
   expect(canvas.hidden).toBe(false)
   expect(getComputedStyle(canvas).pointerEvents).toBe('none')

@@ -43,10 +43,11 @@ export type BufferedRange = { from: number, to: number }
 
 /**
  * Remuxer stream events emitted before opting into `bufferedEnd`, kept compatible with consumers whose
- * `onOutput` handles only `init`, `run`, `fragment`, and `end`.
+ * `onOutput` handles only `init`, `run`, `fragment`, and `end`. The optional `videoCodec` is the input
+ * format reported in MediaDetails, such as `hevc` or `h264`.
  */
 export type CorePlaybackOutput =
-  | { type: 'init', data: ArrayBuffer, audioMimeType: string, audioStreamIndex: number }
+  | { type: 'init', data: ArrayBuffer, audioMimeType: string, audioStreamIndex: number, videoCodec?: string }
   | { type: 'run', pts: number, from: number, bufferedEnd?: BufferedRange }
   | { type: 'fragment', data: ArrayBuffer }
   | { type: 'end' }
@@ -1959,7 +1960,10 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       })
       if (!late) pictures?.start(0)
       if (!silent) {
-        onOutput?.({ type: 'init', data: metadata.data, audioMimeType: metadata.info.output.audioMimeType, audioStreamIndex: selectedAudio })
+        onOutput?.({
+          type: 'init', data: metadata.data, audioMimeType: metadata.info.output.audioMimeType,
+          audioStreamIndex: selectedAudio, videoCodec: details.videoCodec,
+        })
         onOutput?.({ type: 'run', pts: metadata.timestampOffset, from: 0 })
       }
       if (metadata.subtitles?.length) subtitles.pushFragments(metadata.subtitles)

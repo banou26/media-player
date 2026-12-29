@@ -608,6 +608,8 @@ Update the worker and decoder together, including any copies hosted by your app.
 When analysis falls behind, Cadence leaves that stretch of video at its original
 frame rate and resumes smoothing further ahead. The timeline shows the whole
 interval as original. Playback continues without skipping any of the film.
+If this happens on an HEVC file, the Cadence menu explains why the processor
+does extra work and suggests trying an H.264 version.
 
 ### Anime4K
 
@@ -645,6 +647,7 @@ One that prepares its pictures ahead of time can also return `loadAhead`, how ma
 ahead of the playhead. The player loads 30 by itself, or what its own `loadAhead` prop says, and of more than 30 at most 100 MB.
 
 `onOutput` receives the same `init`, `run`, `fragment` and `end` messages as `startPlayback` in the engine.
+When known, `init.videoCodec` names the input video format, for example `hevc` or `h264`.
 Copy any bytes you keep or transfer. Playback owns the buffers. A layer attached partway through a run
 receives the current init and run, then new fragments as they arrive. No past video is fetched for it.
 Remove the prop to close the renderer. Remote media has no such byte stream.

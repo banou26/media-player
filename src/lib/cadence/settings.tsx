@@ -129,7 +129,7 @@ const TIMELINE_PAST = 15
 const TIMELINE_SPAN = 45
 
 type Limit = 'edgeDepth' | 'heldPercent' | 'frameErrorPercent' | 'shotErrorPercent' | 'reversedPercent' | 'independentPercent'
-export type TimelineSnapshot = { time: number, decisions: readonly CadenceDecision[] }
+export type TimelineSnapshot = { time: number, decisions: readonly CadenceDecision[], slowHevc?: boolean }
 type Props = {
   settings: Preferences
   anime: boolean
@@ -158,12 +158,12 @@ const Status = ({ read }: { read: Props['status'] }) => {
 
 const readVisible = (read?: () => TimelineSnapshot) => {
   if (!read) return { left: -TIMELINE_PAST, scenes: [] as CadenceDecision[], signature: 'empty' }
-  const { time, decisions } = read()
+  const { time, decisions, slowHevc } = read()
   const left = time - TIMELINE_PAST
   const right = left + TIMELINE_SPAN
   const scenes = decisions.filter((s) => s.end > left && s.start < right)
-  const signature = `${Math.round(time * 20)}:${scenes.map((s) => `${s.start}:${s.end}:${s.converted ? 1 : 0}`).join('|')}`
-  return { left, scenes, signature }
+  const signature = `${Math.round(time * 20)}:${!!slowHevc}:${scenes.map((s) => `${s.start}:${s.end}:${s.converted ? 1 : 0}`).join('|')}`
+  return { left, scenes, signature, slowHevc }
 }
 
 const SceneTimeline = ({ read, revision }: { read?: () => TimelineSnapshot, revision: string }) => {
@@ -184,6 +184,10 @@ const SceneTimeline = ({ read, revision }: { read?: () => TimelineSnapshot, revi
 
   return (
     <div className="timeline" role="region" aria-label="Scene timeline">
+      {view.slowHevc && <span className="note warn">
+        The browser can't pass on the exact HEVC pictures from the graphics card, so Cadence decodes them on the processor, which is slow.
+        Switching to an H.264 version works better.
+      </span>}
       <div className="timeline-bar" aria-hidden="true">
         {view.scenes.map((s) => (
           <i

@@ -143,6 +143,63 @@ it('keeps a saved edge depth of 8 and shows the 16 px default after clearing or 
   } finally { await view.unmount() }
 })
 
+it('shows HEVC advice only after a skipped interval and remembers it for that file', async () => {
+  clear()
+  const video = document.createElement('video')
+  const canvas = document.createElement('canvas')
+  let layer: ReturnType<typeof useCadence>
+  const Menu = ({ open }: { open: boolean }) => {
+    layer = useCadence({ workerUrl: assets.workerUrl })
+    return open ? <>{layer.settings}</> : null
+  }
+  const view = await render(<Menu open={false} />)
+  const advice = () => view.container.textContent!.includes('Switching to an H.264 version works better.')
+  const skip = { start: 4, end: 12, converted: false, reason: 'skipped to keep up' }
+  const file = (videoCodec: string) => ({
+    type: 'init' as const, videoCodec, data: new ArrayBuffer(4), audioMimeType: 'mp4a.40.2', audioStreamIndex: 0,
+  })
+  const hevc = file('hevc')
+  let instance = layer!.mount({ video, canvas })
+  try {
+    mocks.state.decisions = [skip]
+    instance.onOutput(file('h264'))
+    video.dispatchEvent(new Event('timeupdate'))
+    await view.rerender(<Menu open />)
+    expect(advice()).toBe(false)
+    await view.rerender(<Menu open={false} />)
+
+    mocks.state.decisions = [{ ...skip, converted: true }, { ...skip, reason: 'not enough time' }]
+    instance.onOutput(hevc)
+    video.dispatchEvent(new Event('timeupdate'))
+    await view.rerender(<Menu open />)
+    expect(advice()).toBe(false)
+    await view.rerender(<Menu open={false} />)
+    mocks.state.decisions = [skip]
+    video.dispatchEvent(new Event('timeupdate'))
+    mocks.state.decisions = []
+    instance.onOutput({ type: 'run', pts: 0, from: 15 })
+    await view.rerender(<Menu open />)
+    await expect.poll(advice).toBe(true)
+    expect(get('.timeline-bar').previousElementSibling?.textContent).toContain('HEVC')
+
+    await view.rerender(<Menu open={false} />)
+    instance.destroy()
+    instance = layer!.mount({ video, canvas })
+    instance.onOutput(hevc)
+    await view.rerender(<Menu open />)
+    expect(advice()).toBe(true)
+    instance.onOutput(file('hevc'))
+    await expect.poll(advice).toBe(false)
+    mocks.state.decisions = [skip]
+    await expect.poll(advice).toBe(true)
+    instance.onOutput(file('h264'))
+    await expect.poll(advice).toBe(false)
+  } finally {
+    instance.destroy()
+    await view.unmount()
+  }
+})
+
 it('switches profiles without restarting, restores the live hint and adjusts checks on the same worker', async () => {
   clear()
   const source = await input()
