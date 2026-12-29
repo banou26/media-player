@@ -1,7 +1,7 @@
 import type { PlayerSettings } from '@banou/media-player'
 
 import { SOUND_PRESETS } from '../lib/audio/sound-presets'
-import { readPreferences } from '../lib/cadence/preferences'
+import { readPreferences, storedPreferences } from '../lib/cadence/preferences'
 import { languageTag } from '../lib/language'
 
 /** The FKN account storage, as `@fkn/lib/cloud/fs` gives it. */
@@ -68,17 +68,11 @@ const changesSince = (base: Values, values: Values) =>
   Object.fromEntries(Object.entries(values).filter(([name, value]) => !same(base[name], value)))
 const valuesOf = ({ device, account }: Saved) => account?.values ?? device
 
-// Cadence reports the whole profile for one edit. Resetting an optional control removes its key from saved JSON.
-const applyChanges = (latest: Values, base: Values, change: Values) => {
-  const next = { ...latest, ...change }
-  if (isRecord(latest.cadence) && isRecord(change.cadence)) {
-    const before = readPreferences(base.cadence ?? null)
-    const after = readPreferences(change.cadence)
-    const profile = { ...latest.cadence, ...changesSince(before, after) }
-    for (const key of Object.keys(before)) if (!Object.hasOwn(after, key)) delete profile[key]
-    next.cadence = profile
-  }
-  return next
+// Resetting an optional control removes its key from saved JSON. Keep fields only a newer player understands.
+const editedFields = (latest: Values, before: Values, after: Values) => {
+  const result = { ...latest, ...changesSince(before, after) }
+  for (const key of Object.keys(before)) if (!Object.hasOwn(after, key)) delete result[key]
+  return result
 }
 
 const within = async <T>(answer: Promise<T>) => {
@@ -113,6 +107,22 @@ const readRemote = async (fs: Cloud): Promise<Remote> => {
  * website, the installed app and every app that embeds the player find the same file.
  */
 export const createSettings = (storage: Storage | undefined, together: Together) => {
+  const applyChanges = (latest: Values, base: Values, change: Values) => {
+    const next = { ...latest, ...change }
+    if (isRecord(latest.cadence) && isRecord(change.cadence)) {
+      // Cadence reports the whole profile. With no saved profile the menu starts from the browser's own choices.
+      const previous = isRecord(base.cadence) ? base.cadence : storage ? storedPreferences(storage) : null
+      const { checks: oldChecks, ...before } = readPreferences(previous)
+      const { checks, ...after } = readPreferences(change.cadence)
+      const profile = editedFields(latest.cadence, before, after)
+      if (!same(oldChecks, checks)) {
+        profile.checks = editedFields(isRecord(profile.checks) ? profile.checks : {}, oldChecks, checks)
+      }
+      next.cadence = profile
+    }
+    return next
+  }
+
   let memory: Saved = { device: {} }
   // read again before every change, or one tab would undo another's
   const load = (): Saved => {

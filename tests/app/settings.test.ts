@@ -192,6 +192,30 @@ describe('Cadence settings', () => {
     expect(account.values().cadence).toEqual({ ...original, motionBlur: 'light' })
   })
 
+  it.for([false, true])('compares the first edit with the rate the menu already showed, reset %s', async reset => {
+    const browser = createBrowser()
+    browser.storage.setItem('media-player.cadence.settings', JSON.stringify(original))
+    const incoming = { ...original, checks: { edgeDepth: 12 }, pictureRate: 120 }
+    const account = createAccount({ cadence: incoming })
+    const settings = browser.open()
+    settings.change({ cadence: { ...original, motionBlur: 'light', pictureRate: reset ? undefined : 48 } })
+    await settings.connect(account.fs)
+    expect(account.values().cadence).toEqual({
+      preset: 'custom', checks: incoming.checks, motionBlur: 'light', ...!reset && { pictureRate: 120 },
+    })
+  })
+
+  it('keeps a cleared edge depth when a second device changes fallback', async () => {
+    const account = createAccount({ cadence: { ...original, checks: { edgeDepth: 8, futureCheck: 1 } } })
+    const [phone, laptop] = [createBrowser().open(), createBrowser().open()]
+    await Promise.all([phone.connect(account.fs), laptop.connect(account.fs)])
+    phone.change({ cadence: { ...original, checks: {} } })
+    laptop.change({ cadence: { ...original, checks: { edgeDepth: 8, fallback: false } } })
+    await phone.sync()
+    await laptop.sync()
+    expect(account.values().cadence).toEqual({ ...original, checks: { futureCheck: 1, fallback: false } })
+  })
+
   it('applies an edit during a write on top of the incoming rate', async () => {
     const account = createAccount({ cadence: original })
     const settings = createBrowser().open()

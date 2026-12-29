@@ -43,12 +43,12 @@ export const estimateCadenceBuffer = (bufferMs: number, pictureRate: CadencePict
   return { frames, mib }
 }
 
-const stored = () => {
-  try { return JSON.parse(localStorage.getItem(key) ?? 'null') } catch { return null /* Storage may be unavailable in a frame. */ }
+export const storedPreferences = (storage?: Storage) => {
+  try { return JSON.parse((storage ?? localStorage).getItem(key) ?? 'null') } catch { return null /* Storage may be unavailable in a frame. */ }
 }
 
 /** Ignore unknown keys and out-of-range values from older versions or damaged storage. */
-export const readPreferences = (saved = stored()): Preferences => {
+export const readPreferences = (saved = storedPreferences()): Preferences => {
   const result: Preferences = { preset: 'auto', checks: {} }
   try {
     if (typeof saved?.anime === 'boolean') result.anime = saved.anime
