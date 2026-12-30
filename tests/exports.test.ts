@@ -21,13 +21,14 @@ describe('the package exports', () => {
         'dist/index.js', 'dist/cadence/index.js', 'dist/cadence-worker.js', 'src/lib/react/components/video-layer.tsx',
         'src/lib/assets/noto-sans-jp.otf',
         'decoder/cadence-video.wasm', 'decoder/packets.c', 'decoder/avc.c', 'decoder/avc-bin.c', 'decoder/hevc.c', 'decoder/residual.c',
+        'decoder/boundaries.c', 'decoder/paired.h', 'decoder/predict.awk', 'decoder/whole.h', 'decoder/macroblock.awk',
         'decoder/build.sh', 'decoder/COPYING.LGPLv2.1', 'decoder/LICENSE.md', 'decoder/README.md',
       ]
       const excluded = [
         'public/local.mkv', 'build/test-video.mp4', '.fkn/keys.json', '.fkn/release.key', 'release.key',
         'vendor/flyhigh/flyhighfg.bin', 'vendor/flyhigh/graph.json', 'src/lib/react/__screenshots__/play.test.tsx/one.png',
         'src/lib/engine/.vitest-attachments/a.json',
-        'decoder/ffmpeg-9.1.tar.xz',
+        'decoder/ffmpeg-9.1.tar.xz', 'decoder/decoder-source.zip', 'decoder/other.wasm',
       ]
       for (const file of [...included, ...excluded]) {
         mkdirSync(dirname(join(dir, file)), { recursive: true })

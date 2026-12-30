@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { unzipSync } from 'fflate'
 import { expect, it } from 'vite-plus/test'
 
 import { click, root, withPage } from './app.fixture'
@@ -14,6 +15,22 @@ it('leaves the global frame shim and the non-commercial model out of the public 
   expect(files.some(name => name.startsWith('cadence-video-'))).toBe(true)
 })
 
+const sources = [
+  'ffmpeg-9.1.tar.xz', 'packets.c', 'avc.c', 'avc-bin.c', 'hevc.c', 'residual.c', 'boundaries.c',
+  'paired.h', 'predict.awk', 'whole.h', 'macroblock.awk', 'build.sh', 'LICENSE.md', 'COPYING.LGPLv2.1',
+]
+
+it('offers the complete Cadence source for an offline rebuild, with the same inputs as the individual downloads', () => {
+  const contents = unzipSync(readFileSync(join(root, 'cadence/decoder-source.zip')))
+  const files = ['README.md', ...sources]
+  expect(new Set(Object.keys(contents))).toEqual(new Set(files))
+  for (const file of files) {
+    const expected = readFileSync(join(import.meta.dirname, '../../decoder', file))
+    expect(expected.equals(contents[file]!), file).toBe(true)
+    expect(expected.equals(readFileSync(join(root, 'cadence', file))), file).toBe(true)
+  }
+})
+
 it('credits software, worker libraries and fonts from the built site', () => {
   const licences = readFileSync(join(root, 'licenses/all.txt'), 'utf8')
   for (const name of ['react', 'jassub', 'lfa-ponyfill', 'libav-wasm', '@fkn/lib', 'FFmpeg', 'Noto Sans JP', 'Montserrat', 'Liberation Sans', 'Anime4K']) {
@@ -22,9 +39,12 @@ it('credits software, worker libraries and fonts from the built site', () => {
   expect(licences).toContain('GNU LESSER GENERAL PUBLIC LICENSE')
   expect(licences).toContain('https://github.com/banou26/libav-wasm/tree/v')
   expect(licences).toContain('FFmpeg 9.1 (Cadence)')
-  for (const file of ['ffmpeg-9.1.tar.xz', 'packets.c', 'avc.c', 'avc-bin.c', 'hevc.c', 'residual.c', 'build.sh', 'LICENSE.md', 'COPYING.LGPLv2.1']) {
+  for (const file of ['decoder-source.zip', ...sources]) {
     expect(licences).toContain('https://player.fkn.app/cadence/' + file)
   }
+  expect(licences).toContain('2026-12-30')
+  expect(licences).toContain('libavcodec/h264_mc_template.c')
+  expect(licences).toContain('libavcodec/hevc/hevcdec.c')
   expect(licences).not.toContain('rvfc-polyfill')
   expect(licences).not.toContain('node_modules/')
 })

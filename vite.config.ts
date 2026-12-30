@@ -3,10 +3,12 @@ import type { Plugin } from 'vite-plus'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
+import { zipSync } from 'fflate'
 import { defineConfig, lazyPlugins } from 'vite-plus'
 import react from '@vitejs/plugin-react'
 import { playwright } from 'vite-plus/test/browser-playwright'
 
+import { files } from './package.json'
 import { collectLicences } from './scripts/licences'
 import { findChrome } from './tests/find-chrome'
 
@@ -111,6 +113,18 @@ const siteAssets = (): Plugin => ({
     const rules = Object.keys(bundle).filter(file => file.startsWith('assets/')).sort((a, b) => size(b) - size(a)).slice(0, 95)
       .map(file => `/${file}\n  Cache-Control: public, max-age=31536000, immutable\n`)
     this.emitFile({ type: 'asset', fileName: '_headers', source: rules.join('') })
+
+    // Keep the earlier FFmpeg download for installed players. Only 9.1 goes in the current source bundle.
+    const sources: Record<string, Uint8Array> = {}
+    for (const path of [...files, 'decoder/ffmpeg-9.1.tar.xz', 'decoder/ffmpeg-7.1.3.tar.xz']) {
+      if (!path.startsWith('decoder/')) continue
+      const name = path.slice('decoder/'.length)
+      const source = readFileSync(path)
+      this.emitFile({ type: 'asset', fileName: 'cadence/' + name, source })
+      if (name !== 'cadence-video.wasm' && name !== 'ffmpeg-7.1.3.tar.xz') sources[name] = source
+    }
+    const archive = zipSync(sources, { level: 0, mtime: new Date(2026, 11, 30) })
+    this.emitFile({ type: 'asset', fileName: 'cadence/decoder-source.zip', source: archive })
   },
 })
 

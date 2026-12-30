@@ -41,9 +41,8 @@ const check = async () => {
   for (const path of required) assert.ok(paths.includes(path), 'Missing ' + path)
   const cadenceWorker = readFileSync(new URL(import.meta.resolve('@banou/cadence/worker.js')))
   assert.ok(bytes('dist/cadence-worker.js').equals(cadenceWorker), 'Packaged Cadence worker differs from the installed version')
-  for (const file of ['README.md', 'COPYING.LGPLv2.1', 'LICENSE.md', 'build.sh', 'packets.c', 'avc.c', 'avc-bin.c', 'hevc.c', 'residual.c']) {
-    const path = 'decoder/' + file
-    assert.ok(bytes(path).equals(readFileSync(path)), 'Mismatched decoder source or notice: ' + path)
+  for (const path of pkg.files.filter(path => path.startsWith('decoder/'))) {
+    assert.ok(bytes(path).equals(readFileSync(path)), 'Mismatched decoder file: ' + path)
   }
   // Older decoders expose receive too, but can only return packed pictures.
   const decoder = new WebAssembly.Module(bytes('decoder/cadence-video.wasm'))

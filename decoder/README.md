@@ -18,17 +18,33 @@ Calling `receive(first)` still returns packed pictures, as do frames with padded
 
 ## Corresponding source
 
+[Download all decoder sources and build files](https://player.fkn.app/cadence/decoder-source.zip).
+The ZIP includes the original FFmpeg archive, the Cadence source files, the build script and the notices.
+The npm package includes the same files except for the upstream archive, which the script can download.
+
 - [Unmodified FFmpeg 9.1 archive](https://player.fkn.app/cadence/ffmpeg-9.1.tar.xz)
 - [LGPL 2.1](https://player.fkn.app/cadence/COPYING.LGPLv2.1) and [FFmpeg notices](https://player.fkn.app/cadence/LICENSE.md)
 - [Packet and picture adapter](https://player.fkn.app/cadence/packets.c)
-- [8-bit H.264 prediction, weighting and deblocking of inter-coded luma and chroma](https://player.fkn.app/cadence/avc.c)
+- [8-bit H.264 prediction, weighting and deblocking of intra and inter luma and chroma](https://player.fkn.app/cadence/avc.c)
 - [H.264 arithmetic decoding (CABAC)](https://player.fkn.app/cadence/avc-bin.c)
 - [8-bit and 10-bit HEVC motion compensation, filtering and transforms](https://player.fkn.app/cadence/hevc.c) and [coefficient reader](https://player.fkn.app/cadence/residual.c)
+- [HEVC deblocking strengths](https://player.fkn.app/cadence/boundaries.c)
 - [Build script](https://player.fkn.app/cadence/build.sh)
 
-The build links the H.264 and HEVC routines above in place of selected FFmpeg routines.
-They use the same LGPL 2.1 or later terms. The npm package includes all five C files,
-notices and the build script. The FFmpeg archive stays unmodified.
+### Changes to FFmpeg on 2026-12-30
+
+Cadence modifies two files in the temporary build directory. The original archive stays intact.
+The build marks both generated files with the date and the name of the script that changed them.
+
+- [macroblock.awk](https://player.fkn.app/cadence/macroblock.awk) modifies `libavcodec/h264_mc_template.c`
+  to use [whole.h](https://player.fkn.app/cadence/whole.h) for eligible 16 by 16 H.264 blocks
+  with whole-sample motion on all three planes.
+- [predict.awk](https://player.fkn.app/cadence/predict.awk) modifies `libavcodec/hevc/hevcdec.c`
+  to use [paired.h](https://player.fkn.app/cadence/paired.h) for averaging two whole-sample
+  HEVC predictions with neutral weights.
+
+The build also links the H.264 and HEVC routines above in place of selected FFmpeg routines.
+The modified files, headers, generators and replacement routines use the same LGPL 2.1 or later terms.
 
 For HEVC blocks with default weights and zero offset, the decoder uses the unweighted
 prediction filters. It copies whole samples directly when the source and destination
@@ -37,8 +53,14 @@ blocks are disjoint.
 ## Rebuild
 
 Extract [WASI SDK 27](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-27)
-and set `WASI_SDK_PATH` to the absolute path of its directory. From the directory with the
-C files and script, run `bash build.sh "$PWD/cadence-video.wasm"`. The script uses the
+and set `WASI_SDK_PATH` to the absolute path of its directory. With Bash, awk, make, a host
+C compiler, tar with xz support and shasum available, run the following from the extracted ZIP.
+
+```sh
+bash build.sh "$PWD/cadence-video.wasm"
+```
+
+The script uses the
 archive beside it or downloads it from FFmpeg and checks its SHA-256 before extraction.
 Set `FFMPEG_TAR` to use a local archive elsewhere.
 

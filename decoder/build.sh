@@ -29,10 +29,21 @@ flags="-O3 -flto -msimd128 -mno-bulk-memory -mno-bulk-memory-opt -fvisibility=hi
   --disable-autodetect --disable-debug --disable-shared --enable-static --enable-decoder=h264,hevc \
   --extra-cflags="$flags -D_WASI_EMULATED_SIGNAL -ffunction-sections -fdata-sections" \
   --extra-ldflags=-lwasi-emulated-signal
+# Reuse FFmpeg's per-file flags and object order. Keep line numbers stable after the change notice.
+generate() {
+  local file=$1 script=$2
+  mv "$file" "$file.in"
+  printf '/* Modified by Cadence on 2026-12-30 using %s. */\n#line 1\n' "$script" > "$file"
+  awk -f "$here/$script" "$file.in" >> "$file"
+}
+cp "$here/paired.h" libavcodec/hevc/
+generate libavcodec/hevc/hevcdec.c predict.awk
+cp "$here/whole.h" libavcodec/
+generate libavcodec/h264_mc_template.c macroblock.awk
 make -j"${JOBS:-4}" libavcodec/libavcodec.a libavutil/libavutil.a
 
 objects=()
-for name in packets hevc residual avc avc-bin; do
+for name in packets hevc residual avc avc-bin boundaries; do
   clang $flags -std=gnu17 -DHAVE_AV_CONFIG_H -I. -Wno-pointer-sign -c "$here/$name.c" -o "$name.o"
   objects+=("$name.o")
 done

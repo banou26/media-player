@@ -215,12 +215,17 @@ AVC_INLINE v128_t chroma_lines(const uint8_t *ptr, ptrdiff_t stride) {
     return v;
 }
 
+/* Round (2 * p1 + p0 + q1) / 4 once. The first shift truncates,
+ * so its discarded bit cannot alter the final rounded average. */
+AVC_INLINE v128_t intra_centre(v128_t p1, v128_t p0, v128_t q1, v128_t on) {
+    const v128_t filtered = wasm_u16x8_avgr(p1, SHIFT16(PLUS(p0, q1), 1));
+    return wasm_v128_bitselect(filtered, p0, on);
+}
+
 /* Four limits, two samples per limit. A zero limit leaves both
  * centre samples unchanged. The signed numerator fits in 16 bits. */
-AVC_INLINE void chroma_edge(uint8_t *p, ptrdiff_t stride, int alpha, int beta, const int8_t *tc, int across) {
+AVC_INLINE void chroma_edge(uint8_t *p, ptrdiff_t stride, int alpha, int beta, const int8_t *tc, int across, int intra) {
     if (!alpha || !beta) return;
-    const v128_t limits = wasm_i16x8_extend_low_i8x16(wasm_v128_load32_zero(tc));
-    const v128_t cap = wasm_i16x8_max(CONST16(0), wasm_i16x8_shuffle(limits, limits, 0, 0, 1, 1, 2, 2, 3, 3));
     v128_t p1, p0, q0, q1;
     if (across) {
         const v128_t a = chroma_lines(p - 2, stride), b = chroma_lines(p - 2 + 4 * stride, stride);
@@ -235,9 +240,16 @@ AVC_INLINE void chroma_edge(uint8_t *p, ptrdiff_t stride, int alpha, int beta, c
         q1 = wasm_u16x8_load8x8(p + stride);
     }
     const v128_t on = AND16(near_value(p0, q0, alpha), AND16(near_value(p1, p0, beta), near_value(q1, q0, beta)));
-    const v128_t diff = PLUS(wasm_i16x8_shl(MINUS(q0, p0), 2), MINUS(p1, q1));
-    const v128_t delta = clipped(SHIFT16(PLUS(diff, CONST16(4)), 3), AND16(cap, on));
-    const v128_t out = wasm_u8x16_narrow_i16x8(PLUS(p0, delta), MINUS(q0, delta));
+    v128_t out;
+    if (intra) {
+        out = wasm_u8x16_narrow_i16x8(intra_centre(p1, p0, q1, on), intra_centre(q1, q0, p1, on));
+    } else {
+        const v128_t limits = wasm_i16x8_extend_low_i8x16(wasm_v128_load32_zero(tc));
+        const v128_t cap = wasm_i16x8_max(CONST16(0), wasm_i16x8_shuffle(limits, limits, 0, 0, 1, 1, 2, 2, 3, 3));
+        const v128_t diff = PLUS(wasm_i16x8_shl(MINUS(q0, p0), 2), MINUS(p1, q1));
+        const v128_t delta = clipped(SHIFT16(PLUS(diff, CONST16(4)), 3), AND16(cap, on));
+        out = wasm_u8x16_narrow_i16x8(PLUS(p0, delta), MINUS(q0, delta));
+    }
     if (across) {
         const v128_t pairs = wasm_i8x16_shuffle(out, out, 0, 8, 1, 9, 2, 10, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15);
         wasm_v128_store16_lane(p - 1, pairs, 0);
@@ -254,8 +266,11 @@ AVC_INLINE void chroma_edge(uint8_t *p, ptrdiff_t stride, int alpha, int beta, c
     }
 }
 
-static void chroma_h8(uint8_t *p, ptrdiff_t s, int a, int b, int8_t *tc) { chroma_edge(p, s, a, b, tc, 1); }
-static void chroma_v8(uint8_t *p, ptrdiff_t s, int a, int b, int8_t *tc) { chroma_edge(p, s, a, b, tc, 0); }
+static void chroma_h8(uint8_t *p, ptrdiff_t s, int a, int b, int8_t *tc) { chroma_edge(p, s, a, b, tc, 1, 0); }
+static void chroma_v8(uint8_t *p, ptrdiff_t s, int a, int b, int8_t *tc) { chroma_edge(p, s, a, b, tc, 0, 0); }
+
+static void intra_chroma_h(uint8_t *p, ptrdiff_t s, int a, int b) { chroma_edge(p, s, a, b, NULL, 1, 1); }
+static void intra_chroma_v(uint8_t *p, ptrdiff_t s, int a, int b) { chroma_edge(p, s, a, b, NULL, 0, 1); }
 
 AVC_INLINE void turn_avc(v128_t *r) {
     AVC_UNROLL for (int i = 0; i < 3; i++) {
@@ -267,6 +282,49 @@ AVC_INLINE void turn_avc(v128_t *r) {
         AVC_UNROLL for (int j = 0; j < 8; j++) r[j] = t[j];
     }
 }
+
+/* Each side of an intra luma edge chooses its own strong filter.
+ * The largest rounded numerator is 8 * 255 + 4. */
+AVC_INLINE void intra_side(v128_t *out, int step, v128_t p3, v128_t p2, v128_t p1, v128_t p0, v128_t q1,
+                           v128_t pair, v128_t centre, v128_t on, v128_t strong, int beta) {
+    const v128_t wide = AND16(strong, near_value(p2, p0, beta));
+    const v128_t sum = PLUS(PLUS(p2, p1), pair);
+    const v128_t outer = PLUS(wasm_i16x8_shl(PLUS(p3, p2), 1), CONST16(4));
+    out[0] = wasm_v128_bitselect(SHIFT16(PLUS(sum, centre), 3), intra_centre(p1, p0, q1, on), wide);
+    out[step] = wasm_v128_bitselect(SHIFT16(PLUS(sum, CONST16(2)), 2), p1, wide);
+    out[2 * step] = wasm_v128_bitselect(SHIFT16(PLUS(sum, outer), 3), p2, wide);
+}
+
+AVC_INLINE void luma_intra(uint8_t *pix, ptrdiff_t stride, int alpha, int beta, int across) {
+    if (!alpha || !beta) return;
+    for (int j = 0; j < 16; j += 8) {
+        uint8_t *p = pix + j * (across ? stride : 1);
+        v128_t r[8], out[8];
+        AVC_UNROLL for (int k = 0; k < 8; k++)
+            r[k] = wasm_u16x8_load8x8(across ? p + k * stride - 4 : p + (k - 4) * stride);
+        if (across) turn_avc(r);
+        const v128_t on = AND16(near_value(r[3], r[4], alpha), AND16(near_value(r[2], r[3], beta), near_value(r[5], r[4], beta)));
+        if (!wasm_v128_any_true(on)) continue;
+        const v128_t strong = AND16(on, near_value(r[3], r[4], (alpha >> 2) + 2));
+        const v128_t pair = PLUS(r[3], r[4]), centre = PLUS(PLUS(pair, CONST16(4)), PLUS(r[2], r[5]));
+        intra_side(out + 2, -1, r[0], r[1], r[2], r[3], r[5], pair, centre, on, strong, beta);
+        intra_side(out + 3,  1, r[7], r[6], r[5], r[4], r[2], pair, centre, on, strong, beta);
+        if (across) {
+            out[6] = out[7] = CONST16(0);
+            turn_avc(out);
+            AVC_UNROLL for (int k = 0; k < 8; k++) {
+                const v128_t bytes = wasm_u8x16_narrow_i16x8(out[k], out[k]);
+                wasm_v128_store32_lane(p + k * stride - 3, bytes, 0);
+                wasm_v128_store16_lane(p + k * stride + 1, bytes, 2);
+            }
+        } else {
+            AVC_UNROLL for (int k = 0; k < 6; k++)
+                wasm_v128_store64_lane(p + (k - 3) * stride, wasm_u8x16_narrow_i16x8(out[k], out[k]), 0);
+        }
+    }
+}
+static void intra_h(uint8_t *p, ptrdiff_t s, int a, int b) { luma_intra(p, s, a, b, 1); }
+static void intra_v(uint8_t *p, ptrdiff_t s, int a, int b) { luma_intra(p, s, a, b, 0); }
 
 /* Eight lines crossing the boundary. Two groups of four each have their own
  * limit, where -1 turns the filter off. Read the six inputs and write only
@@ -363,8 +421,12 @@ void ff_h264dsp_init(H264DSPContext *c, int depth, int chroma) {
     if (depth != 8 || chroma != 1) return;
     c->h_loop_filter_chroma = chroma_h8;
     c->v_loop_filter_chroma = chroma_v8;
+    c->h_loop_filter_chroma_intra = intra_chroma_h;
+    c->v_loop_filter_chroma_intra = intra_chroma_v;
     c->v_loop_filter_luma = avc_v;
     c->h_loop_filter_luma = avc_h;
+    c->h_loop_filter_luma_intra = intra_h;
+    c->v_loop_filter_luma_intra = intra_v;
     c->biweight_pixels_tab[0] = avc_biweight_16;
     c->biweight_pixels_tab[1] = avc_biweight_8;
     c->weight_pixels_tab[0] = avc_weight_16;
