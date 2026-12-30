@@ -1,4 +1,8 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
+BEGIN {
+    print "/* Modified by Cadence on 2026-12-30 to predict complete AVC macroblocks on all three planes. */"
+    print "#line 1"
+}
 # Only the simple eight-bit 4:2:0 instantiation has these plane sizes.
 /^#include "h264dec.h"$/ {
     print

@@ -1,4 +1,8 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
+BEGIN {
+    print "/* Modified by Cadence on 2026-12-30 to copy and average whole HEVC predictions. */"
+    print "#line 1"
+}
 # The two reference blocks are together only here, after edge extension
 # and before the first block is converted to an intermediate picture.
 /^#include "hevcdec.h"$/ {
@@ -18,5 +22,11 @@
     print "                     block_w, block_h, sps->bit_depth)) return;"
     chroma++
 }
+# Wait for all references and store the motion field before predicting.
+/^    if \(current_mv.pred_flag == PF_L0\) \{$/ {
+    print "    if (nPbW == nPbH && (nPbW == 32 || nPbW == 64) &&"
+    print "        whole_prediction(s, pps, sps, &current_mv, ref0, ref1, x0, y0, nPbW, dst0, dst1, dst2)) return;"
+    blocks++
+}
 { print }
-END { if (includes != 1 || luma != 1 || chroma != 1) exit 1 }
+END { if (blocks != 1 || includes != 1 || luma != 1 || chroma != 1) exit 1 }

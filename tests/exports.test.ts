@@ -22,6 +22,7 @@ describe('the package exports', () => {
         'src/lib/assets/noto-sans-jp.otf',
         'decoder/cadence-video.wasm', 'decoder/packets.c', 'decoder/avc.c', 'decoder/avc-bin.c', 'decoder/hevc.c', 'decoder/residual.c',
         'decoder/boundaries.c', 'decoder/paired.h', 'decoder/predict.awk', 'decoder/whole.h', 'decoder/macroblock.awk',
+        'decoder/avc-edges.h', 'decoder/edges.awk', 'decoder/rows.h', 'decoder/rows.awk',
         'decoder/build.sh', 'decoder/templates.sh', 'decoder/COPYING.LGPLv2.1', 'decoder/LICENSE.md', 'decoder/README.md',
       ]
       const excluded = [

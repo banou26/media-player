@@ -33,15 +33,21 @@ The npm package includes the same files except for the upstream archive, which t
 
 ### Changes to FFmpeg on 2026-12-30
 
-Cadence modifies two files in the temporary build directory. The original archive stays intact.
-The build marks both generated files with the date and the name of the script that changed them.
+Cadence modifies four files in the temporary build directory. The original archive stays intact.
+Each generator marks its output with the date and a description of the change.
 
 - [macroblock.awk](https://player.fkn.app/cadence/macroblock.awk) modifies `libavcodec/h264_mc_template.c`
   to use [whole.h](https://player.fkn.app/cadence/whole.h) for eligible 16 by 16 H.264 blocks
   with whole-sample motion on all three planes.
 - [predict.awk](https://player.fkn.app/cadence/predict.awk) modifies `libavcodec/hevc/hevcdec.c`
-  to use [paired.h](https://player.fkn.app/cadence/paired.h) for averaging two whole-sample
-  HEVC predictions with neutral weights.
+  to use [paired.h](https://player.fkn.app/cadence/paired.h) to copy or average whole-sample HEVC
+  predictions across three planes for eligible 32 by 32 and 64 by 64 blocks, or average individual planes.
+- [edges.awk](https://player.fkn.app/cadence/edges.awk) modifies `libavcodec/h264_slice.c`
+  to use [avc-edges.h](https://player.fkn.app/cadence/avc-edges.h) to skip filtering eligible H.264
+  blocks with zero edge strengths after saving the border for the next row.
+- [rows.awk](https://player.fkn.app/cadence/rows.awk) modifies `libavcodec/videodsp_template.c`
+  to use [rows.h](https://player.fkn.app/cadence/rows.h) for clipped row copies during H.264 and HEVC
+  border extension. FFmpeg still clips the region and repeats the border pixels.
 
 The build also links the H.264 and HEVC routines above in place of selected FFmpeg routines.
 The modified files, headers, generators and replacement routines use the same LGPL 2.1 or later terms.
