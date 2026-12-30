@@ -76,7 +76,8 @@ describe('a film', () => {
     await expect.poll(texts).toEqual(['During', 'After'])
     await jumpTo(15)
     await jumpTo(62)
-    expect(wants()).toEqual([50, 60])
+    // Buffered audio can finish the element's seek before the software decoder returns to this keyframe.
+    await expect.poll(wants).toEqual([50, 60])
   })
 
   it('wants them while a track of the film is shown', async () => {
