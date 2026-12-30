@@ -19,7 +19,7 @@ Calling `receive(first)` still returns packed pictures, as do frames with padded
 ## Corresponding source
 
 [Download all decoder sources and build files](https://player.fkn.app/cadence/decoder-source.zip).
-The ZIP includes the original FFmpeg archive, the Cadence source files, the build script and the notices.
+The ZIP includes the original FFmpeg archive, the Cadence source files, build scripts and notices.
 The npm package includes the same files except for the upstream archive, which the script can download.
 
 - [Unmodified FFmpeg 9.1 archive](https://player.fkn.app/cadence/ffmpeg-9.1.tar.xz)
@@ -29,7 +29,7 @@ The npm package includes the same files except for the upstream archive, which t
 - [H.264 arithmetic decoding (CABAC)](https://player.fkn.app/cadence/avc-bin.c)
 - [8-bit and 10-bit HEVC motion compensation, filtering and transforms](https://player.fkn.app/cadence/hevc.c) and [coefficient reader](https://player.fkn.app/cadence/residual.c)
 - [HEVC deblocking strengths](https://player.fkn.app/cadence/boundaries.c)
-- [Build script](https://player.fkn.app/cadence/build.sh)
+- [Build script](https://player.fkn.app/cadence/build.sh) and [template preparation](https://player.fkn.app/cadence/templates.sh)
 
 ### Changes to FFmpeg on 2026-12-30
 
@@ -60,8 +60,8 @@ C compiler, tar with xz support and shasum available, run the following from the
 bash build.sh "$PWD/cadence-video.wasm"
 ```
 
-The script uses the
-archive beside it or downloads it from FFmpeg and checks its SHA-256 before extraction.
+The script checks the SHA-256 of the archive beside it before extraction. If it is missing,
+the script downloads the same archive from FFmpeg and verifies it.
 Set `FFMPEG_TAR` to use a local archive elsewhere.
 
 To use a modified build, serve the resulting file from the player's origin and pass

@@ -1,5 +1,8 @@
 /// <reference types="node" />
-import { readFileSync, readdirSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { unzipSync } from 'fflate'
 import { expect, it } from 'vite-plus/test'
@@ -17,7 +20,7 @@ it('leaves the global frame shim and the non-commercial model out of the public 
 
 const sources = [
   'ffmpeg-9.1.tar.xz', 'packets.c', 'avc.c', 'avc-bin.c', 'hevc.c', 'residual.c', 'boundaries.c',
-  'paired.h', 'predict.awk', 'whole.h', 'macroblock.awk', 'build.sh', 'LICENSE.md', 'COPYING.LGPLv2.1',
+  'paired.h', 'predict.awk', 'whole.h', 'macroblock.awk', 'build.sh', 'templates.sh', 'LICENSE.md', 'COPYING.LGPLv2.1',
 ]
 
 it('offers the complete Cadence source for an offline rebuild, with the same inputs as the individual downloads', () => {
@@ -29,6 +32,33 @@ it('offers the complete Cadence source for an offline rebuild, with the same inp
     expect(expected.equals(contents[file]!), file).toBe(true)
     expect(expected.equals(readFileSync(join(root, 'cadence', file))), file).toBe(true)
   }
+})
+
+it('ships the verified Cadence decoder even when an older binary has the same exports', () => {
+  const file = readdirSync(join(root, 'assets')).find(name => name.startsWith('cadence-video-'))!
+  const wasm = readFileSync(join(root, 'assets', file))
+  expect(createHash('sha256').update(wasm).digest('hex')).toBe('16384aed09fd8c351f80cf7deacc159df23e9b37f60912e834362f5910f9fd9d')
+  expect(wasm.equals(readFileSync(join(root, 'cadence/cadence-video.wasm')))).toBe(true)
+})
+
+it('marks both modified FFmpeg files when preparing the downloaded sources', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cadence-sources-'))
+  try {
+    const contents = unzipSync(readFileSync(join(root, 'cadence/decoder-source.zip')))
+    for (const [name, bytes] of Object.entries(contents)) writeFileSync(join(dir, name), bytes)
+    const edits = [
+      ['libavcodec/h264_mc_template.c', 'macroblock.awk', 'whole_mb('],
+      ['libavcodec/hevc/hevcdec.c', 'predict.awk', 'average_pair('],
+    ] as const
+    execFileSync('tar', ['-xf', 'ffmpeg-9.1.tar.xz', ...edits.map(([file]) => 'ffmpeg-9.1/' + file)], { cwd: dir })
+    const cwd = join(dir, 'ffmpeg-9.1')
+    execFileSync('bash', [join(dir, 'templates.sh')], { cwd })
+    for (const [file, script, call] of edits) {
+      const changed = readFileSync(join(cwd, file), 'utf8')
+      expect(changed.split('\n')[0]).toContain('Modified by Cadence on 2026-12-30 using ' + script)
+      expect(changed).toContain(call)
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 
 it('credits software, worker libraries and fonts from the built site', () => {

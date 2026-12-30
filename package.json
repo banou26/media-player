@@ -91,6 +91,7 @@
     "decoder/COPYING.LGPLv2.1",
     "decoder/LICENSE.md",
     "decoder/build.sh",
+    "decoder/templates.sh",
     "decoder/packets.c",
     "decoder/avc.c",
     "decoder/avc-bin.c",
