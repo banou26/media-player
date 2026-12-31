@@ -1,6 +1,39 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
+#include <string.h>
 #include <wasm_simd128.h>
 #include "libavcodec/hevc/hevcdec.h"
+
+/* Repeated rows in HEVC's prediction grids are normally 1 to 16 bytes. */
+static av_always_inline void set_prediction_row(void *dst, int value, size_t width) {
+    switch (width) {
+    case 1: *(uint8_t *)dst = value; break;
+    case 2: memset(dst, value, 2); break;
+    case 4: memset(dst, value, 4); break;
+    case 8: memset(dst, value, 8); break;
+    case 16: memset(dst, value, 16); break;
+    default: memset(dst, value, width);
+    }
+}
+
+/* Four 12-byte motion fields fit in three vectors. Leave narrow and
+ * uneven partitions to the original loop. */
+static av_always_inline int set_prediction_motion(MvField *dst, int stride, int width, int height, const MvField *mv) {
+    _Static_assert(sizeof(MvField) == 12, "motion field size");
+    if (width < 4 || (width & 3)) return 0;
+    v128_t v = wasm_i32x4_const_splat(0);
+    memcpy(&v, mv, sizeof(*mv));
+    const v128_t a = wasm_i32x4_shuffle(v, v, 0, 1, 2, 0);
+    const v128_t b = wasm_i32x4_shuffle(v, v, 1, 2, 0, 1);
+    const v128_t c = wasm_i32x4_shuffle(v, v, 2, 0, 1, 2);
+    for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x += 4) {
+            uint8_t *p = (uint8_t *)(dst + y * stride + x);
+            wasm_v128_store(p, a);
+            wasm_v128_store(p + 16, b);
+            wasm_v128_store(p + 32, c);
+        }
+    return 1;
+}
 
 /* Luma is -1. Chroma uses the component index in the slice's weight table. */
 static av_always_inline int plain_pair(const SliceHeader *sh, const MvField *mv, int c, int weighted,

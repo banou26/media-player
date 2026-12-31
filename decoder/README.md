@@ -31,17 +31,20 @@ The npm package includes the same files except for the upstream archive, which t
 - [HEVC deblocking strengths](https://player.fkn.app/cadence/boundaries.c)
 - [Build script](https://player.fkn.app/cadence/build.sh) and [template preparation](https://player.fkn.app/cadence/templates.sh)
 
-### Changes to FFmpeg on 2026-12-30
+### Changes to FFmpeg
 
 Cadence modifies four files in the temporary build directory. The original archive stays intact.
-Each generator marks its output with the date and a description of the change.
+Each generator marks its output with the date and a description of the change. The HEVC
+prediction changes are dated 2026-12-31 and the other three changes are dated 2026-12-30.
 
 - [macroblock.awk](https://player.fkn.app/cadence/macroblock.awk) modifies `libavcodec/h264_mc_template.c`
   to use [whole.h](https://player.fkn.app/cadence/whole.h) for eligible 16 by 16 H.264 blocks
   with whole-sample motion on all three planes.
 - [predict.awk](https://player.fkn.app/cadence/predict.awk) modifies `libavcodec/hevc/hevcdec.c`
-  to use [paired.h](https://player.fkn.app/cadence/paired.h) to copy or average whole-sample HEVC
-  predictions across three planes for eligible 32 by 32 and 64 by 64 blocks, or average individual planes.
+  to use [paired.h](https://player.fkn.app/cadence/paired.h) for HEVC prediction. It fills rows
+  of the prediction grids and writes motion fields four at a time when the row width allows it.
+  It also copies or averages whole-sample predictions across three planes for eligible 32 by 32
+  and 64 by 64 blocks, or averages individual planes.
 - [edges.awk](https://player.fkn.app/cadence/edges.awk) modifies `libavcodec/h264_slice.c`
   to use [avc-edges.h](https://player.fkn.app/cadence/avc-edges.h) to skip filtering eligible H.264
   blocks with zero edge strengths after saving the border for the next row.

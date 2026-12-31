@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 BEGIN {
-    print "/* Modified by Cadence on 2026-12-30 to copy and average whole HEVC predictions. */"
+    print "/* Modified by Cadence on 2026-12-31 to fill HEVC prediction grids and predict blocks. */"
     print "#line 1"
 }
 # The two reference blocks are together only here, after edge extension
@@ -22,6 +22,15 @@ BEGIN {
     print "                     block_w, block_h, sps->bit_depth)) return;"
     chroma++
 }
+/^    for \(j = 0; j < nPbH >> sps->log2_min_pu_size; j\+\+\)$/ {
+    print "    if (!set_prediction_motion(tab_mvf + y_pu * min_pu_width + x_pu, min_pu_width,"
+    print "                               nPbW >> sps->log2_min_pu_size, nPbH >> sps->log2_min_pu_size, &current_mv))"
+    fields++
+}
+/^[ ]+memset\(&((l->(tab_ipm|skip_flag|qp_y_tab))|tab_ct_depth)\[/ {
+    sub(/memset/, "set_prediction_row")
+    rows++
+}
 # Wait for all references and store the motion field before predicting.
 /^    if \(current_mv.pred_flag == PF_L0\) \{$/ {
     print "    if (nPbW == nPbH && (nPbW == 32 || nPbW == 64) &&"
@@ -29,4 +38,4 @@ BEGIN {
     blocks++
 }
 { print }
-END { if (blocks != 1 || includes != 1 || luma != 1 || chroma != 1) exit 1 }
+END { if (blocks != 1 || rows != 6 || fields != 1 || includes != 1 || luma != 1 || chroma != 1) exit 1 }

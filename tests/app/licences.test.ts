@@ -25,10 +25,12 @@ const sources = [
 ]
 
 const edits = [
-  ['libavcodec/h264_mc_template.c', 'whole.h', 'whole_mb('],
-  ['libavcodec/hevc/hevcdec.c', 'paired.h', 'whole_prediction(', 'average_pair('],
-  ['libavcodec/h264_slice.c', 'avc-edges.h', 'skip_avc_filter('],
-  ['libavcodec/videodsp_template.c', 'rows.h', 'copy_edge_row('],
+  ['libavcodec/h264_mc_template.c', 'whole.h', '2026-12-30', { whole_mb: 1 }],
+  ['libavcodec/hevc/hevcdec.c', 'paired.h', '2026-12-31', {
+    whole_prediction: 1, average_pair: 2, set_prediction_motion: 1, set_prediction_row: 6,
+  }],
+  ['libavcodec/h264_slice.c', 'avc-edges.h', '2026-12-30', { skip_avc_filter: 1 }],
+  ['libavcodec/videodsp_template.c', 'rows.h', '2026-12-30', { copy_edge_row: 3 }],
 ] as const
 
 it('offers the complete Cadence source for an offline rebuild, with the same inputs as the individual downloads', () => {
@@ -45,7 +47,7 @@ it('offers the complete Cadence source for an offline rebuild, with the same inp
 it('ships the verified Cadence decoder even when an older binary has the same exports', () => {
   const file = readdirSync(join(root, 'assets')).find(name => name.startsWith('cadence-video-'))!
   const wasm = readFileSync(join(root, 'assets', file))
-  expect(createHash('sha256').update(wasm).digest('hex')).toBe('25f98bc9b62693c762e94ba4617b7e421edd934c85f74b6465d6a52457023dc6')
+  expect(createHash('sha256').update(wasm).digest('hex')).toBe('fc9bfdc3abc82766b25943448594ef4914dd43a603ce515e181dd377453022c3')
   expect(wasm.equals(readFileSync(join(root, 'cadence/cadence-video.wasm')))).toBe(true)
 })
 
@@ -57,12 +59,17 @@ it('marks every modified FFmpeg file and installs the matching header from the d
     execFileSync('tar', ['-xf', 'ffmpeg-9.1.tar.xz', ...edits.map(([file]) => 'ffmpeg-9.1/' + file)], { cwd: dir })
     const cwd = join(dir, 'ffmpeg-9.1')
     execFileSync('bash', [join(dir, 'templates.sh')], { cwd })
-    for (const [file, header, ...calls] of edits) {
+    for (const [file, header, date, calls] of edits) {
       const changed = readFileSync(join(cwd, file), 'utf8')
-      expect(changed, file).toMatch(/^\/\* Modified by Cadence on 2026-12-30 [^\n]+ \*\/\n#line 1\n/)
+      expect(changed.match(/^\/\* Modified by Cadence on (\S+) [^\n]+ \*\/\n#line 1\n/)?.[1], file).toBe(date)
       expect(changed, file).toContain(`#include "${header}"`)
-      for (const call of calls) expect(changed, file).toContain(call)
-      expect(readFileSync(join(cwd, dirname(file), header)).equals(contents[header]!), header).toBe(true)
+      const installed = readFileSync(join(cwd, dirname(file), header))
+      expect(installed.equals(contents[header]!), header).toBe(true)
+      for (const [name, count] of Object.entries(calls)) {
+        const call = `${name}(`
+        expect(changed.split(call).length - 1, `${file} calls to ${name}`).toBe(count)
+        expect(installed.includes(call), `${header} defines ${name}`).toBe(true)
+      }
     }
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
@@ -78,8 +85,10 @@ it('credits software, worker libraries and fonts from the built site', () => {
   for (const file of ['decoder-source.zip', ...sources]) {
     expect(licences).toContain('https://player.fkn.app/cadence/' + file)
   }
-  expect(licences).toContain('2026-12-30')
-  for (const [file] of edits) expect(licences).toContain(file)
+  for (const [file, , date] of edits) {
+    expect(licences).toContain(file)
+    expect(licences).toContain(date)
+  }
   expect(licences).not.toContain('rvfc-polyfill')
   expect(licences).not.toContain('node_modules/')
 })
