@@ -81,6 +81,9 @@ it('credits software, worker libraries and fonts from the built site', () => {
   }
   expect(licences).toContain('GNU LESSER GENERAL PUBLIC LICENSE')
   expect(licences).toContain('https://github.com/banou26/libav-wasm/tree/v')
+  expect(licences).toContain('Includes FFmpeg 9.1, LGPL-2.1-or-later.')
+  expect(licences).toContain('https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz')
+  expect(licences).not.toContain('ffmpeg-7.1')
   expect(licences).toContain('FFmpeg 9.1 (Cadence)')
   for (const file of ['decoder-source.zip', ...sources]) {
     expect(licences).toContain('https://player.fkn.app/cadence/' + file)

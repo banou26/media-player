@@ -21,8 +21,8 @@ const entry = (root: string) => {
   const details: string[] = files.map(file => text(root, file))
   if (name === 'rvfc-polyfill' || /^A?GPL-/.test(license)) throw new Error('Unexpected licence for ' + name)
   if (name === 'libav-wasm') {
-    details.push('Includes FFmpeg 7.1, LGPL-2.1-or-later. Source, patches and build instructions\n' +
-      'https://github.com/banou26/libav-wasm/tree/v' + version + '\nhttps://ffmpeg.org/releases/ffmpeg-7.1.tar.xz')
+    details.push('Includes FFmpeg 9.1, LGPL-2.1-or-later. Source, patches and build instructions\n' +
+      'https://github.com/banou26/libav-wasm/tree/v' + version + '\nhttps://ffmpeg.org/releases/ffmpeg-9.1.tar.xz')
   }
   if (name === 'jassub') {
     details.push('The player omits the global video frame callback shim. The subtitle renderer uses libass, FreeType, HarfBuzz, FriBidi and Brotli.\n' +

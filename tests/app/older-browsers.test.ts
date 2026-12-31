@@ -31,6 +31,12 @@ it('opens and plays in a browser of 2023', () => withPage(async page => {
   await click(page, 'Close player')
   await page.getByText('Recently added').waitFor()
 
+  // libav-wasm 0.8.23 bundles osra with the Promise.withResolvers ponyfill, so decoder playback works too
+  await give(page, 'song.wma')
+  await playing(page)
+  await click(page, 'Close player')
+  await page.getByText('Recently added').waitFor()
+
   // there a container holds what is fixed
   await page.addStyleTag({ content: '.browser { contain: layout; }' })
   const menu = page.locator('.menu:visible')
