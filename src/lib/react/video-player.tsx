@@ -32,6 +32,8 @@ import { useVolumeNormalizer } from './hooks/use-volume-normalizer'
 import { useSoundOutput } from './hooks/use-sound-output'
 import { useServedPlayer } from './hooks/use-served-player'
 import { useSleepTimer } from './hooks/use-sleep-timer'
+import { useVisibilityPlayback } from './hooks/use-visibility-playback'
+import { useWakeLock } from './hooks/use-wake-lock'
 import { useRemoteTracks } from './hooks/use-remote-tracks'
 import { createPlaybackTap } from '../audio/playback-tap'
 import { canSwitchRouted } from '../audio/sound-output'
@@ -332,6 +334,14 @@ type CommonOptions = {
   menuBlurSeq?: number
   /** Custom handler for frame screenshots; defaults to downloading a PNG file when omitted. */
   onSnapshot?: (blob: Blob, filename: string) => void
+  /** Pause automatically when the tab loses visibility and resume on return. Defaults to false. */
+  pauseOnHidden?: boolean
+  onPauseOnHiddenChange?: (pauseOnHidden: boolean) => void
+  /** Request picture-in-picture when the tab loses visibility during playback. Defaults to false. */
+  autoPictureInPicture?: boolean
+  onAutoPictureInPictureChange?: (autoPictureInPicture: boolean) => void
+  /** Hold a Screen Wake Lock while playing in a visible document or PiP window. Defaults to true. */
+  wakeLock?: boolean
 }
 
 /**
@@ -839,6 +849,15 @@ const PlayerRoot = ({
     // Safari's window takes the video itself, so it works for one of the page as well
   } = usePictureInPicture(isAppleWebKit() ? ownVideo : video, subtitleLayer, remote ? undefined : stage)
   const inPictureInPictureWindow = !!pictureInPictureWindow
+  useVisibilityPlayback({
+    media,
+    player,
+    pauseOnHidden: options.pauseOnHidden ?? false,
+    autoPictureInPicture: options.autoPictureInPicture ?? false,
+    inWindow: inPictureInPictureWindow,
+    togglePictureInPicture,
+  })
+  useWakeLock(media, options.wakeLock !== false, inPictureInPictureWindow)
   const playerWindow = pictureInPictureWindow ?? stage.ownerDocument.defaultView
   const picture = usePicture(ownVideo, mediaIdentity, playerWindow, video ? fileTurn : 0)
   // not in its own window, whose page, where the browser would ask, may be hidden

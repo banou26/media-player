@@ -98,6 +98,8 @@ export const Preferences = () => {
       <section>
         <h3>Playback</h3>
         <Switch label="Play next automatically" on={chosen.autoplayNext ?? true} onChange={autoplayNext => change({ autoplayNext })} />
+        <Switch label="Pause when tab is hidden" on={chosen.pauseOnHidden ?? false} onChange={pauseOnHidden => change({ pauseOnHidden })} />
+        <Switch label="Auto picture in picture" on={chosen.autoPictureInPicture ?? false} onChange={autoPictureInPicture => change({ autoPictureInPicture })} />
         <Switch label="Remember playback progress" on={library.keepHistory} onChange={keepHistory => patch({ keepHistory })} />
         <Switch label="Ambient mode" on={chosen.ambientMode ?? true} onChange={ambientMode => change({ ambientMode })} />
         {!isAppleWebKit() && <>

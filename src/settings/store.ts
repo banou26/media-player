@@ -47,6 +47,8 @@ const CHECKS: { [Name in keyof Required<PlayerSettings>]: (value: unknown) => bo
   audioLanguage: isText,
   subtitleLanguage: value => value === null || isText(value),
   alwaysShowSubtitles: isBoolean,
+  pauseOnHidden: isBoolean,
+  autoPictureInPicture: isBoolean,
   subtitleSize: isWithin(0.5, 2),
   subtitleBackground: isShare,
   subtitlePosition: value => value === null || isRecord(value) && isShare(value.x) && isShare(value.y),
