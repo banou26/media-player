@@ -355,6 +355,9 @@ type CommonOptions = {
   onKeybindsChange?: (keybinds: Record<string, string[]>) => void
   /** Optional episode drawer trigger button shown in the control bar when provided. */
   episodeDrawer?: EpisodeStep | null
+  /** Hide non-essential chrome during playback. */
+  minimalUi?: boolean
+  onMinimalUiChange?: (minimalUi: boolean) => void
 }
 
 /**
@@ -616,6 +619,13 @@ const PlayerRoot = ({
   const [subtitlePosition, setSubtitlePosition] = useSetting(options, 'subtitlePosition', null, (at) => at && clampSubtitlePosition(at))
   const [seekStep, setSeekStep] = useSetting(options, 'seekStep', DEFAULT_SEEK_STEP, clampSeekStep)
   const [keybinds, setKeybinds] = useSetting(options, 'keybinds', {}, normalizeKeybinds)
+  const [minimalUi, setMinimalUi] = useSetting(options, 'minimalUi', false)
+  const [statsVisible, setStatsVisible] = useState(false)
+  const toggleStats = useCallback(() => setStatsVisible((prev) => !prev), [])
+  const handleSetMinimalUi = useCallback((on: boolean) => {
+    setMinimalUi(on)
+    latestOptions.current.onMinimalUiChange?.(on)
+  }, [setMinimalUi])
   const setKeybind = useCallback((id: string, index: number, key: string) => {
     const current = latestOptions.current.settings?.keybinds ?? keybindsRef.current
     const next = setShortcutKeybind(current, id, index, key)
@@ -1181,8 +1191,10 @@ const PlayerRoot = ({
       setKeybind,
       resetKeybinds,
       showToast,
+      statsOverlay: ownVideo ? { visible: statsVisible, toggle: toggleStats } : null,
+      minimalUi: { enabled: minimalUi, setEnabled: handleSetMinimalUi },
     })
-  }, [setSourceState, seekStep, handleSetSeekStep, keybinds, setKeybind, resetKeybinds, showToast])
+  }, [setSourceState, seekStep, handleSetSeekStep, keybinds, setKeybind, resetKeybinds, showToast, ownVideo, statsVisible, toggleStats, minimalUi, handleSetMinimalUi])
 
   const mergedEpisodeNavigation = useMemo(() => {
     const list = episodeNavigation?.list ?? options.episodeDrawer
@@ -1225,6 +1237,7 @@ const PlayerRoot = ({
           ambientBars={ambientBars}
           ambientSeamless={ambientSeamless}
           wheelControls={options.wheelControls ?? true}
+          activeLayer={layer.layers.find((entry) => entry.enabled)?.label}
         >
           {video && layer.mount && size && !(layer.renderer && (inPictureInPictureWindow || burnedInSubtitles)) ? (
             <VideoLayerCanvas key={size + '/' + (layer.renderer ?? '')} video={video} tap={tap} mount={layer.mount} onCanvasRef={setLayerCanvas} />

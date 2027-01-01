@@ -54,6 +54,7 @@ const CHECKS: { [Name in keyof Required<PlayerSettings>]: (value: unknown) => bo
   seekStep: value => typeof value === 'number' && Number.isInteger(value) && value >= MIN_SEEK_STEP && value <= MAX_SEEK_STEP,
   keybinds: value => isRecord(value) && Object.keys(value).length === Object.keys(normalizeKeybinds(value)).length
     && Object.entries(value).every(([k, v]) => Array.isArray(v) && JSON.stringify(v) === JSON.stringify(normalizeKeybinds({ [k]: v })[k])),
+  minimalUi: isBoolean,
   subtitleSize: isWithin(0.5, 2),
   subtitleBackground: isShare,
   subtitlePosition: value => value === null || isRecord(value) && isShare(value.x) && isShare(value.y),

@@ -23,6 +23,7 @@ import { Overlay } from './overlay'
 import { AmbientBars } from './ambient-glow'
 import ControlBar from './control-bar'
 import BurnInHint from './burn-in-hint'
+import { StatsOverlay } from './stats-overlay'
 import { HostKeepsFullscreen, TooltipLayerContext } from './tooltip-display'
 import SkipChapter from './skip-chapter'
 
@@ -83,6 +84,18 @@ const style = css`
   /* focusable with shortcuts='player', and the first key after a click on the picture would otherwise
      ring the whole player as :focus-visible */
   outline: none;
+
+  &[data-minimal-ui='true'] {
+    .title,
+    .control-bar .previous,
+    .control-bar .next,
+    .control-bar .episodes,
+    .control-bar .source-switch,
+    .control-bar .picture-in-picture,
+    .control-bar .errors {
+      display: none;
+    }
+  }
 
   & > div:not(:last-of-type) {
     position: absolute;
@@ -322,13 +335,16 @@ export type ChromeProps = {
   ambientSeamless?: boolean
   /** Enables scroll-wheel volume and Shift+scroll seek over the video area. Defaults to true. */
   wheelControls?: boolean
+  /** Name of the currently active video enhancement layer, shown in Stats for Nerds. */
+  activeLayer?: string
   children?: ReactNode
 }
 
-export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overlay, controls, shortcuts, fullscreen, endingOffered, episodeNavigation, sourceSwitch, onSubtitleFileDrop, ambientBars, ambientSeamless, wheelControls = true, children }: ChromeProps) => {
+export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overlay, controls, shortcuts, fullscreen, endingOffered, episodeNavigation, sourceSwitch, onSubtitleFileDrop, ambientBars, ambientSeamless, wheelControls = true, activeLayer, children }: ChromeProps) => {
   const player = usePlayer()
   const { format, number } = useLabels()
   const hideUI = usePlayer((state) => state.hideUI)
+  const minimalUi = usePlayer((state) => state.minimalUi?.enabled)
   const statusToast = usePlayer((state) => state.statusToast)
   const setHideUI = usePlayer((state) => state.setHideUI)
   const hasMedia = usePlayer((state) => state.hasMedia)
@@ -788,6 +804,7 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
       className={hideUI ? 'hide' : ''}
       data-chromium={chromium ? '' : undefined}
       data-fullscreen={activeFullscreen ? '' : undefined}
+      data-minimal-ui={minimalUi ? 'true' : undefined}
       data-ambient-seamless={ambientSeamless ? 'true' : undefined}
       // focusable, so a click on the picture puts the focus, and with it the shortcuts, inside the player
       tabIndex={shortcuts === 'player' ? -1 : undefined}
@@ -810,6 +827,7 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
       />
       {/* Not tied to `hideUI`: it says what to do next, and it is on screen for nine seconds. */}
       <BurnInHint />
+      <StatsOverlay activeLayer={activeLayer} />
       <SkipChapter endingOffered={endingOffered} />
       {holdSpeedActive ? (
         <div className='gesture-pill' role='status' aria-live='polite'>

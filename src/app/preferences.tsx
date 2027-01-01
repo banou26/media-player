@@ -101,6 +101,7 @@ export const Preferences = () => {
         <Switch label="Play next automatically" on={chosen.autoplayNext ?? true} onChange={autoplayNext => change({ autoplayNext })} />
         <Switch label="Pause when tab is hidden" on={chosen.pauseOnHidden ?? false} onChange={pauseOnHidden => change({ pauseOnHidden })} />
         <Switch label="Auto picture in picture" on={chosen.autoPictureInPicture ?? false} onChange={autoPictureInPicture => change({ autoPictureInPicture })} />
+        <Switch label={LABELS.minimalUi} on={chosen.minimalUi ?? false} onChange={minimalUi => change({ minimalUi })} />
         <Stepper label={LABELS.seekStep} value={chosen.seekStep ?? 5} step={1} min={MIN_SEEK_STEP} max={MAX_SEEK_STEP}
           onChange={seekStep => change({ seekStep })} />
         <Switch label="Remember playback progress" on={library.keepHistory} onChange={keepHistory => patch({ keepHistory })} />

@@ -121,7 +121,7 @@ describe('the picture on screen', () => {
     await press(root, 'Reset')
     await shows(root, FILE, WIDE)
     expect(marks()).toBe(0)
-    expect(rows(root).map((element) => element.textContent)).toEqual(['Picture', 'Rotate0°', 'Mirror', 'Fill the screen', 'Save screenshot'])
+    expect(rows(root).map((element) => element.textContent)).toEqual(['Picture', 'Rotate0°', 'Mirror', 'Fill the screen', 'Save screenshot', 'Minimal UI'])
   }, 30_000)
 
   /** Through Media Source Extensions Safari shows a picture as it lies in the file (iOS and iPadOS 26.5, 2026-12-23). */

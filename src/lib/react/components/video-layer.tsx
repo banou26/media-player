@@ -6,6 +6,7 @@ import type { MediaPlayerOptions } from '../video-player'
 import { createContext, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { attachAnime4K, canUpscale } from '../../anime4k'
+import { attachDeband, canDeband } from '../../deband'
 import { softwareSurfaces } from '../../engine/video-surface'
 import { useSetting } from '../settings'
 
@@ -47,14 +48,18 @@ const ANIME4K: SwitchableLayer = {
   label: 'Anime4K', preference: 'media-player.anime4k', available: true, renderer: 'anime4k', mount: attachAnime4K,
 }
 
+const DEBAND: SwitchableLayer = {
+  label: 'Deband', preference: 'media-player.deband', available: true, renderer: 'deband', mount: attachDeband,
+}
+
 /**
- * The app's named layer and the player's own upscaler, of which the viewer has one on at most. A plain function is always
- * on, and then nothing is offered. `native` is false for a picture the player decodes itself, and `hdr` is undefined until
- * it is known.
+ * The app's named layer and the player's own upscaler and debander, of which the viewer has one on at most. A plain
+ * function is always on, and then nothing is offered. `native` is false for a picture the player decodes itself, and
+ * `hdr` is undefined until it is known.
  */
 export const useVideoLayer = (options: MediaPlayerOptions, native: boolean, hdr: boolean | undefined) => {
   const option = 'media' in options ? undefined : options.videoLayer
-  const known = typeof option === 'object' ? [option, ANIME4K] : [ANIME4K]
+  const known = typeof option === 'object' ? [option, ANIME4K, DEBAND] : [ANIME4K, DEBAND]
   const offered = !('media' in options) && typeof option !== 'function'
   // an app that keeps no settings has the choice remembered here, a key per layer
   const [remembered] = useState(() => {
@@ -62,15 +67,19 @@ export const useVideoLayer = (options: MediaPlayerOptions, native: boolean, hdr:
   })
   const [chosen, choose] = useSetting(options, 'videoLayer', remembered)
   const [upscales, setUpscales] = useState(false)
+  const [debands, setDebands] = useState(false)
   const ask = useCallback(() => {
-    if (offered) void canUpscale().then(setUpscales)
+    if (!offered) return
+    void canUpscale().then(setUpscales)
+    setDebands(canDeband())
   }, [offered])
-  const upscaling = chosen === ANIME4K.preference
-  useEffect(() => { if (upscaling) ask() }, [upscaling, ask])
+  const needsProbe = chosen === ANIME4K.preference || chosen === DEBAND.preference
+  useEffect(() => { if (needsProbe) ask() }, [needsProbe, ask])
 
   // a frame taken off an HDR video holds its raw values, which look nothing like what the browser shows
   const upscalable = upscales && native && hdr === false
-  const named = offered ? known.filter((layer) => layer !== ANIME4K || upscalable) : []
+  const debandable = debands && native && hdr === false
+  const named = offered ? known.filter((layer) => (layer !== ANIME4K || upscalable) && (layer !== DEBAND || debandable)) : []
   const layers = named.map(({ label, settings, preference, available: usable }): LayerControl => {
     const available = native && usable
     const enabled = available && chosen === preference

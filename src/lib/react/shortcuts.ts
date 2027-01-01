@@ -23,6 +23,7 @@ export type ShortcutId =
   | 'cycleSubtitles'
   | 'fillScreen'
   | 'saveScreenshot'
+  | 'statsOverlay'
   | 'shortcutList'
 
 /** The key as the shortcuts name it, also with Caps Lock on or on a keyboard without Latin letters. */
@@ -165,6 +166,13 @@ export const SHORTCUTS: readonly Shortcut[] = [
       const includeSubtitles = keyIndex === 0 && snapshot.hasSubtitles
       void snapshot.capture(includeSubtitles).catch(() => {})
     },
+  },
+  {
+    id: 'statsOverlay',
+    label: LABELS.statsForNerds,
+    keys: ['I'],
+    available: (player) => !!player.state.statsOverlay && !!mediaOf(player)?.readyState,
+    run: ({ player }) => player.state.statsOverlay?.toggle(),
   },
   {
     id: 'shortcutList',

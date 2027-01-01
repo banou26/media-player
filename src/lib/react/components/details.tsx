@@ -6,7 +6,7 @@ import { decoderOf } from '../../engine/media-details'
 import { usePlayer } from '../player'
 import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
-import { MenuPage } from './menu'
+import { MenuPage, MenuSwitch } from './menu'
 
 /** The names people know the formats by, from FFmpeg's. */
 const FORMATS: Readonly<Record<string, string>> = {
@@ -18,6 +18,7 @@ const FORMATS: Readonly<Record<string, string>> = {
 export const DetailsPage = ({ details, onBack }: { details: MediaDetails, onBack: () => void }) => {
   const { format, number } = useLabels()
   const frameRate = usePlayer((state) => state.frameRate)
+  const statsOverlay = usePlayer((state) => state.statsOverlay)
   const [decoder, setDecoder] = useState<Awaited<ReturnType<typeof decoderOf>>>()
 
   useEffect(() => {
@@ -51,6 +52,9 @@ export const DetailsPage = ({ details, onBack }: { details: MediaDetails, onBack
           <div><span className='secondary' dir='auto'>{value}</span></div>
         </div>
       ) : null)}
+      {statsOverlay ? (
+        <MenuSwitch label={format(LABELS.statsForNerds)} on={statsOverlay.visible} onChange={() => statsOverlay.toggle()} />
+      ) : null}
     </MenuPage>
   )
 }

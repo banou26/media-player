@@ -8,6 +8,7 @@ import { MenuPage, MenuRow, MenuSwitch } from './menu'
 export const PicturePage = ({ picture, onBack }: { picture: PictureControl, onBack: () => void }) => {
   const { format, number } = useLabels()
   const snapshot = usePlayer((state) => state.snapshot)
+  const minimalUi = usePlayer((state) => state.minimalUi)
   const { turn, mirror, fill, rotate, toggleMirror, setFill, reset } = picture
   return (
     <MenuPage title={format(LABELS.picture)} onBack={onBack}>
@@ -24,6 +25,9 @@ export const PicturePage = ({ picture, onBack }: { picture: PictureControl, onBa
       ) : null}
       {snapshot?.hasSubtitles ? (
         <MenuRow label={format(LABELS.saveScreenshotWithSubtitles)} onPress={() => { void snapshot.capture(true).catch(() => {}) }} />
+      ) : null}
+      {minimalUi ? (
+        <MenuSwitch label={format(LABELS.minimalUi)} on={minimalUi.enabled} onChange={minimalUi.setEnabled} />
       ) : null}
     </MenuPage>
   )

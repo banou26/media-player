@@ -388,6 +388,12 @@ export type SourceState = {
   /** Clears all custom keyboard shortcut overrides. */
   resetKeybinds: () => void
 
+  /** Live playback stats overlay toggle; null when no same-document video element is active. */
+  statsOverlay: { visible: boolean, toggle: () => void } | null
+
+  /** Minimal UI mode toggle hiding non-essential chrome during playback. */
+  minimalUi: { enabled: boolean, setEnabled: (on: boolean) => void } | null
+
   /** Subtitle timing offset, simple mode, and appearance controls. */
   subtitleSettings: SubtitleSettingsControl | null
 
@@ -526,6 +532,8 @@ const initialState: SourceState = {
   keybinds: {},
   setKeybind: () => {},
   resetKeybinds: () => {},
+  statsOverlay: null,
+  minimalUi: null,
   subtitleSettings: null,
   pickSubtitleFiles: null,
   subtitleFileAccept: '.srt,.vtt,.ass,.ssa,.sup',

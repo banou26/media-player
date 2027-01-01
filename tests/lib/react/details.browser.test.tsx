@@ -66,7 +66,7 @@ const openDetails = async (root: Element) => {
 }
 /** What the open page says, by the name of each row. */
 const facts = (root: Element) =>
-  Object.fromEntries([...root.querySelectorAll('.popover > div:not(.back)')].map((element) => [...element.children].map((cell) => cell.textContent)))
+  Object.fromEntries([...root.querySelectorAll('.popover > div:not(.back):not([role="switch"])')].map((element) => [...element.children].map((cell) => cell.textContent)))
 
 /** Makes the browser answer that the graphics card can, or cannot, take each picture. */
 const graphicsCard = (powerEfficient: boolean) =>

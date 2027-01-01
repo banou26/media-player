@@ -31,6 +31,8 @@ export type PlayerSettings = {
   seekStep?: number
   /** Custom keyboard shortcut overrides keyed by shortcut id. */
   keybinds?: Record<string, string[]>
+  /** Hide non-essential chrome during playback. */
+  minimalUi?: boolean
   /** The look of plain subtitles, and of styled ones while `simpleSubtitles` is on. The text's size, 0.5 to 2. */
   subtitleSize?: number
   /** Opacity of the box behind the text, 0 to 1. */
@@ -87,6 +89,8 @@ export const withSettings = <T extends MediaPlayerOptions>(options: T): T => {
     onSeekStepChange: report('seekStep', options.onSeekStepChange),
     keybinds: settings.keybinds ?? options.keybinds,
     onKeybindsChange: report('keybinds', options.onKeybindsChange),
+    minimalUi: settings.minimalUi ?? options.minimalUi,
+    onMinimalUiChange: report('minimalUi', options.onMinimalUiChange),
   }
 }
 
