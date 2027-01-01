@@ -79,12 +79,12 @@ it('keeps a folder away that was removed while it was being scanned', () => with
   await inSidebar(page, 'Films').waitFor()
   await page.evaluate(() => {
     // a slow drive
-    const { values } = FileSystemDirectoryHandle.prototype
+    const { entries } = FileSystemDirectoryHandle.prototype
     const ready = Promise.withResolvers<void>()
-    FileSystemDirectoryHandle.prototype.values = async function* (this: FileSystemDirectoryHandle) {
+    FileSystemDirectoryHandle.prototype.entries = async function* (this: FileSystemDirectoryHandle) {
       await ready.promise
-      yield* values.call(this)
-    } as typeof values
+      yield* entries.call(this)
+    } as typeof entries
     Object.assign(window, { ready: ready.resolve })
   })
   await click(page, 'Refresh folder')

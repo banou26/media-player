@@ -1,6 +1,7 @@
 import type { Folder, Media } from './library'
 
 import { isSubtitleFile } from '@banou/media-player'
+import { entries } from '@banou/ponyfill/file-system'
 
 import { languageOf } from '../lib/language'
 import { SUBTITLE_NOTE } from '../lib/utils/external-subtitles'
@@ -11,7 +12,6 @@ export type Entry = LocalFile | FileSystemDirectoryHandle
 /** Only native handles can be reopened after the tab closes. Files stay in memory. */
 export type Access = { entry: Entry, subtitles?: LocalFile[] }
 export type AccessMap = Map<string, Access>
-type Directory = FileSystemDirectoryHandle & { values: () => AsyncIterableIterator<FileSystemDirectoryHandle | FileSystemFileHandle> }
 
 const video = /\.(?:mkv|mk3d|mp4|m4v|mov|webm|avi|ts|m2ts|mts|m2t|tp|trp|flv|ogv|ogm|mpg|mpeg|mpe|m2v|vob|3gp|3g2|wmv|asf|divx|dv|mxf|f4v|rm|rmvb|av1|wtv|3gpp|3gp2|qt|wm|dvr-ms|m1v|mp2v|mpv2|mp4v|vro|evo|tod|dav|264|h264|avc|265|h265|hevc)$/i
 const audio = /\.(?:m4a|m4b|m4r|mp3|mp2|mpga|opus|flac|ogg|oga|aac|wav|w64|weba|aiff|aif|aifc|alac|caf|wma|mka|ape|wv|tta|tak|mpc|ac3|eac3|ec3|dts|dtshd|thd|mlp|shn|dsf|dff|amr|awb|3ga|au|oma|aa3|ra|mp1|mpa|adt|adts|a52|snd|voc)$/i
@@ -59,7 +59,7 @@ const pairSubtitles = <Track>(media: string[], tracks: [path: string, track: Tra
 /** What a directory shows. Below the chosen folder, one that cannot be read, such as a drive's lost+found, counts as empty. */
 async function* children(dir: FileSystemDirectoryHandle, signal: AbortSignal, chosen = false) {
   try {
-    for await (const child of (dir as Directory).values()) {
+    for await (const [, child] of entries(dir)) {
       signal.throwIfAborted()
       if (!child.name.startsWith('.')) yield child
     }
@@ -167,8 +167,11 @@ const fileAt = async (root: FileSystemDirectoryHandle, path: string) => {
 }
 
 /** Whether a folder can still be read. One that was moved cannot, nor one on a drive that is away. */
-export const isThere = async (entry: Entry) =>
-  isFolder(entry) && (entry as Directory).values().next().then(() => true, () => false)
+export const isThere = async (entry: Entry) => {
+  if (!isFolder(entry)) return false
+  const iterator = entries(entry)
+  return iterator.next().then(() => { void iterator.return(undefined); return true }, () => false)
+}
 
 /** Each change on the disk ends a `File` (Chromium 151, WebKit 26.5), as while a film is still being downloaded. A handle gives a new one. */
 const open = async (entry: LocalFile) => {

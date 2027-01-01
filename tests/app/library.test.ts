@@ -24,12 +24,12 @@ const third = episode('B/', 'Episode 1.mp4')
 describe('library', () => {
   it('matches sidecars without mixing seasons or numbered sequels', async () => {
     const entries = ['A', 'B'].map(name => ({
-      kind: 'directory', name, values: () => [
-        'Film.mp4', 'Film.2.mkv', 'Film.2.en.srt', 'Film.en.forced.ass', 'Film 3.fr.ssa', 'Film.vtt',
+      kind: 'directory', name, entries: () => [
+        'Film.mp4', 'Film.mp4.crswap', 'Film.2.mkv', 'Film.2.en.srt', 'Film.en.forced.ass', 'Film 3.fr.ssa', 'Film.vtt',
         'readme', '.hidden.mp4', 'Sound.flac', 'Frame.jpg',
-      ].map(name => ({ kind: 'file', name, getFile: () => { throw new Error('scan read a file') } })),
+      ].map(childName => [childName, { kind: 'file', name: childName, getFile: () => { throw new Error('scan read a file') } }]),
     }))
-    const folder = { name: 'Series', values: () => entries } as unknown as FileSystemDirectoryHandle
+    const folder = { name: 'Series', entries: () => entries.map(entry => [entry.name, entry]) } as unknown as FileSystemDirectoryHandle
     const { items } = await scanFolder(folder, 'root', new AbortController().signal, () => {})
     expect(items).toHaveLength(6)
     expect(new Set(items.map(item => item.id)).size).toBe(6)
@@ -44,7 +44,7 @@ describe('library', () => {
     type Tree = { [name: string]: Tree | null }
     const directory = (name: string, tree: Tree): unknown => ({
       kind: 'directory', name,
-      values: () => Object.entries(tree).map(([child, inner]) => inner ? directory(child, inner) : { kind: 'file', name: child }),
+      entries: () => Object.entries(tree).map(([child, inner]) => [child, inner ? directory(child, inner) : { kind: 'file', name: child }]),
     })
     const root = directory('Media', {
       Film: { 'Film.2019.mkv': null, 'Theme.mp3': null, Subs: { '2_English.srt': null, '._2_English.srt': null } },
@@ -63,11 +63,14 @@ describe('library', () => {
   })
 
   it('passes over a directory that cannot be read, but not the chosen one, and still stops when told to', async () => {
-    const directory = (name: string, values: () => unknown[]) => ({ kind: 'directory', name, values }) as unknown as FileSystemDirectoryHandle
+    const directory = (name: string, list: () => { name: string }[]) => ({
+      kind: 'directory', name,
+      entries: () => list().map(child => [child.name, child]),
+    }) as unknown as FileSystemDirectoryHandle
     const closed = (name: string) => directory(name, () => { throw new DOMException('Not yours', 'NotAllowedError') })
     const film = { kind: 'file', name: 'Film.mkv' }
     const controller = new AbortController()
-    const scan = (...children: unknown[]) => scanFolder(directory('Drive', () => children), 'root', controller.signal, () => {})
+    const scan = (...children: { name: string }[]) => scanFolder(directory('Drive', () => children), 'root', controller.signal, () => {})
     const { folder, items } = await scan(closed('lost+found'), closed('Subs'), directory('A', () => [closed('B'), film]), film)
     expect(items.map(item => item.id)).toEqual(['root/Film.mkv', 'root/A/Film.mkv'])
     expect(folder.directories).toEqual(['A/'])
