@@ -51,7 +51,9 @@ import {
   clampSubtitleFontScale,
   clampSubtitleOffset,
   clampSubtitlePosition,
+  clampSubtitleRenderHeight,
   isExternalTrackId,
+  normalizeSubtitleFontPreset,
   readDroppedSubtitleFiles,
   toExternalTrackId,
 } from '../utils/external-subtitles'
@@ -109,6 +111,7 @@ export type ExternalSubtitleTrack = {
   label: string
   format: ExternalSubtitleFormat
   content?: string
+  bytes?: Uint8Array
   load?: () => Promise<string>
 }
 
@@ -582,6 +585,8 @@ const PlayerRoot = ({
   const [droppedSubtitles, setDroppedSubtitles] = useState<ExternalSubtitleTrack[]>([])
   const [subtitleOffset, setSubtitleOffset] = useState(0)
   const [simpleMode, setSimpleMode] = useSetting(options, 'simpleSubtitles', false)
+  const [subtitleRenderHeight, setSubtitleRenderHeight] = useSetting(options, 'subtitleRenderHeight', 0, clampSubtitleRenderHeight)
+  const [subtitleFontPreset, setSubtitleFontPreset] = useSetting(options, 'subtitleFont', 'none', normalizeSubtitleFontPreset)
   const [fontScale, setFontScale] = useSetting(options, 'subtitleSize', 1, clampSubtitleFontScale)
   const [backgroundOpacity, setBackgroundOpacity] = useSetting(options, 'subtitleBackground', 0.75, clampSubtitleBackgroundOpacity)
   const [subtitlePosition, setSubtitlePosition] = useSetting(options, 'subtitlePosition', null, (at) => at && clampSubtitlePosition(at))
@@ -714,6 +719,8 @@ const PlayerRoot = ({
     () => ({
       offset: subtitleOffset,
       simpleMode: simpleMode || behindWindow || (plainLook && 'plain' as const),
+      maxRenderHeight: subtitleRenderHeight,
+      dialogueFont: subtitleFontPreset,
       onSimpleCues: (cues: SubtitleCue[], textOnly: boolean) => {
         setLocalSimpleCues(cues)
         setTextOnlyTrack(textOnly)
@@ -722,7 +729,7 @@ const PlayerRoot = ({
         if (!flushingExternalSelectRef.current) pendingExternalSelectRef.current = null
       },
     }),
-    [subtitleOffset, simpleMode, behindWindow, plainLook],
+    [subtitleOffset, simpleMode, behindWindow, plainLook, subtitleRenderHeight, subtitleFontPreset],
   )
 
   // A new decoding mode can change the initialization segment from video to audio only.
@@ -1017,6 +1024,10 @@ const PlayerRoot = ({
         simpleMode,
         simpleModeAvailable: !remote && !textOnlyTrack,
         setSimpleMode,
+        renderHeight: subtitleRenderHeight,
+        setRenderHeight: (next) => setSubtitleRenderHeight(clampSubtitleRenderHeight(next)),
+        fontPreset: subtitleFontPreset,
+        setFontPreset: (next) => setSubtitleFontPreset(normalizeSubtitleFontPreset(next)),
         fontScale,
         setFontScale,
         backgroundOpacity,
@@ -1025,7 +1036,7 @@ const PlayerRoot = ({
         resetPosition: () => setSubtitlePosition(null),
       },
     })
-  }, [setSourceState, !!remote, textOnlyTrack, subtitleOffset, simpleMode, fontScale, backgroundOpacity, subtitlePosition])
+  }, [setSourceState, !!remote, textOnlyTrack, subtitleOffset, simpleMode, subtitleRenderHeight, subtitleFontPreset, fontScale, backgroundOpacity, subtitlePosition])
 
   const subtitleTracksState = usePlayer((state) => state.subtitleTracks)
   const flushPendingExternalSelect = useCallback(() => {
@@ -1076,6 +1087,10 @@ const PlayerRoot = ({
     setDroppedSubtitles((prev) => [...prev, ...added])
     onExternalSubtitleDropRef.current?.(added)
   }, [])
+  const canPickSubtitleFiles = !remote || !!options.onExternalSubtitleDrop
+  useEffect(() => {
+    setSourceState({ pickSubtitleFiles: canPickSubtitleFiles ? handleSubtitleFileDrop : null })
+  }, [setSourceState, canPickSubtitleFiles, handleSubtitleFileDrop])
 
   const hostFullscreenActive = fullscreen ? fullscreen.active : null
   useEffect(() => {
@@ -1116,6 +1131,7 @@ const PlayerRoot = ({
               offset={subtitleOffset}
               fontScale={fontScale}
               backgroundOpacity={backgroundOpacity}
+              fontPreset={subtitleFontPreset}
               position={subtitlePosition}
               onPositionChange={setSubtitlePosition}
             />

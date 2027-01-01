@@ -24,6 +24,11 @@ export type { PictureInPictureController, PictureInPictureOptions, PictureInPict
 export { captureSnapshot, snapshotFilename, downloadSnapshot } from './snapshot'
 export type { SnapshotOptions } from './snapshot'
 
+export { parseSupFile, createPgsPacketParser, findPgsDisplaySet } from './pgs'
+export type { PgsComposition, PgsDisplaySet } from './pgs'
+export { createPgsSubtitleRenderer } from './pgs-renderer'
+export type { PgsSubtitleRenderer, PgsSubtitleRendererOptions } from './pgs-renderer'
+
 export {
   AMBIENT_AREA_DEFAULT,
   AMBIENT_FILL_MODE_DEFAULT,

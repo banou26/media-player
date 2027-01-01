@@ -113,6 +113,8 @@ export type PlaybackOptions = {
   onSeek?: (fraction: number) => void
   onSubtitleStreams?: (streams: SubtitleStream[]) => void
   simpleMode?: SubtitleRendererOptions['simpleMode']
+  maxRenderHeight?: SubtitleRendererOptions['maxRenderHeight']
+  dialogueFont?: SubtitleRendererOptions['dialogueFont']
   onSimpleCues?: (cues: SubtitleCue[], textOnly: boolean) => void
   /** Lines from before the last jump were found, which `subtitleCues` gives from now on. */
   onEarlierLines?: () => void
@@ -135,8 +137,11 @@ export type PlaybackController = {
   videoElement: HTMLVideoElement
   selectSubtitleStream: (streamIndex: number | undefined) => void
   setExternalSubtitleTrack: (assContent: string) => void
+  setExternalSupSubtitleTrack: (bytes: Uint8Array) => void
   clearExternalSubtitleTrack: () => void
   setSubtitleOffset: (offsetSeconds: number) => void
+  setSubtitleRenderHeight: SubtitleRenderer['setMaxRenderHeight']
+  setSubtitleDialogueFont: SubtitleRenderer['setDialogueFont']
   setSubtitleSimpleMode: SubtitleRenderer['setSimpleMode']
   /** The lines of the selected track sorted by start: all of an external one, of one in the file those read so far. */
   subtitleCues: () => readonly SubtitleCue[]
@@ -573,6 +578,8 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       defaultFontUrl,
       cjkFontUrl,
       simpleMode,
+      maxRenderHeight: options.maxRenderHeight,
+      dialogueFont: options.dialogueFont,
       onStreams: onSubtitleStreams,
       onSimpleCues,
     })
@@ -2037,8 +2044,11 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       videoElement,
       selectSubtitleStream: (streamIndex: number | undefined) => subtitles.selectStream(streamIndex),
       setExternalSubtitleTrack: (assContent: string) => subtitles.setExternalTrack(assContent),
+      setExternalSupSubtitleTrack: (bytes: Uint8Array) => subtitles.setExternalSupTrack(bytes),
       clearExternalSubtitleTrack: () => subtitles.clearExternalTrack(),
       setSubtitleOffset: (offsetSeconds: number) => subtitles.setTimeOffset(offsetSeconds),
+      setSubtitleRenderHeight: subtitles.setMaxRenderHeight,
+      setSubtitleDialogueFont: subtitles.setDialogueFont,
       setSubtitleSimpleMode: subtitles.setSimpleMode,
       subtitleCues: () => subtitles.getCues(),
       relayoutSubtitles: () => { pictures?.layout(); subtitles.relayout() },

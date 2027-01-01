@@ -624,7 +624,9 @@ const PAGES = [
 const nothing = () => {}
 /** The subtitle settings with every row and button they can have. */
 const SUBTITLE_SETTINGS: SubtitleSettingsControl = {
-  offset: -0.5, setOffset: nothing, simpleMode: true, simpleModeAvailable: true, setSimpleMode: nothing, fontScale: 1.5, setFontScale: nothing,
+  offset: -0.5, setOffset: nothing, simpleMode: true, simpleModeAvailable: true, setSimpleMode: nothing,
+  renderHeight: 0, setRenderHeight: nothing, fontPreset: 'none', setFontPreset: nothing,
+  fontScale: 1.5, setFontScale: nothing,
   backgroundOpacity: 0.75, setBackgroundOpacity: nothing, position: { x: 50, y: 50 }, resetPosition: nothing,
 }
 

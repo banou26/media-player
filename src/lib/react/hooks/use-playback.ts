@@ -1,5 +1,6 @@
 import type { PlaybackTap } from '../../audio/playback-tap'
 import type { AudioStream, PlaybackController, PlaybackOptions, SubtitleCue, SubtitleStream } from '../../engine'
+import type { SubtitleFontPreset } from '../../engine/subtitle-format'
 import type { Labels } from '../labels'
 import type { PlaybackErrorEntry, TrackChoice } from '../source-feature'
 import type { ExternalSubtitleTrack, MediaPlayerLocalOptions } from '../video-player'
@@ -60,6 +61,8 @@ const causeChain = (error: unknown) => {
 export type PlaybackSubtitleControls = {
   offset?: number
   simpleMode?: PlaybackOptions['simpleMode']
+  maxRenderHeight?: number
+  dialogueFont?: SubtitleFontPreset
   onSimpleCues?: (cues: SubtitleCue[], textOnly: boolean) => void
   onSubtitleSelect?: () => void
 }
@@ -90,7 +93,7 @@ export const usePlayback = (
   const externalSubtitlesRef = useRef<readonly ExternalSubtitleTrack[]>(externalSubtitles ?? [])
   externalSubtitlesRef.current = externalSubtitles ?? []
   const externalKey = JSON.stringify(
-    externalSubtitles?.map((track) => [track.id, track.language, track.label, track.format, track.content ?? null]) ?? [],
+    externalSubtitles?.map((track) => [track.id, track.language, track.label, track.format, track.content ?? null, track.bytes?.byteLength ?? null]) ?? [],
   )
 
   /*
@@ -131,7 +134,7 @@ export const usePlayback = (
   // A pending rebuild belongs to one media, not to the player, and must not land on the next one. Nor may a seek still on
   // its way to the old one stay on the clock: cleared here and not on `emptied`, which a rebuild of the same media fires too.
   const loadedExternalRef = useRef(new Map<string, { raw: string, ass: string }>())
-  const activeExternalRef = useRef<{ id: string, ass: string } | null>(null)
+  const activeExternalRef = useRef<{ id: string, ass: string, sup?: undefined } | { id: string, sup: Uint8Array, ass?: undefined } | null>(null)
   const subtitleSelectionGen = useRef(0)
 
   useEffect(() => {
@@ -230,10 +233,16 @@ export const usePlayback = (
   loadAheadRef.current = options?.loadAhead
   const subtitleOffset = subtitleControls?.offset ?? 0
   const subtitleSimpleMode = subtitleControls?.simpleMode ?? false
+  const subtitleRenderHeight = subtitleControls?.maxRenderHeight ?? 0
+  const subtitleDialogueFont = subtitleControls?.dialogueFont ?? 'none'
   const subtitleOffsetRef = useRef(subtitleOffset)
   subtitleOffsetRef.current = subtitleOffset
   const simpleModeRef = useRef(subtitleSimpleMode)
   simpleModeRef.current = subtitleSimpleMode
+  const renderHeightRef = useRef(subtitleRenderHeight)
+  renderHeightRef.current = subtitleRenderHeight
+  const dialogueFontRef = useRef(subtitleDialogueFont)
+  dialogueFontRef.current = subtitleDialogueFont
   const onSimpleCuesRef = useRef(subtitleControls?.onSimpleCues)
   onSimpleCuesRef.current = subtitleControls?.onSimpleCues
   const onSubtitleSelectRef = useRef(subtitleControls?.onSubtitleSelect)
@@ -244,6 +253,12 @@ export const usePlayback = (
   useEffect(() => {
     controllerRef.current?.setSubtitleSimpleMode(subtitleSimpleMode)
   }, [subtitleSimpleMode])
+  useEffect(() => {
+    controllerRef.current?.setSubtitleRenderHeight(subtitleRenderHeight)
+  }, [subtitleRenderHeight])
+  useEffect(() => {
+    controllerRef.current?.setSubtitleDialogueFont(subtitleDialogueFont)
+  }, [subtitleDialogueFont])
   const labels = useLabels()
   const labelsRef = useRef(labels)
   labelsRef.current = labels
@@ -304,6 +319,18 @@ export const usePlayback = (
       const rawId = rawExternalTrackId(id)
       const track = externalSubtitlesRef.current.find((entry) => entry.id === rawId)
       if (!track || mediaSize === undefined) return Promise.reject(new Error('External subtitle track not found'))
+
+      if (track.format === 'sup') {
+        if (!track.bytes?.byteLength) return Promise.reject(new Error('External PGS subtitle track has no bytes'))
+        activeExternalRef.current = { id, sup: track.bytes }
+        player.setSourceState({ selectedSubtitleTrack: id })
+        controllerRef.current?.setExternalSupSubtitleTrack(track.bytes)
+        const language = languageOf({ language: track.language, title: track.label })
+          ?? (wasOff ? track.label.trim() || 'und' : undefined)
+        if (language !== undefined) onSubtitleLanguageRef.current?.(language, byApp)
+        if (language && playsIn(playingAudio(), language)) onAlwaysSubtitlesRef.current?.(true, byApp)
+        return
+      }
 
       const activate = (ass: string) => {
         if (!hasLines(ass)) return Promise.reject(new Error('External subtitle track has no lines'))
@@ -551,6 +578,11 @@ export const usePlayback = (
         activeExternalRef.current = null
         controllerRef.current?.clearExternalSubtitleTrack()
         player.setSourceState({ selectedSubtitleTrack: undefined })
+      } else if (currentTrack.format === 'sup' && currentTrack.bytes) {
+        if (currentTrack.bytes !== active.sup) {
+          activeExternalRef.current = { id: active.id, sup: currentTrack.bytes }
+          controllerRef.current?.setExternalSupSubtitleTrack(currentTrack.bytes)
+        }
       } else if (currentTrack.content !== undefined) {
         const ass = toAssSubtitles(currentTrack.content, currentTrack.format, currentTrack.label)
         loadedExternalRef.current.set(`${size}:${currentTrack.id}`, { raw: currentTrack.content, ass })
@@ -768,6 +800,8 @@ export const usePlayback = (
         controllerRef.current = controller
         controller.setSubtitleOffset(subtitleOffsetRef.current)
         controller.setSubtitleSimpleMode(simpleModeRef.current)
+        controller.setSubtitleRenderHeight(renderHeightRef.current)
+        controller.setSubtitleDialogueFont(dialogueFontRef.current)
         // a caller's chapters beat the container's, and this is the writer that would otherwise
         // land last and overwrite them
         player.setSourceState({
@@ -779,7 +813,8 @@ export const usePlayback = (
         // the renderer starts on the file's default, so the track the store holds (off included) is applied to it
         const chosen = player.selectedSubtitleTrack
         if (activeExternalRef.current && typeof chosen === 'string' && chosen === activeExternalRef.current.id) {
-          controller.setExternalSubtitleTrack(activeExternalRef.current.ass)
+          if (activeExternalRef.current.sup) controller.setExternalSupSubtitleTrack(activeExternalRef.current.sup)
+          else controller.setExternalSubtitleTrack(activeExternalRef.current.ass)
         } else {
           controller.selectSubtitleStream(typeof chosen === 'number' ? chosen : undefined)
         }

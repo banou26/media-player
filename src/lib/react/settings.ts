@@ -1,4 +1,5 @@
 import type { SoundPreset } from '../audio/sound-presets'
+import type { SubtitleFontPreset } from '../engine/subtitle-format'
 import type { SubtitlePosition } from '../utils/external-subtitles'
 import type { MediaPlayerLocalOptions, MediaPlayerOptions } from './video-player'
 
@@ -29,6 +30,10 @@ export type PlayerSettings = {
   /** Where the text was dragged to, null for the bottom. */
   subtitlePosition?: SubtitlePosition | null
   simpleSubtitles?: boolean
+  /** Maximum ASS/libass render height in pixels (0 for auto/uncapped). */
+  subtitleRenderHeight?: number
+  /** Optional dialogue font-family override preset. */
+  subtitleFont?: SubtitleFontPreset
   /** The `preference` of the layer drawn over the picture, null for none. */
   videoLayer?: string | null
   /** The profile of `@banou/media-player/cadence`, as it reports it. */

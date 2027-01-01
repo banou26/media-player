@@ -2,7 +2,7 @@
 import type { RefObject } from 'react'
 import type { SubtitlePage } from './subtitles'
 
-import { useContext } from 'react'
+import { useContext, useRef } from 'react'
 import { css } from '@emotion/react'
 import { ChevronLeft, ChevronRight, Settings } from 'lucide-react'
 
@@ -172,6 +172,8 @@ export const SettingsAction = ({ toggleShortcutList }: {
   const selectedAudioTrack = usePlayer((state) => state.selectedAudioTrack)
   const selectAudioTrack = usePlayer((state) => state.selectAudioTrack)
   const subtitlesOffered = useSubtitlesOffered()
+  const pickSubtitleFiles = usePlayer((state) => state.pickSubtitleFiles)
+  const subtitleFileRef = useRef<HTMLInputElement>(null)
   const quality = usePlayer((state) => state.quality)
   const chapters = usePlayer((state) => state.chapters)
   const bookmarks = usePlayer((state) => state.bookmarks)
@@ -245,7 +247,31 @@ export const SettingsAction = ({ toggleShortcutList }: {
             : null}
           {subtitlesOffered
             ? <MenuRow label={format(LABELS.subtitles)} opens onPress={() => go('subtitles')} />
-            : null}
+            : pickSubtitleFiles ? (
+              <div
+                role='button'
+                tabIndex={0}
+                className='add-subtitle-file'
+                {...pressable(() => subtitleFileRef.current?.click())}
+              >
+                <div>{format(LABELS.addSubtitleFile)}</div>
+                <input
+                  ref={subtitleFileRef}
+                  type='file'
+                  className='subtitle-file-input'
+                  accept='.srt,.vtt,.ass,.ssa,.sup'
+                  multiple
+                  hidden
+                  onChange={(event) => {
+                    const files = Array.from(event.currentTarget.files ?? [])
+                    event.currentTarget.value = ''
+                    if (!files.length) return
+                    pickSubtitleFiles(files)
+                    menu.leave()
+                  }}
+                />
+              </div>
+            ) : null}
           {qualityRows > 1
             ? <MenuRow label={format(LABELS.quality)} value={qualityLabel} opens onPress={() => go('quality')} />
             : null}

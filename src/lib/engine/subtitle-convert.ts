@@ -1,5 +1,5 @@
 /** Format of an external subtitle track loaded outside the media container. */
-export type ExternalSubtitleFormat = 'srt' | 'vtt' | 'ass'
+export type ExternalSubtitleFormat = 'srt' | 'vtt' | 'ass' | 'sup'
 
 const CSS_COLORS: Readonly<Record<string, string>> = {
   white: 'ffffff',
@@ -178,7 +178,7 @@ const assHeader = (title?: string) => {
  */
 export const toAssSubtitles = (content: string, format: ExternalSubtitleFormat, title?: string): string => {
   const clean = content.startsWith('\uFEFF') ? content.slice(1) : content
-  if (format === 'ass') return clean
+  if (format === 'ass' || format === 'sup') return clean
 
   const normalized = clean.replace(/\r\n?/g, '\n').trim()
   const blocks = normalized ? normalized.split(/\n[ \t]*\n+/) : []

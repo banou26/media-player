@@ -1,6 +1,7 @@
 /// <reference types="@emotion/react/types/css-prop" />
+import { useRef } from 'react'
 import { css } from '@emotion/react'
-import { Captions, CaptionsOff, Search, SlidersHorizontal } from 'lucide-react'
+import { Captions, CaptionsOff, Search, SlidersHorizontal, Upload } from 'lucide-react'
 
 import { usePlayer } from '../player'
 import { useLabels } from '../labels'
@@ -10,6 +11,8 @@ import { pressable } from './menu'
 import { TrackMenu, popoverStyle, useMenu } from './track-menu'
 import { SubtitleSettingsMenu } from './subtitle-settings'
 import { CueSyncMenu } from './cue-sync'
+
+const SUBTITLE_FILE_ACCEPT = '.srt,.vtt,.ass,.ssa,.sup'
 
 const style = css`
 /* Not a containing block, for the reason given on popoverStyle: the menu anchors to the control bar,
@@ -48,8 +51,55 @@ const SubtitleTracks = ({ menu, onBack }: { menu: SubtitleMenu, onBack?: () => v
   const subtitleOffLabel = usePlayer((state) => state.subtitleOffLabel)
   const subtitleSettings = usePlayer((state) => state.subtitleSettings)
   const browseSubtitles = usePlayer((state) => state.browseSubtitles)
+  const pickSubtitleFiles = usePlayer((state) => state.pickSubtitleFiles)
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const { go, leave, pending, failed, runSelect } = menu
   const busy = pending !== undefined
+
+  const footer = (browseSubtitles || pickSubtitleFiles) ? (
+    <>
+      {pickSubtitleFiles ? (
+        <div
+          role='button'
+          aria-disabled={busy || undefined}
+          className={['track-footer-action', 'add-subtitle-file', busy ? 'unavailable' : null].filter(Boolean).join(' ')}
+          {...pressable(busy ? undefined : () => fileInputRef.current?.click())}
+        >
+          <Upload aria-hidden='true' />
+          <span className='track-label'>{format(LABELS.addSubtitleFile)}</span>
+          <input
+            ref={fileInputRef}
+            type='file'
+            className='subtitle-file-input'
+            accept={SUBTITLE_FILE_ACCEPT}
+            multiple
+            hidden
+            onChange={(event) => {
+              const files = Array.from(event.currentTarget.files ?? [])
+              event.currentTarget.value = ''
+              if (!files.length) return
+              pickSubtitleFiles(files)
+              leave()
+            }}
+          />
+        </div>
+      ) : null}
+      {browseSubtitles ? (
+        <div
+          role='button'
+          aria-disabled={busy || undefined}
+          className={['track-footer-action', 'browse-subtitles', busy ? 'unavailable' : null].filter(Boolean).join(' ')}
+          {...pressable(busy ? undefined : () => {
+            leave()
+            browseSubtitles.request()
+          })}
+        >
+          <Search aria-hidden='true' />
+          <span className='track-label'>{browseSubtitles.title?.trim() || format(LABELS.browseSubtitles)}</span>
+        </div>
+      ) : null}
+    </>
+  ) : undefined
 
   return (
     <TrackMenu
@@ -71,20 +121,7 @@ const SubtitleTracks = ({ menu, onBack }: { menu: SubtitleMenu, onBack?: () => v
           <SlidersHorizontal />
         </button>
       ) : undefined}
-      footerAction={browseSubtitles ? (
-        <div
-          role='button'
-          aria-disabled={busy || undefined}
-          className={['track-footer-action', 'browse-subtitles', busy ? 'unavailable' : null].filter(Boolean).join(' ')}
-          {...pressable(busy ? undefined : () => {
-            leave()
-            browseSubtitles.request()
-          })}
-        >
-          <Search aria-hidden='true' />
-          <span className='track-label'>{browseSubtitles.title?.trim() || format(LABELS.browseSubtitles)}</span>
-        </div>
-      ) : undefined}
+      footerAction={footer}
     />
   )
 }

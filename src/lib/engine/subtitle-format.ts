@@ -65,6 +65,74 @@ export const parseTimestampSec = (raw: string): number | null => {
 export const activeSubtitleCues = (cues: readonly SubtitleCue[], time: number): SubtitleCue[] =>
   Number.isFinite(time) ? cues.filter((cue) => cue.start <= time && time < cue.end) : []
 
+export type SubtitleFontPreset = 'none' | 'gandhi' | 'noto' | 'roboto'
+
+export const SUBTITLE_FONT_PRESETS: readonly SubtitleFontPreset[] = ['none', 'gandhi', 'noto', 'roboto']
+
+export const SUBTITLE_FONT_NAMES: Readonly<Record<Exclude<SubtitleFontPreset, 'none'>, string>> = {
+  gandhi: 'Gandhi Sans',
+  noto: 'Noto Sans',
+  roboto: 'Roboto',
+}
+
+const DIALOGUE_STYLE_NAMES = new Set([
+  'default', 'main', 'dialogue', 'dialog', 'italics', 'italic', 'overlap', 'flashback', 'narration', 'top', 'bottom',
+  'subtitle', 'sub',
+])
+
+const isDialogueStyleName = (rawName: string): boolean => {
+  const name = rawName.trim().toLowerCase()
+  if (DIALOGUE_STYLE_NAMES.has(name)) return true
+  return /^(?:default|main|dialogue)(?:[\s_-]|$)/.test(name)
+}
+
+/**
+ * Replaces the `Fontname` of dialogue styles in an ASS/SSA script while leaving typesetting, sign, title, and song
+ * styles untouched. Returns the script unchanged when `preset` is `'none'`.
+ */
+export const applyDialogueFontOverride = (script: string, preset: SubtitleFontPreset): string => {
+  if (preset === 'none') return script
+  const targetFont = SUBTITLE_FONT_NAMES[preset]
+  const eol = script.includes('\r\n') ? '\r\n' : '\n'
+  const lines = script.split(/\r?\n/)
+  let inStyles = false
+  let nameIndex = -1
+  let fontIndex = -1
+  let changed = false
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!
+    const trimmed = line.trim()
+    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+      inStyles = /^\[v4\+? styles\]$/i.test(trimmed)
+      nameIndex = -1
+      fontIndex = -1
+      continue
+    }
+    if (!inStyles) continue
+    if (/^format\s*:/i.test(trimmed)) {
+      const fields = parseAssFormat(trimmed).map((field) => field.toLowerCase())
+      nameIndex = fields.indexOf('name')
+      fontIndex = fields.indexOf('fontname')
+      continue
+    }
+    if (!/^style\s*:/i.test(trimmed) || nameIndex < 0 || fontIndex < 0) continue
+    const colon = line.indexOf(':')
+    const prefix = line.slice(0, colon + 1)
+    const rest = line.slice(colon + 1)
+    const leadingSpace = rest.match(/^\s*/)?.[0] ?? ''
+    const parts = rest.slice(leadingSpace.length).split(',')
+    if (parts.length <= Math.max(nameIndex, fontIndex)) continue
+    if (!isDialogueStyleName(parts[nameIndex]!)) continue
+    if (parts[fontIndex]!.trim() === targetFont) continue
+    parts[fontIndex] = targetFont
+    lines[i] = `${prefix}${leadingSpace}${parts.join(',')}`
+    changed = true
+  }
+
+  return changed ? lines.join(eol) : script
+}
+
 export type ParsedAssStyle = {
   Name: string
   Bold: string

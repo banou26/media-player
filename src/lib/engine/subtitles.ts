@@ -2,12 +2,13 @@ import { softwareFrame, softwareSurfaces, videoSize } from './video-surface'
 import type { ASSEvent } from 'jassub/dist/worker/util'
 import type { Attachment, SubtitleFragment, TrackFlags } from 'libav-wasm/build/worker'
 import type JASSUB from 'jassub'
-import type { Look, SubtitleCue } from './subtitle-format'
+import type { PgsSubtitleRenderer } from './pgs-renderer'
+import type { Look, SubtitleCue, SubtitleFontPreset } from './subtitle-format'
 
 import { defaultSubtitles } from '../language'
 import { isPlainText } from './subtitle-convert'
 import { parseSubtitleCues } from './subtitle-cues'
-import { assCue, lookOf, parseAssScript, stripAssFormatting } from './subtitle-format'
+import { applyDialogueFontOverride, assCue, lookOf, parseAssScript, stripAssFormatting } from './subtitle-format'
 import { needsSystemFonts } from './subtitle-fonts'
 
 export type SubtitleStream = { streamIndex: number, title: string, language: string, flags: TrackFlags }
@@ -74,6 +75,12 @@ export type SubtitleRendererOptions = {
   cjkFontUrl?: string
   /** Shows the selected track as page text: every one, or with `plain` only those that were made of plain text. */
   simpleMode?: boolean | 'plain'
+  /** Maximum ASS/libass render height in pixels (`0` or omitted leaves JASSUB uncapped/default). */
+  maxRenderHeight?: number
+  /** Optional dialogue font-family override preset (`'none'` keeps the track's own fonts). */
+  dialogueFont?: SubtitleFontPreset
+  /** Optional font URLs for dialogue override presets (`gandhi`, `noto`, `roboto`). */
+  overrideFonts?: Partial<Record<Exclude<SubtitleFontPreset, 'none'>, string>>
   /** The tracks of the file. The renderer shows the one `defaultSubtitles` finds among them until another is selected. */
   onStreams?: (streams: SubtitleStream[]) => void
   /**
@@ -259,8 +266,18 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
   let simpleEmitQueued = false
   let selected: number | undefined
   let externalAss: string | null = null
+  let externalSup: Uint8Array | null = null
+  let pgsLoading: Promise<PgsSubtitleRenderer> | null = null
+  let pgsRenderer: PgsSubtitleRenderer | null = null
+  const pgsStreams = new Set<number>()
   let externalCount: LineCount = { lines: 0, boxes: 0 }
   let timeOffset = 0
+  let maxRenderHeight = Number.isFinite(options.maxRenderHeight) && (options.maxRenderHeight ?? 0) > 0
+    ? Math.round(options.maxRenderHeight!)
+    : 0
+  let defaultMaxRenderHeight = 1080
+  let defaultPrescaleHeightLimit = 1080
+  let dialogueFont: SubtitleFontPreset = options.dialogueFont ?? 'none'
   let simpleLook = options.simpleMode ?? false
   let textOnly = false
   /** The track on is page text: by the viewer's choice of look, or because it can be nothing else. */
@@ -409,11 +426,11 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
     else session.canvas.remove()
   }
 
-  const bootJassub = (subContent: string) => {
+  const bootJassub = (subContent: string, rawScript = subContent) => {
     const bootFailed = (error: unknown) => {
       rendererFailed(error)
       dropJassub()
-      undrawable.add(subContent)
+      undrawable.add(rawScript)
       showTrack()
     }
     const canvas = document.createElement('canvas')
@@ -425,10 +442,14 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
     const cancelled = new Error('Subtitle renderer cancelled')
     session.ready = import('jassub').then(async ({ default: JassubCtor }) => {
       if (session.cancelled || jassub !== session || destroyed) throw cancelled
+      const gandhiFontUrl = workerFetched(options.overrideFonts?.gandhi)
+      const notoFontUrl = workerFetched(options.overrideFonts?.noto) ?? cjkFontUrl
+      const robotoFontUrl = workerFetched(options.overrideFonts?.roboto)
       const instance = new JassubCtor({
         canvas,
         subContent,
         timeOffset: -timeOffset,
+        ...(maxRenderHeight > 0 ? { maxRenderHeight, prescaleHeightLimit: maxRenderHeight } : {}),
         workerUrl,
         modernWasmUrl: wasmUrl,
         modernWasmWorkerUrl: wasmWorkerUrl,
@@ -438,12 +459,19 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
         availableFonts: {
           ...Object.fromEntries(initialAttachments),
           ...(defaultFontUrl ? { 'liberation sans': defaultFontUrl } : {}),
+          ...(gandhiFontUrl ? { 'gandhi sans': gandhiFontUrl } : {}),
+          ...(notoFontUrl ? { 'noto sans': notoFontUrl } : {}),
+          ...(robotoFontUrl ? { roboto: robotoFontUrl } : {}),
         },
         // jassub 2 defaults this to 'local', which asks the browser for the local-fonts permission
         // the first time libass reports a face it does not have. The container ships its own fonts
         // and a player has no business raising that prompt.
         queryFonts: false,
       })
+      if (maxRenderHeight === 0) {
+        defaultMaxRenderHeight = instance.maxRenderHeight
+        defaultPrescaleHeightLimit = instance.prescaleHeightLimit
+      }
       session.instance = instance
       // Without frame callbacks, drive manualRender from media events. An audio-only
       // element also needs this path when we decode the picture ourselves.
@@ -579,12 +607,38 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
   }
 
   /** The script the renderer draws, undefined when it has nothing to draw. */
-  const scriptOn = () => textOnly ? undefined : externalAss ?? headers.get(selected ?? SUBTITLES_OFF)?.content
+  const ensurePgsRenderer = (): Promise<PgsSubtitleRenderer> => {
+    if (pgsRenderer) return Promise.resolve(pgsRenderer)
+    pgsLoading ??= import('./pgs-renderer').then(({ createPgsSubtitleRenderer }) => {
+      const created = createPgsSubtitleRenderer({ video, container, offset: timeOffset })
+      if (destroyed) {
+        created.destroy()
+        return created
+      }
+      pgsRenderer = created
+      return created
+    })
+    return pgsLoading
+  }
+
+  const isPgsActive = () => externalSup !== null || (selected !== undefined && pgsStreams.has(selected))
+
+  const rawScriptOn = () => textOnly || externalSup !== null ? undefined : externalAss ?? headers.get(selected ?? SUBTITLES_OFF)?.content
 
   /** Shows the selected track, or none. The renderer starts with the first track it has to draw. */
   const showTrack = () => {
+    if (isPgsActive()) {
+      textOnly = false
+      simpleMode = false
+      if (jassub) jassub.canvas.style.display = 'none'
+      onSimpleCues?.([], false)
+      pgsRenderer?.setVisible(true)
+      return
+    }
+    pgsRenderer?.setVisible(false)
     updateLook()
-    const script = scriptOn()
+    const rawScript = rawScriptOn()
+    const script = rawScript === undefined ? undefined : applyDialogueFontOverride(rawScript, dialogueFont)
     const events = textOnly ? [] : [...dialogues.get(selected ?? SUBTITLES_OFF)?.values() ?? []].map((part) => part.assEvent)
     if (jassub) {
       onRenderer((renderer) => {
@@ -592,8 +646,8 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
         return Promise.all([renderer.freeTrack(), renderer.setTrack(script), ...events.map((event) => renderer.createEvent(event))])
       })
     } else {
-      if (script === undefined || simpleMode || destroyed || undrawable.has(script)) return
-      bootJassub(script)
+      if (script === undefined || rawScript === undefined || simpleMode || destroyed || undrawable.has(rawScript)) return
+      bootJassub(script, rawScript)
       onRenderer((renderer) => Promise.all(events.map((event) => renderer.createEvent(event))))
     }
     if (!textOnly) loadCjkFontFor(externalAss === null ? events.map((event) => event.Text) : [externalAss])
@@ -605,7 +659,14 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
   const addStreams = (fragments: SubtitleFragment[]) => {
     const known = streams.length
     for (const fragment of fragments) {
-      if (fragment.type !== 'header' || headers.has(fragment.streamIndex)) continue
+      if (fragment.type !== 'header' || headers.has(fragment.streamIndex) || pgsStreams.has(fragment.streamIndex)) continue
+      const meta = fragment as SubtitleFragment & { codec?: string }
+      if (meta.codec === 'hdmv_pgs_subtitle') {
+        pgsStreams.add(fragment.streamIndex)
+        const { streamIndex, title, language, flags } = fragment
+        streams.push({ streamIndex, title, language, flags })
+        continue
+      }
       const header = toHeaderPart(fragment)
       if (!header) continue
       headers.set(fragment.streamIndex, header)
@@ -614,9 +675,10 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
     }
     if (streams.length === known) return
     onStreams?.([...streams])
-    if (selected === undefined && externalAss === null) selected = streams[defaultSubtitles(streams)]!.streamIndex
-    const script = scriptOn()
-    if (script !== undefined && !jassub && !destroyed && !simpleMode && !isTextOnly()) bootJassub(script)
+    if (selected === undefined && externalAss === null && externalSup === null) selected = streams[defaultSubtitles(streams)]!.streamIndex
+    const rawScript = rawScriptOn()
+    const script = rawScript === undefined ? undefined : applyDialogueFontOverride(rawScript, dialogueFont)
+    if (script !== undefined && rawScript !== undefined && !jassub && !destroyed && !simpleMode && !isTextOnly()) bootJassub(script, rawScript)
   }
 
   const pushFragments = (fragments: SubtitleFragment[]) => {
@@ -627,6 +689,19 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
     addStreams(fragments)
     for (const fragment of fragments) {
       if (fragment.type === 'dialogue') {
+        if (pgsStreams.has(fragment.streamIndex)) {
+          const binary = (fragment as SubtitleFragment & { bytes?: Uint8Array }).bytes
+          if (binary && selected === fragment.streamIndex && externalSup === null) {
+            const ptsSeconds = fragment.start / 1000
+            void ensurePgsRenderer().then((renderer) => {
+              if (!destroyed && selected === fragment.streamIndex && externalSup === null) {
+                renderer.setVisible(true)
+                renderer.pushPacket(ptsSeconds, binary)
+              }
+            }).catch(rendererFailed)
+          }
+          continue
+        }
         const header = headers.get(fragment.streamIndex)
         if (!header) continue
         let byLine = dialogues.get(fragment.streamIndex)
@@ -671,28 +746,47 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
 
   const selectStream = (streamIndex: number | undefined) => {
     const next = streamIndex ?? SUBTITLES_OFF
-    if (externalAss === null && next === selected) return
+    if (externalAss === null && externalSup === null && next === selected) return
     externalAss = null
+    externalSup = null
     selected = next
+    pgsRenderer?.clear()
     showTrack()
   }
 
   const setExternalTrack = (assContent: string) => {
-    if (destroyed || externalAss === assContent) return
+    if (destroyed || (externalSup === null && externalAss === assContent)) return
+    externalSup = null
     externalAss = assContent
     externalCount = countLines(assContent)
     selected = SUBTITLES_OFF
+    pgsRenderer?.clear()
     showTrack()
   }
 
+  const setExternalSupTrack = (bytes: Uint8Array) => {
+    if (destroyed || externalSup === bytes) return
+    externalAss = null
+    externalSup = bytes
+    selected = SUBTITLES_OFF
+    showTrack()
+    void ensurePgsRenderer().then((renderer) => {
+      if (destroyed || externalSup !== bytes) return
+      renderer.setOffset(timeOffset)
+      renderer.setVisible(true)
+      renderer.loadSup(bytes)
+    }).catch(rendererFailed)
+  }
+
   const clearExternalTrack = () => {
-    if (externalAss !== null) selectStream(undefined)
+    if (externalAss !== null || externalSup !== null) selectStream(undefined)
   }
 
   const setTimeOffset = (offsetSeconds: number) => {
     const next = Number.isFinite(offsetSeconds) ? offsetSeconds : 0
     if (next === timeOffset) return
     timeOffset = next
+    pgsRenderer?.setOffset(timeOffset)
     if (jassub?.instance) {
       // jassub evaluates `_draw(mediaTime + timeOffset)`, so delaying cues by +offset needs -offset.
       jassub.instance.timeOffset = -timeOffset
@@ -708,14 +802,46 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
     repaint()
   }
 
+  const setMaxRenderHeight = (height: number) => {
+    const next = Number.isFinite(height) && height > 0 ? Math.round(height) : 0
+    if (next === maxRenderHeight) return
+    maxRenderHeight = next
+    const session = jassub
+    if (!session) return
+    void session.ready.then((instance) => {
+      if (jassub !== session) return
+      instance.maxRenderHeight = next > 0 ? next : defaultMaxRenderHeight
+      instance.prescaleHeightLimit = next > 0 ? next : defaultPrescaleHeightLimit
+      return instance.resize(true)
+    }, startFailed).catch(rendererFailed)
+  }
+
+  const setDialogueFont = (preset: SubtitleFontPreset) => {
+    if (preset === dialogueFont) return
+    dialogueFont = preset
+    if (preset === 'noto' && cjkFontUrl && !cjkFontRequested) {
+      cjkFontRequested = true
+      onRenderer(async (renderer) => {
+        await defaultFontLoaded
+        await renderer.addFonts([cjkFontUrl])
+        if (!simpleMode && !textOnly) showTrack()
+      })
+      return
+    }
+    if (!simpleMode && !textOnly && jassub) showTrack()
+  }
+
   return {
     usesFonts,
     pushAttachments,
     pushFragments,
     selectStream,
     setExternalTrack,
+    setExternalSupTrack,
     clearExternalTrack,
     setTimeOffset,
+    setMaxRenderHeight,
+    setDialogueFont,
     setSimpleMode,
     relayout,
     getStreams: () => [...streams],
@@ -728,6 +854,8 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
       if (simpleMode) onSimpleCues?.([], false)
       simpleCuesByStream.clear()
       externalSimpleCues = null
+      pgsRenderer?.destroy()
+      pgsRenderer = null
       dropJassub()
     },
   }

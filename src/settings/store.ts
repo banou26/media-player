@@ -2,7 +2,9 @@ import type { PlayerSettings } from '@banou/media-player'
 
 import { SOUND_PRESETS } from '../lib/audio/sound-presets'
 import { readPreferences, storedPreferences } from '../lib/cadence/preferences'
+import { SUBTITLE_FONT_PRESETS } from '../lib/engine/subtitle-format'
 import { languageTag } from '../lib/language'
+import { SUBTITLE_RENDER_HEIGHTS } from '../lib/utils/external-subtitles'
 
 /** The FKN account storage, as `@fkn/lib/cloud/fs` gives it. */
 export type Cloud = Pick<typeof import('@fkn/lib/cloud/fs'),
@@ -49,6 +51,8 @@ const CHECKS: { [Name in keyof Required<PlayerSettings>]: (value: unknown) => bo
   subtitleBackground: isShare,
   subtitlePosition: value => value === null || isRecord(value) && isShare(value.x) && isShare(value.y),
   simpleSubtitles: isBoolean,
+  subtitleRenderHeight: value => typeof value === 'number' && SUBTITLE_RENDER_HEIGHTS.some(height => height === value),
+  subtitleFont: value => SUBTITLE_FONT_PRESETS.some(preset => preset === value),
   videoLayer: value => value === null || isText(value),
   cadence: isRecord,
 }

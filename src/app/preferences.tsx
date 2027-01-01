@@ -6,9 +6,11 @@ import { useEffect, useState } from 'react'
 import { FileText, Info, Minus, Plus, Trash2 } from 'lucide-react'
 
 import { SOUND_PRESETS } from '../lib/audio/sound-presets'
+import { SUBTITLE_FONT_NAMES, SUBTITLE_FONT_PRESETS, type SubtitleFontPreset } from '../lib/engine/subtitle-format'
 import { LABELS } from '../lib/labels'
 import { languageTag } from '../lib/language'
 import { isAppleWebKit } from '../lib/utils/apple'
+import { SUBTITLE_RENDER_HEIGHTS } from '../lib/utils/external-subtitles'
 import { followAccount, settings, useSettings, useSettingsPlace } from '../settings'
 import { Button } from './controls'
 import { useApp } from './workspace'
@@ -83,7 +85,14 @@ export const Preferences = () => {
   const { library, patch, clearHistory, history, show } = useApp()
   const chosen = useSettings()
   const { change } = settings
-  const { subtitleSize = 1, subtitleBackground = 0.75, simpleSubtitles = false, subtitlePosition = null } = chosen
+  const {
+    subtitleSize = 1,
+    subtitleBackground = 0.75,
+    simpleSubtitles = false,
+    subtitlePosition = null,
+    subtitleRenderHeight = 0,
+    subtitleFont = 'none',
+  } = chosen
   return (
     <>
       <section>
@@ -114,6 +123,20 @@ export const Preferences = () => {
         <Stepper label="Background" value={subtitleBackground} step={0.25} min={0} max={1}
           onChange={subtitleBackground => change({ subtitleBackground })} />
         <Switch label="Use this look for styled subtitles" on={simpleSubtitles} onChange={simpleSubtitles => change({ simpleSubtitles })} />
+        <label className="setting">{LABELS.subtitleRenderResolution}
+          <select value={String(subtitleRenderHeight)} onChange={({ target }) => change({ subtitleRenderHeight: Number(target.value) })}>
+            {SUBTITLE_RENDER_HEIGHTS.map(height => (
+              <option key={height} value={String(height)}>{height === 0 ? LABELS.subtitleRenderAuto : `${height}p`}</option>
+            ))}
+          </select>
+        </label>
+        <label className="setting">{LABELS.subtitleDialogueFont}
+          <select value={subtitleFont} onChange={({ target }) => change({ subtitleFont: target.value as SubtitleFontPreset })}>
+            {SUBTITLE_FONT_PRESETS.map(preset => (
+              <option key={preset} value={preset}>{preset === 'none' ? LABELS.subtitleFontOriginal : SUBTITLE_FONT_NAMES[preset]}</option>
+            ))}
+          </select>
+        </label>
         {subtitlePosition && <div className="setting">Position
           <Button className="secondary" onClick={() => change({ subtitlePosition: null })}>Reset</Button>
         </div>}

@@ -1,6 +1,7 @@
 /// <reference types="@emotion/react/types/css-prop" />
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
 import type { SubtitleCue } from '../../engine/subtitle-cues'
+import type { SubtitleFontPreset } from '../../engine/subtitle-format'
 import type { SubtitlePosition } from '../../utils/external-subtitles'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -18,6 +19,12 @@ export interface SubtitleCueMedia {
   readonly ended?: boolean
   addEventListener(type: string, listener: EventListenerOrEventListenerObject): void
   removeEventListener(type: string, listener: EventListenerOrEventListenerObject): void
+}
+
+const FONT_STACKS: Readonly<Record<Exclude<SubtitleFontPreset, 'none'>, string>> = {
+  gandhi: "'Gandhi Sans', 'Liberation Sans', sans-serif",
+  noto: "'Noto Sans', 'Noto Sans JP', sans-serif",
+  roboto: "'Roboto', sans-serif",
 }
 
 const DEFAULT_POSITION: SubtitlePosition = { x: 0.5, y: 1 }
@@ -68,6 +75,7 @@ const containerStyle = css`
     background: rgba(0, 0, 0, var(--mp-sub-bg-opacity, 0.75));
     color: #fff;
     /* about what the renderer draws in a 16:9 player, 14px at least, and less only in one the size of a thumbnail */
+    font-family: var(--mp-sub-font, inherit);
     font-size: calc(clamp(2.4cqw, 14px, 4.5cqw) * var(--mp-sub-scale, 1));
     line-height: 1.35;
     text-align: center;
@@ -100,6 +108,7 @@ export const SubtitleCueOverlay = ({
   offset = 0,
   fontScale = 1,
   backgroundOpacity = 0.75,
+  fontPreset = 'none',
   position = null,
   onPositionChange,
 }: {
@@ -108,6 +117,7 @@ export const SubtitleCueOverlay = ({
   offset?: number
   fontScale?: number
   backgroundOpacity?: number
+  fontPreset?: SubtitleFontPreset
   position?: SubtitlePosition | null
   onPositionChange?: (position: SubtitlePosition | null) => void
 }) => {
@@ -324,6 +334,7 @@ export const SubtitleCueOverlay = ({
     transform: `translate(${-anchor.x * 100}%, ${-anchor.y * 100}%)`,
     '--mp-sub-scale': fontScale,
     '--mp-sub-bg-opacity': backgroundOpacity,
+    ...(fontPreset !== 'none' ? { '--mp-sub-font': FONT_STACKS[fontPreset] } : {}),
   }
 
   return (

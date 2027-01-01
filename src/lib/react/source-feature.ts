@@ -1,6 +1,7 @@
 import type { SoundOutput } from '../audio/sound-output'
 import type { SoundPreset } from '../audio/sound-presets'
 import type { MediaChapter, MediaDetails, MediaIndex, PictureInPictureMode, SubtitleCue, ThumbnailImage } from '../engine'
+import type { SubtitleFontPreset } from '../engine/subtitle-format'
 import type { Picture } from '../engine/picture'
 import type { SubtitlePosition } from '../utils/external-subtitles'
 import type { SleepTimer } from './hooks/use-sleep-timer'
@@ -126,6 +127,10 @@ export type SubtitleSettingsControl = {
   simpleMode: boolean
   simpleModeAvailable: boolean
   setSimpleMode: (enabled: boolean) => void
+  renderHeight: number
+  setRenderHeight: (height: number) => void
+  fontPreset: SubtitleFontPreset
+  setFontPreset: (preset: SubtitleFontPreset) => void
   fontScale: number
   setFontScale: (scale: number) => void
   backgroundOpacity: number
@@ -368,6 +373,9 @@ export type SourceState = {
   /** Subtitle timing offset, simple mode, and appearance controls. */
   subtitleSettings: SubtitleSettingsControl | null
 
+  /** Local file-picker callback to load sidecar subtitles from a tap/click; null when unsupported. */
+  pickSubtitleFiles: ((files: File[]) => void) | null
+
   /** Tells the app what the viewer chose, for a control whose value lives on the media rather than in here. */
   keepSettings: (change: PlayerSettings) => void
 
@@ -492,6 +500,7 @@ const initialState: SourceState = {
   snapshot: null,
   statusToast: null,
   subtitleSettings: null,
+  pickSubtitleFiles: null,
   keepSettings: () => {},
   playbackError: null,
   playbackErrors: [],

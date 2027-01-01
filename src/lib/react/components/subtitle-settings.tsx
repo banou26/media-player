@@ -1,6 +1,9 @@
 /// <reference types="@emotion/react/types/css-prop" />
+import { useEffect, useState } from 'react'
 import { css } from '@emotion/react'
 
+import { SUBTITLE_FONT_NAMES, SUBTITLE_FONT_PRESETS } from '../../engine/subtitle-format'
+import { clampSubtitleOffset, SUBTITLE_RENDER_HEIGHTS } from '../../utils/external-subtitles'
 import { usePlayer } from '../player'
 import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
@@ -32,6 +35,10 @@ const style = css`
       justify-content: space-between;
       gap: 6px;
       width: 100%;
+
+      > span {
+        overflow-wrap: anywhere;
+      }
     }
 
     .setting-value {
@@ -42,9 +49,29 @@ const style = css`
       font-size: 12px;
     }
 
+    .offset-input {
+      width: 100%;
+      box-sizing: border-box;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      font: inherit;
+      /* 16px prevents iOS Safari from zooming on input focus. */
+      font-size: 16px;
+      padding: 4px 8px;
+    }
+
     .step-row {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 4px;
+      width: 100%;
+    }
+
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 4px;
       width: 100%;
     }
@@ -72,6 +99,7 @@ const style = css`
       font: inherit;
       font-size: 11px;
       line-height: 1.2;
+      overflow-wrap: anywhere;
       padding: 4px 2px;
       cursor: pointer;
       justify-content: center;
@@ -124,14 +152,25 @@ export const SubtitleSettingsMenu = ({ onBack, onCueSync }: { onBack: () => void
   const { format } = useLabels()
   const subtitleSettings = usePlayer((state) => state.subtitleSettings)
   const cues = useSubtitleCues()
+  const offset = subtitleSettings?.offset ?? 0
+  const [draftOffset, setDraftOffset] = useState(String(offset))
+  const [editingOffset, setEditingOffset] = useState(false)
+
+  useEffect(() => {
+    if (!editingOffset) setDraftOffset(String(offset))
+  }, [offset, editingOffset])
+
   if (!subtitleSettings) return null
 
   const {
-    offset,
     setOffset,
     simpleMode,
     simpleModeAvailable,
     setSimpleMode,
+    renderHeight,
+    setRenderHeight,
+    fontPreset,
+    setFontPreset,
     fontScale,
     setFontScale,
     backgroundOpacity,
@@ -140,7 +179,19 @@ export const SubtitleSettingsMenu = ({ onBack, onCueSync }: { onBack: () => void
     resetPosition,
   } = subtitleSettings
 
+  const commitOffset = (raw: string) => {
+    const parsed = Number(raw)
+    if (raw.trim() !== '' && Number.isFinite(parsed)) {
+      const clamped = clampSubtitleOffset(parsed)
+      setOffset(clamped)
+      setDraftOffset(String(clamped))
+    } else {
+      setDraftOffset(String(offset))
+    }
+  }
+
   const showOverlayControls = simpleMode || !simpleModeAvailable
+  const showRenderHeight = simpleModeAvailable && !simpleMode
 
   return (
     <MenuPage title={format(LABELS.subtitleSettings)} className='subtitle-settings' css={style} onBack={onBack}>
@@ -160,6 +211,32 @@ export const SubtitleSettingsMenu = ({ onBack, onCueSync }: { onBack: () => void
             ) : null}
           </span>
         </div>
+        <input
+          type='number'
+          className='offset-input'
+          step='0.1'
+          min='-300'
+          max='300'
+          aria-label={format(LABELS.subtitleOffset)}
+          value={draftOffset}
+          onFocus={() => setEditingOffset(true)}
+          onChange={(event) => {
+            const next = event.target.value
+            setDraftOffset(next)
+            const parsed = Number(next)
+            if (next.trim() !== '' && Number.isFinite(parsed)) setOffset(clampSubtitleOffset(parsed))
+          }}
+          onBlur={() => {
+            setEditingOffset(false)
+            commitOffset(draftOffset)
+          }}
+          onKeyDown={(event) => {
+            event.stopPropagation()
+            if (event.key === 'Enter') {
+              commitOffset(draftOffset)
+            }
+          }}
+        />
         <div className='step-row'>
           {([-0.5, -0.1, 0.1, 0.5] as const).map((delta) => (
             <button
@@ -177,6 +254,44 @@ export const SubtitleSettingsMenu = ({ onBack, onCueSync }: { onBack: () => void
       {simpleModeAvailable ? (
         <MenuSwitch label={format(LABELS.subtitleSimpleMode)} on={simpleMode} onChange={setSimpleMode} />
       ) : null}
+      {showRenderHeight ? (
+        <div className='setting-section no-hover'>
+          <div className='setting-head'>
+            <span>{format(LABELS.subtitleRenderResolution)}</span>
+          </div>
+          <div className='step-row'>
+            {SUBTITLE_RENDER_HEIGHTS.map((height) => (
+              <button
+                key={height}
+                type='button'
+                className='sub-pill'
+                aria-pressed={renderHeight === height}
+                onClick={() => setRenderHeight(height)}
+              >
+                {height === 0 ? format(LABELS.subtitleRenderAuto) : `${height}p`}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      <div className='setting-section no-hover'>
+        <div className='setting-head'>
+          <span>{format(LABELS.subtitleDialogueFont)}</span>
+        </div>
+        <div className='preset-grid'>
+          {SUBTITLE_FONT_PRESETS.map((preset) => (
+            <button
+              key={preset}
+              type='button'
+              className='sub-pill'
+              aria-pressed={fontPreset === preset}
+              onClick={() => setFontPreset(preset)}
+            >
+              {preset === 'none' ? format(LABELS.subtitleFontOriginal) : SUBTITLE_FONT_NAMES[preset]}
+            </button>
+          ))}
+        </div>
+      </div>
       {showOverlayControls ? (
         <>
           <div className='no-hover'>
