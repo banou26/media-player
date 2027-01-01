@@ -50,9 +50,10 @@ const style = css`
     }
   }
 
-  .seek-step-row {
+  &.popover.shortcut-list > div.seek-step-row {
     display: flex;
     flex-direction: column;
+    align-items: stretch;
     gap: 6px;
     padding: 8px 12px;
     cursor: default;
@@ -96,7 +97,7 @@ const style = css`
     }
   }
 
-  .shortcut-reset {
+  &.popover.shortcut-list > div.shortcut-reset {
     display: flex;
     justify-content: center;
     padding: 8px 12px;
@@ -183,7 +184,7 @@ export const ShortcutList = ({ onBack }: { onBack: () => void }) => {
           </div>
         </div>
       ))}
-      <div className='seek-step-row no-hover'>
+      <div className='seek-step-row setting-section no-hover'>
         <div className='seek-step-head'>
           <span>{format(LABELS.seekStep)}</span>
           <span className='secondary'>{`${seekStep}s`}</span>

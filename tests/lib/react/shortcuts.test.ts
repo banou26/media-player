@@ -18,9 +18,10 @@ it.each([
   ['a Russian keyboard', '\u0411', 'Comma', true, '<'],
   ['a Russian keyboard', '?', 'Digit7', true, '?'],
   ['an Arabic keyboard', '\u061f', 'Slash', true, '?'],
-  // Shift and a letter is no shortcut
   ['Shift', 'K', 'KeyK', true, 'K'],
-  ['Shift on a Russian keyboard', '\u041b', 'KeyK', true, '\u041b'],
+  ['Shift with lowercase key', 'i', 'KeyI', true, 'I'],
+  ['Shift on a Russian keyboard', '\u041b', 'KeyK', true, 'K'],
+  ['Shift on a Russian keyboard for I', '\u0428', 'KeyI', true, 'I'],
   ['any keyboard', 'ArrowLeft', 'ArrowLeft', false, 'ArrowLeft'],
 ])('with %s, %s (%s, with Shift: %s) is %s', (_, key, code, shiftKey, name) => {
   expect(keyOf({ key, code, shiftKey })).toBe(name)

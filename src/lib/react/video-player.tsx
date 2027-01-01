@@ -617,24 +617,32 @@ const PlayerRoot = ({
   const [fontScale, setFontScale] = useSetting(options, 'subtitleSize', 1, clampSubtitleFontScale)
   const [backgroundOpacity, setBackgroundOpacity] = useSetting(options, 'subtitleBackground', 0.75, clampSubtitleBackgroundOpacity)
   const [subtitlePosition, setSubtitlePosition] = useSetting(options, 'subtitlePosition', null, (at) => at && clampSubtitlePosition(at))
-  const [seekStep, setSeekStep] = useSetting(options, 'seekStep', DEFAULT_SEEK_STEP, clampSeekStep)
-  const [keybinds, setKeybinds] = useSetting(options, 'keybinds', {}, normalizeKeybinds)
-  const [minimalUi, setMinimalUi] = useSetting(options, 'minimalUi', false)
+  const seekStepProp = options.seekStep === undefined ? undefined : clampSeekStep(options.seekStep)
+  const [seekStep, setSeekStepState] = useState(() => seekStepProp ?? DEFAULT_SEEK_STEP)
+  useEffect(() => { setSeekStepState(seekStepProp ?? DEFAULT_SEEK_STEP) }, [seekStepProp])
+  const keybindsProp = options.keybinds === undefined ? undefined : normalizeKeybinds(options.keybinds)
+  const keybindsPropKey = keybindsProp === undefined ? undefined : JSON.stringify(keybindsProp)
+  const [keybinds, setKeybindsState] = useState<Record<string, string[]>>(() => keybindsProp ?? {})
+  useEffect(() => {
+    setKeybindsState(keybindsPropKey === undefined ? {} : JSON.parse(keybindsPropKey) as Record<string, string[]>)
+  }, [keybindsPropKey])
+  const [minimalUi, setMinimalUiState] = useState(() => options.minimalUi ?? false)
+  useEffect(() => { setMinimalUiState(options.minimalUi ?? false) }, [options.minimalUi])
   const [statsVisible, setStatsVisible] = useState(false)
   const toggleStats = useCallback(() => setStatsVisible((prev) => !prev), [])
   const handleSetMinimalUi = useCallback((on: boolean) => {
-    setMinimalUi(on)
+    setMinimalUiState(on)
     latestOptions.current.onMinimalUiChange?.(on)
-  }, [setMinimalUi])
+  }, [])
   const setKeybind = useCallback((id: string, index: number, key: string) => {
     const next = setShortcutKeybind(keybindsRef.current, id, index, key)
-    setKeybinds(next)
+    setKeybindsState(next)
     latestOptions.current.onKeybindsChange?.(next)
-  }, [setKeybinds])
+  }, [])
   const resetKeybinds = useCallback(() => {
-    setKeybinds({})
+    setKeybindsState({})
     latestOptions.current.onKeybindsChange?.({})
-  }, [setKeybinds])
+  }, [])
   const keybindsRef = useRef(keybinds)
   keybindsRef.current = keybinds
   const [localSimpleCues, setLocalSimpleCues] = useState<SubtitleCue[]>([])
@@ -893,7 +901,7 @@ const PlayerRoot = ({
     inWindow: inPictureInPictureWindow,
     togglePictureInPicture,
   })
-  useWakeLock(media, options.wakeLock !== false, inPictureInPictureWindow)
+  useWakeLock(media, options.wakeLock !== false && !softwareVideo, inPictureInPictureWindow)
   const playerWindow = pictureInPictureWindow ?? stage.ownerDocument.defaultView
   const picture = usePicture(ownVideo, mediaIdentity, playerWindow, video ? fileTurn : 0)
   // not in its own window, whose page, where the browser would ask, may be hidden
@@ -1179,9 +1187,9 @@ const PlayerRoot = ({
   }, [setSourceState])
   const handleSetSeekStep = useCallback((step: number) => {
     const clamped = clampSeekStep(step)
-    setSeekStep(clamped)
+    setSeekStepState(clamped)
     latestOptions.current.onSeekStepChange?.(clamped)
-  }, [setSeekStep])
+  }, [])
   useEffect(() => {
     setSourceState({
       seekStep,

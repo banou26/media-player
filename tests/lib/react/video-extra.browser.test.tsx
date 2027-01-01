@@ -41,7 +41,7 @@ describe('video extras', () => {
     const screen = await mountLocal('Demo Film')
 
     // Open Stats for Nerds with Shift+I.
-    await userEvent.keyboard('I')
+    await userEvent.keyboard('{Shift>}i{/Shift}')
     await expect.poll(() => !!screen.container.querySelector('.stats-overlay')).toBe(true)
     const text = () => screen.container.querySelector('.stats-overlay')?.textContent ?? ''
     await expect.poll(() => text().includes('Resolution') && text().includes('Buffer') && text().includes('Codecs')).toBe(true)
@@ -51,7 +51,7 @@ describe('video extras', () => {
     await expect.poll(() => screen.container.querySelector('.stats-overlay')).toBeNull()
 
     // Toggle via Details menu switch.
-    screen.container.querySelector<HTMLButtonElement>('button.settings')!.click()
+    await userEvent.click(screen.container.querySelector<HTMLButtonElement>('button.settings')!)
     await expect.poll(() => !!screen.container.querySelector('.popover.menu')).toBe(true)
     const detailsRow = [...screen.container.querySelectorAll<HTMLElement>('.popover.menu > div')]
       .find((row) => row.firstElementChild?.textContent === 'Details')!

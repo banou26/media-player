@@ -30,7 +30,7 @@ export type ShortcutId =
 export const keyOf = ({ key, code, shiftKey }: Pick<KeyboardEvent, 'key' | 'code' | 'shiftKey'>) => {
   if (key.length > 1) return key
   const byPlace = key > '~'
-  if (shiftKey) return byPlace && SIGNS[code] || key
+  if (shiftKey) return byPlace && SIGNS[code] || (byPlace && code.startsWith('Key') ? code.slice(3) : key).toUpperCase()
   return (byPlace && code.startsWith('Key') ? code.slice(3) : key).toLowerCase()
 }
 
