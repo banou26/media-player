@@ -311,7 +311,7 @@ const ENGLISH: [string, string][] = [
   ['active full-screen tooltip', 'Exit full screen (f)'],
   ['subtitles menu', 'Subtitles | Disable | EnglishNative✓ | LinesExternal'],
   ['subtitles menu failed', 'Could not switch. Try again.'],
-  ['subtitle settings menu', 'Subtitle settings | Timing offset0.0s-0.5s-0.1s+0.1s+0.5s | Which line do you hear? | Text size-100%+ | Background75%0%25%50%75%100%'],
+  ['subtitle settings menu', 'Subtitle settings | Timing offset0.0s-0.5s-0.1s+0.1s+0.5s | Which line do you hear? | Dialogue fontOriginalGandhi SansNoto SansRoboto | Text size-100%+ | Background75%0%25%50%75%100%'],
   ['lines menu', 'Which line do you hear? | Good evening0:01'],
   ['settings menu', 'Audio | Subtitles | QualityAuto | Chapters | Playback speed(Default) | Keyboard shortcuts'],
   ['audio menu', 'Audio | Japanese✓ | English'],
@@ -385,7 +385,7 @@ const mountFile = async (language?: string) => {
 }
 
 const fileTracks = (root: ParentNode) =>
-  [...root.querySelectorAll('.track-list > div')].slice(2).map((row) => row.querySelector('.track-label')?.textContent ?? row.textContent!)
+  [...root.querySelectorAll('.track-list > div:not(.track-footer-action)')].slice(2).map((row) => row.querySelector('.track-label')?.textContent ?? row.textContent!)
 
 describe('a player given no language', () => {
   // after the English walks above, in this file's own page: FormatJS and a catalogue come only with a language

@@ -225,7 +225,7 @@ describe('a file that marks its tracks', () => {
   })
 
   it('tells the tracks of one language apart by the marks in its menus', async () => {
-    const names = (root: Element) => [...root.querySelectorAll('.track-list .track-label')].map(({ textContent }) => textContent)
+    const names = (root: Element) => [...root.querySelectorAll('.track-list > div:not(.track-footer-action) .track-label')].map(({ textContent }) => textContent)
     const root = await mount({}, MARKED_FIXTURE)
     await openSubtitles(root)
     expect(names(root)).toEqual(['Disable', 'English (Forced)', 'English (SDH)', 'English'])

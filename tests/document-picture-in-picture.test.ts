@@ -355,7 +355,7 @@ it('lists the keys that work in the window, where f does nothing', async () => {
     const pip = await openWindow(page)
     await pip.keyboard.press('?')
     const list = () => pip.locator('.shortcut').evaluateAll((rows) => rows.map((row) => row.firstElementChild!.textContent))
-    await expect.poll(list).toEqual(['Play or pause', 'Mute', 'Skip', 'Volume', 'One frame'])
+    await expect.poll(list).toEqual(['Play or pause', 'Mute', 'Skip', 'Volume', 'One frame', 'Save screenshot'])
     await pip.keyboard.press('f')
     await pip.keyboard.press('k')
     await expect.poll(() => paused(page)).toBe(true)

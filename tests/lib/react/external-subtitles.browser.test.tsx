@@ -166,6 +166,7 @@ describe('external subtitle tracks', () => {
       'English (SRT)External',
       'French (VTT)External',
       'German (ASS)External',
+      'Add subtitle file',
     ])
 
     selectRow(screen.container, 'English (SRT)')

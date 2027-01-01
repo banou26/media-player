@@ -59,6 +59,8 @@ describe('subtitle settings clamps', () => {
       fontScale: 1,
       backgroundOpacity: 0.75,
       position: null,
+      renderHeight: 0,
+      fontPreset: 'none',
     })
     expect(clampSubtitleFontScale(0.1)).toBe(0.5)
     expect(clampSubtitleFontScale(3)).toBe(2)

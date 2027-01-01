@@ -40,7 +40,7 @@ export const createPgsSubtitleRenderer = (options: PgsSubtitleRendererOptions) =
   const scratchContext = scratch.getContext('2d')
 
   let sets: PgsDisplaySet[] = []
-  let lastIndex = -1
+  let renderedSet: PgsDisplaySet | null = null
   let offset = Number.isFinite(options.offset) ? options.offset! : 0
   let visible = true
   let destroyed = false
@@ -85,18 +85,19 @@ export const createPgsSubtitleRenderer = (options: PgsSubtitleRendererOptions) =
 
   const renderNow = () => {
     if (destroyed || !visible || !sets.length) {
-      if (lastIndex !== -1) {
+      if (renderedSet !== null) {
         clearCanvas()
-        lastIndex = -1
+        renderedSet = null
       }
       return
     }
     const time = (video.currentTime || 0) - offset
     const idx = findPgsDisplaySet(sets, time)
-    if (idx === lastIndex) return
-    lastIndex = idx
-    if (idx < 0) clearCanvas()
-    else drawSet(sets[idx]!)
+    const next = idx < 0 ? null : sets[idx]!
+    if (next === renderedSet) return
+    renderedSet = next
+    if (next === null) clearCanvas()
+    else drawSet(next)
   }
 
   const insertSet = (set: PgsDisplaySet) => {
@@ -111,7 +112,6 @@ export const createPgsSubtitleRenderer = (options: PgsSubtitleRendererOptions) =
         else hi = mid
       }
       sets.splice(lo, 0, set)
-      if (lo <= lastIndex) lastIndex = -1
     }
     renderNow()
   }
@@ -126,7 +126,6 @@ export const createPgsSubtitleRenderer = (options: PgsSubtitleRendererOptions) =
       const bytes = pendingSup
       pendingSup = null
       sets = parseSupFile(bytes)
-      lastIndex = -1
       renderNow()
     }
     if (pendingPackets.length) {
@@ -156,7 +155,6 @@ export const createPgsSubtitleRenderer = (options: PgsSubtitleRendererOptions) =
           if (data.id !== generation) return
           pendingSup = null
           sets = data.sets
-          lastIndex = -1
           renderNow()
         } else if (data?.type === 'display-set') {
           if (data.id !== generation) return
@@ -195,7 +193,7 @@ export const createPgsSubtitleRenderer = (options: PgsSubtitleRendererOptions) =
     if (destroyed) return
     pendingPackets = []
     sets = []
-    lastIndex = -1
+    renderedSet = null
     clearCanvas()
     const id = ++generation
     const activeWorker = ensureWorker()
@@ -231,14 +229,12 @@ export const createPgsSubtitleRenderer = (options: PgsSubtitleRendererOptions) =
     const next = Number.isFinite(seconds) ? seconds : 0
     if (next === offset) return
     offset = next
-    lastIndex = -1
     renderNow()
   }
 
   const setVisible = (next: boolean) => {
     visible = next
     canvas.style.display = next ? '' : 'none'
-    lastIndex = -1
     renderNow()
   }
 
@@ -247,7 +243,7 @@ export const createPgsSubtitleRenderer = (options: PgsSubtitleRendererOptions) =
     pendingSup = null
     pendingPackets = []
     sets = []
-    lastIndex = -1
+    renderedSet = null
     clearCanvas()
     if (worker) worker.postMessage({ type: 'reset' })
     fallbackParser?.reset()
