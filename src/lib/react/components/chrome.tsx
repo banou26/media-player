@@ -4,16 +4,19 @@ import type { AmbientFillMode } from '../../engine/ambient'
 import type { ViewportBox } from '../source-feature'
 import type { EpisodeNavigation, HostFullscreen, SourceSwitch } from '../video-player'
 
-import { Children, Fragment, isValidElement, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Children, Fragment, isValidElement, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { css } from '@emotion/react'
+import { FastForward } from 'lucide-react'
 
 import { leaveVideo, takeVideo } from '../../engine/autoplay'
-import { usePlayer, togglePlayerPlayback } from '../player'
+import { jumpTo, usePlayer, togglePlayerPlayback } from '../player'
 import { usePlayerWindow } from '../player-window'
 import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
 import { isChromiumEngine } from '../../utils/chromium'
 import { isSubtitleFile } from '../../utils/external-subtitles'
+import { clampToWindow, resolveMediaSeekWindow } from '../../utils/seek-window'
+import type { PlayerMedia } from '../media'
 import { Overlay } from './overlay'
 import { AmbientBars } from './ambient-glow'
 import ControlBar from './control-bar'
@@ -22,6 +25,13 @@ import { HostKeepsFullscreen, TooltipLayerContext } from './tooltip-display'
 import SkipChapter from './skip-chapter'
 
 const AUTO_HIDE_DELAY = 3_000
+const HOLD_DELAY_MS = 350
+const HOLD_MOVE_PX = 12
+const HOLD_RATE = 2
+const DOUBLE_TAP_MS = 300
+const SEEK_BURST_MS = 600
+const SEEK_FEEDBACK_MS = 650
+const DEFAULT_SEEK_STEP = 5
 
 /**
  * One overlay item's own layer: the whole player box, and nothing else in it.
@@ -165,6 +175,48 @@ const style = css`
     cursor: none;
   }
 
+  & > .video {
+    touch-action: manipulation;
+  }
+
+  .gesture-pill,
+  .gesture-seek {
+    position: absolute;
+    z-index: 3;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: rgba(28, 28, 28, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.2;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .gesture-pill {
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+
+    svg {
+      width: 14px;
+      height: 14px;
+    }
+  }
+
+  .gesture-seek {
+    top: 50%;
+    transform: translateY(-50%);
+
+    &.left { left: 14%; }
+    &.right { right: 14%; }
+  }
+
   .subtitle-drop-hint {
     position: absolute;
     inset: 0;
@@ -272,7 +324,7 @@ export type ChromeProps = {
 
 export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overlay, controls, shortcuts, fullscreen, endingOffered, episodeNavigation, sourceSwitch, onSubtitleFileDrop, ambientBars, ambientSeamless, children }: ChromeProps) => {
   const player = usePlayer()
-  const { format } = useLabels()
+  const { format, number } = useLabels()
   const hideUI = usePlayer((state) => state.hideUI)
   const setHideUI = usePlayer((state) => state.setHideUI)
   const hasMedia = usePlayer((state) => state.hasMedia)
@@ -486,24 +538,150 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
 
   // undefined once a press is elsewhere, since the second half of a double click on a menu can land on the picture
   const pausedBeforeClick = useRef<boolean | undefined>(true)
+  const holdTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const holdState = useRef<{ pointerId: number, startX: number, startY: number, active: boolean, savedRate?: number } | null>(null)
+  const suppressClick = useRef(false)
+  const suppressTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const [holdSpeedActive, setHoldSpeedActive] = useState(false)
+  const lastTap = useRef<{ time: number, zone: 'left' | 'center' | 'right', hideBefore: boolean, seeking: boolean } | null>(null)
+  const seekFeedbackTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const [seekFeedback, setSeekFeedback] = useState<{ side: 'left' | 'right', delta: number } | null>(null)
+
+  const clearHold = useCallback(() => {
+    clearTimeout(holdTimer.current)
+    holdTimer.current = undefined
+    const state = holdState.current
+    holdState.current = null
+    if (state?.active) {
+      if (state.savedRate !== undefined) player.setPlaybackRate(state.savedRate)
+      setHoldSpeedActive(false)
+      suppressClick.current = true
+      clearTimeout(suppressTimer.current)
+      suppressTimer.current = setTimeout(() => { suppressClick.current = false }, 400)
+      pausedBeforeClick.current = undefined
+    }
+  }, [player])
+
+  useEffect(() => {
+    const onBlur = () => clearHold()
+    view.addEventListener('blur', onBlur)
+    return () => {
+      view.removeEventListener('blur', onBlur)
+      clearHold()
+      clearTimeout(suppressTimer.current)
+      clearTimeout(seekFeedbackTimer.current)
+    }
+  }, [view, clearHold])
+
+  const onVideoPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return
+    if ((event.target as Element).closest('.subtitle-cues, button, a, input, select, textarea')) return
+    // A second finger cancels any pending hold-to-2x rather than speeding up during a pinch.
+    if (holdState.current) {
+      clearHold()
+      return
+    }
+    if (player.paused || player.ended) return
+    const state = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, active: false, savedRate: undefined as number | undefined }
+    holdState.current = state
+    clearTimeout(holdTimer.current)
+    holdTimer.current = setTimeout(() => {
+      holdTimer.current = undefined
+      if (holdState.current !== state || player.paused || player.ended) return
+      const rate = player.playbackRate
+      if (rate >= HOLD_RATE) return
+      state.savedRate = rate
+      state.active = true
+      player.setPlaybackRate(HOLD_RATE)
+      setHoldSpeedActive(true)
+    }, HOLD_DELAY_MS)
+  }
+
+  const onVideoPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const state = holdState.current
+    if (!state || state.pointerId !== event.pointerId || state.active) return
+    if (Math.hypot(event.clientX - state.startX, event.clientY - state.startY) > HOLD_MOVE_PX) {
+      clearHold()
+    }
+  }
+
+  const onVideoPointerEnd = (event: React.PointerEvent<HTMLDivElement>) => {
+    const state = holdState.current
+    if (!state || state.pointerId !== event.pointerId) return
+    clearHold()
+  }
+
+  const onVideoContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (holdState.current || suppressClick.current) event.preventDefault()
+  }
+
+  const restoreHideUI = (value: boolean) => {
+    if (value) {
+      clearTimeout(autoHide.current)
+      hide()
+    } else {
+      reveal()
+    }
+  }
+
+  const showSeekFeedback = (side: 'left' | 'right', delta: number) => {
+    setSeekFeedback((prev) => ({ side, delta: prev?.side === side ? prev.delta + delta : delta }))
+    clearTimeout(seekFeedbackTimer.current)
+    seekFeedbackTimer.current = setTimeout(() => setSeekFeedback(null), SEEK_FEEDBACK_MS)
+  }
 
   // play/pause with a mouse, show or hide the controls with a finger, which has no other way back
-  const onVideoClick = (event: React.MouseEvent) => {
+  const onVideoClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (suppressClick.current) {
+      suppressClick.current = false
+      clearTimeout(suppressTimer.current)
+      return
+    }
     if (lastPointerType.current === 'mouse') {
       if (event.detail > 1) return
       pausedBeforeClick.current = player.paused
       togglePlayerPlayback(player)
       return
     }
+    const hideBefore = hideUI
     if (hideUI) reveal()
     else {
       clearTimeout(autoHide.current)
       hide()
     }
+
+    const rect = event.currentTarget.getBoundingClientRect()
+    const relX = rect.width > 0 ? (event.clientX - rect.left) / rect.width : 0.5
+    const zone: 'left' | 'center' | 'right' = relX < 0.35 ? 'left' : relX > 0.65 ? 'right' : 'center'
+    const now = performance.now()
+    const prev = lastTap.current
+    if (zone !== 'center' && prev?.zone === zone && now - prev.time <= (prev.seeking ? SEEK_BURST_MS : DOUBLE_TAP_MS)) {
+      restoreHideUI(prev.hideBefore)
+      const media = player.target?.media as PlayerMedia | undefined
+      const seekWindow = media?.readyState ? resolveMediaSeekWindow(media).window : null
+      if (seekWindow) {
+        const step = DEFAULT_SEEK_STEP
+        const delta = zone === 'right' ? step : -step
+        const from = player.state.seekingTo ?? media!.currentTime
+        jumpTo(player, clampToWindow(seekWindow, from + delta))
+        showSeekFeedback(zone, delta)
+      }
+      lastTap.current = { time: now, zone, hideBefore: prev.hideBefore, seeking: true }
+      return
+    }
+    if (zone === 'center' && prev?.zone === 'center' && !prev.seeking && now - prev.time <= DOUBLE_TAP_MS) {
+      restoreHideUI(prev.hideBefore)
+      lastTap.current = null
+      if (inWindow) return
+      if (fullscreen) fullscreen.request()
+      else void player.toggleFullscreen().catch(() => {})
+      return
+    }
+    lastTap.current = { time: now, zone, hideBefore, seeking: false }
   }
 
   // a line of the subtitles keeps its presses to itself, for the drag that moves it
-  const onClickCapture = (event: React.MouseEvent) => {
+  const onClickCapture = (event: React.MouseEvent<HTMLDivElement>) => {
     if (lastPointerType.current !== 'mouse' && (event.target as Element).closest('.subtitle-cues')) onVideoClick(event)
   }
 
@@ -567,6 +745,17 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
       {/* Not tied to `hideUI`: it says what to do next, and it is on screen for nine seconds. */}
       <BurnInHint />
       <SkipChapter endingOffered={endingOffered} />
+      {holdSpeedActive ? (
+        <div className='gesture-pill' role='status' aria-live='polite'>
+          <FastForward aria-hidden='true' />
+          <span>{format(LABELS.speed, { rate: number(HOLD_RATE) })}</span>
+        </div>
+      ) : null}
+      {seekFeedback ? (
+        <div className={`gesture-seek ${seekFeedback.side}`} role='status' aria-live='polite'>
+          <span>{seekFeedback.delta > 0 ? `+${seekFeedback.delta}s` : `${seekFeedback.delta}s`}</span>
+        </div>
+      ) : null}
       {draggingSubtitle ? (
         <div className="subtitle-drop-hint">
           <span>{format(LABELS.dropSubtitleHint)}</span>
@@ -581,7 +770,17 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
           />
         )
         : null}
-      <div className="video" data-local={onVideoRef ? '' : undefined} onClick={onVideoClick} onDoubleClick={onVideoDoubleClick}>
+      <div
+        className="video"
+        data-local={onVideoRef ? '' : undefined}
+        onClick={onVideoClick}
+        onDoubleClick={onVideoDoubleClick}
+        onPointerDown={onVideoPointerDown}
+        onPointerMove={onVideoPointerMove}
+        onPointerUp={onVideoPointerEnd}
+        onPointerCancel={onVideoPointerEnd}
+        onContextMenu={onVideoContextMenu}
+      >
         {ambientBars
           ? (
             <AmbientBars
