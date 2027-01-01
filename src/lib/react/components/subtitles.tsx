@@ -43,7 +43,7 @@ type SubtitleMenu = Pick<ReturnType<typeof useMenu>, 'back' | 'leave' | 'pending
   go: (page: SubtitlePage) => void
 }
 
-const SubtitleTracks = ({ menu, onBack }: { menu: SubtitleMenu, onBack?: () => void }) => {
+const SubtitleTracks = ({ menu, onBack, onPickFiles }: { menu: SubtitleMenu, onBack?: () => void, onPickFiles?: () => void }) => {
   const { format } = useLabels()
   const subtitleTracks = usePlayer((state) => state.subtitleTracks)
   const selectedSubtitleTrack = usePlayer((state) => state.selectedSubtitleTrack)
@@ -52,36 +52,20 @@ const SubtitleTracks = ({ menu, onBack }: { menu: SubtitleMenu, onBack?: () => v
   const subtitleSettings = usePlayer((state) => state.subtitleSettings)
   const browseSubtitles = usePlayer((state) => state.browseSubtitles)
   const pickSubtitleFiles = usePlayer((state) => state.pickSubtitleFiles)
-  const fileInputRef = useRef<HTMLInputElement>(null)
   const { go, leave, pending, failed, runSelect } = menu
   const busy = pending !== undefined
 
-  const footer = (browseSubtitles || pickSubtitleFiles) ? (
+  const footer = (browseSubtitles || (pickSubtitleFiles && onPickFiles)) ? (
     <>
-      {pickSubtitleFiles ? (
+      {pickSubtitleFiles && onPickFiles ? (
         <div
           role='button'
           aria-disabled={busy || undefined}
           className={['track-footer-action', 'add-subtitle-file', busy ? 'unavailable' : null].filter(Boolean).join(' ')}
-          {...pressable(busy ? undefined : () => fileInputRef.current?.click())}
+          {...pressable(busy ? undefined : onPickFiles)}
         >
           <Upload aria-hidden='true' />
           <span className='track-label'>{format(LABELS.addSubtitleFile)}</span>
-          <input
-            ref={fileInputRef}
-            type='file'
-            className='subtitle-file-input'
-            accept={SUBTITLE_FILE_ACCEPT}
-            multiple
-            hidden
-            onChange={(event) => {
-              const files = Array.from(event.currentTarget.files ?? [])
-              event.currentTarget.value = ''
-              if (!files.length) return
-              pickSubtitleFiles(files)
-              leave()
-            }}
-          />
         </div>
       ) : null}
       {browseSubtitles ? (
@@ -127,10 +111,10 @@ const SubtitleTracks = ({ menu, onBack }: { menu: SubtitleMenu, onBack?: () => v
 }
 
 /** The list and the pages behind it, the same for the captions button and for the settings menu's row. */
-export const SubtitlePages = ({ menu, onBack }: { menu: SubtitleMenu, onBack?: () => void }) => {
+export const SubtitlePages = ({ menu, onBack, onPickFiles }: { menu: SubtitleMenu, onBack?: () => void, onPickFiles?: () => void }) => {
   const track = usePlayer((state) => state.selectedSubtitleTrack)
   const { page, go, back } = menu
-  if (page === 'subtitles') return <SubtitleTracks menu={menu} onBack={onBack} />
+  if (page === 'subtitles') return <SubtitleTracks menu={menu} onBack={onBack} onPickFiles={onPickFiles} />
   if (page === 'subtitleSettings') return <SubtitleSettingsMenu onBack={back} onCueSync={() => go('cues')} />
   return page === 'cues' ? <CueSyncMenu key={track} onBack={back} /> : null
 }
@@ -145,11 +129,14 @@ export const SubtitlePages = ({ menu, onBack }: { menu: SubtitleMenu, onBack?: (
 export const SubtitlesAction = () => {
   const { format } = useLabels()
   const offered = useSubtitlesOffered()
+  const pickSubtitleFiles = usePlayer((state) => state.pickSubtitleFiles)
+  const subtitleFileAccept = usePlayer((state) => state.subtitleFileAccept) || SUBTITLE_FILE_ACCEPT
+  const fileInputRef = useRef<HTMLInputElement>(null)
   // Read from the store, never from `pending`: mid-switch the selection has not moved, and flipping
   // the glyph early is the same lie a tick on the pending row would be.
   const on = usePlayer((state) => state.selectedSubtitleTrack !== undefined)
   const menu = useMenu<SubtitlePage>('subtitles')
-  const { open, toggle, containerRef } = menu
+  const { open, toggle, leave, containerRef } = menu
 
   if (!offered) return null
 
@@ -172,7 +159,24 @@ export const SubtitlesAction = () => {
         }
         toolTipText={<span>{format(LABELS.subtitles)}</span>}
       />
-      {open ? <SubtitlePages menu={menu} /> : null}
+      {pickSubtitleFiles ? (
+        <input
+          ref={fileInputRef}
+          type='file'
+          className='subtitle-file-input'
+          accept={subtitleFileAccept}
+          multiple
+          hidden
+          onChange={(event) => {
+            const files = Array.from(event.currentTarget.files ?? [])
+            event.currentTarget.value = ''
+            if (!files.length) return
+            pickSubtitleFiles(files)
+            leave()
+          }}
+        />
+      ) : null}
+      {open ? <SubtitlePages menu={menu} onPickFiles={pickSubtitleFiles ? () => fileInputRef.current?.click() : undefined} /> : null}
     </div>
   )
 }

@@ -52,6 +52,7 @@ import {
   clampSubtitleOffset,
   clampSubtitlePosition,
   clampSubtitleRenderHeight,
+  detectSubtitleFormat,
   isExternalTrackId,
   normalizeSubtitleFontPreset,
   readDroppedSubtitleFiles,
@@ -1081,16 +1082,21 @@ const PlayerRoot = ({
   onExternalSubtitleDropRef.current = options.onExternalSubtitleDrop
   const handleSubtitleFileDrop = useCallback(async (files: File[]) => {
     const identity = prevMediaIdentityRef.current
-    const added = await readDroppedSubtitleFiles(files)
+    const allowed = remote ? files.filter((file) => detectSubtitleFormat(file.name) !== 'sup') : files
+    const added = await readDroppedSubtitleFiles(allowed)
     if (!added.length || prevMediaIdentityRef.current !== identity) return
     pendingExternalSelectRef.current = { id: toExternalTrackId(added[0]!.id) }
     setDroppedSubtitles((prev) => [...prev, ...added])
     onExternalSubtitleDropRef.current?.(added)
-  }, [])
+  }, [remote])
   const canPickSubtitleFiles = !remote || !!options.onExternalSubtitleDrop
+  const subtitleFileAccept = remote ? '.srt,.vtt,.ass,.ssa' : '.srt,.vtt,.ass,.ssa,.sup'
   useEffect(() => {
-    setSourceState({ pickSubtitleFiles: canPickSubtitleFiles ? handleSubtitleFileDrop : null })
-  }, [setSourceState, canPickSubtitleFiles, handleSubtitleFileDrop])
+    setSourceState({
+      pickSubtitleFiles: canPickSubtitleFiles ? handleSubtitleFileDrop : null,
+      subtitleFileAccept,
+    })
+  }, [setSourceState, canPickSubtitleFiles, handleSubtitleFileDrop, subtitleFileAccept])
 
   const hostFullscreenActive = fullscreen ? fullscreen.active : null
   useEffect(() => {

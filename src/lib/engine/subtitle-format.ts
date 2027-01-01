@@ -83,7 +83,8 @@ const DIALOGUE_STYLE_NAMES = new Set([
 const isDialogueStyleName = (rawName: string): boolean => {
   const name = rawName.trim().toLowerCase()
   if (DIALOGUE_STYLE_NAMES.has(name)) return true
-  return /^(?:default|main|dialogue)(?:[\s_-]|$)/.test(name)
+  if (!/^(?:default|main|dialogue)(?:[\s_-]|$)/.test(name)) return false
+  return !/(?:^|[\s_-])(?:signs?|titles?|op|ed|songs?|lyrics?|kara(?:oke)?|logos?|credits?)(?:$|[\s_-])/.test(name)
 }
 
 /**

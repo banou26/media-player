@@ -470,7 +470,7 @@ export const useMenu = <Page extends string>(first: Page, asks?: Page) => {
   // what had the focus when a key opened the menu
   const before = useRef<HTMLElement>(undefined)
   /** The field a name is being typed in. */
-  const typing = () => containerRef.current?.querySelector<HTMLInputElement>('input[type=text]:focus')
+  const typing = () => containerRef.current?.querySelector<HTMLInputElement>('input:is([type=text],[type=number]):focus')
   const show = (next: Page[]) => {
     // the name is saved as its field loses the focus, which the field would not hear of while the page goes
     typing()?.blur()

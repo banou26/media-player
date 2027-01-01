@@ -173,6 +173,7 @@ export const SettingsAction = ({ toggleShortcutList }: {
   const selectAudioTrack = usePlayer((state) => state.selectAudioTrack)
   const subtitlesOffered = useSubtitlesOffered()
   const pickSubtitleFiles = usePlayer((state) => state.pickSubtitleFiles)
+  const subtitleFileAccept = usePlayer((state) => state.subtitleFileAccept) || '.srt,.vtt,.ass,.ssa,.sup'
   const subtitleFileRef = useRef<HTMLInputElement>(null)
   const quality = usePlayer((state) => state.quality)
   const chapters = usePlayer((state) => state.chapters)
@@ -230,6 +231,23 @@ export const SettingsAction = ({ toggleShortcutList }: {
         }
         toolTipText={<span>{format(LABELS.settings)}</span>}
       />
+      {pickSubtitleFiles ? (
+        <input
+          ref={subtitleFileRef}
+          type='file'
+          className='subtitle-file-input'
+          accept={subtitleFileAccept}
+          multiple
+          hidden
+          onChange={(event) => {
+            const files = Array.from(event.currentTarget.files ?? [])
+            event.currentTarget.value = ''
+            if (!files.length) return
+            pickSubtitleFiles(files)
+            menu.leave()
+          }}
+        />
+      ) : null}
       {open && page === 'settings' ? (
         <div className='popover menu'>
           {/*
@@ -255,21 +273,6 @@ export const SettingsAction = ({ toggleShortcutList }: {
                 {...pressable(() => subtitleFileRef.current?.click())}
               >
                 <div>{format(LABELS.addSubtitleFile)}</div>
-                <input
-                  ref={subtitleFileRef}
-                  type='file'
-                  className='subtitle-file-input'
-                  accept='.srt,.vtt,.ass,.ssa,.sup'
-                  multiple
-                  hidden
-                  onChange={(event) => {
-                    const files = Array.from(event.currentTarget.files ?? [])
-                    event.currentTarget.value = ''
-                    if (!files.length) return
-                    pickSubtitleFiles(files)
-                    menu.leave()
-                  }}
-                />
               </div>
             ) : null}
           {qualityRows > 1
@@ -386,7 +389,7 @@ export const SettingsAction = ({ toggleShortcutList }: {
           failed={failed}
         />
       ) : null}
-      {open ? <SubtitlePages menu={menu} onBack={back} /> : null}
+      {open ? <SubtitlePages menu={menu} onBack={back} onPickFiles={pickSubtitleFiles ? () => subtitleFileRef.current?.click() : undefined} /> : null}
       {open && page === 'quality' && quality ? (
         <TrackMenu
           title={format(LABELS.quality)}

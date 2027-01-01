@@ -43,8 +43,11 @@ describe('subtitle options UI', () => {
     screen.container.querySelector<HTMLElement>('button.subtitles')!.click()
     await expect.poll(() => !!screen.container.querySelector('.add-subtitle-file')).toBe(true)
 
-    // Pick a local .srt file via the hidden <input type="file">.
-    const fileInput = screen.container.querySelector<HTMLInputElement>('.add-subtitle-file input[type="file"]')!
+    // Pick a local .srt file via the hidden <input type="file">, even after window blur closes the popover.
+    const fileInput = screen.container.querySelector<HTMLInputElement>('input.subtitle-file-input')!
+    window.dispatchEvent(new Event('blur'))
+    await expect.poll(() => screen.container.querySelector('.popover')).toBeNull()
+    expect(fileInput.isConnected).toBe(true)
     const picked = new File(['1\n00:00:01,000 --> 00:00:20,000\nPicked cue\n'], 'Picked.en.srt', { type: 'application/x-subrip' })
     const dt = new DataTransfer()
     dt.items.add(picked)

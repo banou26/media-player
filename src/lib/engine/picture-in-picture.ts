@@ -221,15 +221,13 @@ export const createPictureInPicture = (options: PictureInPictureOptions): Pictur
     // canvas keeps HTML's 300 by 150 default while jassub's worker boots, and copying it in Firefox
     // then blocks the page for 10 s on OffscreenCanvasDisplayHelper::GetSurfaceSnapshot, so the
     // renderer marks it `data-pending` until `ready` resolves.
-    const surface = subtitles.querySelector('canvas')
-    if (
-      surface &&
-      surface.style.display !== 'none' &&
-      !('pending' in surface.dataset) &&
-      surface.width > 0 &&
-      surface.height > 0 &&
-      Math.abs(video.currentTime - frameTime) <= STALE_SUBTITLES_S
-    ) {
+    const surface = [...subtitles.querySelectorAll('canvas')].find((canvas) =>
+      canvas.style.display !== 'none'
+      && !('pending' in canvas.dataset)
+      && canvas.width > 0
+      && canvas.height > 0,
+    )
+    if (surface && Math.abs(video.currentTime - frameTime) <= STALE_SUBTITLES_S) {
       const { x, y, width, height } = subtitleBox(composite, surface)
       context.drawImage(surface, x, y, width, height)
       return

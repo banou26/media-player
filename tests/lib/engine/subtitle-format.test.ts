@@ -12,6 +12,8 @@ const SAMPLE_ASS = [
   'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
   'Style: Default,Arial,48,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,2,10,10,10,1',
   'Style: Main_Alt,Times New Roman,44,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,2,10,10,10,1',
+  'Style: Default - Sign,Verdana,52,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,5,10,10,10,1',
+  'Style: Main_Title,Georgia,56,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,5,10,10,10,1',
   'Style: Sign_Title,Comic Sans MS,64,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,5,10,10,10,1',
   'Style: OP_Romaji,Impact,40,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,8,10,10,10,1',
   '',
@@ -29,6 +31,8 @@ describe('applyDialogueFontOverride', () => {
     const out = applyDialogueFontOverride(SAMPLE_ASS, 'gandhi')
     expect(out).toContain('Style: Default,Gandhi Sans,48,')
     expect(out).toContain('Style: Main_Alt,Gandhi Sans,44,')
+    expect(out).toContain('Style: Default - Sign,Verdana,52,')
+    expect(out).toContain('Style: Main_Title,Georgia,56,')
     expect(out).toContain('Style: Sign_Title,Comic Sans MS,64,')
     expect(out).toContain('Style: OP_Romaji,Impact,40,')
     expect(out).toContain('Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,Hello world')

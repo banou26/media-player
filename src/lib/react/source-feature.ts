@@ -376,6 +376,9 @@ export type SourceState = {
   /** Local file-picker callback to load sidecar subtitles from a tap/click; null when unsupported. */
   pickSubtitleFiles: ((files: File[]) => void) | null
 
+  /** Accepted file extensions for the subtitle file picker. */
+  subtitleFileAccept: string
+
   /** Tells the app what the viewer chose, for a control whose value lives on the media rather than in here. */
   keepSettings: (change: PlayerSettings) => void
 
@@ -501,6 +504,7 @@ const initialState: SourceState = {
   statusToast: null,
   subtitleSettings: null,
   pickSubtitleFiles: null,
+  subtitleFileAccept: '.srt,.vtt,.ass,.ssa,.sup',
   keepSettings: () => {},
   playbackError: null,
   playbackErrors: [],

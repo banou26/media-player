@@ -4,12 +4,12 @@ import { createPgsPacketParser, parseSupFile } from './pgs'
 
 type PgsWorkerRequest =
   | { type: 'load-sup', id: number, buffer: ArrayBuffer }
-  | { type: 'push-packet', pts: number, buffer: ArrayBuffer }
+  | { type: 'push-packet', id: number, pts: number, buffer: ArrayBuffer }
   | { type: 'reset' }
 
 type PgsWorkerResponse =
   | { type: 'display-sets', id: number, sets: PgsDisplaySet[] }
-  | { type: 'display-set', set: PgsDisplaySet }
+  | { type: 'display-set', id: number, set: PgsDisplaySet }
 
 const parser = createPgsPacketParser()
 
@@ -40,7 +40,7 @@ globalThis.addEventListener('message', (event: Event) => {
     send({ type: 'display-sets', id: data.id, sets }, buffersOf(sets))
   } else if (data.type === 'push-packet') {
     const set = parser.pushPacket(data.pts, new Uint8Array(data.buffer))
-    if (set) send({ type: 'display-set', set }, buffersOf([set]))
+    if (set) send({ type: 'display-set', id: data.id, set }, buffersOf([set]))
   } else if (data.type === 'reset') {
     parser.reset()
   }

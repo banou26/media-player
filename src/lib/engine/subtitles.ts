@@ -270,12 +270,18 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
   let pgsLoading: Promise<PgsSubtitleRenderer> | null = null
   let pgsRenderer: PgsSubtitleRenderer | null = null
   const pgsStreams = new Set<number>()
+  const pgsPackets = new Map<number, Array<{ pts: number, bytes: Uint8Array }>>()
+  const sameBytes = (a: Uint8Array, b: Uint8Array) => {
+    if (a.byteLength !== b.byteLength) return false
+    for (let i = 0; i < a.byteLength; i++) if (a[i] !== b[i]) return false
+    return true
+  }
   let externalCount: LineCount = { lines: 0, boxes: 0 }
   let timeOffset = 0
   let maxRenderHeight = Number.isFinite(options.maxRenderHeight) && (options.maxRenderHeight ?? 0) > 0
     ? Math.round(options.maxRenderHeight!)
     : 0
-  let defaultMaxRenderHeight = 1080
+  let defaultMaxRenderHeight = 2160
   let defaultPrescaleHeightLimit = 1080
   let dialogueFont: SubtitleFontPreset = options.dialogueFont ?? 'none'
   let simpleLook = options.simpleMode ?? false
@@ -601,22 +607,22 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
   const updateLook = () => {
     textOnly = isTextOnly()
     simpleMode = simpleLook === true || textOnly
-    const canvas = container.querySelector('canvas')
-    if (canvas) canvas.style.display = simpleMode ? 'none' : ''
+    if (jassub) jassub.canvas.style.display = simpleMode ? 'none' : ''
     emitSimpleCues()
   }
 
-  /** The script the renderer draws, undefined when it has nothing to draw. */
+  /** Lazily initializes the PGS/SUP bitmap renderer on first use. */
   const ensurePgsRenderer = (): Promise<PgsSubtitleRenderer> => {
+    if (destroyed) return Promise.reject(new Error('Subtitle renderer destroyed'))
     if (pgsRenderer) return Promise.resolve(pgsRenderer)
     pgsLoading ??= import('./pgs-renderer').then(({ createPgsSubtitleRenderer }) => {
+      if (destroyed) throw new Error('Subtitle renderer destroyed')
       const created = createPgsSubtitleRenderer({ video, container, offset: timeOffset })
-      if (destroyed) {
-        created.destroy()
-        return created
-      }
       pgsRenderer = created
       return created
+    }).catch((error) => {
+      pgsLoading = null
+      throw error
     })
     return pgsLoading
   }
@@ -633,6 +639,19 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
       if (jassub) jassub.canvas.style.display = 'none'
       onSimpleCues?.([], false)
       pgsRenderer?.setVisible(true)
+      if (externalSup === null && selected !== undefined) {
+        const streamIndex = selected
+        const cached = pgsPackets.get(streamIndex)
+        if (cached?.length) {
+          void ensurePgsRenderer().then((renderer) => {
+            if (destroyed || selected !== streamIndex || externalSup !== null) return
+            renderer.clear()
+            renderer.setOffset(timeOffset)
+            renderer.setVisible(true)
+            for (const packet of cached) renderer.pushPacket(packet.pts, packet.bytes)
+          }).catch(rendererFailed)
+        }
+      }
       return
     }
     pgsRenderer?.setVisible(false)
@@ -691,14 +710,25 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
       if (fragment.type === 'dialogue') {
         if (pgsStreams.has(fragment.streamIndex)) {
           const binary = (fragment as SubtitleFragment & { bytes?: Uint8Array }).bytes
-          if (binary && selected === fragment.streamIndex && externalSup === null) {
+          if (binary) {
             const ptsSeconds = fragment.start / 1000
-            void ensurePgsRenderer().then((renderer) => {
-              if (!destroyed && selected === fragment.streamIndex && externalSup === null) {
-                renderer.setVisible(true)
-                renderer.pushPacket(ptsSeconds, binary)
+            let packets = pgsPackets.get(fragment.streamIndex)
+            if (!packets) {
+              packets = []
+              pgsPackets.set(fragment.streamIndex, packets)
+            }
+            const duplicate = packets.some((packet) => packet.pts === ptsSeconds && sameBytes(packet.bytes, binary))
+            if (!duplicate) {
+              packets.push({ pts: ptsSeconds, bytes: binary })
+              if (selected === fragment.streamIndex && externalSup === null) {
+                void ensurePgsRenderer().then((renderer) => {
+                  if (!destroyed && selected === fragment.streamIndex && externalSup === null) {
+                    renderer.setVisible(true)
+                    renderer.pushPacket(ptsSeconds, binary)
+                  }
+                }).catch(rendererFailed)
               }
-            }).catch(rendererFailed)
+            }
           }
           continue
         }
@@ -819,7 +849,7 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
   const setDialogueFont = (preset: SubtitleFontPreset) => {
     if (preset === dialogueFont) return
     dialogueFont = preset
-    if (preset === 'noto' && cjkFontUrl && !cjkFontRequested) {
+    if (preset === 'noto' && cjkFontUrl && !cjkFontRequested && jassub) {
       cjkFontRequested = true
       onRenderer(async (renderer) => {
         await defaultFontLoaded
@@ -854,6 +884,7 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
       if (simpleMode) onSimpleCues?.([], false)
       simpleCuesByStream.clear()
       externalSimpleCues = null
+      pgsPackets.clear()
       pgsRenderer?.destroy()
       pgsRenderer = null
       dropJassub()

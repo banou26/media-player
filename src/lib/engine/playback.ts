@@ -115,6 +115,7 @@ export type PlaybackOptions = {
   simpleMode?: SubtitleRendererOptions['simpleMode']
   maxRenderHeight?: SubtitleRendererOptions['maxRenderHeight']
   dialogueFont?: SubtitleRendererOptions['dialogueFont']
+  overrideFonts?: SubtitleRendererOptions['overrideFonts']
   onSimpleCues?: (cues: SubtitleCue[], textOnly: boolean) => void
   /** Lines from before the last jump were found, which `subtitleCues` gives from now on. */
   onEarlierLines?: () => void
@@ -580,6 +581,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       simpleMode,
       maxRenderHeight: options.maxRenderHeight,
       dialogueFont: options.dialogueFont,
+      overrideFonts: options.overrideFonts,
       onStreams: onSubtitleStreams,
       onSimpleCues,
     })

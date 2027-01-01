@@ -15,7 +15,7 @@ export type PgsSubtitleRenderer = ReturnType<typeof createPgsSubtitleRenderer>
 
 type WorkerResponse =
   | { type: 'display-sets', id: number, sets: PgsDisplaySet[] }
-  | { type: 'display-set', set: PgsDisplaySet }
+  | { type: 'display-set', id: number, set: PgsDisplaySet }
 
 const SYNC_EVENTS = ['loadedmetadata', 'timeupdate', 'seeking', 'seeked', 'ratechange', 'pause', 'play'] as const
 
@@ -159,6 +159,7 @@ export const createPgsSubtitleRenderer = (options: PgsSubtitleRendererOptions) =
           lastIndex = -1
           renderNow()
         } else if (data?.type === 'display-set') {
+          if (data.id !== generation) return
           insertSet(data.set)
         }
       })
@@ -192,6 +193,7 @@ export const createPgsSubtitleRenderer = (options: PgsSubtitleRendererOptions) =
 
   const loadSup = (bytes: Uint8Array) => {
     if (destroyed) return
+    pendingPackets = []
     sets = []
     lastIndex = -1
     clearCanvas()
@@ -200,6 +202,7 @@ export const createPgsSubtitleRenderer = (options: PgsSubtitleRendererOptions) =
     if (activeWorker) {
       pendingSup = bytes
       const buffer = copyBuffer(bytes)
+      activeWorker.postMessage({ type: 'reset' })
       activeWorker.postMessage({ type: 'load-sup', id, buffer }, [buffer])
     } else {
       pendingSup = null
@@ -216,7 +219,7 @@ export const createPgsSubtitleRenderer = (options: PgsSubtitleRendererOptions) =
         pendingPackets.push({ pts: ptsSeconds, bytes })
       }
       const buffer = copyBuffer(bytes)
-      activeWorker.postMessage({ type: 'push-packet', pts: ptsSeconds, buffer }, [buffer])
+      activeWorker.postMessage({ type: 'push-packet', id: generation, pts: ptsSeconds, buffer }, [buffer])
     } else {
       fallbackParser ??= createPgsPacketParser()
       const set = fallbackParser.pushPacket(ptsSeconds, bytes)

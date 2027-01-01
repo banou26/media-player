@@ -234,6 +234,9 @@ export const SubtitleSettingsMenu = ({ onBack, onCueSync }: { onBack: () => void
             event.stopPropagation()
             if (event.key === 'Enter') {
               commitOffset(draftOffset)
+            } else if (event.key === 'Escape') {
+              event.preventDefault()
+              event.currentTarget.blur()
             }
           }}
         />

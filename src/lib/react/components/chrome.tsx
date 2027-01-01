@@ -15,7 +15,7 @@ import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
 import { isChromiumEngine } from '../../utils/chromium'
 import { isSubtitleFile } from '../../utils/external-subtitles'
-import { clampToWindow, resolveMediaSeekWindow } from '../../utils/seek-window'
+import { clampToWindow, resolveMediaSeekWindow, staysAtStart } from '../../utils/seek-window'
 import type { PlayerMedia } from '../media'
 import { Overlay } from './overlay'
 import { AmbientBars } from './ambient-glow'
@@ -540,7 +540,15 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
   // undefined once a press is elsewhere, since the second half of a double click on a menu can land on the picture
   const pausedBeforeClick = useRef<boolean | undefined>(true)
   const holdTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const holdState = useRef<{ pointerId: number, startX: number, startY: number, active: boolean, savedRate?: number } | null>(null)
+  const holdState = useRef<{
+    pointerId: number
+    startX: number
+    startY: number
+    active: boolean
+    savedRate?: number
+    media?: PlayerMedia
+    abort?: AbortController
+  } | null>(null)
   const suppressClick = useRef(false)
   const suppressTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const [holdSpeedActive, setHoldSpeedActive] = useState(false)
@@ -553,8 +561,11 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
     holdTimer.current = undefined
     const state = holdState.current
     holdState.current = null
+    state?.abort?.abort()
     if (state?.active) {
-      if (state.savedRate !== undefined) player.setPlaybackRate(state.savedRate)
+      if (state.savedRate !== undefined && player.target?.media === state.media) {
+        player.setPlaybackRate(state.savedRate)
+      }
       setHoldSpeedActive(false)
       suppressClick.current = true
       clearTimeout(suppressTimer.current)
@@ -583,12 +594,37 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
       return
     }
     if (player.paused || player.ended) return
-    const state = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, active: false, savedRate: undefined as number | undefined }
+    const abort = new AbortController()
+    const state = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      active: false,
+      savedRate: undefined as number | undefined,
+      media: player.target?.media as PlayerMedia | undefined,
+      abort,
+    }
     holdState.current = state
+    const onWindowMove = (moveEvent: PointerEvent) => {
+      if (holdState.current !== state || state.pointerId !== moveEvent.pointerId || state.active) return
+      if (Math.hypot(moveEvent.clientX - state.startX, moveEvent.clientY - state.startY) > HOLD_MOVE_PX) {
+        clearHold()
+      }
+    }
+    const onWindowEnd = (endEvent: PointerEvent) => {
+      if (holdState.current !== state || state.pointerId !== endEvent.pointerId) return
+      clearHold()
+    }
+    view.addEventListener('pointermove', onWindowMove, { signal: abort.signal })
+    view.addEventListener('pointerup', onWindowEnd, { signal: abort.signal })
+    view.addEventListener('pointercancel', onWindowEnd, { signal: abort.signal })
     clearTimeout(holdTimer.current)
     holdTimer.current = setTimeout(() => {
       holdTimer.current = undefined
-      if (holdState.current !== state || player.paused || player.ended) return
+      if (holdState.current !== state || player.paused || player.ended || player.target?.media !== state.media) {
+        if (holdState.current === state) clearHold()
+        return
+      }
       const rate = player.playbackRate
       if (rate >= HOLD_RATE) return
       state.savedRate = rate
@@ -660,7 +696,7 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
       restoreHideUI(prev.hideBefore)
       const media = player.target?.media as PlayerMedia | undefined
       const seekWindow = media?.readyState ? resolveMediaSeekWindow(media).window : null
-      if (seekWindow) {
+      if (seekWindow && !staysAtStart(media?.seekable)) {
         const step = DEFAULT_SEEK_STEP
         const delta = zone === 'right' ? step : -step
         const from = player.state.seekingTo ?? media!.currentTime
