@@ -135,7 +135,7 @@
     "jassub": "^2.5.38",
     "libav-wasm": "^0.8.23",
     "lucide-react": "^0.536.0",
-    "osra": "^0.6.19"
+    "osra": "^0.6.20"
   },
   "peerDependencies": {
     "@emotion/react": "^11.14.0",
