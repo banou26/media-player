@@ -124,9 +124,15 @@ const check = async () => {
     import { classifyChapters } from '@banou/media-player/chapters'
     import { createAmbientRenderer } from '@banou/media-player/ambient'
     import { useCadence } from '@banou/media-player/cadence'
-    import { EmbeddedPlayer } from '@banou/media-player/embed'
+    import { EmbeddedPlayer, mountEmbeddedPlayer, prepareEmbeddedPlayer, PLAYER_PACKAGE, PLAYER_WIDGET, PLAYER_PROTOCOL } from '@banou/media-player/embed'
+    import { mountEmbeddedPlayer as mountDom, prepareEmbeddedPlayer as prepareDom, PLAYER_PACKAGE as domPkg, PLAYER_WIDGET as domWidget, PLAYER_PROTOCOL as domProtocol } from '@banou/media-player/embed/dom'
     assert.equal(Player, MediaPlayer)
-    for (const value of [Player, startPlayback, mediaPlayer, languageOf, classifyChapters, createAmbientRenderer, useCadence, EmbeddedPlayer]) {
+    assert.equal(mountEmbeddedPlayer, mountDom)
+    assert.equal(prepareEmbeddedPlayer, prepareDom)
+    assert.equal(PLAYER_PACKAGE, domPkg)
+    assert.equal(PLAYER_WIDGET, domWidget)
+    assert.equal(PLAYER_PROTOCOL, domProtocol)
+    for (const value of [Player, startPlayback, mediaPlayer, languageOf, classifyChapters, createAmbientRenderer, useCadence, EmbeddedPlayer, mountEmbeddedPlayer, prepareEmbeddedPlayer]) {
       assert.equal(typeof value, 'function')
     }
     const input = await inputToRemuxerInput({ blob: new Blob(['media']) })

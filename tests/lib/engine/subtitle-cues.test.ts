@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vite-plus/test'
 
+import { parse } from 'ass-compiler'
+
 import { activeSubtitleCues, parseSubtitleCues } from '../../../src/lib/engine/subtitle-cues'
+import { parseAssScript } from '../../../src/lib/engine/subtitle-format'
 
 describe('parseSubtitleCues', () => {
   it('parses SRT cues, strips HTML/ASS tags, decodes entities, and sorts by start', () => {
@@ -111,5 +114,48 @@ describe('activeSubtitleCues', () => {
     expect(activeSubtitleCues(cues, 2.5).map((c) => c.text)).toEqual(['A', 'B'])
     expect(activeSubtitleCues(cues, 5).map((c) => c.text)).toEqual(['C'])
     expect(activeSubtitleCues(cues, 7)).toEqual([])
+  })
+})
+
+describe('parseAssScript parity with ass-compiler', () => {
+  it('matches ass-compiler on v4+, v4, custom column order, commas in text, duplicate styles, empty margins, and Banner effects', () => {
+    const scripts = [
+      [
+        '[Script Info]',
+        'ScriptType: v4.00+',
+        '[V4+ Styles]',
+        'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+        'Style: Default,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,2,2,10,10,10,1',
+        'Style: Default,Arial,24,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,-1,1,0,0,100,100,0,0,1,2,2,2,10,10,10,1',
+        '[Events]',
+        'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+        'Dialogue: 2,0:00:01.25,0:00:03.50,Default,Actor,,, ,Banner;5;0;50,Hello, world, again!',
+      ].join('\r\n'),
+      [
+        '[Script Info]',
+        'ScriptType: v4.00',
+        '[V4 Styles]',
+        'Format: Name, Bold, Italic, Underline',
+        'Style: OldStyle,0,-1,1',
+        '[Events]',
+        'Format: Text, End, Start, Style, Layer, MarginL, MarginR, MarginV, Name, Effect',
+        'Dialogue: One, two,0:00:05.00,0:00:02.00,OldStyle,1,4,5,6,Speaker,',
+      ].join('\n'),
+    ]
+
+    for (const script of scripts) {
+      const ours = parseAssScript(script)
+      const theirs = parse(script)
+      expect(ours.styles.style.map(({ Name, Bold, Italic, Underline }) => ({ Name, Bold, Italic, Underline })))
+        .toEqual(theirs.styles.style.map(({ Name, Bold, Italic, Underline }) => ({ Name, Bold, Italic, Underline })))
+      expect(ours.events.dialogue.map(({ Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Text }) => ({
+        Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, raw: Text.raw,
+      }))).toEqual(theirs.events.dialogue.map(({ Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Text }) => ({
+        Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, raw: Text.raw,
+      })))
+    }
+    expect(parseAssScript(scripts[0]!).events.dialogue[0]!.Effect).toBe('Banner;5;0;50')
+    expect(parseAssScript(scripts[1]!).events.dialogue[0]!.Text.raw).toBe('One')
+    expect(parseAssScript(scripts[1]!).events.dialogue[0]!.Effect).toBe('Speaker,')
   })
 })

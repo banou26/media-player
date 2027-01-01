@@ -756,6 +756,7 @@ it('keeps frame rate, blur and buffer across FlyHigh and remount without applyin
     await expect.poll(() => video.readyState, { timeout: 10000 }).toBeGreaterThanOrEqual(2)
     await click('.settings')
     await click('[role=switch][aria-label=Cadence]')
+    await expect.poll(() => mocks.anime.mock.calls.length).toBe(1)
     await click('.layer-open')
     choose('Frame rate', '36')
     await expect.poll(() => mocks.setPictureRate.mock.lastCall).toEqual([36])

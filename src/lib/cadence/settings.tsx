@@ -2,7 +2,6 @@
 import type { CadenceAction, CadenceCheck, CadenceChecks, CadenceDecision } from '@banou/cadence'
 import type { Preferences } from './preferences'
 
-import { CADENCE_BUFFER_MS, CADENCE_MOTION_BLURS, CADENCE_PICTURE_RATES } from '@banou/cadence'
 import { css } from '@emotion/react'
 import { ChevronDown, ChevronRight, Info } from 'lucide-react'
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
@@ -12,7 +11,7 @@ import { LABELS } from '../labels'
 import { useLabels } from '../react/labels'
 import { usePlayerWindow } from '../react/player-window'
 import { TooltipLayerContext } from '../react/tooltip-layer'
-import { clampBufferMs, defaultMotionBlur, defaultPictureRate, estimateCadenceBuffer, resolveBufferMs } from './preferences'
+import { CADENCE_BUFFER_MS, CADENCE_MOTION_BLURS, CADENCE_PICTURE_RATES, clampBufferMs, defaultMotionBlur, defaultPictureRate, estimateCadenceBuffer, resolveBufferMs } from './preferences'
 
 const style = css`
   &.cadence {

@@ -48,6 +48,7 @@ export default defineConfig({
         'cadence/index': 'src/lib/cadence/index.tsx',
         'ambient/index': 'src/lib/ambient/index.ts',
         'embed/index': 'src/lib/embed/index.tsx',
+        'embed/dom': 'src/lib/embed/dom.ts',
       },
       fileName: (_format, name) => `${name}.js`,
       formats: ['es'],

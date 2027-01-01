@@ -47,7 +47,7 @@ describe('the package exports', () => {
 
   it('names, for each subpath, a script the lib build writes and the declarations tsc emits beside it', () => {
     const scripts = Object.entries(exports).filter((entry): entry is [string, { types: string, import: string }] => typeof entry[1] === 'object')
-    expect(scripts.map(([path]) => path)).toEqual(['.', './engine', './remote', './language', './chapters', './ambient', './embed', './cadence'])
+    expect(scripts.map(([path]) => path)).toEqual(['.', './engine', './remote', './language', './chapters', './ambient', './embed', './embed/dom', './cadence'])
     for (const [path, { types, import: script }] of scripts) {
       const name = /^\.\/dist\/(.+)\.js$/.exec(script)?.[1]
       expect(name, path).toBeDefined()
@@ -109,7 +109,39 @@ describe('the embed subpath', () => {
   it('leaves the player itself to the frame it opens', () => {
     const modules = [...loads(join(ROOT, 'src/lib/embed/index.tsx'))]
     expect(modules).toContain('src/lib/remote/index.ts')
-    expect(modules.filter(path => /react\/|engine\/index|libav|jassub|videojs|formatjs/.test(path))).toEqual([])
+    expect(modules.filter(path => /@emotion\/react|react\/|engine\/index|libav|jassub|videojs|formatjs/.test(path))).toEqual([])
+  })
+
+  it('provides a framework-free DOM entry with no React or Emotion dependency', () => {
+    const modules = [...loads(join(ROOT, 'src/lib/embed/dom.ts'))]
+    expect(modules).toContain('src/lib/remote/index.ts')
+    expect(modules.filter(path => /^react$|react\/|^@emotion\/|engine\/index|libav|jassub|videojs|formatjs/.test(path))).toEqual([])
+  })
+})
+
+describe('lazy-loaded thin JS wrappers', () => {
+  it('keeps libav-wasm, jassub, and ass-compiler out of static engine imports', () => {
+    const entry = join(ROOT, 'src/lib/engine/index.ts')
+    const all = [...loads(entry)]
+    expect(all).toContain('libav-wasm')
+    expect(all).toContain('jassub')
+    const staticOnly = [...loads(entry, new Set(), false)]
+    expect(staticOnly.filter((spec) => spec === 'libav-wasm' || spec === 'jassub' || spec === 'ass-compiler')).toEqual([])
+  })
+
+  it('keeps libav-wasm, jassub, ass-compiler, and @banou/cadence out of static root imports', () => {
+    const entry = join(ROOT, 'src/lib/index.tsx')
+    const all = [...loads(entry)]
+    expect(all).toContain('libav-wasm')
+    expect(all).toContain('jassub')
+    const staticOnly = [...loads(entry, new Set(), false)]
+    expect(staticOnly.filter((spec) => spec === 'libav-wasm' || spec === 'jassub' || spec === 'ass-compiler' || spec === '@banou/cadence')).toEqual([])
+  })
+
+  it('keeps @banou/cadence out of static cadence imports', () => {
+    const entry = join(ROOT, 'src/lib/cadence/index.tsx')
+    expect([...loads(entry)]).toContain('@banou/cadence')
+    expect([...loads(entry, new Set(), false)]).not.toContain('@banou/cadence')
   })
 })
 

@@ -6,7 +6,6 @@ import type { HdrTransfer } from '../lib/engine/hdr-video'
 
 import { useEffect, useRef, useState } from 'react'
 import { Check, Clapperboard, Disc3, Link2, Play, Unplug } from 'lucide-react'
-import { makeThumbnailer } from 'libav-wasm'
 
 import { hasDecoder, libavPath, libavWorkerUrl } from '../asset-urls'
 import { hdrFilter } from '../lib/engine/hdr-video'
@@ -70,6 +69,7 @@ const keyframe = async (source: RemuxerInput, signal: AbortSignal) => {
   const publicPath = await libavPath()
   signal.throwIfAborted()
   let left = Infinity
+  const { makeThumbnailer } = await import('libav-wasm')
   const reader = await makeThumbnailer({
     publicPath, workerUrl: libavWorkerUrl, workerOptions: { type: 'module' }, length: source.length,
     read: (offset, size) => {

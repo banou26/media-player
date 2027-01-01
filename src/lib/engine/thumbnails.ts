@@ -1,7 +1,6 @@
 import type { WantedLines } from './playback'
 
 import { convertToBlob } from '@banou/ponyfill/canvas'
-import { makeThumbnailer } from 'libav-wasm'
 
 import { RETRY_AFTER_MS, terminateRemuxer } from './playback'
 import { isBusy } from '../utils/source'
@@ -112,6 +111,7 @@ export const createThumbnailGenerator = async (options: ThumbnailGeneratorOption
   const last: { failure?: unknown } = {}
   let reading: WantedLines | undefined
   // a thumbnailer, not a remuxer: readKeyframe seeks backward, which an output muxer cannot follow
+  const { makeThumbnailer } = await import('libav-wasm')
   const remuxer = await makeThumbnailer({
     publicPath,
     workerUrl,

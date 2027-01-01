@@ -1,14 +1,13 @@
 import { softwareFrame, softwareSurfaces, videoSize } from './video-surface'
 import type { ASSEvent } from 'jassub/dist/worker/util'
 import type { Attachment, SubtitleFragment, TrackFlags } from 'libav-wasm/build/worker'
-import type { Look, SubtitleCue } from './subtitle-cues'
-
-import JASSUB from 'jassub'
-import { parse } from 'ass-compiler'
+import type JASSUB from 'jassub'
+import type { Look, SubtitleCue } from './subtitle-format'
 
 import { defaultSubtitles } from '../language'
 import { isPlainText } from './subtitle-convert'
-import { assCue, lookOf, parseSubtitleCues, stripAssFormatting } from './subtitle-cues'
+import { parseSubtitleCues } from './subtitle-cues'
+import { assCue, lookOf, parseAssScript, stripAssFormatting } from './subtitle-format'
 import { needsSystemFonts } from './subtitle-fonts'
 
 export type SubtitleStream = { streamIndex: number, title: string, language: string, flags: TrackFlags }
@@ -124,7 +123,7 @@ const CJK_TEXT = /[\u3000-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\u
 const LIBASS_OWN_STYLES = 1
 
 const headerStyles = (content: string) => {
-  const { style } = parse(content).styles
+  const { style } = parseAssScript(content).styles
   return {
     // a duplicated name resolves to the LAST one, the way libass's own lookup scans the list backwards
     styles: new Map(style.map(({ Name }, index) => [Name, index + LIBASS_OWN_STYLES])),
@@ -177,7 +176,7 @@ const toDialoguePart = (header: SubtitleHeaderPart, fragment: SubtitleFragment &
   const end = convertTimestamp(fragment.end)
   const rest = fragment.content.replace(`${dialogueIndex},${layer},`, '')
   const dialogueContent = `Dialogue: ${layer},${start},${end},${rest}`
-  const event = parse(`${header.eventsContent}\r\n${dialogueContent}`).events.dialogue[0]
+  const event = parseAssScript(`${header.eventsContent}\r\n${dialogueContent}`).events.dialogue[0]
   if (!event) throw new Error('dialogue event is undefined')
   return {
     type: 'dialogue',
@@ -249,7 +248,8 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
   const cjkFontUrl = workerFetched(options.cjkFontUrl)
   let cjkFontRequested = false
   let defaultFontLoaded: Promise<unknown> = Promise.resolve()
-  let jassub: JASSUB | undefined
+  type JassubSession = { canvas: HTMLCanvasElement, instance?: JASSUB, ready: Promise<JASSUB>, cancelled: boolean }
+  let jassub: JassubSession | undefined
   let attachments: [string, Uint8Array][] = []
   const headers = new Map<number, SubtitleHeaderPart>()
   const streams: SubtitleStream[] = []
@@ -303,10 +303,10 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
    * with nothing naming subtitles in it.
    */
   const onRenderer = (run: (renderer: JASSUB['renderer']) => unknown) => {
-    const instance = jassub
-    if (!instance) return
-    void instance.ready
-      .then(() => (jassub === instance ? run(instance.renderer) : undefined), startFailed)
+    const session = jassub
+    if (!session) return
+    void session.ready
+      .then((instance) => (jassub === session ? run(instance.renderer) : undefined), startFailed)
       .catch(rendererFailed)
   }
 
@@ -329,7 +329,7 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
     repaintQueued = true
     queueMicrotask(() => {
       repaintQueued = false
-      const instance = jassub
+      const session = jassub
       // `videoWidth` is 0 until metadata arrives, and asking jassub to draw then sizes its surface to
       // nothing. Nothing else is required: this deliberately does NOT skip the draw when the element
       // is playing. "Playing" is not "presenting frames", and the gap between them is exactly where
@@ -338,10 +338,10 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
       // stay on screen until the buffer refilled. One forced draw per change is far cheaper than
       // reasoning about which stalls count.
       const { width, height } = videoSize(video)
-      if (!instance || !width || !height) return
-      void instance.ready
-        .then(() => {
-          if (jassub !== instance) return undefined
+      if (!session || !width || !height) return
+      void session.ready
+        .then((instance) => {
+          if (jassub !== session) return undefined
           // Never exactly 0: from 2.5.30 jassub redraws for a colour space it learns late only `if (this._lastDrawTime)`,
           // so a picture paused at the start kept its unconverted colours. libass rounds to the millisecond.
           const mediaTime = video.currentTime || Number.MIN_VALUE
@@ -363,10 +363,10 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
    * hidden.
    */
   const relayout = () => {
-    const instance = jassub
-    if (!instance) return
-    void instance.ready
-      .then(() => (jassub === instance ? instance.resize() : undefined), startFailed)
+    const session = jassub
+    if (!session) return
+    void session.ready
+      .then((instance) => (jassub === session ? instance.resize() : undefined), startFailed)
       .catch(rendererFailed)
   }
 
@@ -396,14 +396,17 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
 
   /** Lets go of the renderer. The next track to draw starts another. */
   const dropJassub = () => {
-    const instance = jassub
+    const session = jassub
     jassub = undefined
     cjkFontRequested = false
     for (const type of REPAINT_ON) video.removeEventListener(type, onRepaintEvent)
+    if (!session) return
+    session.cancelled = true
     // jassub removes its own canvas at the top of destroy(), before it awaits anything, so the
     // element is gone synchronously. The rest is a worker round trip that a dead worker never
     // answers, which is why nothing here waits for it.
-    void instance?.destroy().catch(() => {})
+    if (session.instance) void session.instance.destroy().catch(() => {})
+    else session.canvas.remove()
   }
 
   const bootJassub = (subContent: string) => {
@@ -417,8 +420,12 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
     canvas.dataset.pending = ''
     if (simpleMode) canvas.style.display = 'none'
     container.append(canvas)
-    try {
-      jassub = new JASSUB({
+    const initialAttachments = attachments
+    const session: JassubSession = { canvas, cancelled: false, ready: undefined as unknown as Promise<JASSUB> }
+    const cancelled = new Error('Subtitle renderer cancelled')
+    session.ready = import('jassub').then(async ({ default: JassubCtor }) => {
+      if (session.cancelled || jassub !== session || destroyed) throw cancelled
+      const instance = new JassubCtor({
         canvas,
         subContent,
         timeOffset: -timeOffset,
@@ -427,9 +434,9 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
         modernWasmWorkerUrl: wasmWorkerUrl,
         ...legacyWasmUrl ? { wasmUrl: legacyWasmUrl } : {},
         ...legacyWasmWorkerUrl ? { wasmWorkerUrl: legacyWasmWorkerUrl } : {},
-        fonts: attachments.map(([, data]) => data),
+        fonts: initialAttachments.map(([, data]) => data),
         availableFonts: {
-          ...Object.fromEntries(attachments),
+          ...Object.fromEntries(initialAttachments),
           ...(defaultFontUrl ? { 'liberation sans': defaultFontUrl } : {}),
         },
         // jassub 2 defaults this to 'local', which asks the browser for the local-fonts permission
@@ -437,29 +444,30 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
         // and a player has no business raising that prompt.
         queryFonts: false,
       })
-    } catch (error) {
-      canvas.remove()
-      bootFailed(error)
-      return
-    }
-    // Not handed to the constructor, which attaches it with a `setVideo` nothing catches: that rejects with `ready`, so a
-    // renderer that cannot start would leave an unhandled rejection in the host page.
-    const instance = jassub
-    // Without frame callbacks, drive manualRender from media events. An audio-only
-    // element also needs this path when we decode the picture ourselves.
-    if (!hasFrames || softwareSurfaces.has(video)) {
-      canvas.style.cssText += ';position:absolute;inset:0;width:100%;height:100%'
-    } else void instance.setVideo(video).catch(startFailed)
-    // jassub does not say that its worker cannot be loaded: `ready` then never settles.
-    const unloaded = new Promise<never>((_, reject) => {
-      instance._worker.addEventListener('error', () => reject(new Error('Could not run ' + workerUrl)), { once: true })
+      session.instance = instance
+      // Without frame callbacks, drive manualRender from media events. An audio-only
+      // element also needs this path when we decode the picture ourselves.
+      if (!hasFrames || softwareSurfaces.has(video)) {
+        canvas.style.cssText += ';position:absolute;inset:0;width:100%;height:100%'
+      } else void instance.setVideo(video).catch(startFailed)
+      // jassub does not say that its worker cannot be loaded: `ready` then never settles.
+      const unloaded = new Promise<never>((_, reject) => {
+        instance._worker.addEventListener('error', () => reject(new Error('Could not run ' + workerUrl)), { once: true })
+      })
+      await Promise.race([instance.ready, unloaded])
+      return instance
     })
+    jassub = session
     // Cleared once the worker has booted: in Firefox, copying a transferred canvas while its worker
     // starts blocks the page for 10 s on OffscreenCanvasDisplayHelper::GetSurfaceSnapshot.
-    void Promise.race([instance.ready, unloaded]).then(() => {
-      if (jassub === instance) delete canvas.dataset.pending
+    void session.ready.then(() => {
+      if (jassub === session) delete canvas.dataset.pending
       // libass starts with the first track, and one bad script is enough to end it before it can draw any other
-    }, (error) => (jassub === instance ? bootFailed : rendererFailed)(error))
+    }, (error) => {
+      if (session.cancelled) return
+      canvas.remove()
+      ;(jassub === session ? bootFailed : rendererFailed)(error)
+    })
     for (const type of REPAINT_ON) video.addEventListener(type, onRepaintEvent)
     /*
      * The default face is the one font jassub loads LAZILY. Attachments are handed to the constructor
@@ -685,9 +693,9 @@ export const createSubtitleRenderer = (options: SubtitleRendererOptions) => {
     const next = Number.isFinite(offsetSeconds) ? offsetSeconds : 0
     if (next === timeOffset) return
     timeOffset = next
-    if (jassub) {
+    if (jassub?.instance) {
       // jassub evaluates `_draw(mediaTime + timeOffset)`, so delaying cues by +offset needs -offset.
-      jassub.timeOffset = -timeOffset
+      jassub.instance.timeOffset = -timeOffset
       if (!simpleMode) repaint()
     }
   }

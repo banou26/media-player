@@ -1,10 +1,10 @@
 import type { Cadence, CadenceDecision } from '@banou/cadence'
 import type { FlyHighAssets, FlyHighStatus } from '../flyhigh'
+import type { PlaybackOutput } from '../engine'
 import type { SwitchableLayer, VideoLayer } from '../react/components/video-layer'
 import type { MediaPlayerOptions } from '../react/video-player'
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { attachCadence } from '@banou/cadence'
 import { attachFlyHigh } from '../flyhigh'
 import { animeProfile, defaultMotionBlur, defaultPictureRate, preference, readPreferences, resolveBufferMs, savePreferences } from './preferences'
 import { describeCadenceReason } from './reason'
@@ -13,7 +13,7 @@ import { CadenceSettings } from './settings'
 /** The optional second profile requires the host's licensed FlyHigh v0.22.0 assets. */
 export type CadenceAssets = { workerUrl: string, decoderUrl?: string, flyHigh?: FlyHighAssets }
 
-type Session = { video: HTMLVideoElement, cadence?: Cadence, status: () => string, slowHevc: () => boolean }
+type Session = { video: HTMLVideoElement, isAnime: boolean, cadence?: Cadence, status: () => string, slowHevc: () => boolean }
 // Reattaching a layer to the same file replays its init buffer. The next file gets a different one.
 const slowFiles = new WeakSet<ArrayBuffer>()
 const labels: Record<FlyHighStatus, string> = {
@@ -56,31 +56,38 @@ export const useCadence = (
   }, [mode, bufferMs, pictureRate, motionBlur])
   const mount = useCallback<VideoLayer>(({ video, canvas }) => {
     let message = 'Waiting for analysis'
-    const cadence = isAnime
-      ? attachCadence({
-        video, canvas, workerUrl, decoderUrl, ...selected.current,
-        onEvent: (event) => {
-          if (event.type === 'original') message = event.reason
-          if (event.type === 'ready') message = 'Checking motion'
-        },
+    if (!isAnime) {
+      const renderer = attachFlyHigh({
+        video, canvas, ...flyHigh!,
+        onStatus: (status) => { message = labels[status] },
       })
-      : undefined
-    const renderer = cadence ?? attachFlyHigh({
-      video, canvas, ...flyHigh!,
-      onStatus: (status) => { message = labels[status] },
-    })
+      const session: Session = {
+        video, isAnime: false, slowHevc: () => false, status: () => message,
+      }
+      active.current = session
+      return {
+        onOutput: renderer.onOutput,
+        destroy: () => {
+          if (active.current === session) active.current = undefined
+          renderer.destroy()
+        },
+      }
+    }
+    let cancelled = false
+    let cadence: Cadence | undefined
+    const pending: PlaybackOutput[] = []
     let hevc: ArrayBuffer | undefined
     // A skipped interval has no shot event. Remember it while the menu is closed and before a seek clears the decisions.
     const slowHevc = () => {
-      if (!hevc || !cadence) return false
+      if (!hevc) return false
       if (slowFiles.has(hevc)) return true
-      if (!cadence.decisions().some(d => !d.converted && d.reason === 'skipped to keep up')) return false
+      if (!cadence || !cadence.decisions().some(d => !d.converted && d.reason === 'skipped to keep up')) return false
       slowFiles.add(hevc)
       return true
     }
     const session: Session = {
       video,
-      cadence,
+      isAnime: true,
       slowHevc,
       status: () => {
         if (!cadence) return message
@@ -101,14 +108,31 @@ export const useCadence = (
       },
     }
     active.current = session
+    void import('@banou/cadence').then(({ attachCadence }) => {
+      if (cancelled) return
+      cadence = attachCadence({
+        video, canvas, workerUrl, decoderUrl, ...selected.current,
+        onEvent: (event) => {
+          if (event.type === 'original') message = event.reason
+          if (event.type === 'ready') message = 'Checking motion'
+        },
+      })
+      session.cadence = cadence
+      setMotionSupported(typeof cadence.setPictureRate === 'function' && typeof cadence.setMotionBlur === 'function')
+      for (const output of pending.splice(0)) cadence.onOutput(output)
+    }, (error: unknown) => {
+      if (cancelled) return
+      message = 'Cadence unavailable'
+      console.warn('[media-player] Cadence failed to load', error)
+    })
     const destroy = () => {
+      cancelled = true
+      pending.length = 0
       video.removeEventListener('timeupdate', slowHevc)
       slowHevc()
       if (active.current === session) active.current = undefined
-      renderer.destroy()
+      cadence?.destroy()
     }
-    if (!cadence) return { onOutput: renderer.onOutput, destroy }
-    setMotionSupported(typeof cadence.setPictureRate === 'function' && typeof cadence.setMotionBlur === 'function')
     video.addEventListener('timeupdate', slowHevc)
     // some shots take ten times as long as others, and those come close together
     return {
@@ -116,15 +140,16 @@ export const useCadence = (
       onOutput: output => {
         if (output.type === 'init') hevc = output.videoCodec === 'hevc' ? output.data : undefined
         if (output.type === 'run') slowHevc()
-        cadence.onOutput(output)
+        if (cadence) cadence.onOutput(output)
+        else pending.push(output)
       },
     }
   }, [isAnime, workerUrl, decoderUrl, flyHigh?.wasmUrl, flyHigh?.weightsUrl, flyHigh?.manifestUrl, flyHigh?.graphUrl])
   const status = useCallback(() => active.current?.status(), [])
   const timeline = useCallback(() => {
     const current = active.current
-    return current?.cadence
-      ? { time: current.video.currentTime, decisions: current.cadence.decisions(), slowHevc: current.slowHevc() }
+    return current?.isAnime
+      ? { time: current.video.currentTime, decisions: current.cadence?.decisions() ?? [], slowHevc: current.slowHevc() }
       : { time: 0, decisions: [] as readonly CadenceDecision[] }
   }, [])
   return {

@@ -1,4 +1,4 @@
-import { CADENCE_BUFFER_MS } from '@banou/cadence'
+import { CADENCE_BUFFER_MS as UPSTREAM_BUFFER_MS, CADENCE_MOTION_BLURS as UPSTREAM_MOTION_BLURS, CADENCE_PICTURE_RATES as UPSTREAM_PICTURE_RATES } from '@banou/cadence'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import {
   animeProfile,
@@ -6,6 +6,9 @@ import {
   estimateCadenceBuffer,
   readPreferences,
   resolveBufferMs,
+  CADENCE_BUFFER_MS,
+  CADENCE_MOTION_BLURS,
+  CADENCE_PICTURE_RATES,
   savePreferences,
 } from '../../../src/lib/cadence/preferences'
 
@@ -116,4 +119,10 @@ it('clamps out-of-range bufferMs and estimates frames and memory', () => {
   expect(estimateCadenceBuffer(300)).toEqual({ frames: 18, mib: 142 })
   expect(estimateCadenceBuffer(500)).toEqual({ frames: 30, mib: 237 })
   expect(estimateCadenceBuffer(1000)).toEqual({ frames: 60, mib: 475 })
+})
+
+it('keeps local Cadence range and option constants identical to @banou/cadence', () => {
+  expect(CADENCE_BUFFER_MS).toEqual(UPSTREAM_BUFFER_MS)
+  expect(CADENCE_PICTURE_RATES).toEqual(UPSTREAM_PICTURE_RATES)
+  expect(CADENCE_MOTION_BLURS).toEqual(UPSTREAM_MOTION_BLURS)
 })

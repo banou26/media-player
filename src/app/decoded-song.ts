@@ -2,7 +2,6 @@ import type { RemuxerInput } from '@banou/media-player'
 
 import { inputToRemuxerInput } from '@banou/media-player'
 import { MediaSource } from '@banou/ponyfill/media-source'
-import { makeRemuxer } from 'libav-wasm'
 
 import { libavPath, libavWorkerUrl } from '../asset-urls'
 import { terminateRemuxer } from '../lib/engine/playback'
@@ -44,6 +43,7 @@ export const decodeSong = (element: HTMLMediaElement, input: File | string) => {
     const { length, read } = await withoutTag(await inputToRemuxerInput(typeof input === 'string' ? { url: input } : { blob: input }))
     let reached = 0
     let failure: unknown
+    const { makeRemuxer } = await import('libav-wasm')
     const remuxer = await makeRemuxer({
       publicPath: await libavPath(), workerUrl: libavWorkerUrl, workerOptions: { type: 'module' },
       video: 'none', audioCodecs: [], lateAttachments: true, bufferSize: READ_BYTES, length,

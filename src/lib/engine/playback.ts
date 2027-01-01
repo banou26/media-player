@@ -5,7 +5,6 @@ import type { Attachment, AudioStream, SubtitleFragment } from 'libav-wasm/build
 
 import { addBlackPicture, isUnheard } from '@banou/ponyfill/black-picture'
 import { MediaSource } from '@banou/ponyfill/media-source'
-import { makeRemuxer } from 'libav-wasm'
 
 import { addHole, decodeBehindHole, groupKeeper, groupOf, longSamples } from './fragment'
 import { decodingInfo, detailsOf } from './media-details'
@@ -456,7 +455,7 @@ export const startPlayback = async (options: PlaybackOptions): Promise<PlaybackC
       }
     }
   }
-  const make = (streamIndex: number | undefined) => makeRemuxer({
+  const make = async (streamIndex: number | undefined) => (await import('libav-wasm')).makeRemuxer({
     publicPath,
     workerUrl: libavWorkerUrl,
     video: software ? 'software' : 'passthrough',

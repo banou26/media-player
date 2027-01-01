@@ -68,6 +68,10 @@
       "types": "./dist/embed/index.d.ts",
       "import": "./dist/embed/index.js"
     },
+    "./embed/dom": {
+      "types": "./dist/embed/dom.d.ts",
+      "import": "./dist/embed/dom.js"
+    },
     "./volume-normalizer-worklet.js": "./dist/volume-normalizer-worklet.js",
     "./noto-sans-jp.otf": "./src/lib/assets/noto-sans-jp.otf",
     "./package.json": "./package.json",

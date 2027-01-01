@@ -1,6 +1,8 @@
 import type { CadenceChecks, CadenceMode, CadenceMotionBlur, CadencePictureRate } from '@banou/cadence'
 
-import { CADENCE_BUFFER_MS, CADENCE_MOTION_BLURS, CADENCE_PICTURE_RATES } from '@banou/cadence'
+export const CADENCE_BUFFER_MS = { min: 100, default: 300, max: 1000 } as const
+export const CADENCE_PICTURE_RATES: readonly CadencePictureRate[] = [30, 36, 40, 48, 60, 120]
+export const CADENCE_MOTION_BLURS: readonly CadenceMotionBlur[] = ['off', 'light', 'sphinx30']
 
 /** One viewer preference per origin. The optional title hint is never saved here. */
 export type Preferences = {
