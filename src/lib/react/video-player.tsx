@@ -45,9 +45,11 @@ import { SubtitleCueOverlay } from './components/cue-overlay'
 import { NativeFullscreenSubtitles } from './components/native-fullscreen-subtitles'
 import { LabelsProvider, useLabels } from './labels'
 import { useSetting, withSettings } from './settings'
+import { normalizeKeybinds, setShortcutKeybind } from './shortcuts'
 import { LABELS } from '../labels'
 import { isAppleWebKit } from '../utils/apple'
 import { fonts } from '../utils/fonts'
+import { clampSeekStep, DEFAULT_SEEK_STEP } from '../utils/seek-window'
 import {
   clampSubtitleBackgroundOpacity,
   clampSubtitleFontScale,
@@ -95,10 +97,11 @@ export type EpisodeStep = {
   request: () => void
 }
 
-/** Previous and next episode actions shown next to the play button when present. */
+/** Previous, next, and optional episode list actions shown in the chrome when present. */
 export type EpisodeNavigation = {
   previous?: EpisodeStep | null
   next?: EpisodeStep | null
+  list?: EpisodeStep | null
 }
 
 /** Quick source and subsource switch control shown before subtitles when present. */
@@ -342,6 +345,16 @@ type CommonOptions = {
   onAutoPictureInPictureChange?: (autoPictureInPicture: boolean) => void
   /** Hold a Screen Wake Lock while playing in a visible document or PiP window. Defaults to true. */
   wakeLock?: boolean
+  /** Seek step duration in seconds (1 to 50) shared by arrow keys, double-tap seek, and Shift+scroll. */
+  seekStep?: number
+  onSeekStepChange?: (seekStep: number) => void
+  /** Enables scroll-wheel volume and Shift+scroll seek over the video area. Defaults to true. */
+  wheelControls?: boolean
+  /** Custom keyboard shortcut overrides keyed by shortcut id. */
+  keybinds?: Record<string, string[]>
+  onKeybindsChange?: (keybinds: Record<string, string[]>) => void
+  /** Optional episode drawer trigger button shown in the control bar when provided. */
+  episodeDrawer?: EpisodeStep | null
 }
 
 /**
@@ -601,6 +614,20 @@ const PlayerRoot = ({
   const [fontScale, setFontScale] = useSetting(options, 'subtitleSize', 1, clampSubtitleFontScale)
   const [backgroundOpacity, setBackgroundOpacity] = useSetting(options, 'subtitleBackground', 0.75, clampSubtitleBackgroundOpacity)
   const [subtitlePosition, setSubtitlePosition] = useSetting(options, 'subtitlePosition', null, (at) => at && clampSubtitlePosition(at))
+  const [seekStep, setSeekStep] = useSetting(options, 'seekStep', DEFAULT_SEEK_STEP, clampSeekStep)
+  const [keybinds, setKeybinds] = useSetting(options, 'keybinds', {}, normalizeKeybinds)
+  const setKeybind = useCallback((id: string, index: number, key: string) => {
+    const current = latestOptions.current.settings?.keybinds ?? keybindsRef.current
+    const next = setShortcutKeybind(current, id, index, key)
+    setKeybinds(next)
+    latestOptions.current.onKeybindsChange?.(next)
+  }, [setKeybinds])
+  const resetKeybinds = useCallback(() => {
+    setKeybinds({})
+    latestOptions.current.onKeybindsChange?.({})
+  }, [setKeybinds])
+  const keybindsRef = useRef(keybinds)
+  keybindsRef.current = keybinds
   const [localSimpleCues, setLocalSimpleCues] = useState<SubtitleCue[]>([])
   const [textOnlyTrack, setTextOnlyTrack] = useState(false)
   const pendingExternalSelectRef = useRef<{ id: string, byApp?: boolean } | null>(null)
@@ -1136,6 +1163,33 @@ const PlayerRoot = ({
       }
     : undefined
 
+  const showToast = useCallback((text: string) => {
+    setSourceState({ statusToast: text })
+    clearTimeout(toastTimerRef.current)
+    toastTimerRef.current = setTimeout(() => setSourceState({ statusToast: null }), 1800)
+  }, [setSourceState])
+  const handleSetSeekStep = useCallback((step: number) => {
+    const clamped = clampSeekStep(step)
+    setSeekStep(clamped)
+    latestOptions.current.onSeekStepChange?.(clamped)
+  }, [setSeekStep])
+  useEffect(() => {
+    setSourceState({
+      seekStep,
+      setSeekStep: handleSetSeekStep,
+      keybinds,
+      setKeybind,
+      resetKeybinds,
+      showToast,
+    })
+  }, [setSourceState, seekStep, handleSetSeekStep, keybinds, setKeybind, resetKeybinds, showToast])
+
+  const mergedEpisodeNavigation = useMemo(() => {
+    const list = episodeNavigation?.list ?? options.episodeDrawer
+    if (!episodeNavigation && list === undefined) return undefined
+    return { ...episodeNavigation, ...(list !== undefined ? { list } : {}) }
+  }, [episodeNavigation, options.episodeDrawer])
+
   const overlayCues = remote ? externalCues : localSimpleCues
   const overlayMedia = remote ? remote.media : video
 
@@ -1166,10 +1220,11 @@ const PlayerRoot = ({
           shortcuts={options.shortcuts}
           fullscreen={fullscreen}
           endingOffered={endingOffered}
-          episodeNavigation={episodeNavigation}
+          episodeNavigation={mergedEpisodeNavigation}
           sourceSwitch={sourceSwitch}
           ambientBars={ambientBars}
           ambientSeamless={ambientSeamless}
+          wheelControls={options.wheelControls ?? true}
         >
           {video && layer.mount && size && !(layer.renderer && (inPictureInPictureWindow || burnedInSubtitles)) ? (
             <VideoLayerCanvas key={size + '/' + (layer.renderer ?? '')} video={video} tap={tap} mount={layer.mount} onCanvasRef={setLayerCanvas} />

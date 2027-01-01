@@ -4,7 +4,9 @@ import { SOUND_PRESETS } from '../lib/audio/sound-presets'
 import { readPreferences, storedPreferences } from '../lib/cadence/preferences'
 import { SUBTITLE_FONT_PRESETS } from '../lib/engine/subtitle-format'
 import { languageTag } from '../lib/language'
+import { normalizeKeybinds } from '../lib/react/shortcuts'
 import { SUBTITLE_RENDER_HEIGHTS } from '../lib/utils/external-subtitles'
+import { MAX_SEEK_STEP, MIN_SEEK_STEP } from '../lib/utils/seek-window'
 
 /** The FKN account storage, as `@fkn/lib/cloud/fs` gives it. */
 export type Cloud = Pick<typeof import('@fkn/lib/cloud/fs'),
@@ -49,6 +51,9 @@ const CHECKS: { [Name in keyof Required<PlayerSettings>]: (value: unknown) => bo
   alwaysShowSubtitles: isBoolean,
   pauseOnHidden: isBoolean,
   autoPictureInPicture: isBoolean,
+  seekStep: value => typeof value === 'number' && Number.isInteger(value) && value >= MIN_SEEK_STEP && value <= MAX_SEEK_STEP,
+  keybinds: value => isRecord(value) && Object.keys(value).length === Object.keys(normalizeKeybinds(value)).length
+    && Object.entries(value).every(([k, v]) => Array.isArray(v) && JSON.stringify(v) === JSON.stringify(normalizeKeybinds({ [k]: v })[k])),
   subtitleSize: isWithin(0.5, 2),
   subtitleBackground: isShare,
   subtitlePosition: value => value === null || isRecord(value) && isShare(value.x) && isShare(value.y),

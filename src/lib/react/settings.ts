@@ -27,6 +27,10 @@ export type PlayerSettings = {
   pauseOnHidden?: boolean
   /** Request picture-in-picture automatically when the tab becomes hidden during playback. */
   autoPictureInPicture?: boolean
+  /** Seek step duration in seconds (1 to 50) shared by arrow keys, double-tap seek, and Shift+scroll. */
+  seekStep?: number
+  /** Custom keyboard shortcut overrides keyed by shortcut id. */
+  keybinds?: Record<string, string[]>
   /** The look of plain subtitles, and of styled ones while `simpleSubtitles` is on. The text's size, 0.5 to 2. */
   subtitleSize?: number
   /** Opacity of the box behind the text, 0 to 1. */
@@ -79,6 +83,10 @@ export const withSettings = <T extends MediaPlayerOptions>(options: T): T => {
     onPauseOnHiddenChange: report('pauseOnHidden', options.onPauseOnHiddenChange),
     autoPictureInPicture: settings.autoPictureInPicture ?? options.autoPictureInPicture,
     onAutoPictureInPictureChange: report('autoPictureInPicture', options.onAutoPictureInPictureChange),
+    seekStep: settings.seekStep ?? options.seekStep,
+    onSeekStepChange: report('seekStep', options.onSeekStepChange),
+    keybinds: settings.keybinds ?? options.keybinds,
+    onKeybindsChange: report('keybinds', options.onKeybindsChange),
   }
 }
 

@@ -5,14 +5,14 @@ import type { EpisodeNavigation, HostFullscreen, SourceSwitch } from '../video-p
 
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { css } from '@emotion/react'
-import { Layers, Maximize, Minimize, Pause, Play, RotateCcw, SkipBack, SkipForward } from 'lucide-react'
+import { Layers, ListVideo, Maximize, Minimize, Pause, Play, RotateCcw, SkipBack, SkipForward } from 'lucide-react'
 
 import { formatMediaTime } from '../../utils/time'
 import { fonts } from '../../utils/fonts'
 import { jumpTo, usePlayer, togglePlayerPlayback } from '../player'
 import { usePlayerWindow } from '../player-window'
 import { useWheel } from '../hooks/use-wheel'
-import { keyOf, SHORTCUTS, stepVolume } from '../shortcuts'
+import { findShortcutForKey, keyOf, stepVolume } from '../shortcuts'
 import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
 import {
@@ -117,7 +117,7 @@ const style = css`
         }
       }
 
-      .play, .previous, .next, .sound, .go-live, .time, .errors, .source-switch, .subtitles, .settings, .picture-in-picture, .full-screen {
+      .play, .previous, .next, .sound, .go-live, .time, .errors, .source-switch, .episodes, .subtitles, .settings, .picture-in-picture, .full-screen {
         display: flex;
         align-items: center;
 
@@ -138,7 +138,7 @@ const style = css`
         }
       }
 
-      .play, .previous, .next, .go-live, .sound, .errors, .source-switch, .subtitles, .settings, .picture-in-picture, .full-screen {
+      .play, .previous, .next, .go-live, .sound, .errors, .source-switch, .episodes, .subtitles, .settings, .picture-in-picture, .full-screen {
         cursor: pointer;
 
         /* .armed is the hover of a control letting its click through, which takes no pointer events
@@ -316,10 +316,10 @@ export const ControlBar = (
       if (shortcuts === 'player' && !fullscreen && !fromPlayer) return
 
       const key = keyOf(ev)
-      const shortcut = SHORTCUTS.find(({ keys }) => keys.includes(key))
-      if (!shortcut?.available(player)) return
-      if (shortcut.repeats || !ev.repeat) {
-        shortcut.run({ player, toggleFullscreen, toggleShortcutList: () => toggleShortcutList.current(target) }, key)
+      const match = findShortcutForKey(key, player.state.keybinds)
+      if (!match?.shortcut.available(player)) return
+      if (match.shortcut.repeats || !ev.repeat) {
+        match.shortcut.run({ player, toggleFullscreen, toggleShortcutList: () => toggleShortcutList.current(target) }, key, match.keyIndex)
       }
       ev.preventDefault()
     }
@@ -492,6 +492,28 @@ export const ControlBar = (
         </div>
         <div className='right'>
           <ErrorsAction />
+          {episodeNavigation?.list
+            ? (() => {
+              const label = episodeNavigation.list.title?.trim() || format(LABELS.episodes)
+              return (
+                <TooltipDisplay
+                  id='episodes'
+                  tooltipPlace='top-end'
+                  text={
+                    <button
+                      className='episodes'
+                      type='button'
+                      onClick={episodeNavigation.list.request}
+                      aria-label={label}
+                    >
+                      <ListVideo />
+                    </button>
+                  }
+                  toolTipText={<span>{label}</span>}
+                />
+              )
+            })()
+            : null}
           {sourceSwitch
             ? (() => {
               const label = sourceSwitch.title?.trim() || format(LABELS.switchSource)

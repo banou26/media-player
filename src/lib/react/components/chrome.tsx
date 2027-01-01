@@ -11,11 +11,13 @@ import { FastForward } from 'lucide-react'
 import { leaveVideo, takeVideo } from '../../engine/autoplay'
 import { jumpTo, usePlayer, togglePlayerPlayback } from '../player'
 import { usePlayerWindow } from '../player-window'
+import { useWheel } from '../hooks/use-wheel'
+import { stepVolume } from '../shortcuts'
 import { useLabels } from '../labels'
 import { LABELS } from '../../labels'
 import { isChromiumEngine } from '../../utils/chromium'
 import { isSubtitleFile } from '../../utils/external-subtitles'
-import { clampToWindow, resolveMediaSeekWindow, staysAtStart } from '../../utils/seek-window'
+import { clampSeekStep, clampToWindow, DEFAULT_SEEK_STEP, resolveMediaSeekWindow, staysAtStart } from '../../utils/seek-window'
 import type { PlayerMedia } from '../media'
 import { Overlay } from './overlay'
 import { AmbientBars } from './ambient-glow'
@@ -31,7 +33,6 @@ const HOLD_RATE = 2
 const DOUBLE_TAP_MS = 300
 const SEEK_BURST_MS = 600
 const SEEK_FEEDBACK_MS = 650
-const DEFAULT_SEEK_STEP = 5
 
 /**
  * One overlay item's own layer: the whole player box, and nothing else in it.
@@ -319,10 +320,12 @@ export type ChromeProps = {
   }
   /** When true, full-page ambient lighting paints through a transparent player surface. */
   ambientSeamless?: boolean
+  /** Enables scroll-wheel volume and Shift+scroll seek over the video area. Defaults to true. */
+  wheelControls?: boolean
   children?: ReactNode
 }
 
-export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overlay, controls, shortcuts, fullscreen, endingOffered, episodeNavigation, sourceSwitch, onSubtitleFileDrop, ambientBars, ambientSeamless, children }: ChromeProps) => {
+export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overlay, controls, shortcuts, fullscreen, endingOffered, episodeNavigation, sourceSwitch, onSubtitleFileDrop, ambientBars, ambientSeamless, wheelControls = true, children }: ChromeProps) => {
   const player = usePlayer()
   const { format, number } = useLabels()
   const hideUI = usePlayer((state) => state.hideUI)
@@ -697,7 +700,7 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
       const media = player.target?.media as PlayerMedia | undefined
       const seekWindow = media?.readyState ? resolveMediaSeekWindow(media).window : null
       if (seekWindow && !staysAtStart(media?.seekable)) {
-        const step = DEFAULT_SEEK_STEP
+        const step = clampSeekStep(player.state.seekStep ?? DEFAULT_SEEK_STEP)
         const delta = zone === 'right' ? step : -step
         const from = player.state.seekingTo ?? media!.currentTime
         jumpTo(player, clampToWindow(seekWindow, from + delta))
@@ -744,6 +747,32 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
     clearTimeout(autoHide.current)
     hide()
   }
+
+  const videoWheel = useWheel(
+    (direction, event) => {
+      if (event.shiftKey) {
+        const media = player.target?.media as PlayerMedia | undefined
+        const seekWindow = media?.readyState ? resolveMediaSeekWindow(media).window : null
+        if (!seekWindow || staysAtStart(media?.seekable)) return
+        const step = clampSeekStep(player.state.seekStep ?? DEFAULT_SEEK_STEP)
+        const delta = direction > 0 ? step : -step
+        const from = player.state.seekingTo ?? media!.currentTime
+        jumpTo(player, clampToWindow(seekWindow, from + delta))
+        showSeekFeedback(delta > 0 ? 'right' : 'left', delta)
+        return
+      }
+      if (player.volumeAvailability === 'available') stepVolume(player, direction)
+    },
+    (event) => {
+      if (!wheelControls || !hasMedia) return false
+      if (event.shiftKey) {
+        const media = player.target?.media as PlayerMedia | undefined
+        const seekWindow = media?.readyState ? resolveMediaSeekWindow(media).window : null
+        return !!seekWindow && !staysAtStart(media?.seekable)
+      }
+      return player.volumeAvailability === 'available'
+    },
+  )
 
   return (
     <div
@@ -812,6 +841,7 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
         )
         : null}
       <div
+        ref={videoWheel}
         className="video"
         data-local={onVideoRef ? '' : undefined}
         onClick={onVideoClick}

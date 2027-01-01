@@ -370,6 +370,24 @@ export type SourceState = {
   /** Transient monochrome confirmation pill text shown over the video. */
   statusToast: string | null
 
+  /** Shows a transient monochrome confirmation pill over the video. */
+  showToast: (text: string) => void
+
+  /** Seek step duration in seconds (1 to 50) shared by arrow keys, double-tap seek, and Shift+scroll. */
+  seekStep: number
+
+  /** Updates the viewer's seek step duration. */
+  setSeekStep: (step: number) => void
+
+  /** Custom keyboard shortcut overrides keyed by shortcut id. */
+  keybinds: Record<string, string[]>
+
+  /** Updates one key slot of a shortcut id (stripping conflicts from other custom overrides). */
+  setKeybind: (id: string, index: number, key: string) => void
+
+  /** Clears all custom keyboard shortcut overrides. */
+  resetKeybinds: () => void
+
   /** Subtitle timing offset, simple mode, and appearance controls. */
   subtitleSettings: SubtitleSettingsControl | null
 
@@ -502,6 +520,12 @@ const initialState: SourceState = {
   picture: null,
   snapshot: null,
   statusToast: null,
+  showToast: () => {},
+  seekStep: 5,
+  setSeekStep: () => {},
+  keybinds: {},
+  setKeybind: () => {},
+  resetKeybinds: () => {},
   subtitleSettings: null,
   pickSubtitleFiles: null,
   subtitleFileAccept: '.srt,.vtt,.ass,.ssa,.sup',

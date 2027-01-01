@@ -10,6 +10,15 @@ export type SeekWindow = {
 }
 
 export const LIVE_EDGE_MARGIN_SECONDS = 2.5
+export const DEFAULT_SEEK_STEP = 5
+export const MIN_SEEK_STEP = 1
+export const MAX_SEEK_STEP = 50
+
+/** Clamps a user-configured seek step duration in seconds to `[1, 50]` as an integer. */
+export const clampSeekStep = (seconds: number): number => {
+  if (!Number.isFinite(seconds)) return DEFAULT_SEEK_STEP
+  return Math.max(MIN_SEEK_STEP, Math.min(MAX_SEEK_STEP, Math.round(seconds)))
+}
 
 const isTimeRanges = (ranges: TimeRangesLike | readonly SeekRange[]): ranges is TimeRangesLike =>
   !Array.isArray(ranges)

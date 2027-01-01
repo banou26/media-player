@@ -52,7 +52,7 @@ export type UseServedPlayerOptions = {
   sleepTimerProp?: SleepTimer | null
   controlsVisible?: boolean
   fullscreen?: { active: boolean, request: () => void }
-  episodeNavigation?: { previous?: ServedStep | null, next?: ServedStep | null }
+  episodeNavigation?: { previous?: ServedStep | null, next?: ServedStep | null, list?: ServedStep | null }
   sourceSwitch?: ServedStep
   browseSubtitles?: BrowseSubtitles
   onSelectExternalSubtitleRef: RefObject<(trackId: string) => void>
@@ -206,10 +206,11 @@ export const useServedPlayer = ({
     request: () => served.dispatchEvent(new Event('fullscreenrequest')),
   })
 
-  const episodeNavigation = useMemo<{ previous?: ServedStep | null, next?: ServedStep | null } | undefined>(() => {
+  const episodeNavigation = useMemo<{ previous?: ServedStep | null, next?: ServedStep | null, list?: ServedStep | null } | undefined>(() => {
     const previous = resolveStep(served, embedderPrevious, episodeNavigationProp?.previous, 'previousrequest')
     const next = resolveStep(served, embedderNext, episodeNavigationProp?.next, 'nextrequest')
-    return previous !== undefined || next !== undefined ? { previous, next } : undefined
+    const list = episodeNavigationProp?.list
+    return previous !== undefined || next !== undefined || list !== undefined ? { previous, next, list } : undefined
   }, [embedderPrevious, embedderNext, episodeNavigationProp, served])
 
   const sourceSwitch = useMemo<ServedStep | undefined>(
