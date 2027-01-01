@@ -21,6 +21,9 @@ export type { TimeRange } from './source-buffer'
 export { createPictureInPicture, pictureInPictureMode } from './picture-in-picture'
 export type { PictureInPictureController, PictureInPictureOptions, PictureInPictureMode } from './picture-in-picture'
 
+export { captureSnapshot, snapshotFilename, downloadSnapshot } from './snapshot'
+export type { SnapshotOptions } from './snapshot'
+
 export {
   AMBIENT_AREA_DEFAULT,
   AMBIENT_FILL_MODE_DEFAULT,

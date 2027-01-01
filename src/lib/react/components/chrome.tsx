@@ -326,6 +326,7 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
   const player = usePlayer()
   const { format, number } = useLabels()
   const hideUI = usePlayer((state) => state.hideUI)
+  const statusToast = usePlayer((state) => state.statusToast)
   const setHideUI = usePlayer((state) => state.setHideUI)
   const hasMedia = usePlayer((state) => state.hasMedia)
   const ownFullscreen = usePlayer((state) => state.fullscreen)
@@ -749,6 +750,10 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
         <div className='gesture-pill' role='status' aria-live='polite'>
           <FastForward aria-hidden='true' />
           <span>{format(LABELS.speed, { rate: number(HOLD_RATE) })}</span>
+        </div>
+      ) : statusToast ? (
+        <div className='gesture-pill status-toast' role='status' aria-live='polite'>
+          <span>{statusToast}</span>
         </div>
       ) : null}
       {seekFeedback ? (

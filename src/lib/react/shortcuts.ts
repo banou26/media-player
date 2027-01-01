@@ -109,6 +109,16 @@ export const SHORTCUTS: readonly Shortcut[] = [
     run: ({ player }, key) => player.state.stepFrame!(key === '>' ? 1 : -1),
   },
   {
+    label: LABELS.saveScreenshot,
+    keys: ['x', 'X'],
+    available: (player) => !!player.state.snapshot && !!mediaOf(player)?.readyState,
+    run: ({ player }, key) => {
+      const snapshot = player.state.snapshot!
+      const includeSubtitles = key === 'x' && snapshot.hasSubtitles
+      void snapshot.capture(includeSubtitles).catch(() => {})
+    },
+  },
+  {
     keys: ['?'],
     available: () => true,
     run: ({ toggleShortcutList }) => toggleShortcutList(),

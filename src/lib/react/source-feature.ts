@@ -199,6 +199,13 @@ export type PictureControl = Picture & {
   reset: (() => void) | null
 }
 
+/** Frame screenshot action offered when the player owns or shares a readable same-document video element. */
+export type SnapshotControl = {
+  /** True when a subtitle track is currently selected so a subtitle-composited option makes sense. */
+  hasSubtitles: boolean
+  capture: (includeSubtitles?: boolean) => Promise<void>
+}
+
 /**
  * Everything about the source that the chrome reads, carried on the player store next to the built-in
  * playback state so a component never has to know which of two channels owns a field.
@@ -352,6 +359,12 @@ export type SourceState = {
   /** null when the player has no `<video>` element to turn: a media in another document, or one that is not a video. */
   picture: PictureControl | null
 
+  /** null when the player cannot capture a frame from the active media. */
+  snapshot: SnapshotControl | null
+
+  /** Transient monochrome confirmation pill text shown over the video. */
+  statusToast: string | null
+
   /** Subtitle timing offset, simple mode, and appearance controls. */
   subtitleSettings: SubtitleSettingsControl | null
 
@@ -476,6 +489,8 @@ const initialState: SourceState = {
   sleepTimer: null,
   ambientMode: null,
   picture: null,
+  snapshot: null,
+  statusToast: null,
   subtitleSettings: null,
   keepSettings: () => {},
   playbackError: null,

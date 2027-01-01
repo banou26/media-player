@@ -40,8 +40,8 @@ export type { PlayerStore } from './react/player'
 export { sourceFeature } from './react/source-feature'
 export type {
   AmbientModeControl, AutoplayNextControl, BookmarksControl, DownloadedRange, PassThroughControl, PictureControl,
-  PlaybackErrorEntry, SleepTimerControl, SoundOutputControl, SoundPresetsControl, SourceState, SubtitleSettingsControl,
-  ViewportBox, VolumeNormalizerControl,
+  PlaybackErrorEntry, SleepTimerControl, SnapshotControl, SoundOutputControl, SoundPresetsControl, SourceState,
+  SubtitleSettingsControl, ViewportBox, VolumeNormalizerControl,
 } from './react/source-feature'
 export type { SoundOutput } from './audio/sound-output'
 export type { SoundPreset } from './audio/sound-presets'
@@ -83,6 +83,7 @@ export type {
   PlaybackController,
   PlaybackOptions,
   PlaybackOutput,
+  SnapshotOptions,
   SubtitleCue,
   SubtitleStream,
   ThumbnailImage,
@@ -92,6 +93,9 @@ export {
   createThumbnailGenerator,
   createSubtitleRenderer,
   createPictureInPicture,
+  captureSnapshot,
+  snapshotFilename,
+  downloadSnapshot,
   SUBTITLES_OFF,
   toAssSubtitles,
   parseSubtitleCues,

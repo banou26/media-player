@@ -1,7 +1,6 @@
 /// <reference types="@emotion/react/types/css-prop" />
 import type { ReactNode } from 'react'
 import type { AmbientArea, AmbientFillMode, AmbientModeOptions, ExternalSubtitleFormat, MediaChapter, SubtitleCue } from '../engine'
-import type { SubtitlePosition } from '../utils/external-subtitles'
 import type {
   Bookmark, BrowseSubtitles, DownloadedRange, SoundPresetsControl, TrackChoice, VolumeNormalizerControl,
 } from './source-feature'
@@ -16,6 +15,7 @@ import { createPortal } from 'react-dom'
 import { css } from '@emotion/react'
 import { useContainerAttach, useMediaAttach } from '@videojs/react'
 
+import { captureSnapshot, downloadSnapshot, snapshotFilename } from '../engine/snapshot'
 import { coerceAmbientArea, coerceAmbientFillMode, coerceAmbientSpread } from '../engine/ambient'
 import { isFilling, wantedLinesOf } from '../engine/playback'
 import { videoSize } from '../engine/video-surface'
@@ -326,6 +326,8 @@ type CommonOptions = {
   thumbnails?: ExternalThumbnails
   /** One-shot request to dismiss any open player menus whenever this value changes. */
   menuBlurSeq?: number
+  /** Custom handler for frame screenshots; defaults to downloading a PNG file when omitted. */
+  onSnapshot?: (blob: Blob, filename: string) => void
 }
 
 /**
@@ -573,6 +575,10 @@ const PlayerRoot = ({
   // React lets go of a ref in a player that it only hides too, and without its layer the film would start over
   const keepSubtitleLayer = useCallback((element: HTMLDivElement | null) => { if (element) setSubtitleLayer(element) }, [])
   const player = usePlayer()
+  const { format } = useLabels()
+  const layerCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(toastTimerRef.current), [])
   const [droppedSubtitles, setDroppedSubtitles] = useState<ExternalSubtitleTrack[]>([])
   const [subtitleOffset, setSubtitleOffset] = useState(0)
   const [simpleMode, setSimpleMode] = useSetting(options, 'simpleSubtitles', false)
@@ -927,6 +933,36 @@ const PlayerRoot = ({
     setSourceState({ picture })
   }, [setSourceState, picture])
 
+  const hasSelectedSubtitle = selectedSubtitle !== undefined
+  const setLayerCanvas = useCallback((canvas: HTMLCanvasElement | null) => { layerCanvasRef.current = canvas }, [])
+  useEffect(() => {
+    if (!ownVideo) {
+      setSourceState({ snapshot: null })
+      return
+    }
+    const targetVideo = ownVideo
+    setSourceState({
+      snapshot: {
+        hasSubtitles: hasSelectedSubtitle,
+        capture: async (includeSubtitles = false) => {
+          const blob = await captureSnapshot({
+            video: targetVideo,
+            layerCanvas: layerCanvasRef.current,
+            subtitleContainer: subtitleLayer,
+            includeSubtitles,
+          })
+          const filename = snapshotFilename(latestOptions.current.title, targetVideo.currentTime)
+          const handler = latestOptions.current.onSnapshot
+          if (handler) handler(blob, filename)
+          else downloadSnapshot(blob, filename)
+          setSourceState({ statusToast: format(LABELS.screenshotSaved) })
+          clearTimeout(toastTimerRef.current)
+          toastTimerRef.current = setTimeout(() => setSourceState({ statusToast: null }), 1800)
+        },
+      },
+    })
+  }, [setSourceState, ownVideo, subtitleLayer, hasSelectedSubtitle, format])
+
   // its own effect: it changes on every hover of the control, and nothing else here does
   useEffect(() => {
     setSourceState({ passThroughPictureInPicture })
@@ -1095,7 +1131,7 @@ const PlayerRoot = ({
           ambientSeamless={ambientSeamless}
         >
           {video && layer.mount && size && !(layer.renderer && (inPictureInPictureWindow || burnedInSubtitles)) ? (
-            <VideoLayerCanvas key={size + '/' + (layer.renderer ?? '')} video={video} tap={tap} mount={layer.mount} />
+            <VideoLayerCanvas key={size + '/' + (layer.renderer ?? '')} video={video} tap={tap} mount={layer.mount} onCanvasRef={setLayerCanvas} />
           ) : null}
           {media instanceof HTMLVideoElement ? <NativeFullscreenSubtitles video={media} layer={subtitleLayer} /> : null}
           {children}

@@ -91,10 +91,16 @@ export const useVideoLayer = (options: MediaPlayerOptions, native: boolean, hdr:
   return { layers, ask, renderer: active?.renderer, mount: native ? mount : undefined }
 }
 
-export const VideoLayerCanvas = ({ video, tap, mount }: { video: HTMLVideoElement, tap: PlaybackTap, mount: VideoLayer }) => {
+export const VideoLayerCanvas = ({ video, tap, mount, onCanvasRef }: {
+  video: HTMLVideoElement
+  tap: PlaybackTap
+  mount: VideoLayer
+  onCanvasRef?: (canvas: HTMLCanvasElement | null) => void
+}) => {
   const ref = useRef<HTMLCanvasElement>(null)
   useLayoutEffect(() => {
     const canvas = ref.current!
+    onCanvasRef?.(canvas)
     let layer: ReturnType<VideoLayer> | undefined
     const close = () => {
       const active = layer
@@ -112,14 +118,14 @@ export const VideoLayerCanvas = ({ video, tap, mount }: { video: HTMLVideoElemen
       layer = mount({ video, canvas })
     } catch (error) {
       failed(error)
-      return
+      return () => { onCanvasRef?.(null) }
     }
     const detach = tap.attachVideo((output) => {
       if (softwareSurfaces.has(video)) return close()
       try { (layer?.onOutput as ((output: PlaybackOutput) => void) | undefined)?.(output) } catch (error) { failed(error) }
     }, { bufferedEnd: !!layer.bufferedEnd, loadAhead: layer.loadAhead })
-    return () => { detach(); close() }
-  }, [video, tap, mount])
+    return () => { detach(); close(); onCanvasRef?.(null) }
+  }, [video, tap, mount, onCanvasRef])
 
   return (
     <canvas
