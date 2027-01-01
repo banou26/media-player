@@ -388,7 +388,7 @@ it('stops a slow thumbnail worker from requesting new file bytes after navigatio
     }
     Object.assign(window, {
       showDirectoryPicker: async () => ({
-        name: 'Gallery', kind: 'directory', values: () => [handle], getFileHandle: () => Promise.resolve(handle),
+        name: 'Gallery', kind: 'directory', entries: () => [[handle.name, handle]], getFileHandle: () => Promise.resolve(handle),
       }),
     })
     file.slice = (...args) => {
