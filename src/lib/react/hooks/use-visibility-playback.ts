@@ -58,7 +58,7 @@ export const useVisibilityPlayback = ({
     if (!media || (!pauseOnHidden && !autoPictureInPicture)) return
     const doc = (media instanceof Node ? media.ownerDocument : undefined) ?? document
     const onPlay = () => {
-      if (!doc.hidden && pausedByVisibilityRef.current === media) {
+      if (pausedByVisibilityRef.current === media) {
         pausedByVisibilityRef.current = null
       }
     }

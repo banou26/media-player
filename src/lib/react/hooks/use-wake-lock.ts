@@ -54,6 +54,7 @@ export const useWakeLock = (media: PlayerMedia | null, enabled: boolean, inWindo
           const stillWanted = !disposed && seq === requestSeq && !media.paused && !media.ended && (!doc.hidden || inWindow)
           if (!stillWanted) {
             void next.release().catch(() => {})
+            if (!disposed && !media.paused && !media.ended && (!doc.hidden || inWindow)) sync()
             return
           }
           sentinel = next

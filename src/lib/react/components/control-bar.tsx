@@ -319,7 +319,12 @@ export const ControlBar = (
       const match = findShortcutForKey(key, player.state.keybinds)
       if (!match?.shortcut.available(player)) return
       if (match.shortcut.repeats || !ev.repeat) {
-        match.shortcut.run({ player, toggleFullscreen, toggleShortcutList: () => toggleShortcutList.current(target) }, key, match.keyIndex)
+        match.shortcut.run({
+          player,
+          toggleFullscreen,
+          toggleShortcutList: () => toggleShortcutList.current(target),
+          format,
+        }, key, match.keyIndex)
       }
       ev.preventDefault()
     }
@@ -340,7 +345,7 @@ export const ControlBar = (
         target.removeEventListener('focusin', engage, true)
       }
     }
-  }, [player, shortcuts, root, toggleFullscreen, view, inWindow])
+  }, [player, shortcuts, root, toggleFullscreen, view, inWindow, format])
 
   // Moving too (not only entering): after leaving picture in picture the pointer is often still on
   // the control, and entering fired long ago. Never for a finger, whose tap is already on its way to

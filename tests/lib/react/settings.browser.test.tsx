@@ -4,6 +4,7 @@ import { userEvent } from 'vite-plus/test/browser'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { render } from 'vitest-browser-react'
 
+import { canDeband } from '../../../src/lib'
 import MediaPlayer from '../../../src/lib/react/video-player'
 import { playerAssets } from '../../../src/asset-urls'
 import { createFakeRemoteMedia } from './remote-media.fixture'
@@ -45,11 +46,12 @@ describe('settings an app keeps for the viewer', () => {
       box(),
     )
     await press(root, 'button.settings')
+    const deband = canDeband() ? { Deband: 'false' } : {}
     await expect.poll(() => switches(root), { timeout: 20_000 })
-      .toEqual({ 'Autoplay next episode': 'true', 'Normalize volume': 'false', 'Ambient mode': 'false' })
+      .toEqual({ 'Autoplay next episode': 'true', ...deband, 'Normalize volume': 'false', 'Ambient mode': 'false' })
     await press(root, '.popover [role=switch]', 'Normalize volume')
     await press(root, '.popover [role=switch]', 'Autoplay next episode')
-    await expect.poll(() => switches(root)).toEqual({ 'Autoplay next episode': 'false', 'Normalize volume': 'true', 'Ambient mode': 'false' })
+    await expect.poll(() => switches(root)).toEqual({ 'Autoplay next episode': 'false', ...deband, 'Normalize volume': 'true', 'Ambient mode': 'false' })
     expect(changes).toEqual([{ normalizeVolume: true }, { autoplayNext: false }])
     expect(own).toEqual([true])
   }, 30_000)

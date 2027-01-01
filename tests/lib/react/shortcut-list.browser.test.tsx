@@ -166,7 +166,7 @@ describe('the ? key', () => {
     await userEvent.keyboard('{Enter}')
     await expect.poll(() => document.activeElement?.className).toContain('subtitle-options-btn')
     await press('?')
-    await expect.poll(() => list(root)).toEqual(EVERYWHERE)
+    await expect.poll(() => list(root)).toEqual([...EVERYWHERE, 'Cycle subtitles c'])
     await expect.poll(() => root.querySelectorAll('.popover').length).toBe(1)
     await userEvent.keyboard('{Escape}')
     await expect.poll(() => root.querySelector('.popover')).toBeNull()

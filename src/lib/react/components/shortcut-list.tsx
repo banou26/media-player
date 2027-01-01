@@ -12,6 +12,7 @@ import { keyOf, RESERVED_KEYS, resolveShortcutKeys, SHORTCUTS } from '../shortcu
 import { MenuPage } from './menu'
 
 const SEEK_PRESETS = [5, 10, 15, 30] as const
+const IGNORED_CAPTURE_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'AltGraph', 'Dead', 'Unidentified'])
 
 const style = css`
   &.shortcut-list > .shortcut {
@@ -139,6 +140,7 @@ export const ShortcutList = ({ onBack }: { onBack: () => void }) => {
   useEffect(() => {
     if (!capturing) return
     const onCapture = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return
       event.preventDefault()
       event.stopPropagation()
       const pressed = keyOf(event)
@@ -146,7 +148,8 @@ export const ShortcutList = ({ onBack }: { onBack: () => void }) => {
         setCapturing(null)
         return
       }
-      if (RESERVED_KEYS.has(pressed) || event.ctrlKey || event.metaKey || event.altKey) return
+      if (IGNORED_CAPTURE_KEYS.has(pressed) || RESERVED_KEYS.has(pressed)) return
+      if ((event.ctrlKey || event.metaKey || event.altKey) && !event.getModifierState('AltGraph')) return
       setKeybind(capturing.id, capturing.index, pressed)
       setCapturing(null)
     }
@@ -170,6 +173,7 @@ export const ShortcutList = ({ onBack }: { onBack: () => void }) => {
                   type='button'
                   className='key'
                   aria-pressed={active}
+                  aria-label={active ? format(LABELS.pressKey) : undefined}
                   onClick={() => setCapturing(active ? null : { id: shortcut.id, index })}
                 >
                   {active ? '...' : formatKey(key)}

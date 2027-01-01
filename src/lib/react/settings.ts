@@ -86,11 +86,8 @@ export const withSettings = <T extends MediaPlayerOptions>(options: T): T => {
     autoPictureInPicture: settings.autoPictureInPicture ?? options.autoPictureInPicture,
     onAutoPictureInPictureChange: report('autoPictureInPicture', options.onAutoPictureInPictureChange),
     seekStep: settings.seekStep ?? options.seekStep,
-    onSeekStepChange: report('seekStep', options.onSeekStepChange),
     keybinds: settings.keybinds ?? options.keybinds,
-    onKeybindsChange: report('keybinds', options.onKeybindsChange),
     minimalUi: settings.minimalUi ?? options.minimalUi,
-    onMinimalUiChange: report('minimalUi', options.onMinimalUiChange),
   }
 }
 

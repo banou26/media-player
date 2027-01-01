@@ -813,6 +813,7 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
       {overlayItems(overlay).map(({ key, item }) => (
         <div key={key} css={overlayItemStyle}>{item}</div>
       ))}
+      <StatsOverlay activeLayer={activeLayer} />
       {controls === false ? null : (
         <HostKeepsFullscreen value={!!fullscreen}>
           <TooltipLayerContext.Provider value={tooltipLayer}>
@@ -827,7 +828,6 @@ export const Chrome = ({ ref, onVideoRef, onSubtitleRef, subtitleOverlay, overla
       />
       {/* Not tied to `hideUI`: it says what to do next, and it is on screen for nine seconds. */}
       <BurnInHint />
-      <StatsOverlay activeLayer={activeLayer} />
       <SkipChapter endingOffered={endingOffered} />
       {holdSpeedActive ? (
         <div className='gesture-pill' role='status' aria-live='polite'>

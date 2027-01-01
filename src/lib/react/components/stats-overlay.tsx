@@ -114,10 +114,8 @@ export const StatsOverlay = ({ activeLayer }: { activeLayer?: string }) => {
   const visible = !!statsOverlay?.visible
 
   useEffect(() => {
-    if (!visible || !details) {
-      setDecoder(undefined)
-      return
-    }
+    setDecoder(undefined)
+    if (!visible || !details) return
     let cancelled = false
     void decoderOf(details, frameRate).then((value) => {
       if (!cancelled) setDecoder(value)
@@ -133,13 +131,14 @@ export const StatsOverlay = ({ activeLayer }: { activeLayer?: string }) => {
         setSnapshot(null)
         return
       }
-      const isVideo = media instanceof HTMLVideoElement
-      const width = isVideo ? media.videoWidth : (details?.width ?? 0)
-      const height = isVideo ? media.videoHeight : (details?.height ?? 0)
-      const viewW = isVideo ? media.clientWidth : 0
-      const viewH = isVideo ? media.clientHeight : 0
-      const quality = isVideo && typeof media.getVideoPlaybackQuality === 'function'
-        ? media.getVideoPlaybackQuality()
+      const isVideo = typeof media === 'object' && media !== null && 'videoWidth' in media && 'getVideoPlaybackQuality' in media
+      const videoEl = isVideo ? (media as HTMLVideoElement) : undefined
+      const width = videoEl ? videoEl.videoWidth : (details?.width ?? 0)
+      const height = videoEl ? videoEl.videoHeight : (details?.height ?? 0)
+      const viewW = videoEl ? videoEl.clientWidth : 0
+      const viewH = videoEl ? videoEl.clientHeight : 0
+      const quality = videoEl && typeof videoEl.getVideoPlaybackQuality === 'function'
+        ? videoEl.getVideoPlaybackQuality()
         : undefined
       const codecs = [details?.videoCodec, details?.sound?.codec].filter(Boolean).join(' / ') || '-'
       const fpsText = frameRate ? `${frameRate.toFixed(2)} fps` : '-'

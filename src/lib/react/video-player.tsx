@@ -627,8 +627,7 @@ const PlayerRoot = ({
     latestOptions.current.onMinimalUiChange?.(on)
   }, [setMinimalUi])
   const setKeybind = useCallback((id: string, index: number, key: string) => {
-    const current = latestOptions.current.settings?.keybinds ?? keybindsRef.current
-    const next = setShortcutKeybind(current, id, index, key)
+    const next = setShortcutKeybind(keybindsRef.current, id, index, key)
     setKeybinds(next)
     latestOptions.current.onKeybindsChange?.(next)
   }, [setKeybinds])

@@ -41,6 +41,7 @@ type Controls = {
   player: PlayerStore
   toggleFullscreen: () => void
   toggleShortcutList: () => void
+  format: (label: Exclude<Label, `${string}{${string}`>) => string
 }
 
 export type Shortcut = {
@@ -136,14 +137,19 @@ export const SHORTCUTS: readonly Shortcut[] = [
     label: LABELS.cycleSubtitles,
     keys: ['c'],
     available: (player) => player.state.subtitleTracks.length > 0,
-    run: ({ player }) => {
-      const tracks = player.state.subtitleTracks
+    run: ({ player, format }) => {
+      const tracks = player.state.subtitleTracks.filter((track) => !track.disabled)
       if (!tracks.length) return
       const current = player.state.selectedSubtitleTrack
       const idx = current === undefined ? -1 : tracks.findIndex((track) => track.id === current)
       const next = idx + 1 < tracks.length ? tracks[idx + 1] : undefined
-      void Promise.resolve(player.state.selectSubtitleTrack(next?.id)).catch(() => {})
-      player.state.showToast?.(next ? next.label : LABELS.subtitlesOff)
+      const label = next ? next.label : (player.state.subtitleOffLabel ?? format(LABELS.subtitlesOff))
+      const result = player.state.selectSubtitleTrack(next?.id)
+      if (result && typeof (result as Promise<unknown>).then === 'function') {
+        void (result as Promise<unknown>).then(() => player.state.showToast?.(label), () => {})
+      } else {
+        player.state.showToast?.(label)
+      }
     },
   },
   {
@@ -191,10 +197,15 @@ const isValidKey = (value: unknown): value is string =>
 export const normalizeKeybinds = (value: unknown): Record<string, string[]> => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
   const out: Record<string, string[]> = {}
+  const used = new Set<string>()
   for (const [id, rawKeys] of Object.entries(value)) {
     if (!SHORTCUT_IDS.has(id) || id === 'shortcutList') continue
-    if (!Array.isArray(rawKeys) || !rawKeys.length || rawKeys.length > 4) continue
+    const shortcut = SHORTCUTS.find((entry) => entry.id === id)
+    if (!shortcut || !Array.isArray(rawKeys) || rawKeys.length !== shortcut.keys.length) continue
     if (!rawKeys.every((key) => isValidKey(key) && !RESERVED_KEYS.has(key))) continue
+    if (rawKeys.some((key) => used.has(key))) continue
+    if (new Set(rawKeys).size !== rawKeys.length) continue
+    for (const key of rawKeys) used.add(key)
     out[id] = [...rawKeys]
   }
   return out
@@ -250,10 +261,18 @@ export const setShortcutKeybind = (
   // Remove conflicting bindings from other custom overrides first.
   for (const [otherId, keys] of Object.entries(next)) {
     if (otherId === id) continue
-    const filtered = keys.map((k, slot) => k === newKey ? (SHORTCUTS.find((s) => s.id === otherId)?.keys[slot] ?? '') : k)
-    if (filtered.includes('')) delete next[otherId]
-    else if (filtered.every((k, slot) => k === SHORTCUTS.find((s) => s.id === otherId)?.keys[slot])) delete next[otherId]
-    else next[otherId] = filtered
+    const other = SHORTCUTS.find((s) => s.id === otherId)
+    if (!other) { delete next[otherId]; continue }
+    const otherUsed = new Set<string>([newKey])
+    for (const [k, vals] of Object.entries(next)) if (k !== otherId && k !== id) for (const v of vals) otherUsed.add(v)
+    const filtered = keys.map((k, slot) => k === newKey ? (other.keys[slot] ?? '') : k)
+    if (filtered.includes('') || new Set(filtered).size !== filtered.length || filtered.some((k, slot) => k !== keys[slot] && otherUsed.has(k))) {
+      delete next[otherId]
+    } else if (filtered.every((k, slot) => k === other.keys[slot])) {
+      delete next[otherId]
+    } else {
+      next[otherId] = filtered
+    }
   }
   const current = [...resolveShortcutKeys(target, next)]
   current[index] = newKey

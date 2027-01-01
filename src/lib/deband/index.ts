@@ -20,11 +20,18 @@ const context = (canvas: HTMLCanvasElement): Card | undefined => {
   }
 }
 
+const debandCache = new WeakMap<object, boolean>()
+
 export const canDeband = (): boolean => {
   try {
-    const card = context(document.createElement('canvas'))
+    const doc = document
+    const cached = debandCache.get(doc)
+    if (cached !== undefined) return cached
+    const card = context(doc.createElement('canvas'))
     card?.gl.getExtension?.('WEBGL_lose_context')?.loseContext()
-    return !!card
+    const supported = !!card
+    debandCache.set(doc, supported)
+    return supported
   } catch {
     return false
   }
@@ -135,6 +142,7 @@ export const createDebandLayer = (options: DebandOptions = {}): VideoLayer => ({
     if (signal.aborted) return
     lifetime.abort()
     close()
+    if (!card.gl.isContextLost()) card.gl.getExtension?.('WEBGL_lose_context')?.loseContext()
   }
 
   canvas.addEventListener('webglcontextlost', event => {
