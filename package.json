@@ -18,6 +18,10 @@
     "app": "fkn:app:1t4qkt3k6swmnhbfa3kjrhwjzybngyfyw5qbyiqkbxxne5fjowjta",
     "signed": true,
     "url": "https://player.fkn.app/",
+    "allow": [
+      "microphone",
+      "speaker-selection"
+    ],
     "widgets": [
       {
         "id": "player",

@@ -29,6 +29,7 @@ const check = async () => {
   assert.equal(pkg.fkn.app, list.app)
   assert.equal(pkg.fkn.signed, true)
   assert.equal(pkg.fkn.url, 'https://player.fkn.app/')
+  assert.deepEqual(pkg.fkn.allow, ['microphone', 'speaker-selection'])
 
   // FKN drops a widget whose entry is missing without a word
   const { widgets } = pkg.fkn
