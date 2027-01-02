@@ -5,7 +5,7 @@ import type { EpisodeNavigation, HostFullscreen, SourceSwitch } from '../video-p
 
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { css } from '@emotion/react'
-import { Layers, ListVideo, Maximize, Minimize, Pause, Play, RotateCcw, SkipBack, SkipForward } from 'lucide-react'
+import { Cast, Layers, ListVideo, Maximize, Minimize, Pause, Play, RotateCcw, SkipBack, SkipForward } from 'lucide-react'
 
 import { formatMediaTime } from '../../utils/time'
 import { fonts } from '../../utils/fonts'
@@ -25,7 +25,7 @@ import {
 import { TooltipDisplay } from './tooltip-display'
 import { ProgressBar } from './progress-bar'
 import pictureInPicture from '../../assets/picture-in-picture.svg'
-import { SubtitlesInPicture, SubtitlesOutsidePicture } from './icons'
+import { CastConnected, SubtitlesInPicture, SubtitlesOutsidePicture } from './icons'
 import ErrorsAction from './errors'
 import SettingsAction from './settings'
 import SubtitlesAction from './subtitles'
@@ -117,7 +117,7 @@ const style = css`
         }
       }
 
-      .play, .previous, .next, .sound, .go-live, .time, .errors, .source-switch, .episodes, .subtitles, .settings, .picture-in-picture, .full-screen {
+      .play, .previous, .next, .sound, .go-live, .time, .errors, .source-switch, .episodes, .subtitles, .settings, .remote-playback, .picture-in-picture, .full-screen {
         display: flex;
         align-items: center;
 
@@ -138,7 +138,7 @@ const style = css`
         }
       }
 
-      .play, .previous, .next, .go-live, .sound, .errors, .source-switch, .episodes, .subtitles, .settings, .picture-in-picture, .full-screen {
+      .play, .previous, .next, .go-live, .sound, .errors, .source-switch, .episodes, .subtitles, .settings, .remote-playback, .picture-in-picture, .full-screen {
         cursor: pointer;
 
         /* .armed is the hover of a control letting its click through, which takes no pointer events
@@ -206,6 +206,10 @@ const style = css`
     .right {
       margin-inline-start: auto;
 
+      .remote-playback[data-state='connecting'] svg {
+        opacity: 0.65;
+      }
+
       .picture-in-picture {
         img {
           width: 22px;
@@ -254,6 +258,10 @@ export const ControlBar = (
   const pictureInPictureMode = usePlayer((state) => state.pictureInPictureMode)
   const burnedInSubtitles = usePlayer((state) => state.burnedInSubtitles)
   const inWindow = usePlayer((state) => state.inPictureInPictureWindow)
+  const remotePlaybackAvailability = usePlayer((state) => state.remotePlaybackAvailability)
+  const remotePlaybackState = usePlayer((state) => state.remotePlaybackState)
+  const toggleRemotePlayback = usePlayer((state) => state.toggleRemotePlayback)
+  const showRemotePlayback = !inWindow && (remotePlaybackAvailability === 'available' || remotePlaybackState !== 'disconnected')
   const view = usePlayerWindow()
   const passThrough = usePlayer((state) => state.passThroughPictureInPicture)
   const subtitleTracks = usePlayer((state) => state.subtitleTracks)
@@ -543,6 +551,35 @@ export const ControlBar = (
             : null}
           <SubtitlesAction />
           <SettingsAction toggleShortcutList={toggleShortcutList} />
+          {showRemotePlayback
+            ? (
+              <TooltipDisplay
+                id='remote-playback'
+                tooltipPlace='top-end'
+                text={
+                  <button
+                    className='remote-playback'
+                    type='button'
+                    data-state={remotePlaybackState}
+                    onClick={() => { void toggleRemotePlayback().catch(() => {}) }}
+                    aria-label={format(LABELS.cast)}
+                    aria-pressed={remotePlaybackState !== 'disconnected'}
+                  >
+                    {remotePlaybackState === 'connected' ? <CastConnected /> : <Cast />}
+                  </button>
+                }
+                toolTipText={
+                  <span>
+                    {format(remotePlaybackState === 'connected'
+                      ? LABELS.casting
+                      : remotePlaybackState === 'connecting'
+                        ? LABELS.connecting
+                        : LABELS.cast)}
+                  </span>
+                }
+              />
+            )
+            : null}
           {passThrough
             ? (
               <TooltipDisplay

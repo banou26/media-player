@@ -7,6 +7,7 @@ import {
   definePlayerFeature,
   fullscreenFeature as builtInFullscreenFeature,
   pipFeature as builtInPipFeature,
+  remotePlaybackFeature as builtInRemotePlaybackFeature,
   videoFeatures,
   volumeFeature as builtInVolumeFeature,
 } from '@videojs/core/dom'
@@ -16,6 +17,7 @@ import { isAppleTouch } from '../utils/apple'
 import { expiredLiveResumeTime, resolveMediaSeekWindow, staysAtStart } from '../utils/seek-window'
 import { isSilent } from '../utils/volume-utils'
 import { fullscreenFeature } from './fullscreen-feature'
+import { remotePlaybackFeature } from './remote-playback-feature'
 import { sourceFeature } from './source-feature'
 
 type PipState = Omit<ReturnType<typeof builtInPipFeature.state>, 'togglePictureInPicture'>
@@ -42,8 +44,9 @@ const volumeFeature = definePlayerFeature<ReturnType<typeof builtInVolumeFeature
 const features = videoFeatures.map((feature) => (
   feature === builtInFullscreenFeature ? fullscreenFeature
     : feature === builtInPipFeature ? pipFeature
-      : feature === builtInVolumeFeature ? volumeFeature
-        : feature
+      : feature === builtInRemotePlaybackFeature ? remotePlaybackFeature
+        : feature === builtInVolumeFeature ? volumeFeature
+          : feature
 )) as unknown as typeof videoFeatures
 
 // The preset plus our own source state, so the chrome reads one store rather than a store and a

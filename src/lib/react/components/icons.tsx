@@ -50,3 +50,17 @@ export const SubtitlesOutsidePicture = (props: SVGProps<SVGSVGElement>) => (
     <path d='M6 9h3m2 0h2' />
   </svg>
 )
+
+/**
+ * Connected state for the Cast button: Lucide's `Cast` frame and broadcast arcs with a solid
+ * monochrome screen fill kept clear of the arcs.
+ */
+export const CastConnected = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...iconProps} {...props}>
+    <path d='M5 7h14v10h-5.8a11.5 11.5 0 0 0-8.2-8.2Z' fill='#fff' stroke='none' />
+    <path d='M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6' />
+    <path d='M2 12a9 9 0 0 1 8 8' />
+    <path d='M2 16a5 5 0 0 1 4 4' />
+    <line x1='2' x2='2.01' y1='20' y2='20' />
+  </svg>
+)

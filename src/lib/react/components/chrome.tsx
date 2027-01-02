@@ -91,6 +91,7 @@ const style = css`
     .control-bar .next,
     .control-bar .episodes,
     .control-bar .source-switch,
+    .control-bar .actions .remote-playback,
     .control-bar .picture-in-picture,
     .control-bar .errors {
       display: none;
