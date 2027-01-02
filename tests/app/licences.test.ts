@@ -47,7 +47,7 @@ it('offers the complete Cadence source for an offline rebuild, with the same inp
 it('ships the verified Cadence decoder even when an older binary has the same exports', () => {
   const file = readdirSync(join(root, 'assets')).find(name => name.startsWith('cadence-video-'))!
   const wasm = readFileSync(join(root, 'assets', file))
-  expect(createHash('sha256').update(wasm).digest('hex')).toBe('fc9bfdc3abc82766b25943448594ef4914dd43a603ce515e181dd377453022c3')
+  expect(createHash('sha256').update(wasm).digest('hex')).toBe('192c0437e28461ff207008c477a9ca704052f42f2f6ea868b6c3a4328c7099bc')
   expect(wasm.equals(readFileSync(join(root, 'cadence/cadence-video.wasm')))).toBe(true)
 })
 

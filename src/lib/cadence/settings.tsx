@@ -124,16 +124,17 @@ const tipStyle = (inLayer: boolean) => css`
   text-align: start;
 `
 
-const checks: Record<CadenceCheck, string> = {
-  blob: 'Unsupported pixels', edge: 'Exposed edges', stuck: 'Stuck details',
-  torn: 'Torn outlines', carried: 'Shifted drawings', dragged: 'Reversed motion',
-}
+const fastChecks: readonly (readonly [CadenceCheck, string])[] = [
+  ['blob', 'Unsupported pixels'],
+  ['carried', 'Shifted drawings'],
+  ['dragged', 'Reversed motion'],
+]
 
 const ANIME_INFO_TEXT = 'Anime on uses Cadence for camera movement and keeps the drawing timing. Off uses FlyHigh Engine for other video.'
 const TIMELINE_PAST = 15
 const TIMELINE_SPAN = 45
 
-type Limit = 'edgeDepth' | 'heldPercent' | 'frameErrorPercent' | 'shotErrorPercent' | 'reversedPercent' | 'independentPercent'
+type Limit = 'heldPercent' | 'frameErrorPercent' | 'shotErrorPercent' | 'independentPercent'
 export type TimelineSnapshot = { time: number, decisions: readonly CadenceDecision[], slowHevc?: boolean }
 type Props = {
   settings: Preferences
@@ -418,24 +419,21 @@ export const CadenceSettings = ({ settings, anime, chooseProfile = true, motionS
     commitBuffer(parsed)
   }
   const edit = (patch: CadenceChecks) => update({ ...settings, checks: { ...limits, ...patch } })
-  const limit = (key: Limit, title: string, placeholder: string, disabled = false) => {
-    const depth = key === 'edgeDepth'
-    return (
-      <label className="row">
-        {title}
-        <span className="pair">
-          <input type="number" aria-label={title} min={depth ? 1 : 0} max={depth ? 32 : 100}
-            step={depth ? 1 : 'any'} placeholder={placeholder} disabled={disabled}
-            defaultValue={limits[key] ?? ''}
-            onChange={({ currentTarget: field }) => {
-              if (field.validity.valid) edit({ [key]: field.value ? field.valueAsNumber : undefined })
-            }}
-            onBlur={({ currentTarget: field }) => { field.value = String(limits[key] ?? '') }} />
-          {depth ? 'px' : '%'}
-        </span>
-      </label>
-    )
-  }
+  const limit = (key: Limit, title: string, placeholder: string, disabled = false) => (
+    <label className="row">
+      {title}
+      <span className="pair">
+        <input type="number" aria-label={title} min={0} max={100}
+          step="any" placeholder={placeholder} disabled={disabled}
+          defaultValue={limits[key] ?? ''}
+          onChange={({ currentTarget: field }) => {
+            if (field.validity.valid) edit({ [key]: field.value ? field.valueAsNumber : undefined })
+          }}
+          onBlur={({ currentTarget: field }) => { field.value = String(limits[key] ?? '') }} />
+        %
+      </span>
+    </label>
+  )
   const revision = `${preset}:${JSON.stringify(limits)}`
 
   return (
@@ -502,21 +500,15 @@ export const CadenceSettings = ({ settings, anime, chooseProfile = true, motionS
           <span className="note">Error counts unsupported pixels in one frame or across a shot. A frame limit replaces the local patch check.</span>
           {limit('independentPercent', 'Independent motion', 'Auto')}
           <span className="note warn">Higher limits can move drawings that should stay still.</span>
-          {limit('reversedPercent', 'Reversed motion limit', '10', limits.dragged === 'keep')}
-          {limit('edgeDepth', 'Edge depth', '16', limits.edge === 'keep')}
-          <label className="row">Check every reversal
-            <input type="checkbox" disabled={!!limits.dragged && limits.dragged !== 'skip'} checked={limits.dragEverywhere ?? true}
-              onChange={(e) => edit({ dragEverywhere: e.currentTarget.checked })} />
-          </label>
           <label className="row">Fall back to original shot
             <input type="checkbox" checked={limits.fallback !== false} onChange={(e) => edit({ fallback: e.currentTarget.checked })} />
           </label>
           {limit('heldPercent', 'Held frames limit', '50', limits.fallback === false)}
           <span className="group">When a check fails</span>
-          {(Object.keys(checks) as CadenceCheck[]).map((key) => (
+          {fastChecks.map(([key, label]) => (
             <label className="row" key={key}>
-              {checks[key]}
-              <select aria-label={checks[key]} value={limits[key] ?? 'skip'}
+              {label}
+              <select aria-label={label} value={limits[key] ?? 'skip'}
                 onChange={(e) => edit({ [key]: e.currentTarget.value as CadenceAction })}>
                 <option value="skip">Hold frame</option>
                 <option value="shot">Skip shot</option>
@@ -524,7 +516,7 @@ export const CadenceSettings = ({ settings, anime, chooseProfile = true, motionS
               </select>
             </label>
           ))}
-          {Object.values(limits).includes('keep') && <span className="note warn">Keeping flagged frames can show artifacts.</span>}
+          {fastChecks.some(([key]) => limits[key] === 'keep') && <span className="note warn">Keeping flagged frames can show artifacts.</span>}
           <button type="button" className="reset" onClick={() => update({ ...settings, checks: {}, preset: 'auto' })}>Reset Cadence checks</button>
         </>}
         <div className="advanced">

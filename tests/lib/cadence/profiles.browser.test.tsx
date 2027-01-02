@@ -278,30 +278,67 @@ it('updates only the requested motion control on the same running renderer, incl
   } finally { await view.unmount() }
 }, 20_000)
 
-it('keeps a saved edge depth of 8 and shows the 16 px default after clearing or resetting it', async () => {
+it('shows only Fast checks and limits, ignores stale reference-only keeps, and clears them on reset', async () => {
   clear()
   const key = preference + '.settings'
-  localStorage.setItem(key, JSON.stringify({ preset: 'custom', checks: { edgeDepth: 8 } }))
+  localStorage.setItem(key, JSON.stringify({
+    preset: 'custom',
+    checks: {
+      shotErrorPercent: 3,
+      edge: 'keep',
+      stuck: 'keep',
+      torn: 'keep',
+      edgeDepth: 8,
+      reversedPercent: 5,
+      dragEverywhere: false,
+    },
+  }))
   const view = await render(<Settings />)
   try {
-    const depth = () => get<HTMLInputElement>('input[aria-label="Edge depth"]')
     const saved = () => JSON.parse(localStorage.getItem(key)!).checks
-    expect(depth().value).toBe('8')
-    setInput(depth(), '')
-    await expect.poll(saved).not.toHaveProperty('edgeDepth')
-    expect(depth().value).toBe('')
-    expect(depth().placeholder).toBe('16')
+    const shotError = () => get<HTMLInputElement>('input[aria-label="Shot error"]')
+    const checkSelects = () => [...document.querySelectorAll('.cadence select[aria-label]')]
+      .map((el) => el.getAttribute('aria-label'))
+      .filter((label) => !['Interpolation', 'Frame rate', 'Motion blur'].includes(label ?? ''))
+    const numericInputs = () => [...document.querySelectorAll('.cadence input[type="number"][aria-label]')]
+      .map((el) => el.getAttribute('aria-label'))
+    const labelText = () => [...document.querySelectorAll('.cadence label')].map((el) => el.textContent ?? '')
 
-    setInput(depth(), '8')
-    await expect.poll(saved).toHaveProperty('edgeDepth', 8)
+    expect(checkSelects()).toEqual(['Unsupported pixels', 'Shifted drawings', 'Reversed motion'])
+    expect(numericInputs()).toEqual(['Frame error', 'Shot error', 'Independent motion', 'Held frames limit'])
+    expect(labelText().some((text) => text.startsWith('Fall back to original shot'))).toBe(true)
+    for (const removed of [
+      'Exposed edges', 'Stuck details', 'Torn outlines', 'Reversed motion limit', 'Edge depth', 'Check every reversal',
+    ]) {
+      expect(get(`[aria-label="${removed}"]`)).toBeNull()
+      expect(labelText().some((text) => text.startsWith(removed))).toBe(false)
+    }
+
+    expect(get('.cadence')?.textContent).not.toContain('Keeping flagged frames can show artifacts.')
+    expect(get<HTMLInputElement>('input[aria-label="Frame error"]').disabled).toBe(false)
+    const unsupported = get<HTMLSelectElement>('select[aria-label="Unsupported pixels"]')
+    unsupported.value = 'keep'
+    unsupported.dispatchEvent(new Event('change', { bubbles: true }))
+    await expect.poll(() => get('.cadence')?.textContent).toContain('Keeping flagged frames can show artifacts.')
+    expect(get<HTMLInputElement>('input[aria-label="Frame error"]').disabled).toBe(true)
+
+    expect(shotError().value).toBe('3')
+    setInput(shotError(), '')
+    await expect.poll(saved).not.toHaveProperty('shotErrorPercent')
+    expect(shotError().value).toBe('')
+    expect(shotError().placeholder).toBe('1')
+
+    setInput(shotError(), '4')
+    await expect.poll(saved).toHaveProperty('shotErrorPercent', 4)
     await click('.cadence button.reset')
     const select = get<HTMLSelectElement>('select[aria-label=Interpolation]')
     await expect.poll(() => select.value).toBe('auto')
+    expect(saved()).toEqual({})
     select.value = 'custom'
     select.dispatchEvent(new Event('change', { bubbles: true }))
-    await expect.poll(() => depth()?.value).toBe('')
-    expect(depth().placeholder).toBe('16')
-    expect(saved()).not.toHaveProperty('edgeDepth')
+    await expect.poll(() => shotError()?.value).toBe('')
+    expect(shotError().placeholder).toBe('1')
+    expect(saved()).toEqual({})
   } finally { await view.unmount() }
 })
 
@@ -393,9 +430,10 @@ it('switches profiles without restarting, restores the live hint and adjusts che
     await expect.poll(() => !!control('Reversed motion')).toBe(true)
     expect(get('.cadence')?.textContent).toContain('Higher limits can move drawings that should stay still.')
     expect(get('.cadence')?.textContent).not.toContain('Applies to new scans')
-    // Cadence has it on unless it is told otherwise
-    const reversals = [...document.querySelectorAll('.cadence label')].find((label) => label.textContent?.startsWith('Check every reversal'))
-    expect(reversals?.querySelector('input')?.checked).toBe(true)
+    const labels = [...document.querySelectorAll('.cadence label')]
+    expect(labels.some((label) => label.textContent?.startsWith('Check every reversal'))).toBe(false)
+    const fallback = labels.find((label) => label.textContent?.startsWith('Fall back to original shot'))
+    expect(fallback?.querySelector('input')?.checked).toBe(true)
     for (const label of ['Frame error', 'Shot error', 'Independent motion']) {
       const el = get<HTMLInputElement>('input[aria-label="' + label + '"]')
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, '3')

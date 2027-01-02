@@ -554,13 +554,12 @@ Hosts that supply FlyHigh assets also offer an **Anime** switch to choose betwee
 * **Motion blur** starts **Off**. Choose **Light** for a subtle blur or
   **Sphinx 30 ms** for a softer, centre-weighted blur along the camera movement.
   Rate and blur are remembered independently of the interpolation mode.
-* **Custom** selects Hold frame, Skip shot or Keep independently for each of six
-  checks. Set both error fields to 3 to allow up to 3% unsupported pixels in one
-  frame and on average in a shot. A frame limit replaces the local patch check.
-  Independent motion is a separate percentage. Increase it before loading a file
-  or seek back before the shot to scan again. Other checks still apply.
-  **Edge depth** sets how far a picture defect must reach in from the edge to
-  count. Clear the field to use 16 pixels, the Auto default. Strict uses 8.
+* **Custom** selects Hold frame, Skip shot or Keep independently for each of three
+  checks (Unsupported pixels, Shifted drawings, Reversed motion). Set both error
+  fields to 3 to allow up to 3% unsupported pixels in one frame and on average in a
+  shot. A frame limit replaces the local patch check. Independent motion is a
+  separate percentage. Increase it before loading a file or seek back before the
+  shot to scan again. Other checks still apply.
 * **Anime off** selects [FlyHigh Engine](https://github.com/getflyhigh/flyhigh-engine)
   when a host supplies its licensed assets. It targets 60 fps, skips streams already
   at that rate and limits the working picture to the pixel count of 1080p.

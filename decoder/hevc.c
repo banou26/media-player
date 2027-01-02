@@ -534,9 +534,33 @@ INVERSE(8)
 INVERSE(10)
 
 INLINE void add_residual(uint8_t *dst, const int16_t *r, ptrdiff_t stride, int n, int bits) {
+    if (n == 4) {
+        V pairs[2];
+        UNROLL for (int i = 0; i < 2; i++) {
+            const uint8_t *row = dst + 2 * i * stride;
+            const V v = bits == 8
+                ? wasm_u16x8_extend_low_u8x16(wasm_v128_load32_lane(row + stride, wasm_v128_load32_zero(row), 1))
+                : wasm_v128_load64_lane(row + stride, wasm_v128_load64_zero(row), 1);
+            pairs[i] = ADDS(v, wasm_v128_load(r + 8 * i));
+        }
+        if (bits == 8) {
+            const V bytes = wasm_u8x16_narrow_i16x8(pairs[0], pairs[1]);
+            wasm_v128_store32_lane(dst, bytes, 0);
+            wasm_v128_store32_lane(dst + stride, bytes, 1);
+            wasm_v128_store32_lane(dst + 2 * stride, bytes, 2);
+            wasm_v128_store32_lane(dst + 3 * stride, bytes, 3);
+        } else {
+            UNROLL for (int i = 0; i < 2; i++) {
+                const V v = wasm_i16x8_min(wasm_i16x8_max(pairs[i], SPLAT(0)), SPLAT((1 << bits) - 1));
+                wasm_v128_store64_lane(dst + 2 * i * stride, v, 0);
+                wasm_v128_store64_lane(dst + (2 * i + 1) * stride, v, 1);
+            }
+        }
+        return;
+    }
     for (int y = 0; y < n; y++, dst += stride, r += n)
         UNROLL for (int x = 0; x < n; x += 8)
-            store(dst + x * SIZE(bits), ADDS(samples(dst + x * SIZE(bits), bits), wasm_v128_load(r + x)), bits, n < 8 ? n : 8);
+            store(dst + x * SIZE(bits), ADDS(samples(dst + x * SIZE(bits), bits), wasm_v128_load(r + x)), bits, 8);
 }
 #define RESIDUAL(n, bits) static void add_ ## n ## _ ## bits(uint8_t *dst, const int16_t *r, ptrdiff_t stride) { add_residual(dst, r, stride, n, bits); }
 #define RESIDUALS(bits) RESIDUAL(4, bits) RESIDUAL(8, bits) RESIDUAL(16, bits) RESIDUAL(32, bits)
